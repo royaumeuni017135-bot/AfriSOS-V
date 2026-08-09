@@ -7,7 +7,8 @@ import {
   Sun, 
   Download,
   ChevronDown,
-  Sparkles
+  Sparkles,
+  Crown
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -19,6 +20,7 @@ interface HeaderProps {
   unreadNotifsCount: number;
   onOpenInbox: () => void;
   onOpenCopilot: () => void;
+  onOpenFounderDashboard?: () => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   deferredPrompt: any;
@@ -31,6 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
   unreadNotifsCount,
   onOpenInbox,
   onOpenCopilot,
+  onOpenFounderDashboard,
   theme,
   onToggleTheme,
   deferredPrompt,
@@ -121,6 +124,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden xs:inline">Installer</span>
+            </button>
+          )}
+
+          {/* Super Founder Dashboard Link */}
+          {onOpenFounderDashboard && (
+            <button
+              onClick={onOpenFounderDashboard}
+              className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
+              title="Tableau de bord Super Fondateur (Jhs.kmj7@gmail.com)"
+            >
+              <Crown className="w-4 h-4" />
             </button>
           )}
 

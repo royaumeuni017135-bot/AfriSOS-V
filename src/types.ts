@@ -62,6 +62,7 @@ export interface Badge {
 export interface SentinelleUser {
   id: string;
   name: string;
+  email?: string;
   avatar: string;
   city: string;
   district: string;

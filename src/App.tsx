@@ -9,6 +9,7 @@ import { ProfileView } from './components/Views/ProfileView';
 import { InboxView } from './components/Views/InboxView';
 import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
+import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
@@ -51,7 +52,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'founder'>('none');
 
   // Modals state
   const [isSOSOpen, setIsSOSOpen] = useState(false);
@@ -181,6 +182,7 @@ function MainAppContent() {
           unreadNotifsCount={unreadNotifsCount}
           onOpenInbox={() => setSecondaryView('inbox')}
           onOpenCopilot={() => setSecondaryView('copilot')}
+          onOpenFounderDashboard={() => setSecondaryView('founder')}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           deferredPrompt={deferredPrompt}
@@ -191,7 +193,12 @@ function MainAppContent() {
         <main className="flex-1 px-3 py-3 w-full overflow-x-hidden">
           
           {/* Secondary Views Overlays */}
-          {secondaryView === 'inbox' ? (
+          {secondaryView === 'founder' ? (
+            <SuperFounderDashboardView onBack={() => {
+              setSecondaryView('none');
+              refreshAppData();
+            }} />
+          ) : secondaryView === 'inbox' ? (
             <InboxView onBack={() => {
               setSecondaryView('none');
               refreshAppData();
@@ -250,7 +257,11 @@ function MainAppContent() {
               )}
 
               {activeTab === 'profile' && (
-                <ProfileView user={user} onUserDataChanged={refreshAppData} />
+                <ProfileView 
+                  user={user} 
+                  onUserDataChanged={refreshAppData} 
+                  onOpenFounderDashboard={() => setSecondaryView('founder')}
+                />
               )}
             </>
           )}

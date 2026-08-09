@@ -39,6 +39,10 @@ export function saveNotifications(notifs: NotificationItem[]): void {
   NotificationRepository.saveAll(notifs);
 }
 
+export function addNotification(notifData: Omit<NotificationItem, 'id' | 'timeAgo' | 'read'>): NotificationItem[] {
+  return NotificationRepository.add(notifData);
+}
+
 export function getStoredTheme(): 'dark' | 'light' {
   try {
     const raw = localStorage.getItem('afrisos_theme_v1');

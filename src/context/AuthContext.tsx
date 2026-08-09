@@ -66,11 +66,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     if (existing && existing.id === fUser.uid) {
-      memberProfile = existing;
+      memberProfile = { ...existing, email: fUser.email || existing.email };
     } else {
       memberProfile = {
         id: fUser.uid,
         name: fUser.displayName || fUser.email?.split('@')[0] || 'Membre AfriSOS',
+        email: fUser.email || undefined,
         avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
         city: 'Abidjan',
         district: 'Cocody',

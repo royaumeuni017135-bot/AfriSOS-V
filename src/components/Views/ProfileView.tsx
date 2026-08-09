@@ -19,7 +19,8 @@ import {
   RotateCcw,
   AlertTriangle,
   LogOut,
-  LogIn
+  LogIn,
+  Crown
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
@@ -31,9 +32,10 @@ import { useAuth } from '../../context/AuthContext';
 interface ProfileViewProps {
   user: SentinelleUser;
   onUserDataChanged?: () => void;
+  onOpenFounderDashboard?: () => void;
 }
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged, onOpenFounderDashboard }) => {
   const { isGuest, isAuthenticated, signInWithGoogle, signOutUser, triggerAuthRequiredModal } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
@@ -260,8 +262,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           {/* Settings & Auth Actions */}
           <div className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              Session & Données
+              Session & Administration
             </h3>
+
+            {onOpenFounderDashboard && (
+              <button
+                onClick={onOpenFounderDashboard}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#2B210F] to-[#1A2232] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-center gap-2 shadow-md hover:bg-[#D4AF37] hover:text-black transition-all"
+              >
+                <Crown className="w-4 h-4 text-[#D4AF37]" />
+                <span>Espace Super Fondateur (Jhs.kmj7@gmail.com)</span>
+              </button>
+            )}
 
             {isAuthenticated ? (
               <button
