@@ -1,5 +1,13 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
+import { 
+  getAuth, 
+  GoogleAuthProvider, 
+  Auth, 
+  setPersistence, 
+  browserLocalPersistence, 
+  browserSessionPersistence, 
+  inMemoryPersistence 
+} from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -20,6 +28,16 @@ let db: Firestore | undefined;
 try {
   app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
   auth = getAuth(app);
+
+  // Set resilient auth persistence to avoid IndexedDB "database is closing/hidden" issues in iframe previews
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    if (auth) {
+      setPersistence(auth, browserSessionPersistence).catch(() => {
+        if (auth) setPersistence(auth, inMemoryPersistence).catch(() => {});
+      });
+    }
+  });
+
   db = getFirestore(app);
 } catch (err) {
   console.warn('[Firebase] Initialization warning:', err);

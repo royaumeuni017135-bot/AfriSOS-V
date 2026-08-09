@@ -230,8 +230,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       if (auth) {
-        const res = await signInWithPopup(auth, googleProvider);
-        if (res.user) {
+        let res;
+        try {
+          res = await signInWithPopup(auth, googleProvider);
+        } catch (popupErr: any) {
+          const msg = (popupErr?.message || '').toLowerCase();
+          // If browser iframe or popup caused IndexedDB closing/hidden exception
+          if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
+            console.warn('[Auth] IndexedDB connection closed in popup/iframe. Retrying with session persistence...');
+            const { setPersistence, browserSessionPersistence } = await import('firebase/auth');
+            await setPersistence(auth, browserSessionPersistence).catch(() => {});
+            res = await signInWithPopup(auth, googleProvider);
+          } else {
+            throw popupErr;
+          }
+        }
+
+        if (res && res.user) {
           setFirebaseUser(res.user);
           const memberProfile = createOrLoadMemberProfile(res.user);
           setUser(memberProfile);
