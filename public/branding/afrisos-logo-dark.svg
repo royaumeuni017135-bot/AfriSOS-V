@@ -7,43 +7,51 @@
       <stop offset="100%" stop-color="#F3C649"/>
     </linearGradient>
 
-    <radialGradient id="alertGlowFull" cx="50%" cy="50%" r="50%">
+    <linearGradient id="goldSoftGradFull" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5D061"/>
+      <stop offset="100%" stop-color="#B8860B"/>
+    </linearGradient>
+
+    <radialGradient id="pinGlowFull" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.9"/>
       <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
   <!-- Symbol Group (Left) -->
-  <g transform="translate(20, 20) scale(0.39)">
-    <!-- Shield Outline -->
-    <path d="M 256 64 C 340 64 400 90 400 180 C 400 310 300 400 256 438 C 212 400 112 310 112 180 C 112 90 172 64 256 64 Z" 
-          fill="#111622" 
-          stroke="url(#goldGradFull)" 
-          stroke-width="14" 
-          stroke-linejoin="round"/>
+  <g transform="translate(10, 10) scale(0.42)">
+    <!-- Signal Waves -->
+    <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#goldGradFull)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#goldGradFull)" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#goldGradFull)" stroke-width="5" stroke-linecap="round" opacity="0.5"/>
 
-    <!-- Africa Map Silhouette -->
-    <path d="M 230 135 C 245 132, 275 130, 295 142 C 305 150, 318 165, 310 180 C 305 190, 290 195, 295 208 C 300 220, 285 240, 275 255 C 268 268, 260 282, 256 295 C 252 282, 245 268, 240 255 C 235 240, 222 230, 212 215 C 202 200, 195 185, 200 170 C 205 155, 218 140, 230 135 Z" 
-          fill="url(#goldGradFull)"/>
+    <!-- Shield Frame -->
+    <path d="M 256 80 C 348 80 408 106 408 200 C 408 335 306 428 256 458 C 206 428 104 335 104 200 C 104 106 164 80 256 80 Z" 
+          fill="#0A0E17" stroke="url(#goldGradFull)" stroke-width="14" stroke-linejoin="round"/>
 
-    <!-- Madagascar -->
-    <path d="M 315 235 C 318 230, 322 245, 318 255 C 315 260, 312 245, 315 235 Z" fill="url(#goldGradFull)"/>
+    <!-- Stylized 'A' -->
+    <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#goldGradFull)"/>
+    <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#goldGradFull)"/>
 
-    <!-- Beacon Center -->
-    <circle cx="240" cy="195" r="28" fill="url(#alertGlowFull)"/>
-    <circle cx="240" cy="195" r="9" fill="#FFFFFF"/>
-    <circle cx="240" cy="195" r="4" fill="#D4AF37"/>
+    <!-- Africa Silhouette -->
+    <path d="M 235 242 C 248 238, 272 236, 288 248 C 298 256, 310 270, 302 285 C 298 295, 285 300, 288 312 C 292 322, 280 340, 270 355 C 264 366, 258 380, 256 392 C 254 380, 248 366, 242 355 C 236 340, 225 330, 218 315 C 210 300, 202 285, 208 272 C 214 258, 224 246, 235 242 Z" 
+          fill="url(#goldSoftGradFull)" opacity="0.95"/>
+
+    <!-- Pin -->
+    <circle cx="242" cy="285" r="28" fill="url(#pinGlowFull)"/>
+    <path d="M 242 268 C 233 268, 225 276, 225 285 C 225 298, 242 314, 242 314 C 242 314, 259 298, 259 285 C 259 276, 251 268, 242 268 Z" fill="#FF3B30" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="242" cy="284" r="4.5" fill="#FFFFFF"/>
   </g>
 
   <!-- Typography Group (Right) -->
-  <g transform="translate(220, 135)">
+  <g transform="translate(230, 135)">
     <!-- Main Title "AFRISOS" -->
-    <text font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="76" letter-spacing="4" fill="#FFFFFF">
+    <text font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="80" letter-spacing="4" fill="#FFFFFF">
       AFRI<tspan fill="url(#goldGradFull)">SOS</tspan>
     </text>
     
     <!-- Tagline -->
-    <text y="36" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#D4AF37" opacity="0.9">
+    <text y="38" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#D4AF37" opacity="0.95">
       VOTRE SÉCURITÉ. NOTRE COMMUNAUTÉ.
     </text>
   </g>

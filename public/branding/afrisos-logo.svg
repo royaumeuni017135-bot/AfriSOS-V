@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240" width="100%" height="100%">
+  <defs>
+    <linearGradient id="goldGradFull" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="40%" stop-color="#D4AF37"/>
+      <stop offset="80%" stop-color="#AA7C11"/>
+      <stop offset="100%" stop-color="#F3C649"/>
+    </linearGradient>
+
+    <linearGradient id="goldSoftGradFull" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5D061"/>
+      <stop offset="100%" stop-color="#B8860B"/>
+    </linearGradient>
+
+    <radialGradient id="pinGlowFull" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Symbol Group (Left) -->
+  <g transform="translate(10, 10) scale(0.42)">
+    <!-- Signal Waves -->
+    <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#goldGradFull)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#goldGradFull)" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+    <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#goldGradFull)" stroke-width="5" stroke-linecap="round" opacity="0.5"/>
+
+    <!-- Shield Frame -->
+    <path d="M 256 80 C 348 80 408 106 408 200 C 408 335 306 428 256 458 C 206 428 104 335 104 200 C 104 106 164 80 256 80 Z" 
+          fill="#0A0E17" stroke="url(#goldGradFull)" stroke-width="14" stroke-linejoin="round"/>
+
+    <!-- Stylized 'A' -->
+    <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#goldGradFull)"/>
+    <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#goldGradFull)"/>
+
+    <!-- Africa Silhouette -->
+    <path d="M 235 242 C 248 238, 272 236, 288 248 C 298 256, 310 270, 302 285 C 298 295, 285 300, 288 312 C 292 322, 280 340, 270 355 C 264 366, 258 380, 256 392 C 254 380, 248 366, 242 355 C 236 340, 225 330, 218 315 C 210 300, 202 285, 208 272 C 214 258, 224 246, 235 242 Z" 
+          fill="url(#goldSoftGradFull)" opacity="0.95"/>
+
+    <!-- Pin -->
+    <circle cx="242" cy="285" r="28" fill="url(#pinGlowFull)"/>
+    <path d="M 242 268 C 233 268, 225 276, 225 285 C 225 298, 242 314, 242 314 C 242 314, 259 298, 259 285 C 259 276, 251 268, 242 268 Z" fill="#FF3B30" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="242" cy="284" r="4.5" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Typography Group (Right) -->
+  <g transform="translate(230, 135)">
+    <!-- Main Title "AFRISOS" -->
+    <text font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="80" letter-spacing="4" fill="#FFFFFF">
+      AFRI<tspan fill="url(#goldGradFull)">SOS</tspan>
+    </text>
+    
+    <!-- Tagline -->
+    <text y="38" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#D4AF37" opacity="0.95">
+      VOTRE SÉCURITÉ. NOTRE COMMUNAUTÉ.
+    </text>
+  </g>
+</svg>

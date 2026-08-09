@@ -7,7 +7,7 @@ export interface VersionData {
 }
 
 export function registerServiceWorker(): void {
-  if ('serviceWorker' in navigator && (import.meta as any).env?.PROD) {
+  if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').then((reg) => {
         console.log('[PWA] Service Worker registered:', reg.scope);

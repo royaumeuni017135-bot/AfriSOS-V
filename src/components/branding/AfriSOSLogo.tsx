@@ -39,48 +39,65 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
     >
       <defs>
         <radialGradient id="logoBgGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={isDark ? "#1E2738" : "#FFFFFF"} />
-          <stop offset="100%" stopColor={isDark ? "#0B0F17" : "#F5F2EB"} />
+          <stop offset="0%" stopColor={isDark ? "#141B28" : "#FFFFFF"} />
+          <stop offset="100%" stopColor={isDark ? "#000000" : "#F7F3E9"} />
         </radialGradient>
 
         <linearGradient id="logoGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFE082" />
-          <stop offset="40%" stopColor="#D4AF37" />
-          <stop offset="80%" stopColor="#AA7C11" />
+          <stop offset="0%" stopColor="#FFE599" />
+          <stop offset="35%" stopColor="#D4AF37" />
+          <stop offset="75%" stopColor="#AA7C11" />
           <stop offset="100%" stopColor="#F3C649" />
         </linearGradient>
 
-        <radialGradient id="logoAlertGlow" cx="50%" cy="50%" r="50%">
+        <linearGradient id="logoGoldSoftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#F5D061" />
+          <stop offset="100%" stopColor="#B8860B" />
+        </linearGradient>
+
+        <radialGradient id="logoPinGlow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#FF3B30" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
+          <stop offset="70%" stopColor="#D4AF37" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#FF3B30" stopOpacity="0" />
         </radialGradient>
       </defs>
 
       {/* Rounded Container Background */}
       <rect width="512" height="512" rx="120" fill="url(#logoBgGrad)" />
 
-      {/* Shield Outline */}
+      {/* 1. SIGNAL WAVES */}
+      <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="6" strokeLinecap="round" />
+      <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="5" strokeLinecap="round" opacity="0.8" />
+      <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="4" strokeLinecap="round" opacity="0.5" />
+
+      {/* 2. DYNAMIC ORBIT ARC */}
+      <path d="M 80 230 C 65 330 140 440 256 478 C 372 440 447 330 432 230" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="4" strokeDasharray="10 8" opacity="0.6" />
+
+      {/* 3. SHIELD */}
       <path 
-        d="M 256 64 C 340 64 400 90 400 180 C 400 310 300 400 256 438 C 212 400 112 310 112 180 C 112 90 172 64 256 64 Z" 
-        fill={isDark ? "#121824" : "#FFFFFF"} 
+        d="M 256 80 C 348 80 408 106 408 200 C 408 335 306 428 256 458 C 206 428 104 335 104 200 C 104 106 164 80 256 80 Z" 
+        fill={isDark ? "#0A0E17" : "#3B2A1A"} 
         stroke="url(#logoGoldGrad)" 
-        strokeWidth="14" 
+        strokeWidth="12" 
         strokeLinejoin="round"
       />
 
-      {/* Africa Map Silhouette */}
+      {/* 4. STYLIZED 'A' */}
+      <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#logoGoldGrad)" />
+      <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#logoGoldGrad)" />
+
+      {/* 5. AFRICA CONTINENT SILHOUETTE */}
       <path 
-        d="M 230 135 C 245 132, 275 130, 295 142 C 305 150, 318 165, 310 180 C 305 190, 290 195, 295 208 C 300 220, 285 240, 275 255 C 268 268, 260 282, 256 295 C 252 282, 245 268, 240 255 C 235 240, 222 230, 212 215 C 202 200, 195 185, 200 170 C 205 155, 218 140, 230 135 Z" 
-        fill="url(#logoGoldGrad)" 
+        d="M 235 242 C 248 238, 272 236, 288 248 C 298 256, 310 270, 302 285 C 298 295, 285 300, 288 312 C 292 322, 280 340, 270 355 C 264 366, 258 380, 256 392 C 254 380, 248 366, 242 355 C 236 340, 225 330, 218 315 C 210 300, 202 285, 208 272 C 214 258, 224 246, 235 242 Z" 
+        fill="url(#logoGoldSoftGrad)" 
+        opacity="0.95"
       />
+      <path d="M 310 325 C 313 320, 317 332, 313 342 C 310 345, 308 332, 310 325 Z" fill="url(#logoGoldSoftGrad)" />
 
-      {/* Madagascar */}
-      <path d="M 315 235 C 318 230, 322 245, 318 255 C 315 260, 312 245, 315 235 Z" fill="url(#logoGoldGrad)" />
-
-      {/* Beacon Center SOS Pulse */}
-      <circle cx="240" cy="195" r="32" fill="url(#logoAlertGlow)" />
-      <circle cx="240" cy="195" r="10" fill="#FFFFFF" />
-      <circle cx="240" cy="195" r="5" fill="#D4AF37" />
+      {/* 6. LOCATION PIN & BEACON */}
+      <circle cx="242" cy="285" r="28" fill="url(#logoPinGlow)" />
+      <path d="M 242 268 C 233 268, 225 276, 225 285 C 225 298, 242 314, 242 314 C 242 314, 259 298, 259 285 C 259 276, 251 268, 242 268 Z" fill="#FF3B30" stroke="#FFFFFF" strokeWidth="2" />
+      <circle cx="242" cy="284" r="4.5" fill="#FFFFFF" />
     </svg>
   );
 

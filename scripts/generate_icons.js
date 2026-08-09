@@ -5,10 +5,10 @@ import path from 'path';
 const svgPath = path.resolve('public/branding/afrisos-symbol.svg');
 const svgBuffer = fs.readFileSync(svgPath);
 
-// Maskable SVG with safe margin padding around the shield
+// Maskable SVG with deep black background and safe padding for Android adaptive icons
 const maskableSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#0B0F17"/>
-  <g transform="translate(51.2, 51.2) scale(0.8)">
+  <rect width="512" height="512" fill="#000000"/>
+  <g transform="translate(64, 64) scale(0.75)">
     ${svgBuffer.toString().replace(/<\?xml.*?\?>/, '').replace(/<svg.*?>/, '').replace(/<\/svg>/, '')}
   </g>
 </svg>`;
@@ -19,7 +19,7 @@ async function generateIcons() {
     fs.mkdirSync(iconsDir, { recursive: true });
   }
 
-  console.log('Generating PWA PNG icons from SVG symbol...');
+  console.log('Generating official AfriSOS PWA PNG icons & favicons...');
 
   // 192x192
   await sharp(svgBuffer)
@@ -51,7 +51,17 @@ async function generateIcons() {
     .png()
     .toFile(path.join(iconsDir, 'apple-touch-icon.png'));
 
-  // Favicon 32x32 & 48x48
+  // Favicons 16x16, 32x32, 48x48
+  await sharp(svgBuffer)
+    .resize(16, 16)
+    .png()
+    .toFile(path.join(iconsDir, 'favicon-16.png'));
+
+  await sharp(svgBuffer)
+    .resize(32, 32)
+    .png()
+    .toFile(path.join(iconsDir, 'favicon-32.png'));
+
   await sharp(svgBuffer)
     .resize(32, 32)
     .png()
@@ -62,7 +72,7 @@ async function generateIcons() {
     .png()
     .toFile(path.join(iconsDir, 'favicon-48.png'));
 
-  console.log('✅ All PWA icons generated successfully!');
+  console.log('✅ All AfriSOS PWA icons generated successfully!');
 }
 
 generateIcons().catch((err) => {

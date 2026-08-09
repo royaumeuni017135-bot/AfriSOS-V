@@ -1,88 +1,112 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
   <defs>
-    <!-- Dark Obsidian Background Gradient -->
+    <!-- Deep Obsidian Radial Background -->
     <radialGradient id="bgGrad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#1A2234"/>
-      <stop offset="100%" stop-color="#0B0F17"/>
+      <stop offset="0%" stop-color="#141B28"/>
+      <stop offset="100%" stop-color="#000000"/>
     </radialGradient>
 
-    <!-- Rich Gold Gradient -->
+    <!-- Metallic Gold Gradient -->
     <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFE082"/>
-      <stop offset="30%" stop-color="#D4AF37"/>
-      <stop offset="70%" stop-color="#AA7C11"/>
+      <stop offset="0%" stop-color="#FFE599"/>
+      <stop offset="35%" stop-color="#D4AF37"/>
+      <stop offset="75%" stop-color="#AA7C11"/>
       <stop offset="100%" stop-color="#F3C649"/>
     </linearGradient>
 
-    <!-- Inner Glow Gold -->
-    <linearGradient id="goldGlow" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.8"/>
-      <stop offset="100%" stop-color="#FFF5C0" stop-opacity="0.3"/>
+    <!-- Light Gold Fill Gradient -->
+    <linearGradient id="goldSoftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5D061"/>
+      <stop offset="100%" stop-color="#B8860B"/>
     </linearGradient>
 
-    <!-- Red Alert Pulse -->
-    <radialGradient id="alertGlow" cx="50%" cy="50%" r="50%">
+    <!-- Signal Pulse Red Glow -->
+    <radialGradient id="pinGlow" cx="50%" cy="50%" r="50%">
       <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.9"/>
-      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.4"/>
+      <stop offset="70%" stop-color="#D4AF37" stop-opacity="0.3"/>
       <stop offset="100%" stop-color="#FF3B30" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Drop Shadow -->
-    <filter id="shieldShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.8"/>
-      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#D4AF37" flood-opacity="0.3"/>
+    <!-- Drop Shadow Filter -->
+    <filter id="goldDropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.9"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#D4AF37" flood-opacity="0.35"/>
     </filter>
   </defs>
 
-  <!-- Base Circle Background -->
-  <rect width="512" height="512" rx="110" fill="url(#bgGrad)"/>
+  <!-- Container Box -->
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)"/>
 
-  <g filter="url(#shieldShadow)">
-    <!-- Outer Shield Border -->
-    <path d="M 256 64 C 340 64 400 90 400 180 C 400 310 300 400 256 438 C 212 400 112 310 112 180 C 112 90 172 64 256 64 Z" 
-          fill="none" 
+  <g filter="url(#goldDropShadow)">
+    <!-- 1. SIGNAL WAVES (Top Radar Alert Waves) -->
+    <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#goldGrad)" stroke-width="6" stroke-linecap="round"/>
+    <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#goldGrad)" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+    <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#goldGrad)" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+
+    <!-- 2. DYNAMIC COMMUNITY ARC / ORBIT RING -->
+    <path d="M 80 230 C 65 330 140 440 256 478 C 372 440 447 330 432 230" fill="none" stroke="url(#goldGrad)" stroke-width="4" stroke-dasharray="10 8" opacity="0.6"/>
+
+    <!-- 3. SHIELD (Main Outer & Inner Contour) -->
+    <!-- Outer Gold Shield Frame -->
+    <path d="M 256 80 
+             C 348 80 408 106 408 200 
+             C 408 335 306 428 256 458 
+             C 206 428 104 335 104 200 
+             C 104 106 164 80 256 80 Z" 
+          fill="#0A0E17" 
           stroke="url(#goldGrad)" 
           stroke-width="12" 
           stroke-linejoin="round"/>
 
-    <!-- Inner Shield Fill -->
-    <path d="M 256 78 C 328 78 384 100 384 182 C 384 298 292 380 256 416 C 220 380 128 298 128 182 C 128 100 184 78 256 78 Z" 
-          fill="#111622" 
-          stroke="url(#goldGlow)" 
-          stroke-width="3"/>
+    <!-- Inner Shield Bevel Accent -->
+    <path d="M 256 94 
+             C 336 94 390 118 390 200 
+             C 390 322 296 410 256 438 
+             C 216 410 122 322 122 200 
+             C 122 118 176 94 256 94 Z" 
+          fill="#111723" 
+          stroke="url(#goldGrad)" 
+          stroke-width="2" 
+          opacity="0.6"/>
 
-    <!-- Radar Pulse Circles -->
-    <circle cx="256" cy="220" r="110" fill="none" stroke="#D4AF37" stroke-opacity="0.15" stroke-width="2" stroke-dasharray="6 6"/>
-    <circle cx="256" cy="220" r="75" fill="none" stroke="#D4AF37" stroke-opacity="0.25" stroke-width="2"/>
-    <circle cx="256" cy="220" r="45" fill="none" stroke="#D4AF37" stroke-opacity="0.4" stroke-width="2"/>
+    <!-- 4. STYLIZED 'A' (AfriSOS Lettermark Apex) -->
+    <!-- Left Leg of A -->
+    <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#goldGrad)"/>
+    <!-- Crossbar of A -->
+    <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#goldGrad)"/>
 
-    <!-- Simplified Africa Continent Outline SVG Path -->
-    <!-- Stylized Africa map silhouette centered in shield -->
-    <path d="M 230 135 
-             C 245 132, 275 130, 295 142 
-             C 305 150, 318 165, 310 180 
-             C 305 190, 290 195, 295 208 
-             C 300 220, 285 240, 275 255 
-             C 268 268, 260 282, 256 295 
-             C 252 282, 245 268, 240 255 
-             C 235 240, 222 230, 212 215 
-             C 202 200, 195 185, 200 170 
-             C 205 155, 218 140, 230 135 Z" 
-          fill="url(#goldGrad)" 
-          opacity="0.85"/>
-
+    <!-- 5. AFRICA CONTINENT SILHOUETTE (Lower Shield Core) -->
+    <path d="M 235 242 
+             C 248 238, 272 236, 288 248 
+             C 298 256, 310 270, 302 285 
+             C 298 295, 285 300, 288 312 
+             C 292 322, 280 340, 270 355 
+             C 264 366, 258 380, 256 392 
+             C 254 380, 248 366, 242 355 
+             C 236 340, 225 330, 218 315 
+             C 210 300, 202 285, 208 272 
+             C 214 258, 224 246, 235 242 Z" 
+          fill="url(#goldSoftGrad)" 
+          opacity="0.95"/>
+    
     <!-- Madagascar Island -->
-    <path d="M 315 235 C 318 230, 322 245, 318 255 C 315 260, 312 245, 315 235 Z" fill="url(#goldGrad)" opacity="0.85"/>
+    <path d="M 310 325 C 313 320, 317 332, 313 342 C 310 345, 308 332, 310 325 Z" fill="url(#goldSoftGrad)"/>
 
-    <!-- SOS Center Beacon Glowing Star / Radar Point -->
-    <circle cx="240" cy="195" r="32" fill="url(#alertGlow)"/>
-    <circle cx="240" cy="195" r="10" fill="#FFFFFF"/>
-    <circle cx="240" cy="195" r="5" fill="#D4AF37"/>
+    <!-- 6. LOCATION PIN & BEACON (At heart of West/Central Africa) -->
+    <!-- Glowing Radar Aura -->
+    <circle cx="242" cy="285" r="28" fill="url(#pinGlow)"/>
 
-    <!-- 4 Directional Security Points / Crosshair -->
-    <line x1="240" y1="165" x2="240" y2="175" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-    <line x1="240" y1="215" x2="240" y2="225" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-    <line x1="210" y1="195" x2="220" y2="195" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-    <line x1="260" y1="195" x2="270" y2="195" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <!-- Integrated Location Pin -->
+    <path d="M 242 268 
+             C 233 268, 225 276, 225 285 
+             C 225 298, 242 314, 242 314 
+             C 242 314, 259 298, 259 285 
+             C 259 276, 251 268, 242 268 Z" 
+          fill="#FF3B30" 
+          stroke="#FFFFFF" 
+          stroke-width="2"/>
+
+    <!-- Pin Inner Beacon Point -->
+    <circle cx="242" cy="284" r="4.5" fill="#FFFFFF"/>
   </g>
 </svg>
