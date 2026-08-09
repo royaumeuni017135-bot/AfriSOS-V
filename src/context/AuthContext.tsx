@@ -229,15 +229,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const res = await signInWithPopup(auth, googleProvider);
-      if (res.user) {
-        setFirebaseUser(res.user);
-        const memberProfile = createOrLoadMemberProfile(res.user);
-        setUser(memberProfile);
-        setIsGuest(false);
-        setShowOnboarding(false);
-        setShowAuthModal(false);
-        localStorage.setItem(AUTH_MODE_KEY, 'google');
+      if (auth) {
+        const res = await signInWithPopup(auth, googleProvider);
+        if (res.user) {
+          setFirebaseUser(res.user);
+          const memberProfile = createOrLoadMemberProfile(res.user);
+          setUser(memberProfile);
+          setIsGuest(false);
+          setShowOnboarding(false);
+          setShowAuthModal(false);
+          localStorage.setItem(AUTH_MODE_KEY, 'google');
+        }
+        return;
       }
     } catch (err: any) {
       console.error('[Auth] Google sign in error:', err);
@@ -245,7 +248,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // User closed popup, don't show error banner
         return;
       }
-      setAuthError('Impossible de se connecter avec Google pour le moment. Vérifiez votre connexion Internet.');
+      setAuthError(err.message || 'Impossible de se connecter avec Google pour le moment.');
+      return;
     }
   };
 

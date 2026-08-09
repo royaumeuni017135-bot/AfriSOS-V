@@ -10,6 +10,7 @@ import { InboxView } from './components/Views/InboxView';
 import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
+import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
@@ -44,7 +45,11 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 function MainAppContent() {
-  const { user, isGuest, loading, triggerAuthRequiredModal } = useAuth();
+  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
+
+  // Check if current authenticated user is the Super Founder
+  const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
 
   // Theme state
   const [theme, setTheme] = useState<'dark' | 'light'>(getStoredTheme());
@@ -56,6 +61,7 @@ function MainAppContent() {
 
   // Modals state
   const [isSOSOpen, setIsSOSOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
 
@@ -172,99 +178,115 @@ function MainAppContent() {
         />
       )}
 
-      {/* Main Container - Optimized naturally for Android mobile widths (360px - 480px + fluid) */}
-      <div className="w-full max-w-lg mx-auto min-h-screen flex flex-col relative">
+      {/* Main Container - Strict Viewport Height Layout for Independent Tab Scrolling */}
+      <div className="w-full max-w-lg mx-auto h-[100dvh] flex flex-col relative overflow-hidden bg-[#0B0F17] light:bg-[#F8F6F0]">
         
-        {/* Top Sticky Header */}
+        {/* Top Fixed Header */}
         <Header
           selectedCity={selectedCity}
           onCityChange={setSelectedCity}
           unreadNotifsCount={unreadNotifsCount}
           onOpenInbox={() => setSecondaryView('inbox')}
           onOpenCopilot={() => setSecondaryView('copilot')}
-          onOpenFounderDashboard={() => setSecondaryView('founder')}
+          onOpenFounderDashboard={isSuperFounder ? () => setSecondaryView('founder') : undefined}
+          onOpenSettings={() => setIsSettingsOpen(true)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           deferredPrompt={deferredPrompt}
           onInstallPwa={handleInstallPwa}
         />
 
-        {/* Main Content View Switcher */}
-        <main className="flex-1 px-3 py-3 w-full overflow-x-hidden">
+        {/* Main Content Area - Houses independent scroll views */}
+        <main className="flex-1 w-full relative overflow-hidden">
           
-          {/* Secondary Views Overlays */}
-          {secondaryView === 'founder' ? (
-            <SuperFounderDashboardView onBack={() => {
-              setSecondaryView('none');
-              refreshAppData();
-            }} />
-          ) : secondaryView === 'inbox' ? (
-            <InboxView onBack={() => {
-              setSecondaryView('none');
-              refreshAppData();
-            }} />
-          ) : secondaryView === 'explore' ? (
-            <ExploreView
-              selectedCity={selectedCity}
-              onOpenMonetization={() => setIsMonetizationOpen(true)}
-              onBack={() => setSecondaryView('none')}
-            />
-          ) : secondaryView === 'copilot' ? (
-            <CopilotView
+          {/* Secondary View: Founder Dashboard */}
+          {secondaryView === 'founder' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <SuperFounderDashboardView onBack={() => {
+                setSecondaryView('none');
+                refreshAppData();
+              }} />
+            </div>
+          )}
+
+          {/* Secondary View: Inbox */}
+          {secondaryView === 'inbox' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <InboxView onBack={() => {
+                setSecondaryView('none');
+                refreshAppData();
+              }} />
+            </div>
+          )}
+
+          {/* Secondary View: Explore */}
+          {secondaryView === 'explore' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <ExploreView
+                selectedCity={selectedCity}
+                onOpenMonetization={() => setIsMonetizationOpen(true)}
+                onBack={() => setSecondaryView('none')}
+              />
+            </div>
+          )}
+
+          {/* Secondary View: Copilot */}
+          {secondaryView === 'copilot' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <CopilotView
+                incidents={incidents}
+                selectedCity={selectedCity}
+                onBack={() => setSecondaryView('none')}
+              />
+            </div>
+          )}
+
+          {/* Primary Tabs - Each with 100% Independent Scroll State */}
+          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+            <HomeView
+              user={user}
               incidents={incidents}
               selectedCity={selectedCity}
-              onBack={() => setSecondaryView('none')}
+              onNavigateTab={setActiveTab}
+              onOpenSOS={() => setIsSOSOpen(true)}
+              onOpenCopilot={() => setSecondaryView('copilot')}
+              onOpenExplore={() => setSecondaryView('explore')}
+              onVoteIncident={handleVoteIncident}
+              onShareIncident={setSharedIncident}
             />
-          ) : (
-            <>
-              {/* Primary Tabs */}
-              {activeTab === 'home' && (
-                <HomeView
-                  user={user}
-                  incidents={incidents}
-                  selectedCity={selectedCity}
-                  onNavigateTab={setActiveTab}
-                  onOpenSOS={() => setIsSOSOpen(true)}
-                  onOpenCopilot={() => setSecondaryView('copilot')}
-                  onOpenExplore={() => setSecondaryView('explore')}
-                  onVoteIncident={handleVoteIncident}
-                  onShareIncident={setSharedIncident}
-                />
-              )}
+          </div>
 
-              {activeTab === 'map' && (
-                <MapView
-                  incidents={incidents}
-                  selectedCity={selectedCity}
-                  onVoteIncident={handleVoteIncident}
-                  onShareIncident={setSharedIncident}
-                  onOpenReport={() => setActiveTab('report')}
-                />
-              )}
+          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+            <MapView
+              incidents={incidents}
+              selectedCity={selectedCity}
+              onVoteIncident={handleVoteIncident}
+              onShareIncident={setSharedIncident}
+              onOpenReport={() => setActiveTab('report')}
+            />
+          </div>
 
-              {activeTab === 'report' && (
-                <ReportView
-                  selectedCity={selectedCity}
-                  onReportSuccess={() => {
-                    refreshAppData();
-                    setActiveTab('home');
-                  }}
-                />
-              )}
+          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'report' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+            <ReportView
+              selectedCity={selectedCity}
+              onReportSuccess={() => {
+                refreshAppData();
+                setActiveTab('home');
+              }}
+            />
+          </div>
 
-              {activeTab === 'alerts' && (
-                <AlertsView selectedCity={selectedCity} />
-              )}
+          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+            <AlertsView selectedCity={selectedCity} />
+          </div>
 
-              {activeTab === 'profile' && (
-                <ProfileView 
-                  user={user} 
-                  onUserDataChanged={refreshAppData} 
-                  onOpenFounderDashboard={() => setSecondaryView('founder')}
-                />
-              )}
-            </>
-          )}
+          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+            <ProfileView 
+              user={user} 
+              onUserDataChanged={refreshAppData} 
+              onOpenFounderDashboard={isSuperFounder ? () => setSecondaryView('founder') : undefined}
+            />
+          </div>
 
         </main>
 
@@ -280,6 +302,20 @@ function MainAppContent() {
         />
 
       </div>
+
+      {/* Global Modals */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenFounderDashboard={isSuperFounder ? () => {
+          setIsSettingsOpen(false);
+          setSecondaryView('founder');
+        } : undefined}
+        deferredPrompt={deferredPrompt}
+        onInstallPwa={handleInstallPwa}
+      />
 
       {/* Global Modals */}
       <SOSModal

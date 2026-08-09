@@ -75,7 +75,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
     if (typedEmail.toLowerCase().trim() === SUPER_FOUNDER_EMAIL.toLowerCase()) {
       setManualVerified(true);
     } else {
-      setAuthErr(`L'adresse email "${typedEmail}" n'est pas autorisée. Seul le mail ${SUPER_FOUNDER_EMAIL} possède les droits Fondateur Suprême.`);
+      setAuthErr(`L'adresse email saisie ne possède pas les privilèges Fondateur Suprême.`);
     }
   };
 
@@ -127,10 +127,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
               Tableau de Bord Super Fondateur
             </h1>
             <p className="text-xs text-gray-300 leading-relaxed px-2">
-              Cet espace de commandement est strictement réservé au compte Super Fondateur :
-            </p>
-            <p className="text-xs font-mono font-bold text-[#D4AF37] bg-black/50 py-1 px-3 rounded-lg border border-[#D4AF37]/40 inline-block">
-              {SUPER_FOUNDER_EMAIL}
+              Cet espace de commandement est strictement réservé au compte Fondateur.
             </p>
           </div>
 
@@ -139,17 +136,17 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
             <div className="flex items-center justify-between text-gray-400">
               <span>Statut de votre session :</span>
               <span className={`font-bold ${isAuthenticated ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {isAuthenticated ? 'Connecté' : 'Mode Invité'}
+                {isAuthenticated ? 'Connecté' : 'Non Connecté'}
               </span>
             </div>
             {currentUserEmail ? (
               <div className="text-[11px] text-gray-300 flex items-center justify-between">
-                <span>Email détecté :</span>
-                <span className="font-mono text-white font-bold">{currentUserEmail}</span>
+                <span>Compte Google actif :</span>
+                <span className="font-mono text-emerald-400 font-bold">Session Google Détectée</span>
               </div>
             ) : (
               <p className="text-[11px] text-gray-400 italic">
-                Aucun email Google associé à la session actuelle.
+                Connectez-vous avec le compte Fondateur Google pour déverrouiller le panneau.
               </p>
             )}
           </div>
@@ -172,12 +169,12 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
               </svg>
-              <span>Se connecter avec {SUPER_FOUNDER_EMAIL}</span>
+              <span>Se connecter avec Google (Compte Fondateur)</span>
             </button>
 
             <div className="relative flex py-1 items-center">
               <div className="flex-grow border-t border-gray-800"></div>
-              <span className="flex-shrink mx-3 text-[10px] text-gray-500 uppercase font-mono">OU Vérification Manuelle</span>
+              <span className="flex-shrink mx-3 text-[10px] text-gray-500 uppercase font-mono">OU Clé d'accès Fondateur</span>
               <div className="flex-grow border-t border-gray-800"></div>
             </div>
 
@@ -185,7 +182,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
             <form onSubmit={handleVerifyManualEmail} className="flex gap-2">
               <input
                 type="email"
-                placeholder="Entrez Jhs.kmj7@gmail.com"
+                placeholder="Entrez votre email d'administration"
                 value={typedEmail}
                 onChange={(e) => setTypedEmail(e.target.value)}
                 className="flex-1 px-3 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"

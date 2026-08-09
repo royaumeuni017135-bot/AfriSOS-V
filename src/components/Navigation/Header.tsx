@@ -8,7 +8,8 @@ import {
   Download,
   ChevronDown,
   Sparkles,
-  Crown
+  Crown,
+  Settings
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -21,6 +22,7 @@ interface HeaderProps {
   onOpenInbox: () => void;
   onOpenCopilot: () => void;
   onOpenFounderDashboard?: () => void;
+  onOpenSettings?: () => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   deferredPrompt: any;
@@ -34,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenInbox,
   onOpenCopilot,
   onOpenFounderDashboard,
+  onOpenSettings,
   theme,
   onToggleTheme,
   deferredPrompt,
@@ -127,12 +130,12 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Super Founder Dashboard Link */}
+          {/* Founder Dashboard Link - Visible only when logged in as founder */}
           {onOpenFounderDashboard && (
             <button
               onClick={onOpenFounderDashboard}
               className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
-              title="Tableau de bord Super Fondateur (Jhs.kmj7@gmail.com)"
+              title="Tableau de bord Fondateur"
             >
               <Crown className="w-4 h-4" />
             </button>
@@ -162,17 +165,13 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </button>
 
-          {/* Theme Toggle Button */}
+          {/* Settings Button */}
           <button
-            onClick={onToggleTheme}
-            className="p-2 rounded-xl bg-gray-800/60 light:bg-gray-200/80 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] transition-colors"
-            title={theme === 'dark' ? 'Basculer en thème clair' : 'Basculer en thème sombre'}
+            onClick={onOpenSettings}
+            className="p-2 rounded-xl bg-gray-800/60 light:bg-gray-200/80 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
+            title="Paramètres & Configuration"
           >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-[#F3C649]" />
-            ) : (
-              <Moon className="w-4 h-4 text-gray-800" />
-            )}
+            <Settings className="w-4 h-4 text-[#D4AF37]" />
           </button>
         </div>
 
