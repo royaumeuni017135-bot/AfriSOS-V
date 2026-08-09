@@ -178,6 +178,16 @@ function MainAppContent() {
         />
       )}
 
+      {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
+      {secondaryView === 'founder' && (
+        <div className="fixed inset-0 z-50 bg-[#04060B] text-white overflow-hidden animate-in fade-in duration-300">
+          <SuperFounderDashboardView onBack={() => {
+            setSecondaryView('none');
+            refreshAppData();
+          }} />
+        </div>
+      )}
+
       {/* Main Container - Strict Viewport Height Layout for Independent Tab Scrolling */}
       <div className="w-full max-w-lg mx-auto h-[100dvh] flex flex-col relative overflow-hidden bg-[#0B0F17] light:bg-[#F8F6F0]">
         
@@ -198,16 +208,6 @@ function MainAppContent() {
 
         {/* Main Content Area - Houses independent scroll views */}
         <main className="flex-1 w-full relative overflow-hidden">
-          
-          {/* Secondary View: Founder Dashboard */}
-          {secondaryView === 'founder' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <SuperFounderDashboardView onBack={() => {
-                setSecondaryView('none');
-                refreshAppData();
-              }} />
-            </div>
-          )}
 
           {/* Secondary View: Inbox */}
           {secondaryView === 'inbox' && (
