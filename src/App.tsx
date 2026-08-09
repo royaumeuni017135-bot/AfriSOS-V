@@ -15,6 +15,8 @@ import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SplashScreen } from './components/SplashScreen';
+import { AuthRequiredModal } from './components/AuthRequiredModal';
+import { OnboardingScreen } from './components/OnboardingScreen';
 
 import { 
   Incident, 
@@ -25,7 +27,6 @@ import {
 import { CITY_PRESETS } from './data/mockData';
 import { 
   getStoredIncidents, 
-  getStoredUser, 
   getStoredNotifications, 
   getStoredTheme, 
   saveTheme, 
@@ -39,7 +40,11 @@ import {
   VersionData 
 } from './utils/pwa';
 
-export default function App() {
+import { AuthProvider, useAuth } from './context/AuthContext';
+
+function MainAppContent() {
+  const { user, isGuest, loading, triggerAuthRequiredModal } = useAuth();
+
   // Theme state
   const [theme, setTheme] = useState<'dark' | 'light'>(getStoredTheme());
 
@@ -55,7 +60,6 @@ export default function App() {
 
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
-  const [user, setUser] = useState<SentinelleUser>(getStoredUser());
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(2);
 
   // PWA states
@@ -64,7 +68,6 @@ export default function App() {
 
   const refreshAppData = () => {
     setIncidents(getStoredIncidents());
-    setUser(getStoredUser());
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
@@ -82,7 +85,7 @@ export default function App() {
     }
     saveTheme(theme);
 
-    // 2. Load incidents & user
+    // 2. Load incidents
     refreshAppData();
 
     // 3. Register SW
@@ -105,11 +108,14 @@ export default function App() {
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   }, [theme]);
 
-  // Handle Voting
+  // Handle Voting (Require Auth for guest)
   const handleVoteIncident = (incidentId: string, voteType: 'confirm' | 'contest') => {
+    if (isGuest) {
+      triggerAuthRequiredModal('Connectez-vous avec Google pour confirmer ou contester des incidents et cumuler du score de confiance.');
+      return;
+    }
     const res = voteIncident(incidentId, voteType);
     setIncidents(res.incidents);
-    setUser(getStoredUser());
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
@@ -127,6 +133,19 @@ export default function App() {
     }
   };
 
+  // Initial Auth Loading state check to avoid flashing interface
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full bg-[#0B0F17] flex flex-col items-center justify-center p-4 text-center text-white space-y-4 font-sans">
+        <div className="w-12 h-12 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+        <div className="space-y-1">
+          <h2 className="text-base font-bold font-serif text-[#D4AF37]">AfriSOS</h2>
+          <p className="text-xs text-gray-400">Vérification de la session en cours...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`min-h-screen w-full transition-colors font-sans ${
       theme === 'dark' ? 'bg-[#0B0F17] text-gray-100' : 'bg-[#FBF9F5] text-gray-900'
@@ -134,6 +153,12 @@ export default function App() {
       
       {/* App Launch Splash Screen */}
       <SplashScreen />
+
+      {/* Onboarding Screen (Welcome + Choice: Google vs Guest) */}
+      <OnboardingScreen />
+
+      {/* Auth Required Modal Popup */}
+      <AuthRequiredModal />
 
       {/* Offline Status Indicator */}
       <OfflineBanner />
@@ -263,5 +288,13 @@ export default function App() {
       />
 
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <MainAppContent />
+    </AuthProvider>
   );
 }

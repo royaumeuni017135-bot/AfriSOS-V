@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { IncidentType, CityPreset } from '../../types';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
+import { useAuth } from '../../context/AuthContext';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -39,6 +40,7 @@ const PRESET_TAGS = [
 ];
 
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess }) => {
+  const { isGuest, triggerAuthRequiredModal } = useAuth();
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState(selectedCity.districts[0] || 'Centre-ville');
   const [addressName, setAddressName] = useState('');
@@ -95,6 +97,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isGuest) {
+      triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
+      return;
+    }
     setIsSubmitting(true);
 
     setTimeout(() => {

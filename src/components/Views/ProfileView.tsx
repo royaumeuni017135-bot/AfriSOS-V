@@ -17,13 +17,16 @@ import {
   Plus,
   Trash2,
   RotateCcw,
-  AlertTriangle
+  AlertTriangle,
+  LogOut,
+  LogIn
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
+import { useAuth } from '../../context/AuthContext';
 
 interface ProfileViewProps {
   user: SentinelleUser;
@@ -31,6 +34,7 @@ interface ProfileViewProps {
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged }) => {
+  const { isGuest, isAuthenticated, signInWithGoogle, signOutUser, triggerAuthRequiredModal } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [appliedOfficial, setAppliedOfficial] = useState(false);
@@ -47,6 +51,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
 
   const handleAddFavorite = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isGuest) {
+      triggerAuthRequiredModal('Connectez-vous pour enregistrer des lieux favoris synchronisés.');
+      return;
+    }
     if (!favAddress) return;
 
     const updated = FavoriteRepository.add({
@@ -101,15 +109,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
 
           <div className="flex-1">
             <div className="flex items-center justify-between">
-              <h1 className="text-lg font-black text-white font-serif">{user.name}</h1>
+              <h1 className="text-lg font-black text-white font-serif">
+                {user.name}
+              </h1>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                {user.points} XP
+                {isGuest ? 'Mode Invité' : `${user.points} XP`}
               </span>
             </div>
 
             <p className="text-xs text-[#D4AF37] font-bold mt-0.5 flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{user.level} — {user.badgeTitle}</span>
+              <span>{isGuest ? 'Utilisateur non connecté' : `${user.level} — ${user.badgeTitle}`}</span>
             </p>
 
             <p className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
@@ -119,28 +129,48 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           </div>
         </div>
 
-        {/* Trust Score Gauge Bar */}
-        <div className="p-3 rounded-2xl bg-black/40 border border-gray-800 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-gray-300 flex items-center gap-1">
-              Score de Confiance Communautaire
-            </span>
-            <span className="font-black text-emerald-400 font-mono text-sm">{user.trustScore} / 100</span>
+        {/* Guest Mode Sign In Banner or Trust Score Gauge */}
+        {isGuest ? (
+          <div className="p-3.5 rounded-2xl bg-black/60 border border-[#D4AF37]/40 space-y-2">
+            <p className="text-xs text-gray-200">
+              Connectez-vous avec Google pour enregistrer vos signalements, cumuler des points et débloquer vos badges.
+            </p>
+            <button
+              onClick={signInWithGoogle}
+              className="w-full py-2.5 px-3 rounded-xl bg-white text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-100 active:scale-98 transition-all"
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+              </svg>
+              <span>Se connecter avec Google</span>
+            </button>
           </div>
+        ) : (
+          <div className="p-3 rounded-2xl bg-black/40 border border-gray-800 space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-gray-300 flex items-center gap-1">
+                Score de Confiance Communautaire
+              </span>
+              <span className="font-black text-emerald-400 font-mono text-sm">{user.trustScore} / 100</span>
+            </div>
 
-          {/* Progress bar */}
-          <div className="w-full h-2.5 rounded-full bg-gray-800 overflow-hidden p-0.5">
-            <div 
-              className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-[#D4AF37] to-emerald-400 transition-all duration-500"
-              style={{ width: `${user.trustScore}%` }}
-            />
+            {/* Progress bar */}
+            <div className="w-full h-2.5 rounded-full bg-gray-800 overflow-hidden p-0.5">
+              <div 
+                className="h-full rounded-full bg-gradient-to-r from-emerald-500 via-[#D4AF37] to-emerald-400 transition-all duration-500"
+                style={{ width: `${user.trustScore}%` }}
+              />
+            </div>
+
+            <p className="text-[10px] text-gray-400 flex items-center gap-1">
+              <Info className="w-3 h-3 text-[#D4AF37]" />
+              <span>Vos votes et signalements renforcent directement la sécurité régionale.</span>
+            </p>
           </div>
-
-          <p className="text-[10px] text-gray-400 flex items-center gap-1">
-            <Info className="w-3 h-3 text-[#D4AF37]" />
-            <span>Vos votes et signalements renforcent directement la sécurité régionale.</span>
-          </p>
-        </div>
+        )}
 
       </div>
 
@@ -227,17 +257,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
             </div>
           </div>
 
-          {/* Settings & Reset */}
+          {/* Settings & Auth Actions */}
           <div className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              Paramètres & Données Locales
+              Session & Données
             </h3>
+
+            {isAuthenticated ? (
+              <button
+                onClick={signOutUser}
+                className="w-full py-2.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+              >
+                <LogOut className="w-4 h-4 text-[#D4AF37]" />
+                <span>Se déconnecter (Retour au Mode Invité)</span>
+              </button>
+            ) : (
+              <button
+                onClick={signInWithGoogle}
+                className="w-full py-2.5 px-3 rounded-xl bg-white text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow transition-all"
+              >
+                <LogIn className="w-4 h-4 text-blue-600" />
+                <span>Se connecter avec Google</span>
+              </button>
+            )}
 
             <button
               onClick={() => setShowResetModal(true)}
-              className="w-full py-2.5 px-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-red-500/20"
+              className="w-full py-2 px-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-red-500/20"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5" />
               <span>Réinitialiser les données de démonstration</span>
             </button>
           </div>
@@ -287,7 +335,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-extrabold text-white font-serif">Lieux Favoris & Alertes</h2>
             <button
-              onClick={() => setShowAddFavModal(true)}
+              onClick={() => {
+                if (isGuest) {
+                  triggerAuthRequiredModal('Connectez-vous pour enregistrer des lieux favoris.');
+                } else {
+                  setShowAddFavModal(true);
+                }
+              }}
               className="text-xs font-bold px-2.5 py-1 rounded-xl bg-[#D4AF37] text-black flex items-center gap-1 hover:bg-[#F3C649]"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -399,7 +453,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
               </h2>
             </div>
             
-            {/* EXPLICIT DEMO BADGE AS REQUIRED BY SPEC 21 */}
             <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
               Statut de démonstration
             </span>
@@ -419,7 +472,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           </div>
 
           <button
-            onClick={() => setAppliedOfficial(true)}
+            onClick={() => {
+              if (isGuest) {
+                triggerAuthRequiredModal('Connectez-vous pour postuler comme Sentinelle Officielle.');
+              } else {
+                setAppliedOfficial(true);
+              }
+            }}
             disabled={appliedOfficial}
             className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all disabled:bg-gray-700 disabled:text-gray-400"
           >

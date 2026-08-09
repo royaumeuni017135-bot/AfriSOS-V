@@ -9,8 +9,20 @@ export interface VersionData {
 export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator) {
     const doRegister = () => {
-      navigator.serviceWorker.register('/sw.js').then((reg) => {
-        console.log('[PWA] Service Worker registered:', reg.scope);
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
+        console.log('[PWA] Service Worker registered with scope:', reg.scope);
+
+        // Listen for updates
+        reg.onupdatefound = () => {
+          const installingWorker = reg.installing;
+          if (installingWorker) {
+            installingWorker.onstatechange = () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                console.log('[PWA] New content available; please refresh.');
+              }
+            };
+          }
+        };
       }).catch((err) => {
         console.warn('[PWA] Service Worker registration failed:', err);
       });
