@@ -1,235 +1,158 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal, Globe, FileText, Cpu, Image } from 'lucide-react';
 
 interface PwaDiagnosticViewProps {
   onBack?: () => void;
 }
 
-interface DiagnosticResult {
-  title: string;
-  status: 'success' | 'warning' | 'error' | 'loading';
-  details: string;
-  raw?: any;
-}
-
 export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) => {
   const [loading, setLoading] = useState(true);
-  const [results, setResults] = useState<Record<string, DiagnosticResult>>({});
   const [copied, setCopied] = useState(false);
   const [deferredPromptState, setDeferredPromptState] = useState<any>(null);
   const [promptResult, setPromptResult] = useState<string | null>(null);
 
+  // Diagnostic states
+  const [httpsOk, setHttpsOk] = useState(false);
+  const [secureContext, setSecureContext] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState('');
+  
+  // Manifest
+  const [manifestStatus, setManifestStatus] = useState<number | null>(null);
+  const [manifestMime, setManifestMime] = useState('');
+  const [manifestText, setManifestText] = useState('');
+  const [manifestJson, setManifestJson] = useState<any>(null);
+  const [manifestUrlFinal, setManifestUrlFinal] = useState('');
+  const [manifestDomHref, setManifestDomHref] = useState('');
+
+  // Service Worker
+  const [swStatus, setSwStatus] = useState<number | null>(null);
+  const [swMime, setSwMime] = useState('');
+  const [swUrlFinal, setSwUrlFinal] = useState('');
+  const [swRegistrationsCount, setSwRegistrationsCount] = useState(0);
+  const [swScope, setSwScope] = useState('');
+  const [swActive, setSwActive] = useState(false);
+  const [swControllerUrl, setSwControllerUrl] = useState<string | null>(null);
+
+  // Icons
+  const [icon192, setIcon192] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
+  const [icon512, setIcon512] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
+  const [iconMask192, setIconMask192] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
+  const [iconMask512, setIconMask512] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
+
+  // PWA states
+  const [beforeInstallPromptReceived, setBeforeInstallPromptReceived] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+
   useEffect(() => {
-    // Listen for beforeinstallprompt globally
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPromptState(e);
+      setBeforeInstallPromptReceived(true);
     };
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
 
-    runDiagnostics();
+    runAllDiagnostics();
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
     };
   }, []);
 
-  const runDiagnostics = async () => {
+  const runAllDiagnostics = async () => {
     setLoading(true);
-    const newResults: Record<string, DiagnosticResult> = {};
 
-    // 1. Secure Context & Protocol
-    newResults['secure'] = {
-      title: 'Contexte Sécurisé & Protocole',
-      status: window.isSecureContext && location.protocol === 'https:' ? 'success' : (location.hostname === 'localhost' ? 'success' : 'warning'),
-      details: `Protocol: ${location.protocol} | isSecureContext: ${window.isSecureContext ? 'OUI' : 'NON'} | Hostname: ${location.hostname}`
-    };
+    // 1. URL & Secure Context
+    setCurrentUrl(window.location.href);
+    const isSecure = window.isSecureContext && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+    setSecureContext(window.isSecureContext);
+    setHttpsOk(isSecure);
 
-    // 2. Current URL
-    newResults['url'] = {
-      title: 'URL Actuelle',
-      status: 'success',
-      details: window.location.href
-    };
+    // 2. Display mode
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+    setIsStandalone(standalone);
 
-    // 3. Display Mode
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
-    const isFullscreen = window.matchMedia('(display-mode: fullscreen)').matches;
-    newResults['display'] = {
-      title: "Mode d'affichage PWA",
-      status: isStandalone ? 'success' : 'warning',
-      details: `Standalone (installé): ${isStandalone ? 'OUI' : 'NON'} | Fullscreen: ${isFullscreen ? 'OUI' : 'NON'}`
-    };
+    // 3. DOM Manifest link
+    const linkEl = document.querySelector('link[rel="manifest"]') as HTMLLinkElement;
+    setManifestDomHref(linkEl ? linkEl.href : 'AUCUNE BALISE MANIFEST DANS LE DOM');
 
-    // 4. Manifest Link in DOM
-    const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement;
-    if (manifestLink) {
-      newResults['dom_manifest'] = {
-        title: 'Balise <link rel="manifest"> dans le DOM',
-        status: 'success',
-        details: `href: ${manifestLink.getAttribute('href')} | Absolute URL: ${manifestLink.href}`
-      };
-    } else {
-      newResults['dom_manifest'] = {
-        title: 'Balise <link rel="manifest"> dans le DOM',
-        status: 'error',
-        details: 'Aucune balise link[rel="manifest"] trouvée dans le HTML document.'
-      };
-    }
-
-    // 5. Fetch Manifest.json
+    // 4. Fetch /manifest.json
     try {
       const res = await fetch('/manifest.json');
-      const contentType = res.headers.get('content-type') || '';
+      setManifestStatus(res.status);
+      setManifestMime(res.headers.get('content-type') || '');
+      setManifestUrlFinal(res.url);
       const text = await res.text();
-      let isValidJson = false;
-      let manifestData: any = null;
-      try {
-        manifestData = JSON.parse(text);
-        isValidJson = true;
-      } catch (e) {
-        isValidJson = false;
-      }
+      setManifestText(text);
 
       const isHtml = text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html');
-
-      if (res.ok && isValidJson && !isHtml) {
-        newResults['fetch_manifest'] = {
-          title: 'Test Fetch /manifest.json',
-          status: 'success',
-          details: `Status: ${res.status} | Content-Type: ${contentType} | Size: ${text.length} octets | Valid JSON: OUI\nName: ${manifestData.name} | Short: ${manifestData.short_name} | Start_url: ${manifestData.start_url} | Scope: ${manifestData.scope} | Display: ${manifestData.display} | Icons count: ${manifestData.icons?.length || 0}`,
-          raw: manifestData
-        };
-      } else if (isHtml) {
-        newResults['fetch_manifest'] = {
-          title: 'Test Fetch /manifest.json',
-          status: 'error',
-          details: `❌ MANIFEST RÉELLEMENT SERVI COMME HTML (SPA fallback intercepté). Status: ${res.status} | Content-Type: ${contentType}`
-        };
+      if (res.ok && !isHtml) {
+        try {
+          const parsed = JSON.parse(text);
+          setManifestJson(parsed);
+        } catch (e) {
+          setManifestJson({ error: 'JSON parse error' });
+        }
       } else {
-        newResults['fetch_manifest'] = {
-          title: 'Test Fetch /manifest.json',
-          status: 'error',
-          details: `Erreur HTTP ${res.status} ou JSON invalide. Content-Type: ${contentType}`
-        };
+        setManifestJson({ error: isHtml ? 'SERVI COMME HTML (SPA FALLBACK)' : `HTTP ${res.status}` });
       }
     } catch (err: any) {
-      newResults['fetch_manifest'] = {
-        title: 'Test Fetch /manifest.json',
-        status: 'error',
-        details: `Exception réseau: ${err.message}`
-      };
+      setManifestStatus(0);
+      setManifestMime('Erreur réseau');
+      setManifestJson({ error: err.message });
     }
 
-    // 6. Fetch sw.js
+    // 5. Fetch /sw.js
     try {
       const res = await fetch('/sw.js');
-      const contentType = res.headers.get('content-type') || '';
-      const text = await res.text();
-      const isHtml = text.trim().toLowerCase().startsWith('<!doctype') || text.trim().toLowerCase().startsWith('<html');
-
-      if (res.ok && !isHtml && (contentType.includes('javascript') || text.includes('addEventListener') || text.includes('install'))) {
-        newResults['fetch_sw'] = {
-          title: 'Test Fetch /sw.js',
-          status: 'success',
-          details: `Status: ${res.status} | Content-Type: ${contentType} | Size: ${text.length} octets | Contient du JS valide: OUI`
-        };
-      } else if (isHtml) {
-        newResults['fetch_sw'] = {
-          title: 'Test Fetch /sw.js',
-          status: 'error',
-          details: `❌ SW.JS RENVOIE DU HTML (SPA fallback intercepté). Status: ${res.status} | Content-Type: ${contentType}`
-        };
-      } else {
-        newResults['fetch_sw'] = {
-          title: 'Test Fetch /sw.js',
-          status: 'warning',
-          details: `Status: ${res.status} | Content-Type: ${contentType} | Size: ${text.length} octets`
-        };
-      }
+      setSwStatus(res.status);
+      setSwMime(res.headers.get('content-type') || '');
+      setSwUrlFinal(res.url);
     } catch (err: any) {
-      newResults['fetch_sw'] = {
-        title: 'Test Fetch /sw.js',
-        status: 'error',
-        details: `Exception réseau: ${err.message}`
-      };
+      setSwStatus(0);
+      setSwMime('Erreur réseau');
     }
 
-    // 7. Service Worker Registration & Controller Status
+    // 6. Service Worker status & controller
     if ('serviceWorker' in navigator) {
       try {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        const controller = navigator.serviceWorker.controller;
-        
-        let regDetails = `Enregistrements actifs: ${registrations.length}\n`;
-        registrations.forEach((reg, i) => {
-          regDetails += `[#${i+1}] scope: ${reg.scope} | active: ${!!reg.active} | waiting: ${!!reg.waiting} | installing: ${!!reg.installing}\n`;
-        });
-
-        regDetails += `Controller actuel: ${controller ? controller.scriptURL : 'AUCUN (La page actuelle n\'est pas contrôlée par le SW)'}`;
-
-        newResults['sw_reg'] = {
-          title: 'Service Worker & Controller (navigator.serviceWorker)',
-          status: registrations.length > 0 && controller ? 'success' : 'warning',
-          details: regDetails
-        };
-      } catch (err: any) {
-        newResults['sw_reg'] = {
-          title: 'Service Worker & Controller',
-          status: 'error',
-          details: `Erreur d'inspection: ${err.message}`
-        };
+        const regs = await navigator.serviceWorker.getRegistrations();
+        setSwRegistrationsCount(regs.length);
+        if (regs.length > 0) {
+          setSwScope(regs[0].scope);
+          setSwActive(!!regs[0].active);
+        }
+        if (navigator.serviceWorker.controller) {
+          setSwControllerUrl(navigator.serviceWorker.controller.scriptURL);
+        } else {
+          setSwControllerUrl(null);
+        }
+      } catch (e) {
+        setSwRegistrationsCount(0);
       }
-    } else {
-      newResults['sw_reg'] = {
-        title: 'Service Worker & Controller',
-        status: 'error',
-        details: 'navigator.serviceWorker non supporté par ce navigateur.'
-      };
     }
 
-    // 8. Test Icons Fetch
-    const iconPaths = [
-      '/icons/icon-192.png',
-      '/icons/icon-512.png',
-      '/icons/icon-maskable-192.png',
-      '/icons/icon-maskable-512.png'
-    ];
-
-    let iconReport = '';
-    let allIconsOk = true;
-    for (const path of iconPaths) {
+    // 7. Icons fetch test
+    const testIcon = async (path: string) => {
       try {
         const res = await fetch(path);
         const ctype = res.headers.get('content-type') || '';
         const len = res.headers.get('content-length') || 'inconnu';
         const isHtml = ctype.includes('html');
-        if (res.ok && !isHtml) {
-          iconReport += `✅ ${path} -> Status ${res.status}, Type: ${ctype}, Size: ${len}\n`;
-        } else {
-          allIconsOk = false;
-          iconReport += `❌ ${path} -> Status ${res.status}, Type: ${ctype} ${isHtml ? '(EST DU HTML!)' : ''}\n`;
-        }
-      } catch (e: any) {
-        allIconsOk = false;
-        iconReport += `❌ ${path} -> Erreur: ${e.message}\n`;
+        return {
+          ok: res.ok && !isHtml && ctype.includes('image'),
+          status: res.status,
+          mime: ctype,
+          size: len !== 'inconnu' ? `${Math.round(Number(len) / 1024)} KB` : 'Inconnu'
+        };
+      } catch (e) {
+        return { ok: false, status: 0, mime: 'Erreur', size: '0' };
       }
-    }
-
-    newResults['icons'] = {
-      title: 'Vérification des Icônes PWA',
-      status: allIconsOk ? 'success' : 'error',
-      details: iconReport.trim()
     };
 
-    // 9. beforeinstallprompt status
-    newResults['prompt_event'] = {
-      title: 'Événement beforeinstallprompt',
-      status: deferredPromptState ? 'success' : 'warning',
-      details: deferredPromptState 
-        ? '✅ BEFOREINSTALLPROMPT REÇU (Chrome propose l\'installation !)' 
-        : '⚠️ BEFOREINSTALLPROMPT NON REÇU (Chrome n\'a pas encore émis l\'événement dans cette session ou l\'app est déjà installée).'
-    };
+    setIcon192(await testIcon('/icons/icon-192.png'));
+    setIcon512(await testIcon('/icons/icon-512.png'));
+    setIconMask192(await testIcon('/icons/icon-maskable-192.png'));
+    setIconMask512(await testIcon('/icons/icon-maskable-512.png'));
 
     setLoading(false);
   };
@@ -238,38 +161,58 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
     if (deferredPromptState) {
       try {
         deferredPromptState.prompt();
-        const choiceResult = await deferredPromptState.userChoice;
-        setPromptResult(`Résultat du choix utilisateur : ${choiceResult.outcome}`);
-        if (choiceResult.outcome === 'accepted') {
+        const choice = await deferredPromptState.userChoice;
+        setPromptResult(`Choix utilisateur : ${choice.outcome}`);
+        if (choice.outcome === 'accepted') {
           setDeferredPromptState(null);
         }
       } catch (e: any) {
-        setPromptResult(`Erreur lors du prompt() : ${e.message}`);
+        setPromptResult(`Erreur prompt() : ${e.message}`);
       }
     } else {
-      setPromptResult('Aucun événement beforeinstallprompt en mémoire pour déclencher prompt().');
+      setPromptResult('Aucun événement beforeinstallprompt en mémoire.');
     }
   };
 
   const copyFullReport = () => {
-    let reportText = `========== AFRISOS PWA DIAGNOSTIC REPORT ==========\n`;
-    reportText += `Timestamp: ${new Date().toISOString()}\n`;
-    reportText += `URL: ${window.location.href}\n\n`;
+    const report = `========== AFRISOS PWA DIAGNOSTIC REPORT ==========
+URL : ${currentUrl}
+HTTPS : ${httpsOk ? 'OUI' : 'NON'} (SecureContext: ${secureContext})
+Manifest DOM : ${manifestDomHref}
+Manifest Status : ${manifestStatus}
+Manifest MIME : ${manifestMime}
+Manifest URL : ${manifestUrlFinal}
+Manifest Name : ${manifestJson?.name || 'N/A'}
+Manifest Short Name : ${manifestJson?.short_name || 'N/A'}
+Manifest Start URL : ${manifestJson?.start_url || 'N/A'}
+Manifest Scope : ${manifestJson?.scope || 'N/A'}
+Manifest Display : ${manifestJson?.display || 'N/A'}
 
-    Object.entries(results).forEach(([key, val]) => {
-      const res = val as DiagnosticResult;
-      reportText += `[${res.title}] - Statut: ${res.status.toUpperCase()}\n`;
-      reportText += `${res.details}\n\n`;
-    });
+SW Status : ${swStatus}
+SW MIME : ${swMime}
+SW URL : ${swUrlFinal}
+SW Enregistrements : ${swRegistrationsCount}
+SW Scope : ${swScope || 'Aucun'}
+SW Actif : ${swActive ? 'OUI' : 'NON'}
+SW Controller : ${swControllerUrl || 'AUCUN'}
 
-    reportText += `beforeinstallprompt disponible: ${deferredPromptState ? 'OUI' : 'NON'}\n`;
-    reportText += `===================================================\n`;
+Icon 192 : ${icon192.ok ? 'OK' : 'ERREUR'} (Status ${icon192.status}, ${icon192.mime})
+Icon 512 : ${icon512.ok ? 'OK' : 'ERREUR'} (Status ${icon512.status}, ${icon512.mime})
+Maskable 192 : ${iconMask192.ok ? 'OK' : 'ERREUR'} (Status ${iconMask192.status}, ${iconMask192.mime})
+Maskable 512 : ${iconMask512.ok ? 'OK' : 'ERREUR'} (Status ${iconMask512.status}, ${iconMask512.mime})
 
-    navigator.clipboard.writeText(reportText).then(() => {
+beforeinstallprompt reçu : ${beforeInstallPromptReceived ? 'OUI' : 'NON'}
+Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
+===================================================`;
+
+    navigator.clipboard.writeText(report).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
     });
   };
+
+  const isManifestValid = manifestStatus === 200 && manifestMime.includes('json') && manifestJson && !manifestJson.error;
+  const isSwValid = swStatus === 200 && (swMime.includes('javascript') || swMime.includes('text'));
 
   return (
     <div className="fixed inset-0 z-50 bg-[#04060B] text-white flex flex-col overflow-hidden font-sans">
@@ -285,14 +228,14 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
               Diagnostic PWA AfriSOS
             </h1>
             <p className="text-[10px] text-[#D4AF37] font-mono">
-              Analyse d'installabilité Chrome Android & Vercel
+              Contrôle réel Chrome Android & Vercel
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
-            onClick={runDiagnostics}
+            onClick={runAllDiagnostics}
             disabled={loading}
             className="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-bold flex items-center gap-1.5 transition-all"
           >
@@ -312,97 +255,185 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
         </div>
       </header>
 
-      {/* Main Diagnostic Body */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-4xl mx-auto w-full">
+      {/* Content */}
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full">
         
-        {/* Action Bar */}
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg">
-          <div className="space-y-1 text-center sm:text-left">
-            <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2 justify-center sm:justify-start">
+        {/* Top Control Action Card */}
+        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-[#D4AF37]/30 space-y-3 shadow-xl">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-black uppercase font-serif text-[#D4AF37] flex items-center gap-2">
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
-              <span>Outils de Test Interactifs</span>
-            </h3>
-            <p className="text-[11px] text-gray-400">
-              Testez directement le déclencheur d'installation natif si Chrome a émis l'événement.
-            </p>
+              <span>Console d'Installation Native</span>
+            </span>
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${
+              isStandalone ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+            }`}>
+              {isStandalone ? 'Mode Standalone (Installé)' : 'Mode Navigateur Web'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 gap-2">
             <button
               onClick={triggerInstallPrompt}
               disabled={!deferredPromptState}
-              className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all ${
+              className={`py-3 px-3 rounded-xl font-mono font-extrabold text-xs flex items-center justify-center gap-1.5 shadow transition-all ${
                 deferredPromptState 
-                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black hover:brightness-110' 
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black hover:brightness-110 active:scale-95' 
                   : 'bg-gray-800 text-gray-500 cursor-not-allowed'
               }`}
             >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>{deferredPromptState ? 'Tester prompt() Installation' : 'Prompt indisponible'}</span>
+              <Smartphone className="w-4 h-4" />
+              <span>{deferredPromptState ? 'INSTALLER AFRISOS' : 'Prompt Indisponible'}</span>
             </button>
 
             <button
               onClick={copyFullReport}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-white border border-gray-700 font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all"
+              className="py-3 px-3 rounded-xl bg-gray-900 hover:bg-gray-800 text-white border border-gray-700 font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
             >
-              <Copy className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Copy className="w-4 h-4 text-[#D4AF37]" />
               <span>{copied ? 'Rapport Copié !' : 'Copier Rapport'}</span>
             </button>
           </div>
+
+          {promptResult && (
+            <div className="p-2.5 rounded-xl bg-black/60 border border-[#D4AF37]/40 text-xs font-mono text-[#D4AF37]">
+              {promptResult}
+            </div>
+          )}
         </div>
 
-        {promptResult && (
-          <div className="p-3 rounded-xl bg-[#1c160b] border border-[#D4AF37] text-xs font-mono text-[#D4AF37]">
-            {promptResult}
-          </div>
-        )}
-
-        {/* Results Grid */}
         {loading ? (
           <div className="py-20 text-center space-y-3">
             <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs text-gray-400 font-mono">Exécution des tests de diagnostic PWA...</p>
+            <p className="text-xs text-gray-400 font-mono">Chargement du diagnostic PWA...</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {Object.entries(results).map(([key, val]) => {
-              const res = val as DiagnosticResult;
-              return (
-              <div 
-                key={key}
-                className={`p-4 rounded-2xl bg-[#0B0F18] border transition-all space-y-2 ${
-                  res.status === 'success' ? 'border-emerald-500/40 bg-emerald-950/10' :
-                  res.status === 'error' ? 'border-red-500/60 bg-red-950/20 shadow-[0_0_15px_rgba(239,68,68,0.2)]' :
-                  'border-amber-500/40 bg-amber-950/10'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-xs text-white uppercase font-serif tracking-wide flex items-center gap-2">
-                    {res.status === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
-                    {res.status === 'error' && <X className="w-4 h-4 text-red-400 shrink-0" />}
-                    {res.status === 'warning' && <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
-                    <span>{res.title}</span>
-                  </span>
-
-                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase ${
-                    res.status === 'success' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-                    res.status === 'error' ? 'bg-red-500/20 text-red-400 border border-red-500/30' :
-                    'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                  }`}>
-                    {res.status.toUpperCase()}
-                  </span>
-                </div>
-
-                <pre className="text-[11px] font-mono text-gray-300 bg-black/60 p-3 rounded-xl border border-gray-800 overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                  {res.details}
-                </pre>
+          <div className="space-y-3 text-xs font-mono">
+            
+            {/* 1. SECURE CONTEXT & HTTPS */}
+            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                  <span>HTTPS & Contexte Sécurisé</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${httpsOk ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                  {httpsOk ? '🟢 OK' : '🔴 ERREUR'}
+                </span>
               </div>
-            );})}
+              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
+                <p>• URL Actuelle : <strong className="text-white">{currentUrl}</strong></p>
+                <p>• isSecureContext : <strong className={secureContext ? 'text-emerald-400' : 'text-red-400'}>{secureContext ? 'OUI' : 'NON'}</strong></p>
+              </div>
+            </div>
+
+            {/* 2. MANIFEST DIAGNOSTIC */}
+            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <FileText className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Manifest.json (/manifest.json)</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isManifestValid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                  {isManifestValid ? '🟢 OK' : '🔴 ERREUR'}
+                </span>
+              </div>
+              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={manifestStatus === 200 ? 'text-emerald-400' : 'text-red-400'}>{manifestStatus || 'N/A'}</strong></p>
+                <p>• Content-Type (MIME) : <strong className={manifestMime.includes('json') ? 'text-emerald-400' : 'text-red-400'}>{manifestMime || 'N/A'}</strong></p>
+                <p>• URL Finale : <strong className="text-gray-200">{manifestUrlFinal}</strong></p>
+                {manifestJson && !manifestJson.error ? (
+                  <div className="mt-2 pt-2 border-t border-gray-800 space-y-0.5 text-[10px]">
+                    <p>• name : <span className="text-[#D4AF37] font-bold">{manifestJson.name}</span></p>
+                    <p>• short_name : <span className="text-[#D4AF37] font-bold">{manifestJson.short_name}</span></p>
+                    <p>• start_url : <span className="text-white">{manifestJson.start_url}</span></p>
+                    <p>• scope : <span className="text-white">{manifestJson.scope}</span></p>
+                    <p>• display : <span className="text-white">{manifestJson.display}</span></p>
+                    <p>• background_color : <span className="text-white">{manifestJson.background_color}</span></p>
+                    <p>• theme_color : <span className="text-white">{manifestJson.theme_color}</span></p>
+                    <p>• Nombre d'icônes : <span className="text-emerald-400 font-bold">{manifestJson.icons?.length || 0}</span></p>
+                  </div>
+                ) : (
+                  <p className="text-red-400 font-bold mt-1">⚠️ Erreur manifest JSON : {manifestJson?.error || manifestText.substring(0, 80)}</p>
+                )}
+              </div>
+            </div>
+
+            {/* 3. SERVICE WORKER DIAGNOSTIC */}
+            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <Cpu className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Service Worker (/sw.js)</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isSwValid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                  {isSwValid ? '🟢 OK' : '🔴 ERREUR'}
+                </span>
+              </div>
+              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={swStatus === 200 ? 'text-emerald-400' : 'text-red-400'}>{swStatus || 'N/A'}</strong></p>
+                <p>• Content-Type (MIME) : <strong className={swMime.includes('javascript') ? 'text-emerald-400' : 'text-red-400'}>{swMime || 'N/A'}</strong></p>
+                <p>• URL Finale : <strong className="text-gray-200">{swUrlFinal}</strong></p>
+                <p>• Enregistré : <strong className={swRegistrationsCount > 0 ? 'text-emerald-400' : 'text-red-400'}>{swRegistrationsCount > 0 ? `OUI (${swRegistrationsCount})` : 'NON'}</strong></p>
+                <p>• Scope : <strong className="text-white">{swScope || 'Aucun'}</strong></p>
+                <p>• Actif : <strong className={swActive ? 'text-emerald-400' : 'text-amber-400'}>{swActive ? 'OUI' : 'NON'}</strong></p>
+                <p>• Controller : <strong className={swControllerUrl ? 'text-emerald-400' : 'text-red-400'}>{swControllerUrl ? swControllerUrl : '🔴 AUCUN (Page non contrôlée)'}</strong></p>
+              </div>
+            </div>
+
+            {/* 4. ICONS DIAGNOSTIC */}
+            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <Image className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Icônes PWA (Fetch Réel)</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                  {(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? '🟢 OK' : '🔴 ERREUR'}
+                </span>
+              </div>
+              <div className="text-[11px] text-gray-300 space-y-1.5 bg-black/50 p-2 rounded-xl">
+                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+                  <span>/icons/icon-192.png</span>
+                  <span className={icon192.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{icon192.ok ? `OK (${icon192.size})` : `Erreur (${icon192.status})`}</span>
+                </div>
+                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+                  <span>/icons/icon-512.png</span>
+                  <span className={icon512.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{icon512.ok ? `OK (${icon512.size})` : `Erreur (${icon512.status})`}</span>
+                </div>
+                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+                  <span>/icons/icon-maskable-192.png</span>
+                  <span className={iconMask192.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{iconMask192.ok ? `OK (${iconMask192.size})` : `Erreur (${iconMask192.status})`}</span>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span>/icons/icon-maskable-512.png</span>
+                  <span className={iconMask512.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{iconMask512.ok ? `OK (${iconMask512.size})` : `Erreur (${iconMask512.status})`}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 5. CHROME PROMPT & STANDALONE */}
+            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <Smartphone className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Événement Chrome beforeinstallprompt</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${beforeInstallPromptReceived ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                  {beforeInstallPromptReceived ? '🟢 REÇU' : '🟠 NON REÇU'}
+                </span>
+              </div>
+              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
+                <p>• État beforeinstallprompt : <strong className={beforeInstallPromptReceived ? 'text-emerald-400' : 'text-amber-400'}>{beforeInstallPromptReceived ? 'REÇU (Chrome autorise l\'installation)' : 'NON REÇU (Chrome n\'a pas émis l\'événement)'}</strong></p>
+                <p className="text-[10px] text-gray-400 mt-1">Note : Si l'application est déjà installée ou ouverte dans certains conteneurs tiers, Chrome ne déclenche pas cet événement.</p>
+              </div>
+            </div>
+
           </div>
         )}
 
         <div className="text-center pt-4 pb-8 text-[11px] text-gray-500 font-mono">
-          AfriSOS Diagnostic PWA • Conforme aux exigences d'installabilité W3C & Chromium
+          AfriSOS Diagnostic PWA • Mobile-First Diagnostic Suite
         </div>
 
       </main>
