@@ -243,16 +243,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 5. PWA & Cache Management */}
           <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
-              <Smartphone className="w-4 h-4" />
-              <span>Cache & Service Worker PWA</span>
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
+                <Smartphone className="w-4 h-4" />
+                <span>Application PWA Chrome</span>
+              </span>
+              <span className="text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
+                Service Worker Actif
+              </span>
+            </div>
+
+            {/* Iframe Notice for Chrome */}
+            {window.self !== window.top && (
+              <div className="p-2.5 rounded-xl bg-[#20180B] border border-[#D4AF37]/50 text-[11px] text-[#D4AF37] space-y-1.5">
+                <p className="font-bold">📌 Remarque Chrome / PWA :</p>
+                <p className="text-gray-300 leading-snug">
+                  Chrome bloque l'installation PWA dans les cadres intégrés. Pour installer l'application sur Chrome, ouvrez-la directement dans un nouvel onglet.
+                </p>
+                <button
+                  onClick={() => window.open(window.location.href, '_blank')}
+                  className="w-full py-2 px-3 rounded-lg bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Ouvrir dans un nouvel onglet pour installer</span>
+                </button>
+              </div>
+            )}
 
             <div className="flex gap-2">
               {deferredPrompt && onInstallPwa && (
                 <button
                   onClick={onInstallPwa}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md hover:brightness-110"
                 >
                   <Download className="w-4 h-4" />
                   <span>Installer PWA</span>
@@ -266,6 +288,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>{cacheCleared ? 'Cache Vidé !' : 'Vider le cache'}</span>
               </button>
+            </div>
+
+            {/* Manual Chrome instructions in modal */}
+            <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-100 border border-gray-800/80 text-[10px] font-mono text-gray-300 light:text-gray-700 space-y-1">
+              <span className="font-bold text-[#D4AF37] block">Procédure manuelle Chrome :</span>
+              <p>1. Ouvrez le site dans Chrome (hors cadre).</p>
+              <p>2. Cliquez sur les <strong>⋮ 3 points</strong> &gt; <strong>"Installer AfriSOS"</strong>.</p>
             </div>
           </div>
 

@@ -15,6 +15,7 @@ import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SplashScreen } from './components/SplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
@@ -169,6 +170,12 @@ function MainAppContent() {
 
       {/* Offline Status Indicator */}
       <OfflineBanner />
+
+      {/* PWA Direct Installation Banner */}
+      <PwaInstallBanner 
+        deferredPrompt={deferredPrompt} 
+        onInstall={handleInstallPwa} 
+      />
 
       {/* PWA Version Update Banner */}
       {updateAvailable && (

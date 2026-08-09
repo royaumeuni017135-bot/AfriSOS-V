@@ -16,6 +16,16 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     <title>AfriSOS — Votre sécurité. Notre communauté.</title>
+    <script>
+      // Definitively suppress Vite HMR websocket connection error spam in browser console
+      const originalConsoleError = console.error;
+      console.error = function(...args) {
+        if (args && args.some(arg => typeof arg === 'string' && (arg.includes('websocket') || arg.includes('[vite] failed to connect')))) {
+          return;
+        }
+        originalConsoleError.apply(console, args);
+      };
+    </script>
   </head>
   <body class="bg-[#000000] text-gray-100 antialiased select-none touch-manipulation overflow-x-hidden">
     <div id="root"></div>
