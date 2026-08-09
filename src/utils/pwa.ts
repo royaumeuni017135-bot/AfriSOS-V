@@ -8,24 +8,35 @@ export interface VersionData {
 
 export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator) {
-    const doRegister = () => {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((reg) => {
-        console.log('[PWA] Service Worker registered with scope:', reg.scope);
+    const doRegister = async () => {
+      try {
+        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        console.log('[PWA] Service Worker registered successfully with scope:', reg.scope);
+
+        if (navigator.serviceWorker.controller) {
+          console.log('[PWA] Page is actively controlled by Service Worker.');
+        } else {
+          console.log('[PWA] Service Worker registered, waiting for controller take-over.');
+        }
 
         // Listen for updates
         reg.onupdatefound = () => {
           const installingWorker = reg.installing;
           if (installingWorker) {
             installingWorker.onstatechange = () => {
-              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                console.log('[PWA] New content available; please refresh.');
+              if (installingWorker.state === 'installed') {
+                if (navigator.serviceWorker.controller) {
+                  console.log('[PWA] New content available; please refresh.');
+                } else {
+                  console.log('[PWA] Content is cached for offline use.');
+                }
               }
             };
           }
         };
-      }).catch((err) => {
-        console.warn('[PWA] Service Worker registration failed:', err);
-      });
+      } catch (err) {
+        console.error('[PWA] Service Worker registration failed with error:', err);
+      }
     };
 
     if (document.readyState === 'complete') {
@@ -33,6 +44,8 @@ export function registerServiceWorker(): void {
     } else {
       window.addEventListener('load', doRegister);
     }
+  } else {
+    console.warn('[PWA] Service Workers are not supported in this browser environment.');
   }
 }
 
