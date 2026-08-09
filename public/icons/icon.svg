@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="100" fill="#0B0F17"/>
+  <path d="M256 60 L420 130 V250 C420 350 340 430 256 460 C172 430 92 350 92 250 V130 Z" fill="#161F30" stroke="#D4AF37" stroke-width="16"/>
+  <circle cx="256" cy="240" r="80" fill="none" stroke="#D4AF37" stroke-width="12" stroke-dasharray="12 8"/>
+  <path d="M256 180 L256 260 M256 300 L256 304" stroke="#F3C649" stroke-width="20" stroke-linecap="round"/>
+  <text x="256" y="400" font-family="Arial, sans-serif" font-weight="900" font-size="42" fill="#D4AF37" text-anchor="middle" letter-spacing="4">AFRISOS</text>
+</svg>

@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #000000;
+  --card: #141414;
+  --card-border: rgba(197, 160, 89, 0.25);
+  --gold: #C5A059;
+  --gold-bright: #D4AF37;
+  --gold-muted: rgba(197, 160, 89, 0.2);
+  --accent-red: #FF3B30;
+  --accent-green: #34C759;
+  --accent-orange: #FF9500;
+  --text-primary: #FFFFFF;
+  --text-secondary: #A0A0A0;
+}
+
+body {
+  background-color: #000000;
+  color: #FFFFFF;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom scrollbars for clean luxury feel */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: #0a0a0a;
+}
+::-webkit-scrollbar-thumb {
+  background: #C5A059;
+  border-radius: 4px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Glass & Luxury Glow Utilities */
+.luxury-card {
+  background: linear-gradient(135deg, #141414 0%, #1a1a1a 100%);
+  border: 1px solid rgba(197, 160, 89, 0.25);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8), 0 0 15px -5px rgba(197, 160, 89, 0.15);
+}
+
+.luxury-glow-gold {
+  box-shadow: 0 0 20px rgba(197, 160, 89, 0.35);
+}
+
+.luxury-glow-red {
+  box-shadow: 0 0 20px rgba(255, 59, 48, 0.45);
+}
