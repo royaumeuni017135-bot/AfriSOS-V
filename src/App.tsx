@@ -10,6 +10,7 @@ import { InboxView } from './components/Views/InboxView';
 import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
+import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -161,6 +162,13 @@ function MainAppContent() {
       
       {/* App Launch Splash Screen */}
       <SplashScreen />
+
+      {/* PWA DIAGNOSTIC VIEW ROUTE */}
+      {window.location.pathname === '/pwa-diagnostic' && (
+        <PwaDiagnosticView onBack={() => {
+          window.location.href = '/';
+        }} />
+      )}
 
       {/* Onboarding Screen (Welcome + Choice: Google vs Guest) */}
       <OnboardingScreen />

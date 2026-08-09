@@ -17,7 +17,8 @@ import {
   Globe, 
   Smartphone,
   CheckCircle2,
-  Sliders
+  Sliders,
+  Terminal
 } from 'lucide-react';
 
 interface SettingsModalProps {
@@ -296,6 +297,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p>1. Ouvrez le site dans Chrome (hors cadre).</p>
               <p>2. Cliquez sur les <strong>⋮ 3 points</strong> &gt; <strong>"Installer AfriSOS"</strong>.</p>
             </div>
+
+            <button
+              onClick={() => {
+                window.location.href = '/pwa-diagnostic';
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-gray-900 border border-gray-700 text-[#D4AF37] font-mono font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-black transition-all shadow"
+            >
+              <Terminal className="w-4 h-4 text-[#D4AF37]" />
+              <span>Ouvrir l'Outil de Diagnostic PWA (/pwa-diagnostic)</span>
+            </button>
           </div>
 
         </div>
