@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240" width="100%" height="100%">
+  <defs>
+    <linearGradient id="goldGradFull" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="40%" stop-color="#D4AF37"/>
+      <stop offset="80%" stop-color="#AA7C11"/>
+      <stop offset="100%" stop-color="#F3C649"/>
+    </linearGradient>
+
+    <radialGradient id="alertGlowFull" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Symbol Group (Left) -->
+  <g transform="translate(20, 20) scale(0.39)">
+    <!-- Shield Outline -->
+    <path d="M 256 64 C 340 64 400 90 400 180 C 400 310 300 400 256 438 C 212 400 112 310 112 180 C 112 90 172 64 256 64 Z" 
+          fill="#111622" 
+          stroke="url(#goldGradFull)" 
+          stroke-width="14" 
+          stroke-linejoin="round"/>
+
+    <!-- Africa Map Silhouette -->
+    <path d="M 230 135 C 245 132, 275 130, 295 142 C 305 150, 318 165, 310 180 C 305 190, 290 195, 295 208 C 300 220, 285 240, 275 255 C 268 268, 260 282, 256 295 C 252 282, 245 268, 240 255 C 235 240, 222 230, 212 215 C 202 200, 195 185, 200 170 C 205 155, 218 140, 230 135 Z" 
+          fill="url(#goldGradFull)"/>
+
+    <!-- Madagascar -->
+    <path d="M 315 235 C 318 230, 322 245, 318 255 C 315 260, 312 245, 315 235 Z" fill="url(#goldGradFull)"/>
+
+    <!-- Beacon Center -->
+    <circle cx="240" cy="195" r="28" fill="url(#alertGlowFull)"/>
+    <circle cx="240" cy="195" r="9" fill="#FFFFFF"/>
+    <circle cx="240" cy="195" r="4" fill="#D4AF37"/>
+  </g>
+
+  <!-- Typography Group (Right) -->
+  <g transform="translate(220, 135)">
+    <!-- Main Title "AFRISOS" -->
+    <text font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="76" letter-spacing="4" fill="#FFFFFF">
+      AFRI<tspan fill="url(#goldGradFull)">SOS</tspan>
+    </text>
+    
+    <!-- Tagline -->
+    <text y="36" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18" letter-spacing="3" fill="#D4AF37" opacity="0.9">
+      VOTRE SÉCURITÉ. NOTRE COMMUNAUTÉ.
+    </text>
+  </g>
+</svg>

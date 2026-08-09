@@ -14,6 +14,7 @@ import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { OfflineBanner } from './components/OfflineBanner';
+import { SplashScreen } from './components/SplashScreen';
 
 import { 
   Incident, 
@@ -61,6 +62,13 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [updateAvailable, setUpdateAvailable] = useState<VersionData | null>(null);
 
+  const refreshAppData = () => {
+    setIncidents(getStoredIncidents());
+    setUser(getStoredUser());
+    const notifs = getStoredNotifications();
+    setUnreadNotifsCount(notifs.filter(n => !n.read).length);
+  };
+
   // Load initial data & PWA handlers
   useEffect(() => {
     // 1. Sync theme class on HTML element
@@ -75,8 +83,7 @@ export default function App() {
     saveTheme(theme);
 
     // 2. Load incidents & user
-    setIncidents(getStoredIncidents());
-    setUser(getStoredUser());
+    refreshAppData();
 
     // 3. Register SW
     registerServiceWorker();
@@ -100,9 +107,11 @@ export default function App() {
 
   // Handle Voting
   const handleVoteIncident = (incidentId: string, voteType: 'confirm' | 'contest') => {
-    const updated = voteIncident(incidentId, voteType);
-    setIncidents(updated);
+    const res = voteIncident(incidentId, voteType);
+    setIncidents(res.incidents);
     setUser(getStoredUser());
+    const notifs = getStoredNotifications();
+    setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
 
   // Toggle Theme
@@ -123,6 +132,9 @@ export default function App() {
       theme === 'dark' ? 'bg-[#0B0F17] text-gray-100' : 'bg-[#FBF9F5] text-gray-900'
     }`}>
       
+      {/* App Launch Splash Screen */}
+      <SplashScreen />
+
       {/* Offline Status Indicator */}
       <OfflineBanner />
 
@@ -155,7 +167,10 @@ export default function App() {
           
           {/* Secondary Views Overlays */}
           {secondaryView === 'inbox' ? (
-            <InboxView onBack={() => setSecondaryView('none')} />
+            <InboxView onBack={() => {
+              setSecondaryView('none');
+              refreshAppData();
+            }} />
           ) : secondaryView === 'explore' ? (
             <ExploreView
               selectedCity={selectedCity}
@@ -199,8 +214,7 @@ export default function App() {
                 <ReportView
                   selectedCity={selectedCity}
                   onReportSuccess={() => {
-                    setIncidents(getStoredIncidents());
-                    setUser(getStoredUser());
+                    refreshAppData();
                     setActiveTab('home');
                   }}
                 />
@@ -211,7 +225,7 @@ export default function App() {
               )}
 
               {activeTab === 'profile' && (
-                <ProfileView user={user} />
+                <ProfileView user={user} onUserDataChanged={refreshAppData} />
               )}
             </>
           )}
@@ -224,6 +238,7 @@ export default function App() {
           onTabChange={(tab) => {
             setSecondaryView('none');
             setActiveTab(tab);
+            refreshAppData();
           }}
           unreadAlertsCount={unreadNotifsCount}
         />

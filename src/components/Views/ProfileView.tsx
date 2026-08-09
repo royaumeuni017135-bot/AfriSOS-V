@@ -12,23 +12,71 @@ import {
   ShieldAlert, 
   Flame, 
   Sparkles,
-  Info
+  Info,
+  Heart,
+  Plus,
+  Trash2,
+  RotateCcw,
+  AlertTriangle
 } from 'lucide-react';
-import { SentinelleUser, Badge, Incident } from '../../types';
+import { SentinelleUser, Badge, Incident, FavoritePlace } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
-import { getStoredIncidents, formatTimeAgo } from '../../utils/storage';
+import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
+import { FavoriteRepository } from '../../repositories/FavoriteRepository';
+import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 
 interface ProfileViewProps {
   user: SentinelleUser;
+  onUserDataChanged?: () => void;
 }
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'leaderboard' | 'official'>('overview');
+export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged }) => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
-  const [showApplyModal, setShowApplyModal] = useState(false);
   const [appliedOfficial, setAppliedOfficial] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [favorites, setFavorites] = useState<FavoritePlace[]>(FavoriteRepository.getAll());
+
+  // Favorites Form State
+  const [showAddFavModal, setShowAddFavModal] = useState(false);
+  const [favLabel, setFavLabel] = useState<'Maison' | 'Travail' | 'École' | 'Famille' | 'Autre'>('Maison');
+  const [favCustomName, setFavCustomName] = useState('');
+  const [favAddress, setFavAddress] = useState('');
 
   const myIncidents = getStoredIncidents().filter(i => i.authorName === user.name);
+
+  const handleAddFavorite = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!favAddress) return;
+
+    const updated = FavoriteRepository.add({
+      label: favLabel,
+      customName: favCustomName || undefined,
+      address: favAddress,
+      lat: 5.3489 + (Math.random() * 0.02 - 0.01),
+      lng: -4.0271 + (Math.random() * 0.02 - 0.01),
+      city: user.city || 'Abidjan',
+      alertRadiusKm: 2,
+      active: true
+    });
+
+    setFavorites(updated);
+    setShowAddFavModal(false);
+    setFavAddress('');
+    setFavCustomName('');
+  };
+
+  const handleDeleteFavorite = (id: string) => {
+    const updated = FavoriteRepository.delete(id);
+    setFavorites(updated);
+  };
+
+  const handleResetData = () => {
+    resetAllDemoData();
+    setShowResetModal(false);
+    if (onUserDataChanged) onUserDataChanged();
+    window.location.reload();
+  };
 
   return (
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
@@ -47,7 +95,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
               className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shadow-lg shrink-0"
             />
             <span className="absolute -bottom-1 -right-1 bg-[#D4AF37] text-black text-[10px] font-black px-1.5 py-0.2 rounded-full border border-black">
-              Niv. 3
+              {user.level}
             </span>
           </div>
 
@@ -55,7 +103,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
             <div className="flex items-center justify-between">
               <h1 className="text-lg font-black text-white font-serif">{user.name}</h1>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                {user.points} Pts
+                {user.points} XP
               </span>
             </div>
 
@@ -90,49 +138,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
 
           <p className="text-[10px] text-gray-400 flex items-center gap-1">
             <Info className="w-3 h-3 text-[#D4AF37]" />
-            <span>Basé sur 14 signalements validés et 48 confirmations communautaires.</span>
+            <span>Vos votes et signalements renforcent directement la sécurité régionale.</span>
           </p>
         </div>
 
       </div>
 
       {/* 2. Navigation Tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#141A26] border border-gray-800 text-xs">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
-            activeTab === 'overview' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          Aperçu
-        </button>
-
-        <button
-          onClick={() => setActiveTab('badges')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
-            activeTab === 'badges' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          Badges
-        </button>
-
-        <button
-          onClick={() => setActiveTab('leaderboard')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
-            activeTab === 'leaderboard' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          Classement
-        </button>
-
-        <button
-          onClick={() => setActiveTab('official')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
-            activeTab === 'official' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          Officiel
-        </button>
+      <div className="flex p-1 rounded-2xl bg-[#141A26] border border-gray-800 text-xs overflow-x-auto no-scrollbar">
+        {[
+          { id: 'overview', label: 'Aperçu' },
+          { id: 'badges', label: 'Badges' },
+          { id: 'favorites', label: 'Favoris' },
+          { id: 'leaderboard', label: 'Classement' },
+          { id: 'official', label: 'Officiel' }
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as any)}
+            className={`flex-1 min-w-[65px] py-2 rounded-xl font-bold transition-all text-center whitespace-nowrap ${
+              activeTab === tab.id ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* TAB 1: Overview */}
@@ -165,53 +195,51 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
 
             <div className="space-y-1.5 text-xs">
               {[
-                { name: 'Nouveau', desc: 'Inscription sur AfriSOS', active: true },
-                { name: 'Observateur', desc: '5 confirmations communautaires', active: true },
-                { name: 'Éclaireur (Actuel)', desc: '10 signalements validés', active: true, current: true },
-                { name: 'Sentinelle', desc: '1500 points requis (En cours 1250/1500)', active: false },
-                { name: 'Protecteur', desc: '3000 points & 100 confirmations', active: false },
-                { name: 'Ambassadeur', desc: 'Leader régional de sécurité', active: false },
-                { name: 'Héros AfriSOS', desc: 'Badge d\'honneur républicain', active: false }
-              ].map((lvl, idx) => (
-                <div 
-                  key={idx}
-                  className={`p-2 rounded-xl flex items-center justify-between border ${
-                    lvl.current 
-                      ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37] font-bold'
-                      : lvl.active
-                      ? 'bg-gray-800/60 border-gray-700 text-gray-200'
-                      : 'bg-black/30 border-gray-800 text-gray-500'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span>{lvl.active ? '✅' : '🔒'}</span>
-                    <div>
-                      <span className="block text-xs font-bold">{lvl.name}</span>
-                      <span className="text-[10px] opacity-80">{lvl.desc}</span>
+                { name: 'Nouveau', desc: '0 XP - Première ouverture' },
+                { name: 'Observateur', desc: '100 XP - Vigilance active' },
+                { name: 'Éclaireur', desc: '300 XP - Confirmateur régulier' },
+                { name: 'Sentinelle', desc: '700 XP - Protecteur de quartier' },
+                { name: 'Protecteur', desc: '1500 XP - Leader d\'alerte' },
+                { name: 'Ambassadeur', desc: '3000 XP - Coordination régionale' },
+                { name: 'Héros AfriSOS', desc: '5000 XP - Distinction républicaine' }
+              ].map((lvl, idx) => {
+                const isCurrent = user.level === lvl.name;
+                return (
+                  <div 
+                    key={idx}
+                    className={`p-2 rounded-xl flex items-center justify-between border ${
+                      isCurrent 
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37] font-bold'
+                        : 'bg-black/30 border-gray-800 text-gray-400'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span>{isCurrent ? '⭐' : '🔒'}</span>
+                      <div>
+                        <span className="block text-xs font-bold">{lvl.name}</span>
+                        <span className="text-[10px] opacity-80">{lvl.desc}</span>
+                      </div>
                     </div>
+                    {isCurrent && <span className="text-[9px] bg-[#D4AF37] text-black font-extrabold px-1.5 py-0.5 rounded">ACTUEL</span>}
                   </div>
-                  {lvl.current && <span className="text-[9px] bg-[#D4AF37] text-black font-extrabold px-1.5 py-0.5 rounded">VOUS</span>}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
-          {/* Personal History */}
-          <div className="space-y-2">
+          {/* Settings & Reset */}
+          <div className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-              Historique de vos Signalements ({myIncidents.length})
+              Paramètres & Données Locales
             </h3>
-            {myIncidents.map((inc) => (
-              <div key={inc.id} className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 text-xs flex justify-between items-center">
-                <div>
-                  <h4 className="font-bold text-white">{inc.title}</h4>
-                  <p className="text-[10px] text-gray-400">{formatTimeAgo(inc.createdAt)} • {inc.location.addressName}</p>
-                </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
-                  {inc.confirmationsCount} votes
-                </span>
-              </div>
-            ))}
+
+            <button
+              onClick={() => setShowResetModal(true)}
+              className="w-full py-2.5 px-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-red-500/20"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Réinitialiser les données de démonstration</span>
+            </button>
           </div>
 
         </div>
@@ -253,13 +281,60 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
         </div>
       )}
 
-      {/* TAB 3: Leaderboard */}
+      {/* TAB 3: Favorites Management */}
+      {activeTab === 'favorites' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-sm font-extrabold text-white font-serif">Lieux Favoris & Alertes</h2>
+            <button
+              onClick={() => setShowAddFavModal(true)}
+              className="text-xs font-bold px-2.5 py-1 rounded-xl bg-[#D4AF37] text-black flex items-center gap-1 hover:bg-[#F3C649]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Ajouter Favori</span>
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {favorites.length === 0 ? (
+              <div className="p-8 text-center bg-[#141A26] rounded-2xl text-xs text-gray-400">
+                Aucun lieu favori enregistré. Ajoutez votre Maison ou Travail !
+              </div>
+            ) : (
+              favorites.map((fav) => (
+                <div key={fav.id} className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
+                      <Heart className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-white">
+                        {fav.customName || fav.label}
+                      </h3>
+                      <p className="text-[10px] text-gray-400">{fav.address} • Rayon {fav.alertRadiusKm} km</p>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleDeleteFavorite(fav.id)}
+                    className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/20"
+                    title="Supprimer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Leaderboard */}
       {activeTab === 'leaderboard' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-extrabold text-white font-serif">Classement des Sentinelles</h2>
             
-            {/* Timeframe pill selector */}
             <div className="flex gap-1 bg-[#141A26] p-1 rounded-xl border border-gray-800 text-[10px]">
               {(['today', 'week', 'month', 'global'] as const).map((t) => (
                 <button
@@ -312,25 +387,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
         </div>
       )}
 
-      {/* TAB 4: Official Neighborhood Sentinelle */}
+      {/* TAB 5: Official Neighborhood Sentinelle */}
       {activeTab === 'official' && (
-        <div className="p-4 rounded-3xl bg-[#141A26] border border-[#D4AF37]/40 space-y-3">
-          <div className="flex items-center gap-2 text-[#D4AF37]">
-            <ShieldAlert className="w-6 h-6" />
-            <h2 className="text-sm font-black text-white font-serif uppercase tracking-wider">
-              Sentinelle Officielle de Quartier
-            </h2>
+        <div className="p-4 rounded-3xl bg-[#141A26] border border-[#D4AF37]/40 space-y-3 relative overflow-hidden">
+          
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[#D4AF37]">
+              <ShieldAlert className="w-6 h-6" />
+              <h2 className="text-sm font-black text-white font-serif uppercase tracking-wider">
+                Sentinelle Officielle de Quartier
+              </h2>
+            </div>
+            
+            {/* EXPLICIT DEMO BADGE AS REQUIRED BY SPEC 21 */}
+            <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              Statut de démonstration
+            </span>
           </div>
 
           <p className="text-xs text-gray-300 leading-relaxed">
-            Devenez le référent sécurité accrédité pour votre quartier ({user.district}). En tant que Sentinelle Officielle, vos signalements bénéficient d'un coefficient de priorité élevé et vous êtes en contact direct avec les comités locaux de sécurité.
+            Devenez le référent sécurité accrédité pour votre quartier ({user.district}). En tant que Sentinelle Officielle, vos signalements bénéficient d'un coefficient de priorité élevé.
           </p>
 
           <div className="p-3 rounded-2xl bg-black/40 border border-gray-800 space-y-1 text-xs">
             <span className="font-bold text-[#D4AF37] block">Conditions requises :</span>
             <ul className="space-y-1 text-[11px] text-gray-300 list-disc list-inside">
-              <li>Resider dans le quartier {user.district}</li>
-              <li>Score de confiance supérieur à 85/100 (Actuel : {user.trustScore}/100)</li>
+              <li>Résider dans le quartier {user.district}</li>
+              <li>Score de confiance &gt; 85/100 (Actuel : {user.trustScore}/100)</li>
               <li>Au moins 10 signalements utiles confirmés</li>
             </ul>
           </div>
@@ -340,10 +423,118 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user }) => {
             disabled={appliedOfficial}
             className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all disabled:bg-gray-700 disabled:text-gray-400"
           >
-            {appliedOfficial ? '✓ Candidature Envoyée (En revue)' : 'Postuler comme Sentinelle Officielle'}
+            {appliedOfficial ? '✓ Candidature Envoyée (En revue de démonstration)' : 'Postuler comme Sentinelle Officielle'}
           </button>
         </div>
       )}
+
+      {/* Modal Add Favorite */}
+      {showAddFavModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm bg-[#121824] border border-[#D4AF37] rounded-3xl p-5 space-y-3 text-white">
+            <h2 className="text-sm font-extrabold font-serif">Ajouter un Lieu Favori</h2>
+
+            <form onSubmit={handleAddFavorite} className="space-y-3 text-xs">
+              <div>
+                <label className="text-[10px] text-gray-400 block mb-1">Type de lieu</label>
+                <select
+                  value={favLabel}
+                  onChange={(e) => setFavLabel(e.target.value as any)}
+                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white"
+                >
+                  <option value="Maison">Maison</option>
+                  <option value="Travail">Travail</option>
+                  <option value="École">École</option>
+                  <option value="Famille">Famille</option>
+                  <option value="Autre">Autre</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-400 block mb-1">Nom personnalisé (Optionnel)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Bureau Plateau"
+                  value={favCustomName}
+                  onChange={(e) => setFavCustomName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white placeholder-gray-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-gray-400 block mb-1">Adresse ou Quartier *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Boulevard Latrille, Cocody"
+                  value={favAddress}
+                  onChange={(e) => setFavAddress(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white placeholder-gray-500"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddFavModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold"
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Confirmation Modal */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm bg-[#121824] border border-red-500 rounded-3xl p-5 space-y-3 text-center text-white">
+            <AlertTriangle className="w-10 h-10 text-red-500 mx-auto animate-bounce" />
+            <h2 className="text-base font-extrabold font-serif">Réinitialiser les Données ?</h2>
+            <p className="text-xs text-gray-300">
+              Cette action rétablira les signalements, favoris et notifications de démonstration initiaux.
+            </p>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setShowResetModal(false)}
+                className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={handleResetData}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-700"
+              >
+                Réinitialiser Tout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* AfriSOS Brand Identity Footer Card */}
+      <div className="p-5 rounded-3xl bg-gradient-to-b from-[#141A26] to-[#0D121D] border border-[#D4AF37]/30 shadow-lg flex flex-col items-center text-center space-y-3">
+        <AfriSOSLogo variant="full" size="md" showTagline={true} />
+        <p className="text-[11px] text-gray-400 max-w-xs leading-relaxed">
+          Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.
+        </p>
+        <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-500">
+          <span>AfriSOS v1.0.0</span>
+          <span>•</span>
+          <span>PWA Certified</span>
+          <span>•</span>
+          <span className="text-[#D4AF37]">Afrique Unie</span>
+        </div>
+      </div>
 
     </div>
   );

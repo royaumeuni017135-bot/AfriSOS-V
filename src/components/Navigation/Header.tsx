@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { 
-  ShieldAlert, 
   MapPin, 
   Bot, 
   Inbox, 
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
+import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -44,20 +44,20 @@ export const Header: React.FC<HeaderProps> = ({
         
         {/* Brand Logo & Version */}
         <div className="flex items-center gap-2">
-          <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-[#2A200B] to-[#141822] border border-[#D4AF37]/50 shadow-md shadow-[#D4AF37]/10">
-            <ShieldAlert className="w-5 h-5 text-[#D4AF37]" />
-            <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D4AF37] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#F3C649]"></span>
-            </span>
-          </div>
+          <AfriSOSLogo 
+            variant="symbol" 
+            theme={theme} 
+            size="sm" 
+            animated={false} 
+          />
+
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-lg tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#FFF0B3] font-serif">
-                AfriSOS
+              <span className="font-black text-base tracking-wider text-white dark:text-white light:text-gray-900 font-serif">
+                AFRI<span className="text-[#D4AF37]">SOS</span>
               </span>
               <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] font-semibold border border-[#D4AF37]/30">
-                BETA
+                v1.0
               </span>
             </div>
             

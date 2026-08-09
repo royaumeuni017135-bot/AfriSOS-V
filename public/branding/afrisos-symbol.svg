@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Dark Obsidian Background Gradient -->
+    <radialGradient id="bgGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A2234"/>
+      <stop offset="100%" stop-color="#0B0F17"/>
+    </radialGradient>
+
+    <!-- Rich Gold Gradient -->
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="30%" stop-color="#D4AF37"/>
+      <stop offset="70%" stop-color="#AA7C11"/>
+      <stop offset="100%" stop-color="#F3C649"/>
+    </linearGradient>
+
+    <!-- Inner Glow Gold -->
+    <linearGradient id="goldGlow" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#FFF5C0" stop-opacity="0.3"/>
+    </linearGradient>
+
+    <!-- Red Alert Pulse -->
+    <radialGradient id="alertGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.9"/>
+      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#FF3B30" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Drop Shadow -->
+    <filter id="shieldShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.8"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#D4AF37" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <!-- Base Circle Background -->
+  <rect width="512" height="512" rx="110" fill="url(#bgGrad)"/>
+
+  <g filter="url(#shieldShadow)">
+    <!-- Outer Shield Border -->
+    <path d="M 256 64 C 340 64 400 90 400 180 C 400 310 300 400 256 438 C 212 400 112 310 112 180 C 112 90 172 64 256 64 Z" 
+          fill="none" 
+          stroke="url(#goldGrad)" 
+          stroke-width="12" 
+          stroke-linejoin="round"/>
+
+    <!-- Inner Shield Fill -->
+    <path d="M 256 78 C 328 78 384 100 384 182 C 384 298 292 380 256 416 C 220 380 128 298 128 182 C 128 100 184 78 256 78 Z" 
+          fill="#111622" 
+          stroke="url(#goldGlow)" 
+          stroke-width="3"/>
+
+    <!-- Radar Pulse Circles -->
+    <circle cx="256" cy="220" r="110" fill="none" stroke="#D4AF37" stroke-opacity="0.15" stroke-width="2" stroke-dasharray="6 6"/>
+    <circle cx="256" cy="220" r="75" fill="none" stroke="#D4AF37" stroke-opacity="0.25" stroke-width="2"/>
+    <circle cx="256" cy="220" r="45" fill="none" stroke="#D4AF37" stroke-opacity="0.4" stroke-width="2"/>
+
+    <!-- Simplified Africa Continent Outline SVG Path -->
+    <!-- Stylized Africa map silhouette centered in shield -->
+    <path d="M 230 135 
+             C 245 132, 275 130, 295 142 
+             C 305 150, 318 165, 310 180 
+             C 305 190, 290 195, 295 208 
+             C 300 220, 285 240, 275 255 
+             C 268 268, 260 282, 256 295 
+             C 252 282, 245 268, 240 255 
+             C 235 240, 222 230, 212 215 
+             C 202 200, 195 185, 200 170 
+             C 205 155, 218 140, 230 135 Z" 
+          fill="url(#goldGrad)" 
+          opacity="0.85"/>
+
+    <!-- Madagascar Island -->
+    <path d="M 315 235 C 318 230, 322 245, 318 255 C 315 260, 312 245, 315 235 Z" fill="url(#goldGrad)" opacity="0.85"/>
+
+    <!-- SOS Center Beacon Glowing Star / Radar Point -->
+    <circle cx="240" cy="195" r="32" fill="url(#alertGlow)"/>
+    <circle cx="240" cy="195" r="10" fill="#FFFFFF"/>
+    <circle cx="240" cy="195" r="5" fill="#D4AF37"/>
+
+    <!-- 4 Directional Security Points / Crosshair -->
+    <line x1="240" y1="165" x2="240" y2="175" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="240" y1="215" x2="240" y2="225" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="210" y1="195" x2="220" y2="195" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="260" y1="195" x2="270" y2="195" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

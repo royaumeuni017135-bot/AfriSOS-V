@@ -1,9 +1,18 @@
-const CACHE_NAME = 'afrisos-v1.0.0';
+const CACHE_NAME = 'afrisos-v1.1.0';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/version.json'
+  '/version.json',
+  '/branding/afrisos-symbol.svg',
+  '/branding/afrisos-logo-dark.svg',
+  '/branding/afrisos-logo-light.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-192.png',
+  '/icons/icon-maskable-512.png',
+  '/icons/apple-touch-icon.png',
+  '/icons/favicon.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -30,26 +39,35 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Network first strategy for API & version checks, cache first for static assets
-  if (event.request.url.includes('/version.json') || event.request.url.includes('/api/')) {
+  // Network first for manifest, version and APIs
+  if (
+    event.request.url.includes('/version.json') || 
+    event.request.url.includes('/manifest.json') || 
+    event.request.url.includes('/api/')
+  ) {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match(event.request))
+      fetch(event.request).then((networkResponse) => {
+        if (networkResponse.status === 200) {
+          const resClone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, resClone));
+        }
+        return networkResponse;
+      }).catch(() => caches.match(event.request))
     );
     return;
   }
 
+  // Stale-while-revalidate for standard assets & icons
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        // Fetch background refresh
-        fetch(event.request).then((networkResponse) => {
-          if (networkResponse.status === 200) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse));
-          }
-        }).catch(() => {});
-        return cachedResponse;
-      }
-      return fetch(event.request);
+      const fetchPromise = fetch(event.request).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, networkResponse.clone()));
+        }
+        return networkResponse;
+      }).catch(() => {});
+
+      return cachedResponse || fetchPromise;
     })
   );
 });

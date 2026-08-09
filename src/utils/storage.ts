@@ -1,99 +1,47 @@
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel } from '../types';
-import { INITIAL_INCIDENTS, CURRENT_USER, INITIAL_FAVORITES, INITIAL_NOTIFICATIONS } from '../data/mockData';
-
-const INCIDENTS_KEY = 'afrisos_incidents_v1';
-const USER_KEY = 'afrisos_user_v1';
-const FAVORITES_KEY = 'afrisos_favorites_v1';
-const NOTIFS_KEY = 'afrisos_notifs_v1';
-const THEME_KEY = 'afrisos_theme_v1';
+import { IncidentRepository } from '../repositories/IncidentRepository';
+import { UserRepository } from '../repositories/UserRepository';
+import { FavoriteRepository } from '../repositories/FavoriteRepository';
+import { NotificationRepository } from '../repositories/NotificationRepository';
+import { applyPointsToUser } from '../services/PointsService';
+import { checkAndUnlockBadges } from '../services/BadgeService';
+import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 
 export function getStoredIncidents(): Incident[] {
-  try {
-    const raw = localStorage.getItem(INCIDENTS_KEY);
-    if (!raw) {
-      localStorage.setItem(INCIDENTS_KEY, JSON.stringify(INITIAL_INCIDENTS));
-      return INITIAL_INCIDENTS;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return INITIAL_INCIDENTS;
-  }
+  return IncidentRepository.getActive();
 }
 
 export function saveIncidents(incidents: Incident[]): void {
-  try {
-    localStorage.setItem(INCIDENTS_KEY, JSON.stringify(incidents));
-  } catch (e) {
-    console.error('Failed to save incidents', e);
-  }
+  IncidentRepository.saveAll(incidents);
 }
 
 export function getStoredUser(): SentinelleUser {
-  try {
-    const raw = localStorage.getItem(USER_KEY);
-    if (!raw) {
-      localStorage.setItem(USER_KEY, JSON.stringify(CURRENT_USER));
-      return CURRENT_USER;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return CURRENT_USER;
-  }
+  return UserRepository.get();
 }
 
 export function saveUser(user: SentinelleUser): void {
-  try {
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-  } catch (e) {
-    console.error('Failed to save user', e);
-  }
+  UserRepository.save(user);
 }
 
 export function getStoredFavorites(): FavoritePlace[] {
-  try {
-    const raw = localStorage.getItem(FAVORITES_KEY);
-    if (!raw) {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(INITIAL_FAVORITES));
-      return INITIAL_FAVORITES;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return INITIAL_FAVORITES;
-  }
+  return FavoriteRepository.getAll();
 }
 
 export function saveFavorites(favs: FavoritePlace[]): void {
-  try {
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favs));
-  } catch (e) {
-    console.error('Failed to save favorites', e);
-  }
+  FavoriteRepository.saveAll(favs);
 }
 
 export function getStoredNotifications(): NotificationItem[] {
-  try {
-    const raw = localStorage.getItem(NOTIFS_KEY);
-    if (!raw) {
-      localStorage.setItem(NOTIFS_KEY, JSON.stringify(INITIAL_NOTIFICATIONS));
-      return INITIAL_NOTIFICATIONS;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return INITIAL_NOTIFICATIONS;
-  }
+  return NotificationRepository.getAll();
 }
 
 export function saveNotifications(notifs: NotificationItem[]): void {
-  try {
-    localStorage.setItem(NOTIFS_KEY, JSON.stringify(notifs));
-  } catch (e) {
-    console.error('Failed to save notifications', e);
-  }
+  NotificationRepository.saveAll(notifs);
 }
 
 export function getStoredTheme(): 'dark' | 'light' {
   try {
-    const raw = localStorage.getItem(THEME_KEY);
+    const raw = localStorage.getItem('afrisos_theme_v1');
     return raw === 'light' ? 'light' : 'dark';
   } catch {
     return 'dark';
@@ -102,16 +50,30 @@ export function getStoredTheme(): 'dark' | 'light' {
 
 export function saveTheme(theme: 'dark' | 'light'): void {
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    localStorage.setItem('afrisos_theme_v1', theme);
   } catch (e) {
     console.error('Failed to save theme', e);
   }
 }
 
-export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): Incident {
-  const incidents = getStoredIncidents();
+export interface AddIncidentResult {
+  newIncident: Incident;
+  pointsEarned: number;
+  hasLeveledUp: boolean;
+  newLevel?: string;
+  unlockedBadges: string[];
+}
+
+export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
 
+  // 1. Calculate points
+  let pointsEarned = 20; // +20 base for report
+  if (newIncidentData.mediaUrl) {
+    pointsEarned += 10; // +10 photo / video
+  }
+
+  // 2. Create Incident
   const newIncident: Incident = {
     ...newIncidentData,
     id: `inc_${Date.now()}`,
@@ -126,38 +88,65 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     authorLevel: currentUser.level
   };
 
-  const updatedIncidents = [newIncident, ...incidents];
-  saveIncidents(updatedIncidents);
+  const updatedIncidents = IncidentRepository.add(newIncident);
 
-  // Update user state (+50 points, +1 report, recalculate trust score)
-  const updatedUser: SentinelleUser = {
-    ...currentUser,
-    points: currentUser.points + 50,
+  // 3. Apply points & calculate level up
+  const levelUpResult = applyPointsToUser(currentUser, pointsEarned);
+
+  // 4. Update user total reports
+  let updatedUser: SentinelleUser = {
+    ...levelUpResult.updatedUser,
     totalReports: currentUser.totalReports + 1,
-    trustScore: Math.min(100, currentUser.trustScore + 1)
+    trustScore: Math.min(100, currentUser.trustScore + 2)
   };
+
+  // 5. Evaluate Badges
+  const userIncidents = updatedIncidents.filter(i => i.authorName === currentUser.name);
+  const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
+  updatedUser.badges = badgeResult.updatedBadges;
+
   saveUser(updatedUser);
 
-  // Add notification
-  const notifs = getStoredNotifications();
-  const newNotif: NotificationItem = {
-    id: `notif_${Date.now()}`,
-    title: '🎉 +50 Points ! Signalement publié',
-    message: `Votre signalement "${newIncident.title}" est en cours de vérification par la communauté.`,
-    timeAgo: 'À l\'instant',
+  // 6. Notifications
+  NotificationRepository.add({
+    title: `🎉 +${pointsEarned} XP ! Signalement publié`,
+    message: `Votre signalement "${newIncident.title}" est en ligne. La communauté confirme la situation.`,
     type: 'community',
-    read: false,
     incidentId: newIncident.id,
     iconName: 'PlusCircle'
-  };
-  saveNotifications([newNotif, ...notifs]);
+  });
 
-  return newIncident;
+  if (levelUpResult.hasLeveledUp) {
+    NotificationRepository.add({
+      title: `🚀 FÉLICITATIONS ! Niveau ${levelUpResult.newLevel}`,
+      message: `Votre engagement sur AfriSOS vous propulse au rang de ${levelUpResult.newLevel}.`,
+      type: 'system',
+      iconName: 'Award'
+    });
+  }
+
+  badgeResult.newlyUnlocked.forEach((b) => {
+    NotificationRepository.add({
+      title: `🏆 BADGE DÉBLOQUÉ : ${b.name}`,
+      message: b.description,
+      type: 'system',
+      iconName: 'Trophy'
+    });
+  });
+
+  return {
+    newIncident,
+    pointsEarned,
+    hasLeveledUp: levelUpResult.hasLeveledUp,
+    newLevel: levelUpResult.newLevel,
+    unlockedBadges: badgeResult.newlyUnlocked.map(b => b.name)
+  };
 }
 
-export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'): Incident[] {
-  const incidents = getStoredIncidents();
+export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'): { incidents: Incident[]; pointsEarned: number } {
+  const incidents = IncidentRepository.getAll();
   const currentUser = getStoredUser();
+  let pointsEarned = 0;
 
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
@@ -176,8 +165,12 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
       if (inc.userVoted === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
       if (inc.userVoted === 'contest') newContests = Math.max(0, newContests - 1);
 
-      if (voteType === 'confirm') newConfirms += 1;
-      else newContests += 1;
+      if (voteType === 'confirm') {
+        newConfirms += 1;
+        pointsEarned = 5; // +5 points for confirming
+      } else {
+        newContests += 1;
+      }
     }
 
     // Determine confidence status
@@ -198,19 +191,40 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
     };
   });
 
-  saveIncidents(updated);
+  IncidentRepository.saveAll(updated);
 
-  // Update user score
-  if (voteType === 'confirm') {
-    const updatedUser = {
-      ...currentUser,
-      points: currentUser.points + 10,
-      totalConfirmations: currentUser.totalConfirmations + 1
+  if (pointsEarned > 0) {
+    const levelResult = applyPointsToUser(currentUser, pointsEarned);
+    let updatedUser: SentinelleUser = {
+      ...levelResult.updatedUser,
+      totalConfirmations: currentUser.totalConfirmations + 1,
+      trustScore: Math.min(100, currentUser.trustScore + 1)
     };
+
+    const userIncidents = updated.filter(i => i.authorName === currentUser.name);
+    const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
+    updatedUser.badges = badgeResult.updatedBadges;
+
     saveUser(updatedUser);
+
+    NotificationRepository.add({
+      title: `👍 +${pointsEarned} XP ! Confirmation enregistrée`,
+      message: `Votre vote renforce la véracité des informations sur la carte.`,
+      type: 'community',
+      incidentId
+    });
   }
 
-  return updated;
+  return { incidents: IncidentRepository.getActive(), pointsEarned };
+}
+
+export function resetAllDemoData(): { incidents: Incident[]; user: SentinelleUser; favorites: FavoritePlace[]; notifications: NotificationItem[] } {
+  const incidents = IncidentRepository.resetDemoData();
+  const user = UserRepository.resetDemoData();
+  const favorites = FavoriteRepository.resetDemoData();
+  const notifications = NotificationRepository.resetDemoData();
+
+  return { incidents, user, favorites, notifications };
 }
 
 export function calculateGeneralRisk(incidents: Incident[]): { level: RiskLevel; label: string; color: string; countNear: number; interruptedRoutes: number; advice: string } {

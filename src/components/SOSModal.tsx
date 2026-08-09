@@ -10,6 +10,7 @@ import {
   Users
 } from 'lucide-react';
 import { CityPreset } from '../types';
+import { AfriSOSLogo } from './branding/AfriSOSLogo';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -69,12 +70,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({ isOpen, onClose, selectedCit
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-red-500/20 text-red-500 border border-red-500/40 animate-pulse">
-              <AlertOctagon className="w-6 h-6" />
-            </div>
+            <AfriSOSLogo variant="symbol" size="sm" animated={true} />
             <div>
               <h2 className="text-lg font-black tracking-wide text-white flex items-center gap-2">
-                URGENCE SOS <span className="text-xs px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono">Direct</span>
+                URGENCE <span className="text-[#D4AF37]">AFRISOS</span> <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono font-bold">SOS</span>
               </h2>
               <p className="text-xs text-gray-400">Assistance immédiate à {selectedCity.name}</p>
             </div>
