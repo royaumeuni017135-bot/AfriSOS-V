@@ -373,7 +373,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
                 onClick={signInWithGoogle}
                 className="w-full py-2.5 px-3 rounded-xl bg-white text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow transition-all"
               >
-                <LogIn className="w-4 h-4 text-blue-600" />
+                <LogIn className="w-4 h-4 text-gray-900" />
                 <span>Se connecter avec Google</span>
               </button>
             )}

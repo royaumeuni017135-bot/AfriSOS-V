@@ -103,7 +103,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
               <span>Sentinelle Active</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-400" />
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
               <span>Mission Terrain</span>
             </div>
           </div>
@@ -170,7 +170,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
           {/* Active Missions HUD */}
           <div className="space-y-2 pt-1">
             <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-gray-800 pb-1.5">
-              <Briefcase className="w-3.5 h-3.5 text-blue-400" />
+              <Briefcase className="w-3.5 h-3.5 text-amber-400" />
               <span>Missions du Réseau ({cityMissions.length})</span>
             </span>
 
@@ -184,7 +184,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
                       <span className="font-extrabold text-[#D4AF37] block text-[11px] truncate max-w-[120px]">{mission.title}</span>
                       <span className={`text-[8px] font-mono px-1.5 py-0.5 rounded ${
                         mission.status === 'COMPLETED' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
-                        mission.status === 'IN_PROGRESS' ? 'bg-blue-950 text-blue-400 border border-blue-800 animate-pulse' :
+                        mission.status === 'IN_PROGRESS' ? 'bg-amber-950 text-amber-400 border border-amber-800 animate-pulse' :
                         'bg-gray-900 text-gray-400 border border-gray-800'
                       }`}>
                         {mission.status}

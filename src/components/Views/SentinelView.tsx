@@ -664,7 +664,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                         <span className="text-[9px] font-bold font-mono px-2 py-0.5 rounded-full bg-gray-900 text-gray-300 border border-gray-800">
                           📍 {mission.zone}
                         </span>
-                        <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-950/40 text-blue-400 border border-blue-800/60">
+                        <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-950/40 text-amber-400 border border-amber-800/60">
                           +{mission.xpReward} XP
                         </span>
                         <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
@@ -681,7 +681,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
                     <span className={`text-[9px] font-mono font-extrabold px-2 py-1 rounded-xl border shrink-0 ${
                       mission.status === 'COMPLETED' ? 'bg-emerald-950 text-emerald-400 border-emerald-800' :
-                      isMyAcceptedMission ? 'bg-blue-950 text-blue-400 border-blue-800' :
+                      isMyAcceptedMission ? 'bg-emerald-950 text-emerald-400 border-emerald-800' :
                       'bg-amber-950 text-amber-400 border-amber-800'
                     }`}>
                       {mission.status === 'COMPLETED' ? '✓ RÉUSSIE' :
@@ -699,7 +699,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       {mission.status === 'AVAILABLE' || mission.status === 'ASSIGNED' ? (
                         <button
                           onClick={() => handleAcceptMission(mission.id)}
-                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Accepter la Mission</span>

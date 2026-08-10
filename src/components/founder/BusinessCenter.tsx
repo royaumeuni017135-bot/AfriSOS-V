@@ -44,10 +44,10 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { name: 'Wave Money', status: 'En attente API Live', active: false, color: 'text-cyan-400 bg-cyan-950/20 border-cyan-500/30' },
+            { name: 'Wave Money', status: 'En attente API Live', active: false, color: 'text-emerald-400 bg-emerald-950/20 border-emerald-500/30' },
             { name: 'Orange Money', status: 'Prêt (Sandbox)', active: true, color: 'text-orange-400 bg-orange-950/20 border-orange-500/30' },
             { name: 'MTN MoMo', status: 'Prêt (Sandbox)', active: true, color: 'text-yellow-400 bg-yellow-950/20 border-yellow-500/30' },
-            { name: 'Moov Money', status: 'En attente', active: false, color: 'text-blue-400 bg-blue-950/20 border-blue-500/30' }
+            { name: 'Moov Money', status: 'En attente', active: false, color: 'text-gray-400 bg-gray-800/20 border-gray-500/30' }
           ].map((gw, idx) => (
             <div key={idx} className={`p-4 rounded-2xl border ${gw.color} space-y-2`}>
               <div className="flex items-center justify-between">
