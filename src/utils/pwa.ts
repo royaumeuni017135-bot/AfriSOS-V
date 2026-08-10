@@ -6,6 +6,9 @@ export interface VersionData {
   message: string;
 }
 
+let waitingWorker: ServiceWorker | null = null;
+let isRefreshing = false;
+
 export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator) {
     const doRegister = async () => {
@@ -19,21 +22,27 @@ export function registerServiceWorker(): void {
           console.log('[PWA] Service Worker registered, waiting for controller take-over.');
         }
 
-        // Listen for updates
-        reg.onupdatefound = () => {
+        if (reg.waiting) {
+          waitingWorker = reg.waiting;
+          window.dispatchEvent(new CustomEvent('pwa-update-available'));
+        }
+
+        reg.addEventListener('updatefound', () => {
           const installingWorker = reg.installing;
           if (installingWorker) {
-            installingWorker.onstatechange = () => {
+            installingWorker.addEventListener('statechange', () => {
               if (installingWorker.state === 'installed') {
                 if (navigator.serviceWorker.controller) {
                   console.log('[PWA] New content available; please refresh.');
+                  waitingWorker = installingWorker;
+                  window.dispatchEvent(new CustomEvent('pwa-update-available'));
                 } else {
                   console.log('[PWA] Content is cached for offline use.');
                 }
               }
-            };
+            });
           }
-        };
+        });
       } catch (err) {
         console.error('[PWA] Service Worker registration failed with error:', err);
       }
@@ -44,35 +53,33 @@ export function registerServiceWorker(): void {
     } else {
       window.addEventListener('load', doRegister);
     }
+    
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!isRefreshing) {
+        isRefreshing = true;
+        window.location.reload();
+      }
+    });
   } else {
     console.warn('[PWA] Service Workers are not supported in this browser environment.');
   }
 }
 
-export async function checkAppVersion(currentVersion: string = '1.0.0'): Promise<{ hasUpdate: boolean; latestVersion?: VersionData }> {
+export async function fetchLatestVersionData(): Promise<VersionData | null> {
   try {
     const res = await fetch(`/version.json?t=${Date.now()}`);
-    if (!res.ok) return { hasUpdate: false };
-    const data: VersionData = await res.json();
-    if (data.version && data.version !== currentVersion) {
-      return { hasUpdate: true, latestVersion: data };
-    }
+    if (!res.ok) return null;
+    return await res.json();
   } catch (err) {
     console.log('[PWA] Version check failed (offline mode):', err);
   }
-  return { hasUpdate: false };
+  return null;
 }
 
-export async function applyVersionUpdate(): Promise<void> {
-  if ('caches' in window) {
-    const keys = await caches.keys();
-    await Promise.all(keys.map(k => caches.delete(k)));
+export function applyVersionUpdate(): void {
+  if (waitingWorker) {
+    waitingWorker.postMessage({ action: 'skipWaiting' });
+  } else {
+    window.location.reload();
   }
-  if ('serviceWorker' in navigator) {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    for (const reg of regs) {
-      await reg.unregister();
-    }
-  }
-  window.location.reload();
 }

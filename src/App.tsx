@@ -45,7 +45,7 @@ import {
 
 import { 
   registerServiceWorker, 
-  checkAppVersion, 
+  fetchLatestVersionData, 
   applyVersionUpdate, 
   VersionData 
 } from './utils/pwa';
@@ -235,12 +235,20 @@ function MainAppContent() {
     // Register SW
     registerServiceWorker();
 
-    // Check app version
-    checkAppVersion('1.0.0').then((res) => {
-      if (res.hasUpdate && res.latestVersion) {
-        setUpdateAvailable(res.latestVersion);
+    const handlePwaUpdate = async () => {
+      const data = await fetchLatestVersionData();
+      if (data) {
+        setUpdateAvailable(data);
+      } else {
+        setUpdateAvailable({
+          version: 'Nouvelle version',
+          buildTime: new Date().toISOString(),
+          message: 'Mise à jour disponible'
+        });
       }
-    });
+    };
+    
+    window.addEventListener('pwa-update-available', handlePwaUpdate);
 
     // PWA install prompt handler for Android Chrome
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -248,8 +256,25 @@ function MainAppContent() {
       setDeferredPrompt(e);
     };
 
+    if ((window as any).deferredPWAInstallPrompt) {
+      setDeferredPrompt((window as any).deferredPWAInstallPrompt);
+    }
+    const handleCaptured = () => setDeferredPrompt((window as any).deferredPWAInstallPrompt);
+
+    const handleAppInstalled = () => {
+      setDeferredPrompt(null);
+      (window as any).deferredPWAInstallPrompt = null;
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('pwa-prompt-captured', handleCaptured);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('pwa-prompt-captured', handleCaptured);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener('pwa-update-available', handlePwaUpdate);
+    };
   }, []);
 
   // Handle Voting (Require Auth for guest)

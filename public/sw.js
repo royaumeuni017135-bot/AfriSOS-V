@@ -25,7 +25,7 @@ self.addEventListener('install', (event) => {
           cache.add(url).catch((err) => console.warn(`[SW] Pre-cache failed for ${url}:`, err))
         )
       );
-    }).then(() => self.skipWaiting())
+    })
   );
 });
 
