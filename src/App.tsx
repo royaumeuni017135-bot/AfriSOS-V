@@ -34,7 +34,8 @@ import {
   getStoredNotifications, 
   getStoredTheme, 
   saveTheme, 
-  voteIncident 
+  voteIncident,
+  ThemeMode 
 } from './utils/storage';
 
 import { 
@@ -51,15 +52,22 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-  const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
+  const superFounderEmails = ['jhs.kmj7@gmail.com'];
+  const isSuperFounder = Boolean(
+    (firebaseUser || (user && user.email)) &&
+    (superFounderEmails.includes(currentUserEmail) || user.role === 'FOUNDER')
+  );
 
   // Theme state
-  const [theme, setTheme] = useState<'dark' | 'light'>(getStoredTheme());
+  const [theme, setTheme] = useState<ThemeMode>(getStoredTheme());
 
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'founder'>('none');
+  const [isFounderRoute, setIsFounderRoute] = useState(
+    window.location.pathname === '/The-Throne-Of-TheFounder'
+  );
 
   // Modals state
   const [isSOSOpen, setIsSOSOpen] = useState(false);
@@ -81,33 +89,76 @@ function MainAppContent() {
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
 
-  // Load initial data & PWA handlers
   useEffect(() => {
-    // 1. Sync theme class on HTML element
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else {
-      root.classList.add('light');
-      root.classList.remove('dark');
+    const handlePopState = () => {
+      setIsFounderRoute(window.location.pathname === '/The-Throne-Of-TheFounder');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openFounderDashboard = () => {
+    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    setIsFounderRoute(true);
+    setSecondaryView('founder');
+  };
+
+  const closeFounderDashboard = () => {
+    if (window.location.pathname === '/The-Throne-Of-TheFounder') {
+      window.history.pushState({}, '', '/');
     }
+    setIsFounderRoute(false);
+    setSecondaryView('none');
+    refreshAppData();
+  };
+
+  // Sync theme class on HTML element
+  useEffect(() => {
+    const root = document.documentElement;
+    const applyTheme = () => {
+      let isDark = true;
+      if (theme === 'system') {
+        isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } else {
+        isDark = theme === 'dark';
+      }
+
+      if (isDark) {
+        root.classList.add('dark');
+        root.classList.remove('light');
+      } else {
+        root.classList.add('light');
+        root.classList.remove('dark');
+      }
+    };
+
+    applyTheme();
     saveTheme(theme);
 
-    // 2. Load incidents
+    if (theme === 'system' && window.matchMedia) {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const listener = () => applyTheme();
+      mediaQuery.addEventListener('change', listener);
+      return () => mediaQuery.removeEventListener('change', listener);
+    }
+  }, [theme]);
+
+  // Load initial data & PWA handlers
+  useEffect(() => {
+    // Load incidents
     refreshAppData();
 
-    // 3. Register SW
+    // Register SW
     registerServiceWorker();
 
-    // 4. Check app version
+    // Check app version
     checkAppVersion('1.0.0').then((res) => {
       if (res.hasUpdate && res.latestVersion) {
         setUpdateAvailable(res.latestVersion);
       }
     });
 
-    // 5. PWA install prompt handler for Android Chrome
+    // PWA install prompt handler for Android Chrome
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
@@ -115,7 +166,7 @@ function MainAppContent() {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-  }, [theme]);
+  }, []);
 
   // Handle Voting (Require Auth for guest)
   const handleVoteIncident = (incidentId: string, voteType: 'confirm' | 'contest') => {
@@ -194,12 +245,9 @@ function MainAppContent() {
       )}
 
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
-      {secondaryView === 'founder' && (
+      {(isFounderRoute || secondaryView === 'founder') && (
         <div className="fixed inset-0 z-50 bg-[#04060B] text-white overflow-hidden animate-in fade-in duration-300">
-          <SuperFounderDashboardView onBack={() => {
-            setSecondaryView('none');
-            refreshAppData();
-          }} />
+          <SuperFounderDashboardView onBack={closeFounderDashboard} />
         </div>
       )}
 
@@ -213,7 +261,7 @@ function MainAppContent() {
           unreadNotifsCount={unreadNotifsCount}
           onOpenInbox={() => setSecondaryView('inbox')}
           onOpenCopilot={() => setSecondaryView('copilot')}
-          onOpenFounderDashboard={isSuperFounder ? () => setSecondaryView('founder') : undefined}
+          onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
           onOpenSettings={() => setIsSettingsOpen(true)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -299,7 +347,7 @@ function MainAppContent() {
             <ProfileView 
               user={user} 
               onUserDataChanged={refreshAppData} 
-              onOpenFounderDashboard={isSuperFounder ? () => setSecondaryView('founder') : undefined}
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
             />
           </div>
 
@@ -323,7 +371,7 @@ function MainAppContent() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         theme={theme}
-        onToggleTheme={handleToggleTheme}
+        onSelectTheme={(mode) => setTheme(mode)}
         onOpenFounderDashboard={isSuperFounder ? () => {
           setIsSettingsOpen(false);
           setSecondaryView('founder');

@@ -15,6 +15,8 @@ import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 
+import { ThemeMode } from '../../utils/storage';
+
 interface HeaderProps {
   selectedCity: CityPreset;
   onCityChange: (city: CityPreset) => void;
@@ -23,7 +25,7 @@ interface HeaderProps {
   onOpenCopilot: () => void;
   onOpenFounderDashboard?: () => void;
   onOpenSettings?: () => void;
-  theme: 'dark' | 'light';
+  theme: ThemeMode;
   onToggleTheme: () => void;
   deferredPrompt: any;
   onInstallPwa: () => void;
@@ -52,7 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <AfriSOSLogo 
             variant="symbol" 
-            theme={theme} 
+            theme={theme === 'light' ? 'light' : 'dark'} 
             size="sm" 
             animated={false} 
           />

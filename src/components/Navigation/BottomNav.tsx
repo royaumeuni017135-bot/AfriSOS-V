@@ -15,7 +15,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   unreadAlertsCount = 0
 }) => {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0B0F17]/95 light:bg-[#FBF9F5]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-gray-200/90 pb-safe pt-1.5 px-3">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0B0F17]/95 light:bg-[#FFFDF7]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#B8941F]/20 safe-pb pt-1.5 px-3">
       <div className="flex items-center justify-around w-full max-w-lg mx-auto relative h-14">
 
         {/* 1. Accueil */}

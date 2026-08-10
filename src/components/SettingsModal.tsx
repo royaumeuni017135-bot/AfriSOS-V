@@ -21,11 +21,13 @@ import {
   Terminal
 } from 'lucide-react';
 
+import { ThemeMode } from '../utils/storage';
+
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
+  theme: ThemeMode;
+  onSelectTheme: (mode: ThemeMode) => void;
   onOpenFounderDashboard?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
@@ -35,7 +37,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   theme,
-  onToggleTheme,
+  onSelectTheme,
   onOpenFounderDashboard,
   deferredPrompt,
   onInstallPwa
@@ -101,44 +103,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
 
           {/* 1. Apparence & Thème */}
-          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-[#FFFDF7] border border-gray-800 light:border-[#B8941F]/30 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#B8941F] flex items-center gap-1.5">
                 <Sliders className="w-4 h-4" />
-                <span>Apparence & Thème</span>
+                <span>APPARENCE</span>
               </span>
-              <span className="text-[10px] text-gray-400 font-mono">Mode Actuel: {theme === 'dark' ? 'Sombre' : 'Clair'}</span>
+              <span className="text-[10px] text-gray-400 light:text-gray-600 font-mono">
+                {theme === 'dark' ? '● Sombre — Officiel' : theme === 'light' ? '○ Blanc ivoire' : '⚙️ Système'}
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
-                onClick={() => { if (theme !== 'dark') onToggleTheme(); }}
-                className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
+                onClick={() => onSelectTheme('dark')}
+                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'dark' 
-                    ? 'bg-[#1E2738] border-[#D4AF37] text-white shadow-md' 
+                    ? 'bg-[#1E2738] border-[#D4AF37] text-white shadow-md font-bold' 
                     : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <Moon className="w-4 h-4 text-[#F3C649]" />
-                  <span className="text-xs font-bold">Sombre Lux</span>
+                <div className="flex items-center gap-1">
+                  <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span className="text-[11px] font-bold">Sombre — Officiel</span>
                 </div>
-                {theme === 'dark' && <Check className="w-4 h-4 text-[#D4AF37]" />}
+                {theme === 'dark' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
               </button>
 
               <button
-                onClick={() => { if (theme !== 'light') onToggleTheme(); }}
-                className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
+                onClick={() => onSelectTheme('light')}
+                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'light' 
-                    ? 'bg-white border-[#D4AF37] text-gray-900 shadow-md font-bold' 
+                    ? 'bg-[#F5F1E8] border-[#B8941F] text-gray-900 shadow-md font-bold' 
                     : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <Sun className="w-4 h-4 text-amber-500" />
-                  <span className="text-xs font-bold">Clair Pur</span>
+                <div className="flex items-center gap-1">
+                  <Sun className="w-3.5 h-3.5 text-[#B8941F]" />
+                  <span className="text-[11px] font-bold">Blanc ivoire</span>
                 </div>
-                {theme === 'light' && <Check className="w-4 h-4 text-[#D4AF37]" />}
+                {theme === 'light' && <Check className="w-3.5 h-3.5 text-[#B8941F]" />}
+              </button>
+
+              <button
+                onClick={() => onSelectTheme('system')}
+                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
+                  theme === 'system' 
+                    ? 'bg-[#1E2738] border-[#D4AF37] text-white shadow-md font-bold' 
+                    : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-1">
+                  <Settings className="w-3.5 h-3.5 text-gray-400" />
+                  <span className="text-[11px] font-bold">Système</span>
+                </div>
+                {theme === 'system' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
               </button>
             </div>
           </div>

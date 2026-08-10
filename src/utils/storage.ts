@@ -43,16 +43,21 @@ export function addNotification(notifData: Omit<NotificationItem, 'id' | 'timeAg
   return NotificationRepository.add(notifData);
 }
 
-export function getStoredTheme(): 'dark' | 'light' {
+export type ThemeMode = 'dark' | 'light' | 'system';
+
+export function getStoredTheme(): ThemeMode {
   try {
     const raw = localStorage.getItem('afrisos_theme_v1');
-    return raw === 'light' ? 'light' : 'dark';
+    if (raw === 'light' || raw === 'system' || raw === 'dark') {
+      return raw as ThemeMode;
+    }
+    return 'dark';
   } catch {
     return 'dark';
   }
 }
 
-export function saveTheme(theme: 'dark' | 'light'): void {
+export function saveTheme(theme: ThemeMode): void {
   try {
     localStorage.setItem('afrisos_theme_v1', theme);
   } catch (e) {

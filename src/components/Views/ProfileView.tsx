@@ -268,10 +268,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
             {onOpenFounderDashboard && (
               <button
                 onClick={onOpenFounderDashboard}
-                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#2B210F] to-[#1A2232] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-center gap-2 shadow-md hover:bg-[#D4AF37] hover:text-black transition-all"
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#2B210F] to-[#1A2232] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group"
               >
-                <Crown className="w-4 h-4 text-[#D4AF37]" />
-                <span>Espace Administrateur Fondateur</span>
+                <div className="flex items-center gap-2">
+                  <Crown className="w-4 h-4 text-[#D4AF37] group-hover:text-black" />
+                  <span className="font-serif tracking-wide font-black">👑 THE THRONE</span>
+                </div>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#D4AF37]/20 group-hover:bg-black/20 text-[#D4AF37] group-hover:text-black font-bold">
+                  Accéder &gt;
+                </span>
               </button>
             )}
 

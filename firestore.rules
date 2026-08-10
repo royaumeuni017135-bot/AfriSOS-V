@@ -1,12 +1,42 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isFounder() {
+      return isAuthenticated() && (
+        request.auth.token.email == "jhs.kmj7@gmail.com" ||
+        request.auth.token.role == "FOUNDER" ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER"
+      );
+    }
+
+    // Users collection
     match /users/{userId} {
       allow read: if true;
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null && request.auth.uid == userId
-                    && !request.resource.data.diff(resource.data).affectedKeys()
-                        .hasAny(['trustScore', 'points', 'level', 'status', 'contributions']);
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow update: if isAuthenticated() && (
+        isFounder() || (
+          request.auth.uid == userId
+          && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions'])
+        )
+      );
+    }
+
+    // Incidents collection
+    match /incidents/{incidentId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update, delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+    }
+
+    // System / Founder Audit & Broadcasts
+    match /founder/{document=**} {
+      allow read, write: if isFounder();
     }
   }
 }
+
