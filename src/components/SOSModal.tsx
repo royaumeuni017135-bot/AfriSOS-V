@@ -61,26 +61,26 @@ export const SOSModal: React.FC<SOSModalProps> = ({ isOpen, onClose, selectedCit
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4 animate-in fade-in">
       <div 
-        className="w-full max-w-lg bg-[#121212] text-white border border-red-500/30 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-lg bg-[#121212] light:bg-white text-white light:text-black border border-red-500/30 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Emergency Glow Accent */}
         <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-red-600 via-[#D4AF37] to-red-600 animate-pulse" />
 
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+        <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3 mb-4">
           <div className="flex items-center gap-2.5">
             <AfriSOSLogo variant="symbol" size="sm" animated={true} />
             <div>
-              <h2 className="text-lg font-black tracking-wide text-white flex items-center gap-2">
+              <h2 className="text-lg font-black tracking-wide text-white light:text-black flex items-center gap-2">
                 URGENCE <span className="text-[#D4AF37]">AFRISOS</span> <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono font-bold">SOS</span>
               </h2>
-              <p className="text-xs text-gray-400">Assistance immédiate à {selectedCity.name}</p>
+              <p className="text-xs text-gray-400 light:text-gray-600">Assistance immédiate à {selectedCity.name}</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-gray-800/80 text-gray-400 hover:text-white transition-colors"
+            className="p-2 rounded-full bg-gray-800/80 light:bg-gray-100 text-gray-400 light:text-gray-700 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
           </button>

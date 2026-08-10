@@ -248,7 +248,7 @@ function MainAppContent() {
 
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
       {(isFounderRoute || secondaryView === 'founder') && (
-        <div className="fixed inset-0 z-50 bg-[#000000] text-white overflow-hidden animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-50 bg-[#000000] text-white light:bg-[#F5F1E6] light:text-[#000000] overflow-hidden animate-in fade-in duration-300">
           <SuperFounderDashboardView onBack={closeFounderDashboard} />
         </div>
       )}

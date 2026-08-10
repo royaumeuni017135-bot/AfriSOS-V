@@ -371,13 +371,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   // AUTHORIZED FOUNDER COMMAND CENTER WORKSPACE
   // ==========================================
   return (
-    <div className="w-screen h-screen bg-[#04060B] text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
+    <div className="w-screen h-screen bg-[#04060B] light:bg-[#F5F1E6] text-white light:text-black flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
 
       {/* Top Regal Header Bar */}
-      <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] border-b border-[#D4AF37]/40 px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] z-30">
+      <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-gray-300 px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] z-30">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
             <Crown className="w-5 h-5 text-[#D4AF37] animate-pulse" />

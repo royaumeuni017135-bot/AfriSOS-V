@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+@variant light (&:where(.light, .light *));
+@variant dark (&:where(.dark, .dark *));
+
 :root {
   /* Design Tokens - Noir & Or Default (Dark) */
   --afri-black: #000000;
