@@ -46,12 +46,15 @@ import {
   FOUNDER_EMAIL
 } from '../../services/SentinelService';
 import { getStoredIncidents } from '../../utils/storage';
+import { PageContainer } from '../Navigation/PageContainer';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface SentinelViewProps {
   onOpenFounderDashboard?: () => void;
+  onBack?: () => void;
 }
 
-export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboard }) => {
+export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboard, onBack }) => {
   const { user, firebaseUser, isGuest, signInWithGoogle, triggerAuthRequiredModal } = useAuth();
   
   // Tabs State
@@ -243,7 +246,12 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const trustScore = profile?.trustScore || user.trustScore || 85;
 
   return (
-    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200 text-white">
+    <PageContainer restoreScrollKey="sentinel" safeAreaBottom={true} className="text-white">
+      {onBack && (
+        <div className="flex items-center gap-2 pb-2">
+          <AndroidBackButton onClick={onBack} label="Quitter le Hub Sentinelles" />
+        </div>
+      )}
       
       {/* Toast Notification */}
       {actionSuccessToast && (
@@ -937,6 +945,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
       )}
 
-    </div>
+    </PageContainer>
   );
 };

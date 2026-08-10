@@ -129,6 +129,23 @@ export interface ZoneSituationIndex {
   updatedAt: string;
 }
 
+export interface RiskZone {
+  zoneId: string;
+  center: {
+    lat: number;
+    lng: number;
+    district: string;
+    city: string;
+    addressName: string;
+  };
+  radius: number;
+  riskScore: number;
+  dominantIncident: IncidentType;
+  eventCount: number;
+  confidence: number;
+  updatedAt: string;
+}
+
 export interface Badge {
   id: string;
   name: string;
@@ -282,4 +299,259 @@ export interface CopilotMessage {
   suggestions?: string[];
   relatedIncidentIds?: string[];
 }
+
+export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+
+
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'cancelled' | 'expired';
+
+export type BillingPeriod = 'monthly' | 'yearly';
+
+export interface Plan {
+  id: SubscriptionPlanId;
+  name: string;
+  tagline: string;
+  priceMonthlyXof: number;
+  priceYearlyXof: number;
+  currency: string; // 'FCFA'
+  features: string[];
+  limits: {
+    maxActiveAlertsRadiusKm: number;
+    canAccessAdvancedZones: boolean;
+    canManageFleet: boolean;
+    prioritySupport: boolean;
+    apiAccess: boolean;
+  };
+  badgeColor: string;
+  popular?: boolean;
+}
+
+export interface UserPlan {
+  planId: SubscriptionPlanId;
+  status: SubscriptionStatus;
+  expiresAt?: string;
+  billingPeriod: BillingPeriod;
+  startedAt: string;
+  autoRenew: boolean;
+}
+
+export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
+
+export interface Payment {
+  id: string;
+  userId: string;
+  planId: SubscriptionPlanId;
+  amountXof: number;
+  currency: 'FCFA';
+  status: PaymentStatus;
+  paymentMethod: 'orange_money' | 'mtn_momo' | 'wave' | 'moov_money' | 'card' | 'cash';
+  createdAt: string;
+  referenceId?: string;
+}
+
+export interface Transaction {
+  id: string;
+  userId: string;
+  userName: string;
+  type: 'subscription' | 'payout' | 'partner_fee';
+  amountXof: number;
+  status: PaymentStatus;
+  createdAt: string;
+  description: string;
+}
+
+export type BusinessType = 'INDIVIDUAL_PRO' | 'COMPANY' | 'FLEET';
+export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre';
+export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre';
+export type MemberRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+
+export interface BusinessAccount {
+  id: string;
+  companyName: string;
+  sector: SectorType;
+  rccm?: string;
+  taxId?: string;
+  fleetSize: number;
+  contactEmail: string;
+  ownerUserId: string;
+  status: 'active' | 'pending_verification' | 'suspended' | 'pending_subscription';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Vehicle {
+  id: string;
+  fleetId: string;
+  businessId: string;
+  name: string;
+  type: VehicleType;
+  registration?: string;
+  status: 'ACTIF' | 'INACTIF';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessMember {
+  id: string;
+  businessId: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: MemberRole;
+  status: 'active' | 'invited' | 'suspended';
+  createdAt: string;
+}
+
+export interface Partner {
+  id: string;
+  name: string;
+  category: 'transport' | 'security' | 'insurance' | 'fleet_operator';
+  commissionRate: number; // percentage
+  active: boolean;
+  contactPhone: string;
+}
+
+export interface Fleet {
+  id: string;
+  businessId: string;
+  name: string;
+  vehiclesCount: number;
+  driversCount: number;
+  adminUserId: string;
+  activeZone: string;
+}
+
+export type WalletCurrency = 'XOF';
+export type PaymentMethodType = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'CARD';
+export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL' | 'PURCHASE' | 'REFUND' | 'ADJUSTMENT';
+export type FinancialStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+
+export interface Wallet {
+  id: string;
+  userId: string;
+  balance: number;
+  currency: WalletCurrency;
+  status: 'active' | 'suspended';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WalletTransaction {
+  id: string;
+  walletId: string;
+  userId: string;
+  type: TransactionType;
+  amount: number;
+  currency: WalletCurrency;
+  status: FinancialStatus;
+  method: PaymentMethodType;
+  reference?: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  processedAt?: string;
+  processedBy?: string;
+}
+
+export interface DepositRequest {
+  requestId: string;
+  userId: string;
+  userName?: string;
+  walletId: string;
+  amount: number;
+  currency: WalletCurrency;
+  method: PaymentMethodType;
+  phoneNumber: string;
+  reference?: string;
+  proofUrl?: string;
+  status: FinancialStatus;
+  createdAt: string;
+  updatedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  rejectionReason?: string;
+}
+
+export interface WithdrawalRequest {
+  requestId: string;
+  userId: string;
+  userName?: string;
+  walletId: string;
+  amount: number;
+  currency: WalletCurrency;
+  method: PaymentMethodType;
+  phoneNumber: string;
+  status: FinancialStatus;
+  createdAt: string;
+  updatedAt: string;
+  processedAt?: string;
+  processedBy?: string;
+  rejectionReason?: string;
+}
+
+export type ServiceCatalogCategory = 'PREMIUM' | 'PRO' | 'SERVICES' | 'ALERTS' | 'INTELLIGENCE' | 'TRANSPORT' | 'PARTNER_SERVICES';
+
+export interface ServiceCatalogItem {
+  id: string;
+  name: string;
+  description: string;
+  category: ServiceCatalogCategory;
+  price: number;
+  currency: WalletCurrency;
+  status: 'active' | 'inactive';
+  requiresPlan?: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PurchasedService {
+  id: string;
+  userId: string;
+  itemId: string;
+  purchaseTransactionId: string;
+  status: 'active' | 'expired';
+  activatedAt: string;
+  expiresAt?: string;
+}
+
+export type AlertStatus = 'DRAFT' | 'PENDING_REVIEW' | 'ACTIVE' | 'ACKNOWLEDGED' | 'UPDATED' | 'RESOLVED' | 'EXPIRED' | 'CANCELLED';
+
+export interface Alert {
+  alertId: string;
+  type: IncidentType;
+  severity: 'faible' | 'modere' | 'eleve' | 'critique';
+  status: AlertStatus;
+  title: string;
+  description: string;
+  sourceEventIds: string[];
+  sourceClusterIds: string[];
+  riskScore: number;
+  confidenceScore: number;
+  location: LocationCoordinates;
+  radius: number; // in meters
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  createdBy: string;
+  validatedBy?: string;
+  resolvedBy?: string;
+  engineVersion: string;
+  simulation: boolean;
+  auditId?: string;
+  acknowledgedCount?: number;
+}
+
+export interface AlertAudit {
+  auditId: string;
+  actorId: string;
+  actorRole: SentinelRole;
+  action: 'CREATE' | 'VALIDATE' | 'REJECT' | 'UPDATE' | 'DISPATCH' | 'ACKNOWLEDGE' | 'RESOLVE' | 'CANCEL' | 'EXPIRE';
+  alertId: string;
+  timestamp: string;
+  reason: string;
+  details?: string;
+}
+
+
 

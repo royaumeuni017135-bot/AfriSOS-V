@@ -22,6 +22,8 @@ import {
 import { Incident, IncidentType, CityPreset } from '../../types';
 import { correlateIncidentsIntoSituations } from '../../services/IntelligenceService';
 import { formatTimeAgo } from '../../utils/storage';
+import { AlertRepository } from '../../repositories/AlertRepository';
+
 
 interface MapViewProps {
   incidents: Incident[];
@@ -57,7 +59,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all'>('all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [showLegend, setShowLegend] = useState(false);
-  const [viewMode, setViewMode] = useState<'incidents' | 'situations'>('situations');
+  const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts'>('situations');
 
   const situations = React.useMemo(() => correlateIncidentsIntoSituations(incidents), [incidents]);
 
@@ -178,7 +180,7 @@ export const MapView: React.FC<MapViewProps> = ({
         });
       });
 
-    } else {
+    } else if (viewMode === 'incidents') {
       const filtered = incidents.filter(
         (inc) => activeFilter === 'all' || inc.type === activeFilter
       );
@@ -239,6 +241,77 @@ export const MapView: React.FC<MapViewProps> = ({
           }
         });
       });
+    } else if (viewMode === 'alerts') {
+      const activeAlerts = AlertRepository.getActive();
+      activeAlerts.forEach((alert) => {
+        const color = '#D4AF37';
+        const customHtml = `
+          <div style="
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 44px;
+            height: 44px;
+            padding: 0 6px;
+            border-radius: 22px;
+            background: #000000;
+            border: 3px solid ${color};
+            box-shadow: 0 0 20px ${color};
+            cursor: pointer;
+            color: #FFFFFF;
+            font-family: serif;
+            font-weight: 900;
+            font-size: 11px;
+            text-transform: uppercase;
+          ">
+            <span style="margin-right: 3px;">🚨</span>
+            <span>Alerte</span>
+          </div>
+        `;
+
+        const icon = L.divIcon({
+          html: customHtml,
+          className: 'custom-map-marker-alert',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22]
+        });
+
+        L.circle([alert.location.lat, alert.location.lng], {
+          radius: alert.radius || 300,
+          color: color,
+          fillColor: color,
+          fillOpacity: 0.22,
+          weight: 2,
+          dashArray: '5, 5'
+        }).addTo(group);
+
+        const marker = L.marker([alert.location.lat, alert.location.lng], { icon }).addTo(group);
+
+        marker.on('click', () => {
+          setSelectedIncident({
+            id: alert.alertId,
+            type: alert.type,
+            severity: alert.severity,
+            title: alert.title,
+            description: `[Alerte Officielle AfriSOS]\n${alert.description}\n\nConfiance : ${alert.confidenceScore}% | Risque : ${alert.riskScore}/100`,
+            location: alert.location,
+            createdAt: alert.createdAt,
+            updatedAt: alert.updatedAt,
+            confidenceStatus: 'valide',
+            confirmationsCount: alert.acknowledgedCount || 0,
+            contestationsCount: 0,
+            userVoted: undefined,
+            authorName: alert.createdBy,
+            authorAvatar: '',
+            authorLevel: 'Alerte Officielle',
+            timeAgo: 'En cours'
+          });
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.panTo([alert.location.lat, alert.location.lng]);
+          }
+        });
+      });
     }
   }, [incidents, situations, activeFilter, viewMode]);
 
@@ -271,17 +344,41 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* 2. Floating Map Map Controls */}
       <div className="absolute top-16 right-3 z-[400] flex flex-col gap-2">
+        {/* Layer Switch Pills */}
         <button
-          onClick={() => setViewMode(viewMode === 'situations' ? 'incidents' : 'situations')}
-          className={`p-3 rounded-2xl border shadow-xl transition-all ${
+          onClick={() => setViewMode('incidents')}
+          className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+            viewMode === 'incidents'
+              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+              : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+          }`}
+          title="Afficher les incidents bruts"
+        >
+          BRUTS
+        </button>
+        <button
+          onClick={() => setViewMode('situations')}
+          className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
             viewMode === 'situations'
               ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-              : 'bg-[#121212]/90 light:bg-white text-white light:text-black border-gray-800 hover:text-[#D4AF37]'
+              : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
           }`}
-          title={viewMode === 'situations' ? 'Afficher les incidents bruts' : 'Afficher les clusters d\'intelligence'}
+          title="Afficher les clusters d'intelligence"
         >
-          <Sparkles className="w-5 h-5" />
+          CLUSTERS
         </button>
+        <button
+          onClick={() => setViewMode('alerts')}
+          className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+            viewMode === 'alerts'
+              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+              : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+          }`}
+          title="Afficher les alertes de sécurité"
+        >
+          ALERTES
+        </button>
+
 
         <button
           onClick={handleRecenter}

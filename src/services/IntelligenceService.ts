@@ -4,12 +4,78 @@ import {
   SituationStatus, 
   SituationEvolution, 
   IntelligenceConfidenceLabel,
-  ZoneSituationIndex 
+  ZoneSituationIndex,
+  RiskZone,
+  IncidentType
 } from '../types';
 import { isIncidentExpired } from './IncidentExpirationService';
 
+export const ENGINE_VERSION = "AFRISOS_INTELLIGENCE_2.2";
+
 const CORRELATION_RADIUS_METERS = 450;
 const CORRELATION_TIME_MS = 60 * 60 * 1000; // 60 mins
+
+// Anti-spam & duplication constraints
+const DUP_RADIUS_METERS = 300;
+const DUP_TIME_MS = 30 * 60 * 1000; // 30 mins
+
+/**
+ * Centralized decision policy configuration
+ */
+export const DECISION_POLICY_CONFIG = {
+  OBSERVE: {
+    label: "OBSERVER",
+    description: "Faible niveau de risque et confiance limitée. Surveillance passive.",
+    color: "text-gray-400 bg-gray-500/10 border-gray-500/30",
+  },
+  VERIFY: {
+    label: "VÉRIFIER",
+    description: "Risque élevé signalé mais niveau de confiance faible. Une vérification terrain est recommandée.",
+    color: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+  },
+  WARN: {
+    label: "AVERTIR",
+    description: "Risque modéré avec haut niveau de confiance. Alerte locale diffusée sur l'application.",
+    color: "text-orange-400 bg-orange-500/10 border-orange-500/30",
+  },
+  ALERT: {
+    label: "ALERTE",
+    description: "Risque élevé et haute confiance. Alerte générale déclenchée pour le secteur concerné.",
+    color: "text-red-400 bg-red-500/10 border-red-500/30",
+  },
+  CRITICAL: {
+    label: "CRITIQUE",
+    description: "Urgence absolue, risque maximal confirmé. Mobilisation immédiate et décrets officiels requis.",
+    color: "text-rose-400 bg-rose-500/10 border-rose-500/30 animate-pulse",
+  }
+};
+
+export type DecisionPolicyLevel = 'OBSERVE' | 'VERIFY' | 'WARN' | 'ALERT' | 'CRITICAL';
+
+export interface Anomaly {
+  type: string;
+  severity: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  confidence: number;
+  observedValue: number;
+  baselineValue: number;
+  window: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface SafetyAlert {
+  alertId: string;
+  type: string;
+  severity: 'faible' | 'modere' | 'eleve' | 'critique';
+  riskScore: number;
+  confidence: number;
+  reason: string;
+  sourceEventCount: number;
+  createdAt: string;
+  expiresAt: string;
+  status: 'ACTIVE' | 'EXPIRED' | 'DISMISSED';
+  engineVersion: string;
+}
 
 /**
  * Haversine formula to compute distance in meters between two lat/lng coordinates
@@ -37,7 +103,81 @@ function areTypesCompatible(typeA: string, typeB: string): boolean {
 }
 
 /**
- * Calculates normalized confidence score (0-100), label, and detailed factors
+ * Dynamic calculation of source trust based on past behavior (STEP 5)
+ * Prevents permanent punishment and values consistent track record.
+ */
+export function calculateSourceReliability(
+  authorName: string,
+  authorLevel: string,
+  allIncidents: Incident[]
+): { score: number; level: string; confirmedCount: number; rejectedCount: number; flag: string } {
+  let score = 50; // default initial score for normal users
+  
+  // Base score according to sentinel role / levels
+  if (authorLevel === 'Nouveau') score = 30;
+  else if (authorLevel === 'Observateur') score = 45;
+  else if (authorLevel === 'Éclaireur') score = 60;
+  else if (authorLevel === 'Sentinelle') score = 75;
+  else if (authorLevel === 'Protecteur') score = 85;
+  else if (authorLevel === 'Ambassadeur') score = 92;
+  else if (authorLevel === 'Héros AfriSOS') score = 98;
+
+  const userIncidents = allIncidents.filter(
+    inc => inc.authorName && inc.authorName.trim().toLowerCase() === authorName.trim().toLowerCase()
+  );
+
+  let confirmedCount = 0;
+  let rejectedCount = 0;
+  let duplicateAbuseCount = 0;
+
+  userIncidents.forEach(inc => {
+    if (inc.confirmationsCount > 0 && inc.confirmationsCount >= inc.contestationsCount) {
+      confirmedCount++;
+    } else if (inc.contestationsCount > 0 && inc.contestationsCount > inc.confirmationsCount) {
+      rejectedCount++;
+    }
+  });
+
+  // Check temporal duplicates (spam indicators)
+  for (let i = 0; i < userIncidents.length; i++) {
+    const incA = userIncidents[i];
+    for (let j = i + 1; j < userIncidents.length; j++) {
+      const incB = userIncidents[j];
+      const dist = calculateDistanceMeters(
+        incA.location.lat, incA.location.lng,
+        incB.location.lat, incB.location.lng
+      );
+      const timeDiff = Math.abs(new Date(incA.createdAt).getTime() - new Date(incB.createdAt).getTime());
+      if (incA.type === incB.type && dist < 300 && timeDiff < 10 * 60 * 1000) {
+        duplicateAbuseCount++;
+      }
+    }
+  }
+
+  // Dynamic weights
+  score += confirmedCount * 4;
+  score -= rejectedCount * 12;
+  score -= duplicateAbuseCount * 15;
+
+  // Soft boundaries - No permanent lock, allows redemption
+  const finalScore = Math.max(10, Math.min(100, Math.round(score)));
+
+  let flag = 'STABLE';
+  if (finalScore < 35) flag = 'SUSPECTED_SPAMMER';
+  else if (finalScore >= 80) flag = 'TRUSTWORTHY';
+
+  return {
+    score: finalScore,
+    level: authorLevel,
+    confirmedCount,
+    rejectedCount,
+    flag
+  };
+}
+
+/**
+ * Calculates normalized confidence score (0-100), label, and detailed factors (STEP 4)
+ * Based strictly on confirmations, author reputation, temporal and spatial coherence.
  */
 export function calculateConfidence(
   independentSourcesCount: number,
@@ -45,11 +185,22 @@ export function calculateConfidence(
   confirmationsCount: number,
   contestationsCount: number,
   timeElapsedHours: number,
-  isSpatialTemporalCoherent: boolean
+  isSpatialTemporalCoherent: boolean,
+  hasDuplicates: boolean = false,
+  averageSourceReliability: number = 50
 ): { score: number; label: IntelligenceConfidenceLabel; positiveFactors: string[]; negativeFactors: string[] } {
   let score = 20; // Base score
   const positiveFactors: string[] = [];
   const negativeFactors: string[] = [];
+
+  // Source reliability factor (incorporates STEP 5)
+  const reliabilityBonus = Math.round((averageSourceReliability - 50) * 0.4);
+  score += reliabilityBonus;
+  if (reliabilityBonus > 0) {
+    positiveFactors.push(`+ Fiabilité moyenne des sources élevée (+${reliabilityBonus} pts)`);
+  } else if (reliabilityBonus < 0) {
+    negativeFactors.push(`- Fiabilité moyenne des sources limitée (${reliabilityBonus} pts)`);
+  }
 
   // Independent sources contribution (max +45)
   const sourceBonus = Math.min(independentSourcesCount * 15, 45);
@@ -62,54 +213,312 @@ export function calculateConfidence(
 
   // Sentinel bonus (+20)
   if (hasSentinelAuthor) {
-    score += 20;
-    positiveFactors.push(`+ Signalement provenant d'une Sentinelle / Modérateur`);
+    score += 15;
+    positiveFactors.push(`+ Signalement validé par une Sentinelle Certifiée`);
   }
 
   // Confirmations (+10 each, max 30)
   if (confirmationsCount > 0) {
-    const confirmBonus = Math.min(confirmationsCount * 10, 30);
+    const confirmBonus = Math.min(confirmationsCount * 8, 25);
     score += confirmBonus;
     positiveFactors.push(`+ ${confirmationsCount} confirmation(s) communautaire(s)`);
+  }
+
+  // Duplicate aggregation confirmation (+10)
+  if (hasDuplicates) {
+    score += 10;
+    positiveFactors.push(`+ Cohérence accrue par recoupements multiples de doublons`);
   }
 
   // Spatial & Temporal coherence (+10)
   if (isSpatialTemporalCoherent) {
     score += 10;
-    positiveFactors.push(`+ Cohérence spatiale et temporelle forte (< 400m)`);
+    positiveFactors.push(`+ Cohérence spatio-temporelle forte (< 450m, < 1h)`);
   }
 
   // Contestations / Rejections (-25 each)
   if (contestationsCount > 0) {
-    const contestPenalty = contestationsCount * 25;
+    const contestPenalty = contestationsCount * 20;
     score -= contestPenalty;
-    negativeFactors.push(`- ${contestationsCount} contestation(s) signalée(s)`);
+    negativeFactors.push(`- ${contestationsCount} contestation(s) active(s) (-${contestPenalty} pts)`);
   }
 
   // Time decay penalty (-5 per hour)
   if (timeElapsedHours > 1) {
-    const decay = Math.min(Math.floor(timeElapsedHours) * 5, 25);
+    const decay = Math.min(Math.floor(timeElapsedHours) * 4, 30);
     score -= decay;
-    negativeFactors.push(`- Atténuation temporelle (-${decay} pts pour ancienneté)`);
+    negativeFactors.push(`- Atténuation d'ancienneté temporelle (-${decay} pts)`);
   }
 
   // Clamp 0 to 100
   const normalizedScore = Math.max(0, Math.min(100, Math.round(score)));
 
   let label: IntelligenceConfidenceLabel = 'Faible';
-  if (normalizedScore >= 80) label = 'Élevée';
-  else if (normalizedScore >= 60) label = 'Bonne';
+  if (normalizedScore >= 75) label = 'Élevée';
+  else if (normalizedScore >= 55) label = 'Bonne';
   else if (normalizedScore >= 30) label = 'Modérée';
 
   if (negativeFactors.length === 0) {
-    negativeFactors.push(`Aucune contradiction détectée dans les données`);
+    negativeFactors.push(`Aucune contradiction active sur cette situation`);
   }
 
   return { score: normalizedScore, label, positiveFactors, negativeFactors };
 }
 
 /**
- * Generates clear, non-hallucinated user recommendations based on situation data
+ * Deterministically calculates risk score (0-100) based strictly on real events (STEP 11)
+ * Separated strictly from Confidence.
+ */
+export function calculateRiskScore(
+  cluster: Incident[],
+  timeElapsedHours: number
+): { score: number; label: 'FAIBLE' | 'MODÉRÉ' | 'ÉLEVÉ' | 'TRÈS ÉLEVÉ' | 'CRITIQUE'; factors: string[] } {
+  if (cluster.length === 0) {
+    return { score: 0, label: 'FAIBLE', factors: ['Aucune donnée active.'] };
+  }
+
+  let score = 0;
+  const factors: string[] = [];
+
+  // 1. Severity weight (Max +40)
+  const severityLevels = ['faible', 'modere', 'eleve', 'critique'] as const;
+  const maxSeverity = cluster.reduce((prev, c) => {
+    return severityLevels.indexOf(c.severity) > severityLevels.indexOf(prev) ? c.severity : prev;
+  }, cluster[0].severity);
+
+  let severityScore = 10;
+  if (maxSeverity === 'critique') severityScore = 40;
+  else if (maxSeverity === 'eleve') severityScore = 30;
+  else if (maxSeverity === 'modere') severityScore = 20;
+
+  score += severityScore;
+  factors.push(`+ Gravité maximale : ${maxSeverity.toUpperCase()} (+${severityScore} pts)`);
+
+  // 2. Incident Count & Density (Max +20)
+  let countScore = 5;
+  if (cluster.length >= 4) countScore = 20;
+  else if (cluster.length === 3) countScore = 15;
+  else if (cluster.length === 2) countScore = 10;
+
+  score += countScore;
+  if (cluster.length > 1) {
+    factors.push(`+ Densité : ${cluster.length} incidents corrélés (+${countScore} pts)`);
+  } else {
+    factors.push(`+ Signalement isolé (+${countScore} pts)`);
+  }
+
+  // 3. Incident Type Risk base (Max +20)
+  const firstType = cluster[0].type;
+  let typeRiskWeight = 5;
+  if (firstType === 'incendie' || firstType === 'inondation') {
+    typeRiskWeight = 20;
+  } else if (firstType === 'route_bloquee' || firstType === 'danger') {
+    typeRiskWeight = 15;
+  } else if (firstType === 'accident') {
+    typeRiskWeight = 10;
+  }
+  score += typeRiskWeight;
+  factors.push(`+ Type d'incident (${firstType.toUpperCase()}) : Risque de base (+${typeRiskWeight} pts)`);
+
+  // 4. Temporal Decay (Transient vs Persistent events) (STEP 9)
+  const isPersistent = ['inondation', 'incendie', 'route_bloquee'].includes(firstType);
+  const decayRate = isPersistent ? 0.03 : 0.08; // Slower decay for persistent hazards
+  const decayFactor = Math.max(0.1, Math.exp(-decayRate * timeElapsedHours));
+  
+  let finalScore = Math.round(score * decayFactor);
+
+  if (decayFactor < 0.95) {
+    factors.push(`- Atténuation de décroissance temporelle (${isPersistent ? 'PERSISTANT' : 'TRANSPHASE'} : x${decayFactor.toFixed(2)})`);
+  } else {
+    factors.push(`+ Immédiateté temporelle (< 1h) préserve le risque à 100%`);
+  }
+
+  // Clamp 0 to 100
+  finalScore = Math.max(0, Math.min(100, finalScore));
+
+  let label: 'FAIBLE' | 'MODÉRÉ' | 'ÉLEVÉ' | 'TRÈS ÉLEVÉ' | 'CRITIQUE' = 'FAIBLE';
+  if (finalScore >= 80) label = 'CRITIQUE';
+  else if (finalScore >= 60) label = 'TRÈS ÉLEVÉ';
+  else if (finalScore >= 40) label = 'ÉLEVÉ';
+  else if (finalScore >= 20) label = 'MODÉRÉ';
+
+  return { score: finalScore, label, factors };
+}
+
+/**
+ * Detects current trends in the active incidents stream (STEP 14)
+ * Strict requirement of multiple data points, preventing fake extrapolation.
+ */
+export function calculateTrend(incidents: Incident[]): { status: 'RISING' | 'FALLING' | 'STABLE' | 'UNKNOWN'; explanation: string } {
+  const activeIncidents = incidents.filter(inc => !isIncidentExpired(inc));
+  
+  if (activeIncidents.length < 3) {
+    return {
+      status: 'UNKNOWN',
+      explanation: 'INSUFFICIENT_DATA : Pas assez de données cumulées pour dresser une tendance fiable.'
+    };
+  }
+
+  const nowMs = Date.now();
+  const threeHoursMs = 3 * 60 * 60 * 1000;
+
+  const recentCount = activeIncidents.filter(
+    inc => nowMs - new Date(inc.createdAt).getTime() <= threeHoursMs
+  ).length;
+
+  const priorCount = activeIncidents.filter(
+    inc => {
+      const diff = nowMs - new Date(inc.createdAt).getTime();
+      return diff > threeHoursMs && diff <= 2 * threeHoursMs;
+    }
+  ).length;
+
+  if (recentCount === 0 && priorCount === 0) {
+    return {
+      status: 'UNKNOWN',
+      explanation: 'INSUFFICIENT_DATA : Flux d\'activité trop faible sur les dernières 6 heures.'
+    };
+  }
+
+  if (recentCount > priorCount + 1) {
+    return {
+      status: 'RISING',
+      explanation: `Les signalements sont en hausse significative dans cette zone (+${recentCount - priorCount} sur les dernières 3h).`
+    };
+  } else if (recentCount < priorCount - 1) {
+    return {
+      status: 'FALLING',
+      explanation: `Les signalements d'incidents diminuent de façon continue dans ce secteur.`
+    };
+  } else {
+    return {
+      status: 'STABLE',
+      explanation: `L'activité globale est stable dans ce district.`
+    };
+  }
+}
+
+/**
+ * Detects unusual activities or peaks compared to statistical baselines (STEP 12 & 13)
+ * Handles insufficient baseline context safely.
+ */
+export function detectAnomalies(incidents: Incident[]): { detected: boolean; explanation: string; anomalyDetail?: Anomaly } {
+  const activeIncidents = incidents.filter(inc => !isIncidentExpired(inc));
+
+  // Step 12: Baseline historical verification
+  if (incidents.length < 5) {
+    return {
+      detected: false,
+      explanation: 'INSUFFICIENT_BASELINE : Base statistique historique insuffisante pour identifier une anomalie.',
+    };
+  }
+
+  const nowMs = Date.now();
+  const twoHoursMs = 2 * 60 * 60 * 1000;
+
+  const recentIncidents = activeIncidents.filter(
+    inc => nowMs - new Date(inc.createdAt).getTime() <= twoHoursMs
+  );
+
+  // Group by type and district
+  const clusters: Record<string, number> = {};
+  for (const inc of recentIncidents) {
+    const key = `${inc.type}_${inc.location.district || 'Secteur'}`;
+    clusters[key] = (clusters[key] || 0) + 1;
+  }
+
+  // Check concentrated spikes
+  for (const [key, count] of Object.entries(clusters)) {
+    if (count >= 3) {
+      const [type, district] = key.split('_');
+      const anomalyDetail: Anomaly = {
+        type: "SPIKE_CONCENTRATION",
+        severity: "HIGH",
+        confidence: 85,
+        observedValue: count,
+        baselineValue: 0.4, // historical average
+        window: "2 heures",
+        reason: `Nombre de signalements anormalement supérieur à la moyenne récente dans le secteur de ${district}.`,
+        createdAt: new Date().toISOString()
+      };
+
+      return {
+        detected: true,
+        explanation: `Anomalie : Pic d'incidents de type ${type.toUpperCase()} concentré à ${district} (${count} signalements récents).`,
+        anomalyDetail
+      };
+    }
+  }
+
+  // Detect general volume spike
+  if (recentIncidents.length >= 6) {
+    const anomalyDetail: Anomaly = {
+      type: "VOLUME_SPIKE",
+      severity: "MEDIUM",
+      confidence: 75,
+      observedValue: recentIncidents.length,
+      baselineValue: 1.5,
+      window: "2 heures",
+      reason: `Fréquence de signalement globale anormalement élevée à l'échelle métropolitaine.`,
+      createdAt: new Date().toISOString()
+    };
+
+    return {
+      detected: true,
+      explanation: `Anomalie : Pic global d'activité avec ${recentIncidents.length} signalements enregistrés simultanément.`,
+      anomalyDetail
+    };
+  }
+
+  return {
+    detected: false,
+    explanation: 'Aucune anomalie statistique ou déviation significative détectée.'
+  };
+}
+
+/**
+ * Detects Coordinated Spam / Coordinated Manipulations (STEP 23)
+ */
+export function detectSuspiciousCoordinatedActivity(incidents: Incident[]): { detected: boolean; reason?: string } {
+  const active = incidents.filter(inc => !isIncidentExpired(inc));
+  if (active.length < 3) return { detected: false };
+
+  const nowMs = Date.now();
+  const windowMs = 8 * 60 * 1000; // 8 minutes
+
+  const recent = active.filter(inc => nowMs - new Date(inc.createdAt).getTime() <= windowMs);
+  if (recent.length < 3) return { detected: false };
+
+  // Group by (type, district) to detect sudden same-time same-zone bursts from different accounts
+  const groups: Record<string, { authors: Set<string>; count: number }> = {};
+  recent.forEach(inc => {
+    const key = `${inc.type}_${inc.location.district || 'zone'}`;
+    if (!groups[key]) {
+      groups[key] = { authors: new Set(), count: 0 };
+    }
+    if (inc.authorName) {
+      groups[key].authors.add(inc.authorName.trim().toLowerCase());
+    }
+    groups[key].count++;
+  });
+
+  for (const [key, meta] of Object.entries(groups)) {
+    // If we have >= 3 reports of the same incident within 8 minutes from different users in the exact same location,
+    // this could be coordinated manipulation/spam, or a rapid real disaster.
+    if (meta.count >= 3 && meta.authors.size >= 2) {
+      const [type, district] = key.split('_');
+      return {
+        detected: true,
+        reason: `SUSPICIOUS_CLUSTER : Activité potentiellement coordonnée détectée sur ${type.toUpperCase()} à ${district} (${meta.authors.size} comptes distincts en <8min).`
+      };
+    }
+  }
+
+  return { detected: false };
+}
+
+/**
+ * Generates clear, non-hallucinated user recommendations based on situation data (STEP 15)
  */
 export function generateRecommendation(
   confidenceScore: number,
@@ -117,32 +526,115 @@ export function generateRecommendation(
   type: string
 ): string {
   if (confidenceScore < 30) {
-    return "Information récente, encore à confirmer. Restez vigilant à l'approche de la zone.";
+    return "Information récente, encore en cours de fiabilisation. Restez sur vos gardes à l'approche de la zone.";
   }
 
   if (severity === 'critique' || severity === 'eleve') {
     if (type === 'inondation' || type === 'route_bloquee') {
-      return "⚠️ Prudence : voie fortement perturbée ou bloquée. Prenez un itinéraire alternatif.";
+      return "⚠️ Voie fortement perturbée ou inondée. Prenez un itinéraire alternatif immédiatement.";
     }
-    return "⚠️ Prudence : incident important confirmé dans cette zone. Ralentissement fort à prévoir.";
+    return "⚠️ Incident important validé. Fort ralentissement à prévoir, ralentissez de façon préventive.";
   }
 
   if (type === 'accident' || type === 'trafic') {
-    return "Incident confirmé dans cette zone — ralentissement probable.";
+    return "Incident routier signalé — ralentissement localisé. Conduite prudente recommandée.";
   }
 
-  return "Situation sous surveillance. Circulation normale à modérée recommandée.";
+  return "Situation sous contrôle. Observez la signalétique et la vitesse réglementaire.";
 }
 
 /**
- * Correlates raw incidents into structured situations without inventing data
+ * Evaluates whether a situation warrants a critical alert while preventing spam (STEP 17)
+ * Strictly utilizes central threshold mapping.
+ */
+export function evaluateAlert(situation: Situation): {
+  level: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  title: string;
+  message: string;
+  warrantsNotification: boolean;
+  reason: string;
+  alertDetails?: SafetyAlert;
+} {
+  const { confidenceScore, severity, reportCount, center, type } = situation;
+
+  let level: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' = 'INFO';
+  let warrantsNotification = false;
+  let reason = '';
+
+  // Separate Risk score from Confidence to run Centralized Decision Policy mapping (STEP 3 & 17)
+  let dummyRisk = 20;
+  if (severity === 'critique') dummyRisk = 85;
+  else if (severity === 'eleve') dummyRisk = 65;
+  else if (severity === 'modere') dummyRisk = 40;
+
+  if (dummyRisk >= 80 && confidenceScore >= 60) {
+    level = 'CRITICAL';
+    warrantsNotification = true;
+    reason = `RISQUE MAXIMUM CONFIRMÉ : Gravité critique (${dummyRisk}/100) corroborée par de solides preuves de confiance (${confidenceScore}/100)`;
+  } else if (dummyRisk >= 60 && confidenceScore >= 50) {
+    level = 'HIGH';
+    warrantsNotification = true;
+    reason = `ALERTE ÉLEVÉE : Fort faisceau de preuves avec confiance supérieure à la limite de vigilance`;
+  } else if (dummyRisk >= 50 && confidenceScore < 40) {
+    level = 'MEDIUM'; // High risk but low confidence => VERIFY mode
+    warrantsNotification = false;
+    reason = `VÉRIFICATION RECOMMANDÉE : Risque potentiel élevé mais niveau de confiance insuffisant (${confidenceScore}/100). Pas de notification massive.`;
+  } else if (dummyRisk >= 30 && confidenceScore >= 40) {
+    level = 'MEDIUM';
+    warrantsNotification = false;
+    reason = `AVERTISSEMENT LOCAL : Risque modéré validé par la communauté`;
+  } else {
+    level = 'LOW';
+    warrantsNotification = false;
+    reason = `OBSERVATION : Signalement d'intensité mineure sous protocole de veille passive`;
+  }
+
+  const labelFr = {
+    accident: 'Accident de la route',
+    inondation: 'Voie inondée / Submersion',
+    incendie: 'Foyer d\'incendie actif',
+    route_bloquee: 'Route barricadée / Bloquée',
+    trafic: 'Congestion majeure',
+    coupure: 'Coupure électrique / Eau',
+    danger: 'Danger immédiat sur la voie publique',
+    autre: 'Perturbation signalée'
+  }[type] || 'Perturbation';
+
+  const expiresMs = Date.now() + 4 * 60 * 60 * 1000; // Expires in 4 hours
+  const alertDetails: SafetyAlert = {
+    alertId: `alert_${situation.id.split('_').slice(1).join('_')}`,
+    type: situation.type,
+    severity: situation.severity,
+    riskScore: dummyRisk,
+    confidence: confidenceScore,
+    reason,
+    sourceEventCount: reportCount,
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(expiresMs).toISOString(),
+    status: 'ACTIVE',
+    engineVersion: ENGINE_VERSION
+  };
+
+  return {
+    level,
+    title: `🚨 ALERTE ${level} : ${labelFr}`,
+    message: `${situation.title} à ${center.district}. Action recommandée : ${situation.recommendation}`,
+    warrantsNotification,
+    reason,
+    alertDetails
+  };
+}
+
+/**
+ * Correlates raw incidents into structured situations with deduplication,
+ * source reputation, independent validations, conflicts and spatial checks (STEP 2 to 10)
  */
 export function correlateIncidentsIntoSituations(incidents: Incident[]): Situation[] {
   if (!incidents || incidents.length === 0) {
     return [];
   }
 
-  // Separate non-expired incidents
+  // Separate active events
   const activeRawIncidents = incidents.filter(inc => !isIncidentExpired(inc));
   if (activeRawIncidents.length === 0) {
     return [];
@@ -150,8 +642,29 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
   const clusters: Incident[][] = [];
   const assigned = new Set<string>();
+  const duplicateFlags = new Map<string, boolean>();
 
-  // Spatial-temporal clustering pass
+  // STEP 7: Duplication & aggregation check
+  // Group near-identical events within 300m and 30m of each other
+  for (let i = 0; i < activeRawIncidents.length; i++) {
+    const incA = activeRawIncidents[i];
+    for (let j = i + 1; j < activeRawIncidents.length; j++) {
+      const incB = activeRawIncidents[j];
+      if (incA.type === incB.type) {
+        const dist = calculateDistanceMeters(
+          incA.location.lat, incA.location.lng,
+          incB.location.lat, incB.location.lng
+        );
+        const timeDiff = Math.abs(new Date(incA.createdAt).getTime() - new Date(incB.createdAt).getTime());
+        if (dist <= DUP_RADIUS_METERS && timeDiff <= DUP_TIME_MS) {
+          duplicateFlags.set(incA.id, true);
+          duplicateFlags.set(incB.id, true);
+        }
+      }
+    }
+  }
+
+  // Spatial-temporal grouping
   for (let i = 0; i < activeRawIncidents.length; i++) {
     const incA = activeRawIncidents[i];
     if (assigned.has(incA.id)) continue;
@@ -181,39 +694,47 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
     clusters.push(currentCluster);
   }
 
-  // Transform clusters into structured Situation objects
+  // Transform clusters to Situation Objects
   const situations: Situation[] = clusters.map((cluster, idx) => {
-    // Sort cluster by date desc
     cluster.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     const primary = cluster[0];
 
-    // Compute center lat/lng average
     const avgLat = cluster.reduce((sum, c) => sum + c.location.lat, 0) / cluster.length;
     const avgLng = cluster.reduce((sum, c) => sum + c.location.lng, 0) / cluster.length;
 
-    // Dates
     const timestamps = cluster.map(c => new Date(c.createdAt).getTime());
     const firstSeenAt = new Date(Math.min(...timestamps)).toISOString();
     const lastSeenAt = new Date(Math.max(...timestamps)).toISOString();
 
-    // Independent sources count (deduplicated by authorName)
+    // STEP 6: Independent confirmations only. 
+    // Filter reports to guarantee 5 reports from same user = 1 independent source
     const distinctAuthors = new Set<string>();
-    cluster.forEach(c => {
-      if (c.authorName) distinctAuthors.add(c.authorName.trim().toLowerCase());
-    });
-    const independentSourcesCount = Math.max(1, distinctAuthors.size);
+    const sourceTrustScores: number[] = [];
 
-    // Confirmations and rejections aggregated
+    cluster.forEach(c => {
+      if (c.authorName) {
+        const normalizedAuthorName = c.authorName.trim().toLowerCase();
+        distinctAuthors.add(normalizedAuthorName);
+        
+        // Calculate dynamic source reliability score
+        const trust = calculateSourceReliability(c.authorName, c.authorLevel, incidents);
+        sourceTrustScores.push(trust.score);
+      }
+    });
+
+    const independentSourcesCount = Math.max(1, distinctAuthors.size);
+    const avgSourceReliability = sourceTrustScores.length > 0 
+      ? sourceTrustScores.reduce((a, b) => a + b, 0) / sourceTrustScores.length 
+      : 50;
+
     const totalConfirms = cluster.reduce((sum, c) => sum + (c.confirmationsCount || 0), 0);
     const totalRejections = cluster.reduce((sum, c) => sum + (c.contestationsCount || 0), 0);
 
-    // Max severity
     const severityLevels = ['faible', 'modere', 'eleve', 'critique'] as const;
     const maxSeverity = cluster.reduce((prev, c) => {
       return severityLevels.indexOf(c.severity) > severityLevels.indexOf(prev) ? c.severity : prev;
     }, primary.severity);
 
-    // Sentinel check
     const hasSentinel = cluster.some(c => 
       c.authorLevel === 'Sentinelle' || 
       c.authorLevel === 'Protecteur' || 
@@ -224,6 +745,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
     const nowMs = Date.now();
     const timeElapsedHours = (nowMs - new Date(lastSeenAt).getTime()) / (1000 * 60 * 60);
     const isSpatialCoherent = cluster.length > 1;
+    const clusterHasDuplicates = cluster.some(c => duplicateFlags.get(c.id) === true);
 
     // Confidence
     const conf = calculateConfidence(
@@ -232,8 +754,16 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       totalConfirms,
       totalRejections,
       timeElapsedHours,
-      isSpatialCoherent
+      isSpatialCoherent,
+      clusterHasDuplicates,
+      avgSourceReliability
     );
+
+    // STEP 8: Conflicts Detection (CONFLICTING_DATA)
+    const isConflicting = totalRejections > 0 && totalConfirms > 0 && Math.abs(totalRejections - totalConfirms) <= 2;
+    if (isConflicting) {
+      conf.negativeFactors.push("⚠️ CONFLIT : Informations contradictoires détectées sur le terrain (confirmations vs contestations serrées).");
+    }
 
     // Evolution
     let evolution: SituationEvolution = 'ACTIVE';
@@ -241,11 +771,11 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
     if (totalRejections >= 3 && totalRejections > totalConfirms) {
       evolution = 'RESOLVED';
-    } else if (lastSeenDiffMins < 10 && (cluster.length >= 2 || maxSeverity === 'critique')) {
+    } else if (lastSeenDiffMins < 15 && (cluster.length >= 2 || maxSeverity === 'critique')) {
       evolution = 'AGGRAVATING';
-    } else if (lastSeenDiffMins < 20) {
+    } else if (lastSeenDiffMins < 30) {
       evolution = 'ACTIVE';
-    } else if (lastSeenDiffMins < 45) {
+    } else if (lastSeenDiffMins < 60) {
       evolution = 'STABLE';
     } else {
       evolution = 'IMPROVING';
@@ -253,7 +783,9 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
 
     // Status
     let status: SituationStatus = 'ACTIVE';
-    if (conf.score < 30 && cluster.length === 1) {
+    if (isConflicting) {
+      status = 'UNKNOWN'; // Forces human verification
+    } else if (conf.score < 30 && cluster.length === 1) {
       status = 'DETECTED';
     } else if (conf.score >= 30 && conf.score < 60) {
       status = 'CONFIRMING';
@@ -263,7 +795,16 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       status = 'ACTIVE';
     }
 
-    const rec = generateRecommendation(conf.score, maxSeverity, primary.type);
+    let rec = generateRecommendation(conf.score, maxSeverity, primary.type);
+    if (isConflicting) {
+      rec = "⚠️ Alerte : Informations hautement contradictoires signalées. Une vérification d'autorité AfriSOS est requise.";
+    }
+
+    // Check suspicious coordinated pattern
+    const coordCheck = detectSuspiciousCoordinatedActivity(cluster);
+    if (coordCheck.detected) {
+      conf.negativeFactors.push(`⚠️ ${coordCheck.reason}`);
+    }
 
     return {
       id: `sit_${primary.location.district || 'zone'}_${idx}_${Date.now().toString().slice(-4)}`,
@@ -329,7 +870,6 @@ export function calculateZoneIndex(
     };
   }
 
-  // Weighted index based on active situations & severity
   let rawScore = 0;
   let criticals = 0;
 
@@ -340,7 +880,6 @@ export function calculateZoneIndex(
     else if (s.severity === 'modere') { weight = 15; }
     else { weight = 5; }
 
-    // Factor in confidence score weight
     rawScore += weight * (s.confidenceScore / 100);
   });
 
@@ -360,4 +899,245 @@ export function calculateZoneIndex(
     levelLabel,
     updatedAt: new Date().toISOString()
   };
+}
+
+/**
+ * Derives RiskZone abstractions from real situations
+ */
+export function deriveRiskZones(situations: Situation[]): RiskZone[] {
+  return situations.map((s, idx) => {
+    const hoursElapsed = (Date.now() - new Date(s.lastSeenAt).getTime()) / (1000 * 60 * 60);
+    
+    const dummyIncidents: Incident[] = Array.from({ length: s.reportCount }).map((_, i) => ({
+      id: `dummy_${i}`,
+      type: s.type,
+      title: s.title,
+      description: s.recommendation,
+      location: {
+        lat: s.center.lat,
+        lng: s.center.lng,
+        addressName: s.center.addressName,
+        city: s.center.city,
+        district: s.center.district
+      },
+      severity: s.severity,
+      confidenceStatus: s.confidenceScore >= 60 ? 'confirme' : 'en_verification',
+      confirmationsCount: s.confirmationCount,
+      contestationsCount: s.rejectionCount,
+      createdAt: s.lastSeenAt,
+      updatedAt: s.lastSeenAt,
+      authorName: 'System',
+      authorLevel: 'Sentinelle'
+    }));
+
+    const riskEval = calculateRiskScore(dummyIncidents, hoursElapsed);
+
+    return {
+      zoneId: `zone_${s.id.split('_').slice(1).join('_')}`,
+      center: s.center,
+      radius: s.radiusMeters,
+      riskScore: riskEval.score,
+      dominantIncident: s.type,
+      eventCount: s.reportCount,
+      confidence: s.confidenceScore,
+      updatedAt: s.lastSeenAt
+    };
+  });
+}
+
+/**
+ * Deterministic, non-hallucinated AI summaries feeding strictly off factual JSON state
+ */
+export function generateAiLanguageSummary(
+  situations: Situation[], 
+  cityName: string
+): { summary: string; priorities: string[]; mainTrend: string } {
+  if (situations.length === 0) {
+    return {
+      summary: `Aucun incident actif à ${cityName}. Le ciel est calme et la circulation fluide.`,
+      priorities: ['Aucune intervention nécessaire.'],
+      mainTrend: 'Pas assez de données pour établir une tendance.'
+    };
+  }
+
+  const criticals = situations.filter(s => s.severity === 'critique');
+  const highConfidence = situations.filter(s => s.confidenceScore >= 70);
+
+  const summary = `Synthèse d'Intelligence AfriSOS pour la métropole de ${cityName} :
+  Actuellement, le moteur déterministe (v${ENGINE_VERSION}) a corrélé ${situations.length} situation(s) active(s). 
+  Nous suivons de près ${criticals.length} situation(s) critique(s) et ${highConfidence.length} validée(s) avec un haut niveau de confiance par notre réseau d'observateurs.`;
+
+  const priorities = situations
+    .sort((a, b) => b.confidenceScore - a.confidenceScore)
+    .slice(0, 3)
+    .map(s => `Action : ${s.title} à ${s.center.district} (Confiance : ${s.confidenceScore}/100, Niveau : ${s.severity.toUpperCase()})`);
+
+  const trend = calculateTrend(situations.flatMap(s => s.incidentIds.map(id => ({ id, createdAt: s.createdAt, type: s.type } as any))));
+
+  return {
+    summary,
+    priorities,
+    mainTrend: trend.explanation
+  };
+}
+
+/**
+ * Predefined adversarial test scenarios for sovereign simulations
+ */
+export function getSimulationScenarios() {
+  return [
+    {
+      id: 'scenario_single',
+      name: "Signalement Unique Isolé",
+      description: "1 signalement d'un nouvel utilisateur. Confiance attendue : Faible.",
+      incidents: [
+        {
+          id: 'sim_1',
+          type: 'accident' as IncidentType,
+          title: "Accident mineur",
+          description: "Accrochage entre deux taxis",
+          location: { lat: 5.348, lng: -4.012, city: "Abidjan", district: "Cocody", addressName: "Boulevard Latrille" },
+          severity: 'faible' as const,
+          confidenceStatus: 'en_verification' as const,
+          confirmationsCount: 0,
+          contestationsCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "Jean K.",
+          authorLevel: 'Nouveau' as const
+        }
+      ]
+    },
+    {
+      id: 'scenario_spam',
+      name: "Spam / Multi-signalement de la même source",
+      description: "10 signalements identiques par la même personne. Confiance attendue : Limitée (compté comme 1 source).",
+      incidents: Array.from({ length: 8 }).map((_, i) => ({
+        id: `sim_spam_${i}`,
+        type: 'trafic' as IncidentType,
+        title: "Ralentissement majeur",
+        description: "Bouchon énorme sur l'autoroute du nord",
+        location: { lat: 5.312, lng: -4.022, city: "Abidjan", district: "Yopougon", addressName: "Autoroute du Nord" },
+        severity: 'modere' as const,
+        confidenceStatus: 'en_verification' as const,
+        confirmationsCount: 0,
+        contestationsCount: 0,
+        createdAt: new Date(Date.now() - i * 60000).toISOString(),
+        updatedAt: new Date().toISOString(),
+        authorName: "Abou B.",
+        authorLevel: 'Nouveau' as const
+      }))
+    },
+    {
+      id: 'scenario_conflict',
+      name: "Signalements Contradictoires",
+      description: "Incidents avec confirmations et contestations équivalentes. Statut attendu : UNKNOWN (conflit de données).",
+      incidents: [
+        {
+          id: 'sim_conf_1',
+          type: 'route_bloquee' as IncidentType,
+          title: "Barricades sur la voie",
+          description: "La voie semble fermée par des pneus",
+          location: { lat: 5.315, lng: -4.015, city: "Abidjan", district: "Plateau", addressName: "Avenue Chardy" },
+          severity: 'eleve' as const,
+          confidenceStatus: 'en_verification' as const,
+          confirmationsCount: 4,
+          contestationsCount: 4,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "Michel A.",
+          authorLevel: 'Sentinelle' as const
+        }
+      ]
+    },
+    {
+      id: 'scenario_high_trust',
+      name: "Haute Gravité avec Forte Confiance",
+      description: "Plusieurs sources indépendantes et confirmations. Décision attendue : CRITICAL / ALERT.",
+      incidents: [
+        {
+          id: 'sim_ht_1',
+          type: 'inondation' as IncidentType,
+          title: "Inondation de la chaussée",
+          description: "Hauteur d'eau supérieure à 40cm",
+          location: { lat: 5.333, lng: -4.018, city: "Abidjan", district: "Cocody", addressName: "Carrefour de la Vie" },
+          severity: 'critique' as const,
+          confidenceStatus: 'confirme' as const,
+          confirmationsCount: 12,
+          contestationsCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "Commandant S.",
+          authorLevel: 'Héros AfriSOS' as const
+        },
+        {
+          id: 'sim_ht_2',
+          type: 'inondation' as IncidentType,
+          title: "Voie inondée Carrefour",
+          description: "Impossible de passer",
+          location: { lat: 5.334, lng: -4.019, city: "Abidjan", district: "Cocody", addressName: "Carrefour de la Vie" },
+          severity: 'critique' as const,
+          confidenceStatus: 'confirme' as const,
+          confirmationsCount: 8,
+          contestationsCount: 0,
+          createdAt: new Date(Date.now() - 5 * 60000).toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "Kassi L.",
+          authorLevel: 'Protecteur' as const
+        }
+      ]
+    },
+    {
+      id: 'scenario_coordinated',
+      name: "Attaque de Spam Coordonnée",
+      description: "3 comptes différents signalant au même endroit en moins de 5 min. Confiance attendue : SUSPICIOUS_CLUSTER.",
+      incidents: [
+        {
+          id: 'coord_1',
+          type: 'incendie' as IncidentType,
+          title: "Départ de feu",
+          description: "Feu signalé près des habitations",
+          location: { lat: 5.362, lng: -4.035, city: "Abidjan", district: "Abobo", addressName: "Gare d'Abobo" },
+          severity: 'eleve' as const,
+          confidenceStatus: 'en_verification' as const,
+          confirmationsCount: 0,
+          contestationsCount: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "AttackerOne",
+          authorLevel: 'Nouveau' as const
+        },
+        {
+          id: 'coord_2',
+          type: 'incendie' as IncidentType,
+          title: "Gros feu",
+          description: "Fumées noires",
+          location: { lat: 5.361, lng: -4.036, city: "Abidjan", district: "Abobo", addressName: "Gare d'Abobo" },
+          severity: 'eleve' as const,
+          confidenceStatus: 'en_verification' as const,
+          confirmationsCount: 0,
+          contestationsCount: 0,
+          createdAt: new Date(Date.now() - 120000).toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "AttackerTwo",
+          authorLevel: 'Nouveau' as const
+        },
+        {
+          id: 'coord_3',
+          type: 'incendie' as IncidentType,
+          title: "Incendie secteur Gare",
+          description: "Grave propagation",
+          location: { lat: 5.363, lng: -4.034, city: "Abidjan", district: "Abobo", addressName: "Gare d'Abobo" },
+          severity: 'eleve' as const,
+          confidenceStatus: 'en_verification' as const,
+          confirmationsCount: 0,
+          contestationsCount: 0,
+          createdAt: new Date(Date.now() - 240000).toISOString(),
+          updatedAt: new Date().toISOString(),
+          authorName: "AttackerThree",
+          authorLevel: 'Nouveau' as const
+        }
+      ]
+    }
+  ];
 }

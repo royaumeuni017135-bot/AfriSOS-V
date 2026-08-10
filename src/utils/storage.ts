@@ -6,6 +6,8 @@ import { NotificationRepository } from '../repositories/NotificationRepository';
 import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
+import { AlertEngine } from '../services/AlertCommandCenter';
+
 
 export function getStoredIncidents(): Incident[] {
   return IncidentRepository.getActive();
@@ -98,6 +100,13 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   };
 
   const updatedIncidents = IncidentRepository.add(newIncident);
+
+  // Trigger C6 Central Alert evaluation pipeline
+  try {
+    AlertEngine.processNewIncident(newIncident, updatedIncidents);
+  } catch (e) {
+    console.error('Failed to process incident in AlertEngine', e);
+  }
 
   // 3. Apply points & calculate level up
   const levelUpResult = applyPointsToUser(currentUser, pointsEarned);

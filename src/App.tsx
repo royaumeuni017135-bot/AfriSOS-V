@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
+import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
 import { ReportView } from './components/Views/ReportView';
@@ -11,6 +12,8 @@ import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
 import { SentinelView } from './components/Views/SentinelView';
 import { IntelligenceView } from './components/Views/IntelligenceView';
+import { ProDashboardView } from './components/Views/ProDashboardView';
+import { WalletView } from './components/Views/WalletView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { SettingsModal } from './components/SettingsModal';
@@ -66,10 +69,19 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
+
+  // Navigation stack to keep track of previous views (Android Back Navigation)
+  interface NavState {
+    activeTab: MainTab;
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet';
+  }
+  const [navStack, setNavStack] = useState<NavState[]>([
+    { activeTab: 'home', secondaryView: 'none' }
+  ]);
 
   // Modals state
   const [isSOSOpen, setIsSOSOpen] = useState(false);
@@ -91,13 +103,88 @@ function MainAppContent() {
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
 
+  // Push a new navigation state
+  const pushNavigation = (tab: MainTab, view: typeof secondaryView) => {
+    setNavStack((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.activeTab === tab && last.secondaryView === view) {
+        return prev;
+      }
+      return [...prev, { activeTab: tab, secondaryView: view }];
+    });
+    setSecondaryView(view);
+  };
+
+  // Logical Back Navigation Handler
+  const navigateBack = () => {
+    if (isSettingsOpen) {
+      setIsSettingsOpen(false);
+      return;
+    }
+    if (isSOSOpen) {
+      setIsSOSOpen(false);
+      return;
+    }
+    if (sharedIncident) {
+      setSharedIncident(null);
+      return;
+    }
+    if (isMonetizationOpen) {
+      setIsMonetizationOpen(false);
+      return;
+    }
+
+    if (window.location.pathname === '/The-Throne-Of-TheFounder') {
+      window.history.pushState({}, '', '/');
+      setIsFounderRoute(false);
+    }
+
+    if (navStack.length > 1) {
+      const newStack = [...navStack];
+      newStack.pop(); // remove current state
+      const prevState = newStack[newStack.length - 1];
+      setNavStack(newStack);
+      setActiveTab(prevState.activeTab);
+      setSecondaryView(prevState.secondaryView);
+    } else {
+      if (secondaryView !== 'none') {
+        setSecondaryView('none');
+        setNavStack([{ activeTab, secondaryView: 'none' }]);
+      } else if (activeTab !== 'home') {
+        setActiveTab('home');
+        setNavStack([{ activeTab: 'home', secondaryView: 'none' }]);
+      }
+    }
+    refreshAppData();
+  };
+
+  const changeView = (view: typeof secondaryView) => {
+    window.history.pushState({ view }, '');
+    pushNavigation(activeTab, view);
+  };
+
+  const changeTab = (tab: MainTab) => {
+    window.history.pushState({ tab }, '');
+    setNavStack((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.activeTab === tab && last.secondaryView === 'none') {
+        return prev;
+      }
+      return [...prev, { activeTab: tab, secondaryView: 'none' }];
+    });
+    setSecondaryView('none');
+    setActiveTab(tab);
+    refreshAppData();
+  };
+
   useEffect(() => {
     const handlePopState = () => {
       setIsFounderRoute(window.location.pathname === '/The-Throne-Of-TheFounder');
+      navigateBack();
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [navStack, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, secondaryView, activeTab]);
 
   const openFounderDashboard = () => {
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -106,12 +193,7 @@ function MainAppContent() {
   };
 
   const closeFounderDashboard = () => {
-    if (window.location.pathname === '/The-Throne-Of-TheFounder') {
-      window.history.pushState({}, '', '/');
-    }
-    setIsFounderRoute(false);
-    setSecondaryView('none');
-    refreshAppData();
+    navigateBack();
   };
 
   // Sync theme class on HTML element
@@ -253,143 +335,169 @@ function MainAppContent() {
         </div>
       )}
 
-      {/* Main Container - Strict Viewport Height Layout for Independent Tab Scrolling */}
-      <div className="w-full max-w-lg mx-auto h-[100dvh] flex flex-col relative overflow-hidden bg-[#000000] light:bg-[#F5F1E6]">
-        
-        {/* Top Fixed Header */}
-        <Header
-          selectedCity={selectedCity}
-          onCityChange={setSelectedCity}
-          unreadNotifsCount={unreadNotifsCount}
-          onOpenInbox={() => setSecondaryView('inbox')}
-          onOpenCopilot={() => setSecondaryView('copilot')}
-          onOpenSentinelHub={() => setSecondaryView('sentinel')}
-          onOpenIntelligence={() => setSecondaryView('intelligence')}
-          onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          deferredPrompt={deferredPrompt}
-          onInstallPwa={handleInstallPwa}
-        />
-
-        {/* Main Content Area - Houses independent scroll views */}
-        <main className="flex-1 w-full relative overflow-hidden">
-
-          {/* Secondary View: Inbox */}
-          {secondaryView === 'inbox' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <InboxView onBack={() => {
-                setSecondaryView('none');
-                refreshAppData();
-              }} />
-            </div>
-          )}
-
-          {/* Secondary View: Explore */}
-          {secondaryView === 'explore' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <ExploreView
-                selectedCity={selectedCity}
-                onOpenMonetization={() => setIsMonetizationOpen(true)}
-                onBack={() => setSecondaryView('none')}
-              />
-            </div>
-          )}
-
-          {/* Secondary View: Copilot */}
-          {secondaryView === 'copilot' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <CopilotView
-                incidents={incidents}
-                selectedCity={selectedCity}
-                onBack={() => setSecondaryView('none')}
-              />
-            </div>
-          )}
-
-          {/* Secondary View: Sentinel Hub */}
-          {secondaryView === 'sentinel' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <SentinelView 
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              />
-            </div>
-          )}
-
-          {/* Secondary View: AfriSOS Intelligence */}
-          {secondaryView === 'intelligence' && (
-            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
-              <IntelligenceView
-                incidents={incidents}
-                selectedCity={selectedCity}
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              />
-            </div>
-          )}
-
-          {/* Primary Tabs - Each with 100% Independent Scroll State */}
-          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-            <HomeView
-              user={user}
-              incidents={incidents}
-              selectedCity={selectedCity}
-              onNavigateTab={setActiveTab}
-              onOpenSOS={() => setIsSOSOpen(true)}
-              onOpenCopilot={() => setSecondaryView('copilot')}
-              onOpenExplore={() => setSecondaryView('explore')}
-              onVoteIncident={handleVoteIncident}
-              onShareIncident={setSharedIncident}
-            />
+      {/* Main Container - Strict Viewport Height Layout with AndroidPageLayout */}
+      <AndroidPageLayout
+        header={secondaryView === 'none' ? (
+          <Header
+            selectedCity={selectedCity}
+            onCityChange={setSelectedCity}
+            unreadNotifsCount={unreadNotifsCount}
+            onOpenInbox={() => changeView('inbox')}
+            onOpenCopilot={() => changeView('copilot')}
+            onOpenSentinelHub={() => changeView('sentinel')}
+            onOpenIntelligence={() => changeView('intelligence')}
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onOpenSettings={() => {
+              window.history.pushState({ modal: 'settings' }, '');
+              setIsSettingsOpen(true);
+            }}
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            deferredPrompt={deferredPrompt}
+            onInstallPwa={handleInstallPwa}
+          />
+        ) : undefined}
+        bottomNav={secondaryView === 'none' ? (
+          <BottomNav
+            activeTab={activeTab}
+            onTabChange={changeTab}
+            unreadAlertsCount={unreadNotifsCount}
+          />
+        ) : undefined}
+      >
+        {/* Secondary View: Inbox */}
+        {secondaryView === 'inbox' && (
+          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+            <InboxView onBack={navigateBack} />
           </div>
+        )}
 
-          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-            <MapView
-              incidents={incidents}
+        {/* Secondary View: Explore */}
+        {secondaryView === 'explore' && (
+          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+            <ExploreView
               selectedCity={selectedCity}
-              onVoteIncident={handleVoteIncident}
-              onShareIncident={setSharedIncident}
-              onOpenReport={() => setActiveTab('report')}
-            />
-          </div>
-
-          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'report' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-            <ReportView
-              selectedCity={selectedCity}
-              onReportSuccess={() => {
-                refreshAppData();
-                setActiveTab('home');
+              onOpenMonetization={() => {
+                window.history.pushState({ modal: 'monetization' }, '');
+                setIsMonetizationOpen(true);
               }}
+              onBack={navigateBack}
             />
           </div>
+        )}
 
-          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-            <AlertsView selectedCity={selectedCity} />
-          </div>
-
-          <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-            <ProfileView 
-              user={user} 
-              onUserDataChanged={refreshAppData} 
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onOpenSentinelHub={() => setSecondaryView('sentinel')}
+        {/* Secondary View: Copilot */}
+        {secondaryView === 'copilot' && (
+          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+            <CopilotView
+              incidents={incidents}
+              selectedCity={selectedCity}
+              onBack={navigateBack}
             />
           </div>
+        )}
 
-        </main>
+        {/* Secondary View: Sentinel Hub */}
+        {secondaryView === 'sentinel' && (
+          <SentinelView 
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onBack={navigateBack}
+          />
+        )}
 
-        {/* Fixed Bottom Navigation */}
-        <BottomNav
-          activeTab={activeTab}
-          onTabChange={(tab) => {
-            setSecondaryView('none');
-            setActiveTab(tab);
-            refreshAppData();
-          }}
-          unreadAlertsCount={unreadNotifsCount}
-        />
+        {/* Secondary View: AfriSOS Intelligence */}
+        {secondaryView === 'intelligence' && (
+          <IntelligenceView
+            incidents={incidents}
+            selectedCity={selectedCity}
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onBack={navigateBack}
+          />
+        )}
 
-      </div>
+        {/* Secondary View: Pro Dashboard */}
+        {secondaryView === 'pro' && (
+          <ProDashboardView
+            onOpenPlans={() => {
+              window.history.pushState({ modal: 'monetization' }, '');
+              setIsMonetizationOpen(true);
+            }}
+            onBack={navigateBack}
+          />
+        )}
+
+        {/* Secondary View: Wallet AfriSOS */}
+        {secondaryView === 'wallet' && (
+          <WalletView
+            userId={user.id}
+            userName={user.name}
+            onOpenPlans={() => {
+              window.history.pushState({ modal: 'monetization' }, '');
+              setIsMonetizationOpen(true);
+            }}
+            onBack={navigateBack}
+          />
+        )}
+
+        {/* Primary Tabs - Each with 100% Independent Scroll State */}
+        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <HomeView
+            user={user}
+            incidents={incidents}
+            selectedCity={selectedCity}
+            onNavigateTab={changeTab}
+            onOpenSOS={() => {
+              window.history.pushState({ modal: 'sos' }, '');
+              setIsSOSOpen(true);
+            }}
+            onOpenCopilot={() => changeView('copilot')}
+            onOpenExplore={() => changeView('explore')}
+            onVoteIncident={handleVoteIncident}
+            onShareIncident={(incident) => {
+              window.history.pushState({ modal: 'share' }, '');
+              setSharedIncident(incident);
+            }}
+          />
+        </div>
+
+        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <MapView
+            incidents={incidents}
+            selectedCity={selectedCity}
+            onVoteIncident={handleVoteIncident}
+            onShareIncident={(incident) => {
+              window.history.pushState({ modal: 'share' }, '');
+              setSharedIncident(incident);
+            }}
+            onOpenReport={() => changeTab('report')}
+          />
+        </div>
+
+        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'report' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <ReportView
+            selectedCity={selectedCity}
+            onReportSuccess={() => {
+              refreshAppData();
+              changeTab('home');
+            }}
+          />
+        </div>
+
+        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <AlertsView selectedCity={selectedCity} />
+        </div>
+
+        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <ProfileView 
+            user={user} 
+            onUserDataChanged={refreshAppData} 
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onOpenSentinelHub={() => changeView('sentinel')}
+            onOpenProDashboard={() => changeView('pro')}
+            onOpenWallet={() => changeView('wallet')}
+          />
+        </div>
+      </AndroidPageLayout>
 
       {/* Global Modals */}
       <SettingsModal

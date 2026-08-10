@@ -20,7 +20,8 @@ import {
   Bell,
   X,
   Settings,
-  Activity
+  Activity,
+  Wallet as WalletIcon
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
@@ -37,6 +38,7 @@ import { IntelligenceCenter } from './IntelligenceCenter';
 import { SystemCenter } from './SystemCenter';
 import { FounderMapCenter } from './FounderMapCenter';
 import { FounderAlertsCenter } from './FounderAlertsCenter';
+import { FinanceCenter } from './FinanceCenter';
 
 const SUPER_FOUNDER_EMAILS = ['jhs.kmj7@gmail.com'];
 
@@ -62,7 +64,8 @@ export type FounderTab =
   | 'business' 
   | 'system' 
   | 'alerts' 
-  | 'broadcast';
+  | 'broadcast'
+  | 'finance';
 
 export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const { user, firebaseUser, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
@@ -472,7 +475,8 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           { id: 'business', label: '💼 Business', icon: Briefcase },
           { id: 'system', label: '⚡ Système & Audit', icon: Server },
           { id: 'alerts', label: '🔔 Alertes', icon: Bell },
-          { id: 'broadcast', label: '📢 Décrets', icon: Radio }
+          { id: 'broadcast', label: '📢 Décrets', icon: Radio },
+          { id: 'finance', label: '💰 Finances & Wallet', icon: WalletIcon }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -651,6 +655,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
               </button>
             </form>
           </div>
+        )}
+
+        {activeTab === 'finance' && (
+          <FinanceCenter onAddAuditLog={addAuditLog} />
         )}
 
       </main>
