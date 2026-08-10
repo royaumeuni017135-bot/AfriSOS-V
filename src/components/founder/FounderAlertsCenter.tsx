@@ -20,11 +20,31 @@ import {
   ThumbsUp,
   Sliders,
   ChevronDown,
-  Info
+  Info,
+  Radio,
+  Play,
+  CheckSquare,
+  Flame,
+  Smartphone,
+  Mail,
+  MessageSquare,
+  Users,
+  Compass,
+  SlidersHorizontal,
+  TrendingUp,
+  CheckCircle
 } from 'lucide-react';
-import { Incident, Alert, AlertStatus, AlertAudit, SentinelRole } from '../../types';
+import { Incident, Alert, AlertStatus, AlertAudit, SentinelRole, IncidentType } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
-import { AlertLifecycle, AlertPolicy } from '../../services/AlertCommandCenter';
+import { AlertLifecycle } from '../../services/AlertCommandCenter';
+import { 
+  SmartAlertDistributionEngine, 
+  SimUser, 
+  SIMULATION_USERS, 
+  DeliveryLog, 
+  DryRunReport, 
+  calculateGeodeticDistanceMeters 
+} from '../../services/SmartAlertDistributionEngine';
 
 interface FounderAlertsCenterProps {
   incidents: Incident[];
@@ -40,30 +60,44 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'all' | 'pending' | 'active' | 'resolved' | 'expired'>('active');
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   
+  // Tab within selected alert console
+  const [selectedAlertConsoleTab, setSelectedAlertConsoleTab] = useState<'moderation' | 'dryrun' | 'delivery' | 'diagnostics' | 'profiles'>('moderation');
+
+  // Interactive Simulation Users
+  const [simulationUsers, setSimulationUsers] = useState<SimUser[]>(SIMULATION_USERS);
+
   // Modals / Action states
   const [showActionModal, setShowActionModal] = useState<'approve' | 'reject' | 'resolve' | 'cancel' | 'update_confidence' | null>(null);
   const [justification, setJustification] = useState('');
   const [customConfidence, setCustomConfidence] = useState(70);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Load all alerts & audits from AlertRepository
+  // Diagnostics state
+  const [diagnosticLogs, setDiagnosticLogs] = useState<{ name: string; result: 'SUCCESS' | 'FAILED'; details: string }[]>([]);
+  const [isDiagnosticRunning, setIsDiagnosticRunning] = useState(false);
+
+  // Current real-time delivery logs
+  const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLog[]>([]);
+
+  // Load all alerts & audits
   const refreshAllData = () => {
     setAlerts(AlertRepository.getAll());
     setAudits(AlertRepository.getAudits());
+    setDeliveryLogs(SmartAlertDistributionEngine.getDeliveryLogs());
   };
 
   useEffect(() => {
     refreshAllData();
   }, [incidents]);
 
-  // Statistics counters (9 — DASHBOARD FOUNDER with precise, real math)
+  // Statistics counters
   const countCritical = alerts.filter(a => a.severity === 'critique').length;
   const countHigh = alerts.filter(a => a.severity === 'eleve').length;
   const countMedium = alerts.filter(a => a.severity === 'modere').length;
   const countLow = alerts.filter(a => a.severity === 'faible').length;
   const countPending = alerts.filter(a => a.status === 'PENDING_REVIEW').length;
 
-  // Filter list based on selected state
+  // Filter lists
   const filteredAlerts = alerts.filter(alert => {
     if (activeSubTab === 'pending') return alert.status === 'PENDING_REVIEW';
     if (activeSubTab === 'active') return alert.status === 'ACTIVE' || alert.status === 'ACKNOWLEDGED';
@@ -83,7 +117,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
 
   const getStatusBadgeColor = (status: AlertStatus) => {
     switch (status) {
-      case 'ACTIVE': return 'bg-red-600 text-white animate-pulse';
+      case 'ACTIVE': return 'bg-red-600 text-white animate-pulse font-bold';
       case 'PENDING_REVIEW': return 'bg-orange-500 text-black font-extrabold animate-pulse';
       case 'RESOLVED': return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
       case 'EXPIRED': return 'bg-gray-700/30 text-gray-400 border border-gray-600/30';
@@ -92,7 +126,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     }
   };
 
-  // Human validation execution actions
+  // Action execution
   const handleExecuteAction = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAlert) return;
@@ -111,7 +145,6 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     } else if (showActionModal === 'cancel') {
       result = AlertLifecycle.cancelAlert(selectedAlert.alertId, actorId, actorRole, justification || 'Annulation pour fausse alerte / doublon.');
     } else if (showActionModal === 'update_confidence') {
-      // Direct slider adjustment
       AlertRepository.updateAlert(selectedAlert.alertId, { confidenceScore: customConfidence });
       AlertRepository.addAudit({
         actorId,
@@ -127,7 +160,6 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       setSuccessMessage(result.message);
       refreshAllData();
       
-      // Update local state if displaying detail
       if (result.alert) {
         setSelectedAlert(result.alert);
       } else if (showActionModal === 'update_confidence') {
@@ -138,7 +170,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         setSuccessMessage(null);
         setShowActionModal(null);
         setJustification('');
-      }, 2000);
+      }, 1500);
     } else {
       alert(result.message);
     }
@@ -152,17 +184,102 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     }
   };
 
+  // Dispatch live smart alert
+  const triggerLiveBroadcast = () => {
+    if (!selectedAlert) return;
+    
+    // Clear cooldowns so we guarantee fresh dispatch demonstration
+    SmartAlertDistributionEngine.clearCooldowns();
+    
+    const logs = SmartAlertDistributionEngine.dispatchBroadcast(selectedAlert, simulationUsers);
+    setSuccessMessage(`Moteur de diffusion Smart lancé ! ${logs.length} notifications physiques & virtuelles expédiées.`);
+    refreshAllData();
+
+    setTimeout(() => {
+      setSuccessMessage(null);
+    }, 3000);
+  };
+
+  // Run the 19 Programmatic Tests
+  const runProgrammaticVerification = () => {
+    setIsDiagnosticRunning(true);
+    setDiagnosticLogs([]);
+
+    setTimeout(() => {
+      const logs = SmartAlertDistributionEngine.runDiagnosticTests();
+      setDiagnosticLogs(logs);
+      setIsDiagnosticRunning(false);
+    }, 1200);
+  };
+
+  // Toggle dynamic settings for Simulation Users
+  const toggleUserDriving = (userId: string) => {
+    setSimulationUsers(prev => prev.map(u => u.id === userId ? { ...u, isDriving: !u.isDriving } : u));
+  };
+
+  const toggleUserQuietHours = (userId: string) => {
+    setSimulationUsers(prev => prev.map(u => {
+      if (u.id === userId) {
+        const currentEnabled = u.preferences.quietHours.enabled;
+        return {
+          ...u,
+          preferences: {
+            ...u.preferences,
+            quietHours: { ...u.preferences.quietHours, enabled: !currentEnabled }
+          }
+        };
+      }
+      return u;
+    }));
+  };
+
+  const toggleUserCategoryPref = (userId: string, category: IncidentType) => {
+    setSimulationUsers(prev => prev.map(u => {
+      if (u.id === userId) {
+        const currentVal = u.preferences.categories[category];
+        return {
+          ...u,
+          preferences: {
+            ...u.preferences,
+            categories: {
+              ...u.preferences.categories,
+              [category]: !currentVal
+            }
+          }
+        };
+      }
+      return u;
+    }));
+  };
+
+  const adjustUserLocation = (userId: string, targetZone: 'near' | 'far') => {
+    setSimulationUsers(prev => prev.map(u => {
+      if (u.id === userId && selectedAlert) {
+        const coords = targetZone === 'near' 
+          ? { lat: selectedAlert.location.lat + 0.001, lng: selectedAlert.location.lng - 0.001 } // very close (~150m)
+          : { lat: selectedAlert.location.lat + 0.08, lng: selectedAlert.location.lng - 0.08 };   // far away (~12km)
+        return { ...u, coordinates: coords };
+      }
+      return u;
+    }));
+  };
+
+  // Run dynamic dry run calculations for the selected alert
+  const dryRunReport: DryRunReport | null = selectedAlert 
+    ? SmartAlertDistributionEngine.executeDryRun(selectedAlert, simulationUsers)
+    : null;
+
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Sovereign Header */}
-      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+      <div className="p-4 rounded-2xl bg-[#0F0F12] border border-[#D4AF37]/30 space-y-1">
         <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[#D4AF37]" />
-          <span>Centre de Commandement d'Urgence (Command Center)</span>
+          <CrownIcon className="w-4 h-4 text-[#D4AF37]" />
+          <span>Centre de Commandement & Distribution Intelligent (Command Center Phase C6.1)</span>
         </h3>
         <p className="text-[11px] text-gray-400">
-          Supervisez l'Intelligence Engine AfriSOS, validez les alertes sensibles, gérez leur cycle de vie et inspectez les pistes d'audit en temps réel.
+          Supervisez l'Intelligence Engine AfriSOS, évaluez la géo-éligibilité, les indices de pertinence et lancez les simulations de Dry Run avant diffusion souveraine.
         </p>
       </div>
 
@@ -180,14 +297,14 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       )}
 
       {/* 9 — FOUNDER DASHBOARD COUNTERS GRID */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         
         {/* CRITICAL */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-red-950/40 to-[#121212] border border-red-900/60 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-red-950/40 to-[#121212] border border-red-900/60 space-y-1">
           <span className="text-[9px] font-bold text-red-400 uppercase font-mono">Critiques</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-white font-mono">{countCritical}</span>
-            <span className="text-[9px] font-mono text-emerald-400 font-bold">Actives</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-black text-white font-mono">{countCritical}</span>
+            <span className="text-[8px] font-mono text-emerald-400 font-bold">Actives</span>
           </div>
           <div className="w-full bg-red-950/80 h-1 rounded-full overflow-hidden">
             <div className="bg-red-500 h-full rounded-full w-full" />
@@ -195,11 +312,11 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* HIGH */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-orange-950/40 to-[#121212] border border-orange-900/60 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-950/40 to-[#121212] border border-orange-900/60 space-y-1">
           <span className="text-[9px] font-bold text-orange-400 uppercase font-mono">Élevées</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-white font-mono">{countHigh}</span>
-            <span className="text-[9px] font-mono text-gray-400 font-bold">Stable</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-black text-white font-mono">{countHigh}</span>
+            <span className="text-[8px] font-mono text-gray-400 font-bold">Stable</span>
           </div>
           <div className="w-full bg-orange-950/80 h-1 rounded-full overflow-hidden">
             <div className="bg-orange-500 h-full rounded-full w-3/4" />
@@ -207,11 +324,11 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* MEDIUM */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-yellow-950/20 to-[#121212] border border-yellow-900/40 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-yellow-950/20 to-[#121212] border border-yellow-900/40 space-y-1">
           <span className="text-[9px] font-bold text-[#D4AF37] uppercase font-mono">Moyennes</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-white font-mono">{countMedium}</span>
-            <span className="text-[9px] font-mono text-gray-400 font-bold">Stable</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-black text-white font-mono">{countMedium}</span>
+            <span className="text-[8px] font-mono text-gray-400 font-bold">Stable</span>
           </div>
           <div className="w-full bg-yellow-950/50 h-1 rounded-full overflow-hidden">
             <div className="bg-[#D4AF37] h-full rounded-full w-1/2" />
@@ -219,11 +336,11 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* LOW */}
-        <div className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
           <span className="text-[9px] font-bold text-gray-400 uppercase font-mono">Faibles</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-white font-mono">{countLow}</span>
-            <span className="text-[9px] font-mono text-gray-500 font-bold">Clôturées</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-black text-white font-mono">{countLow}</span>
+            <span className="text-[8px] font-mono text-gray-500 font-bold">Clôturées</span>
           </div>
           <div className="w-full bg-gray-900 h-1 rounded-full overflow-hidden">
             <div className="bg-gray-600 h-full rounded-full w-1/4" />
@@ -231,14 +348,14 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* PENDING REVIEW */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-orange-900/20 to-[#121212] border-2 border-orange-500/50 space-y-1 col-span-2 sm:col-span-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-900/20 to-[#121212] border-2 border-orange-500/50 space-y-1 col-span-2 sm:col-span-1">
           <span className="text-[9px] font-black text-orange-400 uppercase font-mono flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-ping shrink-0" />
             En attente
           </span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black text-white font-mono">{countPending}</span>
-            <span className="text-[9px] font-mono text-orange-400 font-bold animate-pulse">Modération</span>
+          <div className="flex items-baseline gap-1">
+            <span className="text-lg font-black text-white font-mono">{countPending}</span>
+            <span className="text-[8px] font-mono text-orange-400 font-bold animate-pulse">Modération</span>
           </div>
           <div className="w-full bg-gray-950 h-1 rounded-full overflow-hidden">
             <div className="bg-orange-500 h-full rounded-full w-full" />
@@ -251,7 +368,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-gray-800 pb-2 text-xs">
         {[
           { id: 'active', label: `🔴 Actives (${alerts.filter(a => a.status === 'ACTIVE' || a.status === 'ACKNOWLEDGED').length})` },
-          { id: 'pending', label: `⏳ En Attente (${countPending})` },
+          { id: 'pending', label: `⏳ Modération (${countPending})` },
           { id: 'resolved', label: `✅ Résolues` },
           { id: 'expired', label: `🕒 Archivées / Expirées` },
           { id: 'all', label: `Toutes` }
@@ -262,7 +379,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
               setActiveSubTab(tab.id as any);
               setSelectedAlert(null);
             }}
-            className={`px-3.5 py-2 rounded-xl font-mono font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl font-mono font-bold whitespace-nowrap transition-all ${
               activeSubTab === tab.id
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow'
                 : 'bg-gray-900 text-gray-400 hover:text-white border border-gray-800/80'
@@ -276,7 +393,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         
         {/* LEFT COLUMN: Alerts Feed */}
-        <div className={`space-y-2.5 ${selectedAlert ? 'lg:col-span-5' : 'lg:col-span-12'}`}>
+        <div className={`space-y-2 ${selectedAlert ? 'lg:col-span-4' : 'lg:col-span-12'}`}>
           {filteredAlerts.length === 0 ? (
             <div className="p-8 text-center bg-[#121212] rounded-2xl border border-gray-800 text-gray-500 text-xs">
               Aucune alerte trouvée dans cette catégorie.
@@ -289,33 +406,33 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                   setSelectedAlert(alert);
                   setShowActionModal(null);
                 }}
-                className={`p-4 rounded-2xl bg-[#121212] border text-left cursor-pointer transition-all space-y-3 relative ${
+                className={`p-3.5 rounded-2xl bg-[#121212] border text-left cursor-pointer transition-all space-y-2 relative ${
                   selectedAlert?.alertId === alert.alertId
                     ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-lg bg-[#161616]'
                     : 'border-gray-800/80 hover:border-gray-700'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-1">
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getSeverityBadgeColor(alert.severity)}`}>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className={`px-1.5 py-0.2 rounded font-mono text-[8px] font-black uppercase ${getSeverityBadgeColor(alert.severity)}`}>
                         {alert.severity}
                       </span>
-                      <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getStatusBadgeColor(alert.status)}`}>
+                      <span className={`px-1.5 py-0.2 rounded font-mono text-[8px] font-black uppercase ${getStatusBadgeColor(alert.status)}`}>
                         {alert.status}
                       </span>
-                      <span className="text-[10px] text-gray-400 flex items-center gap-1 ml-auto font-mono">
-                        <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                      <span className="text-[9px] text-gray-400 flex items-center gap-0.5 ml-auto font-mono">
+                        <MapPin className="w-2.5 h-2.5 text-[#D4AF37]" />
                         {alert.location.district}
                       </span>
                     </div>
-                    <h4 className="text-xs font-black text-white">{alert.title}</h4>
+                    <h4 className="text-xs font-bold text-white line-clamp-1">{alert.title}</h4>
                   </div>
                 </div>
 
-                <p className="text-xs text-gray-400 line-clamp-2 leading-relaxed">{alert.description}</p>
+                <p className="text-[11px] text-gray-400 line-clamp-2 leading-relaxed">{alert.description}</p>
 
-                <div className="flex items-center justify-between text-[10px] text-gray-500 font-mono pt-2 border-t border-gray-800/50">
+                <div className="flex items-center justify-between text-[9px] text-gray-500 font-mono pt-1.5 border-t border-gray-800/50">
                   <span>Confiance: <strong className="text-sky-400">{alert.confidenceScore}%</strong> • Risque: <strong className="text-red-400">{alert.riskScore}/100</strong></span>
                   <span>{new Date(alert.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
@@ -324,184 +441,560 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
           )}
         </div>
 
-        {/* RIGHT COLUMN: Selected Alert Actions & Audit details (24 & 25) */}
+        {/* RIGHT COLUMN: SELECTED CONSOLE (Dry Run, Delivery, Config, etc.) */}
         {selectedAlert && (
-          <div className="lg:col-span-7 bg-[#121212] border border-gray-800 rounded-3xl p-5 space-y-4 animate-in slide-in-from-right duration-200">
+          <div className="lg:col-span-8 bg-[#121212] border border-gray-800 rounded-3xl p-4 sm:p-5 space-y-4 animate-in slide-in-from-right duration-200">
             
-            {/* Header / Dismiss */}
+            {/* Header with dismissal */}
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div>
-                <h3 className="text-xs font-black text-[#D4AF37] font-serif uppercase tracking-wider">Console d'Alerte Souveraine</h3>
-                <p className="text-[9px] text-gray-400 font-mono">Alerte ID: {selectedAlert.alertId}</p>
+                <div className="flex items-center gap-2">
+                  <span className="p-1 rounded bg-[#D4AF37]/10 text-[#D4AF37]">
+                    <Radio className="w-4 h-4 animate-pulse" />
+                  </span>
+                  <div>
+                    <h3 className="text-xs font-black text-[#D4AF37] font-serif uppercase tracking-wider">Console d'Alerte Multi-Canaux</h3>
+                    <p className="text-[9px] text-gray-400 font-mono">ID: {selectedAlert.alertId}</p>
+                  </div>
+                </div>
               </div>
               <button 
                 onClick={() => setSelectedAlert(null)}
-                className="p-1 rounded-lg bg-gray-900 border border-gray-800 text-gray-400 hover:text-white"
+                className="p-1.5 rounded-lg bg-gray-900 border border-gray-800 text-gray-400 hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Alert Header Block */}
-            <div className="space-y-1">
+            {/* Selected Alert Preview Card */}
+            <div className="p-3 rounded-2xl bg-black/50 border border-gray-800 text-left space-y-2">
               <div className="flex items-center gap-1.5">
-                <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getSeverityBadgeColor(selectedAlert.severity)}`}>
+                <span className={`px-1.5 py-0.2 rounded font-mono text-[8px] font-black uppercase ${getSeverityBadgeColor(selectedAlert.severity)}`}>
                   {selectedAlert.severity}
                 </span>
-                <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getStatusBadgeColor(selectedAlert.status)}`}>
+                <span className={`px-1.5 py-0.2 rounded font-mono text-[8px] font-black uppercase ${getStatusBadgeColor(selectedAlert.status)}`}>
                   {selectedAlert.status}
                 </span>
-                <span className="text-[10px] text-gray-400 ml-auto font-mono flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  {new Date(selectedAlert.createdAt).toLocaleDateString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                </span>
+                <span className="text-[9px] text-gray-500 font-mono ml-auto">📍 Lat {selectedAlert.location.lat.toFixed(4)}, Lng {selectedAlert.location.lng.toFixed(4)} ({selectedAlert.location.addressName})</span>
               </div>
-              <h4 className="text-sm font-black text-white">{selectedAlert.title}</h4>
-              <p className="text-xs text-gray-300 bg-black/40 p-3.5 rounded-xl border border-gray-900 leading-relaxed whitespace-pre-wrap">
-                {selectedAlert.description}
-              </p>
+              <h4 className="text-xs sm:text-sm font-black text-white">{selectedAlert.title}</h4>
+              <p className="text-[11px] sm:text-xs text-gray-300 leading-relaxed">{selectedAlert.description}</p>
             </div>
 
-            {/* 25 — "Pourquoi cette alerte ?" RELATION AVEC INTELLIGENCE */}
-            <div className="p-4 bg-[#0F0F0F] border border-gray-800/80 rounded-2xl space-y-3">
-              <h4 className="text-[10px] font-bold text-sky-400 uppercase font-mono flex items-center gap-1.5 border-b border-gray-800/80 pb-1.5">
-                <Activity className="w-4 h-4 text-[#D4AF37]" />
-                <span>Pourquoi cette alerte ? (Réseau de Preuves)</span>
-              </h4>
+            {/* Inner Tabs for console segments */}
+            <div className="flex items-center gap-1 border-b border-gray-900 pb-2 overflow-x-auto no-scrollbar text-[10px] font-mono">
+              {[
+                { id: 'moderation', label: '📋 Souveraineté', icon: ShieldAlert },
+                { id: 'dryrun', label: '🎯 Moteur Dry-Run', icon: Compass },
+                { id: 'profiles', label: '⚙️ Profils Sim', icon: SlidersHorizontal },
+                { id: 'delivery', label: '📊 Delivery Logs', icon: TrendingUp },
+                { id: 'diagnostics', label: '🧪 19-Tests Suite', icon: Zap }
+              ].map(subTab => {
+                const Icon = subTab.icon;
+                const isCurrent = selectedAlertConsoleTab === subTab.id;
+                return (
+                  <button
+                    key={subTab.id}
+                    onClick={() => setSelectedAlertConsoleTab(subTab.id as any)}
+                    className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                      isCurrent 
+                        ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30' 
+                        : 'text-gray-400 hover:text-white hover:bg-gray-900'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>{subTab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-              <div className="grid grid-cols-2 gap-4 text-left">
-                <div className="space-y-1">
-                  <span className="text-[9px] text-gray-400 font-mono font-bold block">SCORE DE RISQUE</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black text-white font-mono">{selectedAlert.riskScore}/100</span>
-                    <span className="text-[9px] px-1.5 py-0.2 bg-red-950 text-red-400 border border-red-900/50 rounded font-bold font-mono">
-                      {selectedAlert.riskScore >= 80 ? 'CRITIQUE' : 'ÉLEVÉ'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[9px] text-gray-400 font-mono font-bold block">INDICE DE CONFIANCE</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-black text-white font-mono">{selectedAlert.confidenceScore}%</span>
-                    <span className="text-[9px] px-1.5 py-0.2 bg-sky-950 text-sky-400 border border-sky-900/50 rounded font-bold font-mono">
-                      {selectedAlert.confidenceScore >= 70 ? 'ÉLEVÉ' : 'MODÉRÉ'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Source Events Aggregation */}
-              <div className="space-y-1.5 pt-1.5 border-t border-gray-800/50">
-                <span className="text-[9px] font-mono font-bold text-gray-400 flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Signalements Agrégés ({selectedAlert.sourceEventIds.length})</span>
-                </span>
+            {/* TAB CONTENT: MODERATION & CYCLES */}
+            {selectedAlertConsoleTab === 'moderation' && (
+              <div className="space-y-4 animate-in fade-in duration-150">
                 
-                <div className="space-y-1 max-h-24 overflow-y-auto no-scrollbar">
-                  {selectedAlert.sourceEventIds.map((id, index) => (
-                    <div key={id} className="text-[10px] p-2 rounded-lg bg-black/60 border border-gray-900 flex justify-between items-center text-gray-300">
-                      <span>Rapport #{index + 1} ({id.substring(0, 10)}...)</span>
-                      <span className="font-mono text-[9px] text-gray-500">📍 Zone {selectedAlert.location.district}</span>
+                {/* original reasons */}
+                <div className="p-3.5 bg-black/30 border border-gray-900 rounded-2xl text-left space-y-3">
+                  <h4 className="text-[9px] font-extrabold text-sky-400 uppercase font-mono flex items-center gap-1">
+                    <Activity className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Réseau de Preuves (C5.1 / C5.2)</span>
+                  </h4>
+                  
+                  <div className="grid grid-cols-2 gap-3 text-left">
+                    <div className="space-y-0.5">
+                      <span className="text-[8px] text-gray-500 font-mono font-bold block">RISQUE CALCULÉ</span>
+                      <span className="text-xs font-black text-white font-mono">{selectedAlert.riskScore}/100</span>
+                    </div>
+                    <div className="space-y-0.5">
+                      <span className="text-[8px] text-gray-500 font-mono font-bold block">CONFIANCE INTELLIGENCE</span>
+                      <span className="text-xs font-black text-white font-mono">{selectedAlert.confidenceScore}%</span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-gray-900 text-[10px] text-gray-400 space-y-1">
+                    <span className="font-bold text-gray-300">Rapports agrégés :</span>
+                    <div className="flex flex-wrap gap-1">
+                      {selectedAlert.sourceEventIds.map(id => (
+                        <span key={id} className="px-1.5 py-0.5 rounded bg-gray-900 border border-gray-800 text-[8px] font-mono text-gray-400">
+                          {id}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Audit Trail list */}
+                <div className="space-y-2 text-left">
+                  <div className="flex items-center gap-1.5 px-0.5 text-gray-400">
+                    <History className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span className="text-[9px] font-bold text-white uppercase font-mono">Piste d'Audit Interne (Tracé Souverain)</span>
+                  </div>
+                  
+                  <div className="bg-black/30 border border-gray-900 rounded-2xl p-3 divide-y divide-gray-900 max-h-36 overflow-y-auto no-scrollbar text-left font-mono text-[10px]">
+                    {audits.filter(aud => aud.alertId === selectedAlert.alertId).length === 0 ? (
+                      <p className="text-[9px] text-gray-500 italic text-center py-2">Aucun audit pour cette alerte.</p>
+                    ) : (
+                      audits
+                        .filter(aud => aud.alertId === selectedAlert.alertId)
+                        .map(aud => (
+                          <div key={aud.auditId} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
+                            <div className="flex justify-between text-gray-400">
+                              <span className="font-bold text-[#D4AF37]">[{aud.action}] - {aud.actorRole}</span>
+                              <span>{new Date(aud.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+                            </div>
+                            <p className="text-gray-300">{aud.reason}</p>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Actions Bar */}
+                <div className="pt-3 border-t border-gray-900 flex flex-wrap gap-2 justify-end">
+                  
+                  <button
+                    onClick={() => triggerAcknowledge(selectedAlert.alertId)}
+                    className="px-3 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-[11px] font-bold text-gray-300 border border-gray-800 flex items-center gap-1"
+                  >
+                    <ThumbsUp className="w-3 h-3 text-[#D4AF37]" />
+                    <span>Acknowledge ({selectedAlert.acknowledgedCount || 0})</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setCustomConfidence(selectedAlert.confidenceScore);
+                      setShowActionModal('update_confidence');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-[11px] font-bold text-gray-300 border border-gray-800 flex items-center gap-1"
+                  >
+                    <Sliders className="w-3 h-3 text-sky-400" />
+                    <span>Confiance</span>
+                  </button>
+
+                  {selectedAlert.status === 'PENDING_REVIEW' && (
+                    <>
+                      <button
+                        onClick={() => setShowActionModal('approve')}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-[11px] font-extrabold text-black flex items-center gap-1"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Approuver</span>
+                      </button>
+                      <button
+                        onClick={() => setShowActionModal('reject')}
+                        className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-[11px] font-extrabold text-white flex items-center gap-1"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Rejeter</span>
+                      </button>
+                    </>
+                  )}
+
+                  {(selectedAlert.status === 'ACTIVE' || selectedAlert.status === 'ACKNOWLEDGED') && (
+                    <>
+                      <button
+                        onClick={() => setShowActionModal('resolve')}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30 text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Résoudre</span>
+                      </button>
+                      <button
+                        onClick={() => setShowActionModal('cancel')}
+                        className="px-3.5 py-2 rounded-xl bg-red-950/20 text-red-400 border border-red-500/20 hover:bg-red-950/30 text-[11px] font-bold flex items-center gap-1"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                        <span>Annuler</span>
+                      </button>
+                    </>
+                  )}
+
+                </div>
+
+              </div>
+            )}
+
+            {/* TAB CONTENT: DRY-RUN SIMULATOR */}
+            {selectedAlertConsoleTab === 'dryrun' && dryRunReport && (
+              <div className="space-y-4 animate-in fade-in duration-150 text-left">
+                
+                {/* Title and stats */}
+                <div className="p-3.5 bg-gradient-to-r from-yellow-950/20 to-black/30 border border-[#D4AF37]/30 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <span className="text-[8px] font-bold text-[#D4AF37] uppercase font-mono tracking-wider">[MODE DRY_RUN]</span>
+                    <h4 className="text-xs font-black text-white font-serif uppercase">Évaluation Éligibilité Smart</h4>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs font-black text-[#D4AF37] font-mono">{dryRunReport.totalEligible} / {simulationUsers.length}</span>
+                    <p className="text-[8px] text-gray-500 uppercase font-mono">Utilisateurs ciblés</p>
+                  </div>
+                </div>
+
+                {/* Exclusions Summary Breakdown (Visual pill list) */}
+                <div className="space-y-1.5">
+                  <span className="text-[9px] font-bold text-gray-400 uppercase font-mono">Motifs d'exclusion détectés :</span>
+                  <div className="flex flex-wrap gap-1.5 text-[9px] font-mono">
+                    <span className="px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400">
+                      📍 Géo-éloignés : <strong className="text-red-400">{dryRunReport.exclusionsSummary.geoMuted}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400">
+                      🌙 Heures calmes : <strong className="text-yellow-400">{dryRunReport.exclusionsSummary.quietHoursMuted}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400">
+                      🚫 Cooldowns : <strong className="text-purple-400">{dryRunReport.exclusionsSummary.cooldown}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400">
+                      📁 Préfs Catégories : <strong className="text-orange-400">{dryRunReport.exclusionsSummary.categoryPreference}</strong>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Channels Breakdown & Absent Infrastructure Warns */}
+                <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-900 space-y-2.5">
+                  <span className="text-[9px] font-black text-white uppercase font-mono flex items-center gap-1">
+                    <Activity className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Canaux de distribution simulés</span>
+                  </span>
+
+                  <div className="grid grid-cols-4 gap-2 text-center">
+                    <div className="p-2 bg-gray-950 rounded-xl border border-gray-900 space-y-0.5">
+                      <span className="text-[8px] text-gray-500 block font-mono">IN-APP</span>
+                      <strong className="text-sm text-emerald-400 font-mono">{dryRunReport.channelsSummary.inApp}</strong>
+                    </div>
+                    <div className="p-2 bg-gray-950 rounded-xl border border-gray-900 space-y-0.5">
+                      <span className="text-[8px] text-gray-500 block font-mono">PUSH MOBILE</span>
+                      <strong className="text-sm text-[#D4AF37] font-mono">{dryRunReport.channelsSummary.push}</strong>
+                    </div>
+                    <div className="p-2 bg-gray-950 rounded-xl border border-gray-900 space-y-0.5">
+                      <span className="text-[8px] text-gray-500 block font-mono">SMS</span>
+                      <strong className="text-sm text-sky-400 font-mono">{dryRunReport.channelsSummary.sms}</strong>
+                    </div>
+                    <div className="p-2 bg-gray-950 rounded-xl border border-gray-900 space-y-0.5">
+                      <span className="text-[8px] text-gray-500 block font-mono">EMAIL</span>
+                      <strong className="text-sm text-gray-400 font-mono">{dryRunReport.channelsSummary.email}</strong>
+                    </div>
+                  </div>
+
+                  {/* Physical gateways absences alerts */}
+                  {dryRunReport.infrastructureWarnings.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-300 text-[9px] font-mono leading-relaxed space-y-0.5">
+                      {dryRunReport.infrastructureWarnings.map((w, idx) => (
+                        <div key={idx} className="flex items-start gap-1">
+                          <span className="text-yellow-400 shrink-0">⚠️</span>
+                          <span>{w}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Target Audience List */}
+                <div className="space-y-1.5">
+                  <span className="text-[9px] font-bold text-gray-400 uppercase font-mono">Ciblage utilisateur individuel :</span>
+                  
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar font-mono text-[10px]">
+                    {dryRunReport.targetedUsers.map(uReport => {
+                      const userObj = simulationUsers.find(su => su.id === uReport.userId);
+                      return (
+                        <div 
+                          key={uReport.userId} 
+                          className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left ${
+                            uReport.isMuted 
+                              ? 'bg-black/20 border-gray-900/60 opacity-60' 
+                              : 'bg-black/50 border-gray-800'
+                          }`}
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-extrabold text-white text-[11px]">{uReport.userName}</span>
+                              <span className="text-[8px] px-1 bg-gray-900 border border-gray-800 text-gray-400 rounded">
+                                {userObj?.subscriptionPlan}
+                              </span>
+                              {userObj?.isDriving && (
+                                <span className="text-[8px] px-1 bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 rounded animate-pulse">
+                                  🚗 EN CONDUITE
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[9px] text-gray-500 leading-tight">
+                              {uReport.reason}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {uReport.isMuted ? (
+                              <span className="px-2 py-0.5 rounded bg-red-950/40 text-red-400 border border-red-900/50 text-[9px] font-bold">
+                                🚫 MUTÉ : {uReport.muteReason}
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1">
+                                <span className="text-[9px] text-emerald-400 font-bold font-mono mr-1">
+                                  Pertinence : {uReport.relevanceScore}%
+                                </span>
+                                <div className="flex gap-1">
+                                  {uReport.eligibleChannels.map(ch => (
+                                    <span key={ch} className="p-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30" title={ch}>
+                                      {ch === 'push' && <Smartphone className="w-3 h-3" />}
+                                      {ch === 'sms' && <MessageSquare className="w-3 h-3" />}
+                                      {ch === 'email' && <Mail className="w-3 h-3" />}
+                                      {ch === 'inApp' && <Compass className="w-3 h-3" />}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Big Souverain Dispatch button */}
+                <div className="pt-2">
+                  <button
+                    onClick={triggerLiveBroadcast}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg active:scale-[0.99] transition-all"
+                  >
+                    <Radio className="w-4 h-4 animate-pulse" />
+                    <span>Lancer la diffusion intelligente sur le réseau</span>
+                  </button>
+                </div>
+
+              </div>
+            )}
+
+            {/* TAB CONTENT: PROFILE SETTINGS SIMULATOR */}
+            {selectedAlertConsoleTab === 'profiles' && (
+              <div className="space-y-4 animate-in fade-in duration-150 text-left">
+                
+                <div className="p-3 bg-black/40 border border-gray-900 rounded-2xl text-[10px] text-gray-400 leading-relaxed">
+                  <p>
+                    <strong>Simulateur de contexte en temps réel :</strong> Ajustez dynamiquement les préférences, la géolocalisation et l'activité des utilisateurs simulés pour voir instantanément l'impact sur le calcul d'éligibilité et l'explicabilité du Dry Run.
+                  </p>
+                </div>
+
+                <div className="space-y-3.5">
+                  {simulationUsers.map(user => (
+                    <div key={user.id} className="p-3.5 bg-black/30 border border-gray-800 rounded-2xl space-y-3">
+                      
+                      {/* Name & Title */}
+                      <div className="flex justify-between items-center border-b border-gray-900 pb-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                          <strong className="text-white text-xs">{user.name}</strong>
+                          <span className="text-[8px] font-mono px-1.5 py-0.2 bg-gray-900 text-gray-400 rounded">
+                            {user.role}
+                          </span>
+                        </div>
+                        <span className="text-[9px] text-gray-500 font-mono">
+                          District : {user.district}
+                        </span>
+                      </div>
+
+                      {/* Controls rows */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[10px] font-mono">
+                        
+                        {/* Driving & Quiet Hours togglers */}
+                        <div className="space-y-1.5">
+                          <span className="text-[9px] text-gray-500 uppercase font-bold block">Contexte & Horaires</span>
+                          
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => toggleUserDriving(user.id)}
+                              className={`px-2 py-1 rounded border text-[9px] font-bold transition-colors ${
+                                user.isDriving 
+                                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/50' 
+                                  : 'bg-gray-900 text-gray-400 border-gray-800'
+                              }`}
+                            >
+                              {user.isDriving ? '🚗 En conduite : OUI' : '🚶 En conduite : NON'}
+                            </button>
+
+                            <button
+                              onClick={() => toggleUserQuietHours(user.id)}
+                              className={`px-2 py-1 rounded border text-[9px] font-bold transition-colors ${
+                                user.preferences.quietHours.enabled 
+                                  ? 'bg-purple-950/40 text-purple-400 border-purple-900/50' 
+                                  : 'bg-gray-900 text-gray-400 border-gray-800'
+                              }`}
+                            >
+                              💤 Heures Calmes : {user.preferences.quietHours.enabled ? 'ACTIF' : 'COUPÉ'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Location simulator */}
+                        <div className="space-y-1.5">
+                          <span className="text-[9px] text-gray-500 uppercase font-bold block">Position GPS</span>
+                          
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => adjustUserLocation(user.id, 'near')}
+                              className="px-2 py-1 rounded bg-emerald-950/20 text-emerald-400 border border-emerald-900/40 text-[9px] font-bold hover:bg-emerald-950/40 transition-colors"
+                            >
+                              📍 Placer Proche (~150m)
+                            </button>
+
+                            <button
+                              onClick={() => adjustUserLocation(user.id, 'far')}
+                              className="px-2 py-1 rounded bg-red-950/20 text-red-400 border border-red-900/40 text-[9px] font-bold hover:bg-red-950/40 transition-colors"
+                            >
+                              📍 Placer Loin (~12km)
+                            </button>
+                          </div>
+                        </div>
+
+                      </div>
+
+                      {/* Category preferences checkboxes */}
+                      <div className="space-y-1.5 pt-1 border-t border-gray-900">
+                        <span className="text-[8px] text-gray-500 uppercase font-bold block">Filtres catégories :</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(['accident', 'inondation', 'incendie', 'coupure', 'danger'] as IncidentType[]).map(cat => {
+                            const isPrefOn = user.preferences.categories[cat];
+                            return (
+                              <button
+                                key={cat}
+                                onClick={() => toggleUserCategoryPref(user.id, cat)}
+                                className={`px-2 py-0.5 rounded text-[8px] font-mono font-bold transition-all border ${
+                                  isPrefOn 
+                                    ? 'bg-emerald-950/30 text-emerald-400 border-emerald-900/40' 
+                                    : 'bg-red-950/20 text-red-400 border-red-950/50 line-through'
+                                }`}
+                              >
+                                {cat}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
 
-            {/* Audit History Timeline */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 px-0.5 text-gray-400">
-                <History className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span className="text-[10px] font-bold text-white uppercase font-mono">Piste d'Audit Interne (Sécurité)</span>
               </div>
-              
-              <div className="bg-black/30 border border-gray-900 rounded-2xl p-3 divide-y divide-gray-900 max-h-32 overflow-y-auto no-scrollbar text-left">
-                {audits.filter(aud => aud.alertId === selectedAlert.alertId).length === 0 ? (
-                  <p className="text-[9px] text-gray-500 italic text-center py-2">Aucun audit pour cette alerte.</p>
-                ) : (
-                  audits
-                    .filter(aud => aud.alertId === selectedAlert.alertId)
-                    .map(aud => (
-                      <div key={aud.auditId} className="py-2 first:pt-0 last:pb-0 text-[10px] space-y-0.5">
-                        <div className="flex justify-between font-mono text-gray-400">
-                          <span className="font-bold text-white">[{aud.action}] - {aud.actorRole} ({aud.actorId.substring(0, 10)})</span>
-                          <span>{new Date(aud.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+            )}
+
+            {/* TAB CONTENT: DELIVERY LOGS (REAL TIME TRACKING) */}
+            {selectedAlertConsoleTab === 'delivery' && (
+              <div className="space-y-4 animate-in fade-in duration-150 text-left font-mono text-[10px]">
+                
+                <div className="p-3 bg-black/40 border border-gray-900 rounded-2xl flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#D4AF37]" />
+                    <span className="font-bold text-white uppercase text-[11px]">Rapports de distribution en temps réel</span>
+                  </div>
+                  <button 
+                    onClick={refreshAllData}
+                    className="p-1 rounded bg-gray-900 text-gray-400 hover:text-white"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
+                  {deliveryLogs.length === 0 ? (
+                    <div className="p-8 bg-black/20 border border-gray-900 rounded-xl text-center text-gray-500 text-[10px] italic">
+                      Aucun envoi d'alerte n'a été exécuté dans cette session. Sélectionnez "Moteur Dry-Run" puis "Lancer la diffusion" pour peupler les rapports en temps réel.
+                    </div>
+                  ) : (
+                    deliveryLogs.map((log, idx) => (
+                      <div key={idx} className="p-2.5 rounded-xl bg-black/60 border border-gray-900 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-white">{log.userName} ({log.userId})</span>
+                          <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30 text-[8px] font-bold">
+                            {log.status}
+                          </span>
                         </div>
-                        <p className="text-gray-300">{aud.reason}</p>
+                        <p className="text-gray-300 text-[9px] leading-relaxed">
+                          Canal : <strong className="text-sky-400">{log.channel}</strong> • Relevance : {log.relevanceScore}% • {log.details}
+                        </p>
+                        <div className="flex justify-between text-[8px] text-gray-500 pt-0.5">
+                          <span>Tentatives : {log.attempts}</span>
+                          <span>{new Date(log.timestamp).toLocaleTimeString('fr-FR')}</span>
+                        </div>
                       </div>
                     ))
-                )}
-              </div>
-            </div>
+                  )}
+                </div>
 
-            {/* ACTION FORMS & BUTTONS MODAL TRIGGER (24) */}
-            <div className="pt-2 border-t border-gray-800 space-y-3">
-              <div className="flex flex-wrap gap-2 justify-end">
+              </div>
+            )}
+
+            {/* TAB CONTENT: 19 PROGRAMMATIC DIAGNOSTICS */}
+            {selectedAlertConsoleTab === 'diagnostics' && (
+              <div className="space-y-4 animate-in fade-in duration-150 text-left">
                 
-                {/* Acknowledge (Alerte lue / enregistrée) */}
-                <button
-                  onClick={() => triggerAcknowledge(selectedAlert.alertId)}
-                  className="px-3.5 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-xs font-bold text-gray-300 border border-gray-800 flex items-center gap-1"
-                >
-                  <ThumbsUp className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Acknowledge ({selectedAlert.acknowledgedCount || 0})</span>
-                </button>
+                <div className="p-3.5 bg-black/40 border border-gray-900 rounded-2xl space-y-2">
+                  <h4 className="text-xs font-black text-white flex items-center gap-2 uppercase font-serif">
+                    <Zap className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Rapport de vérification et couverture (Phase C6.1)</span>
+                  </h4>
+                  <p className="text-[10px] text-gray-400 leading-relaxed">
+                    Exécutez la suite de diagnostics de conformité. Cette procédure exécute de manière automatisée les 19 scénarios de test (calculs géodésiques, bypass d'heures calmes, filtrages de seuil, anti-spam cooldown, mise à jour critique, etc.).
+                  </p>
+                  
+                  <button
+                    onClick={runProgrammaticVerification}
+                    disabled={isDiagnosticRunning}
+                    className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-xs text-[#D4AF37] border border-[#D4AF37]/50 font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {isDiagnosticRunning ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Exécution en cours...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5" />
+                        <span>Lancer les 19 Tests de Diagnostic</span>
+                      </>
+                    )}
+                  </button>
+                </div>
 
-                {/* Adjust Confidence Score (C5.1 / C5.2 Override) */}
-                <button
-                  onClick={() => {
-                    setCustomConfidence(selectedAlert.confidenceScore);
-                    setShowActionModal('update_confidence');
-                  }}
-                  className="px-3.5 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-xs font-bold text-gray-300 border border-gray-800 flex items-center gap-1"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Ajuster Confiance</span>
-                </button>
-
-                {/* Action when state is PENDING_REVIEW */}
-                {selectedAlert.status === 'PENDING_REVIEW' && (
-                  <>
-                    <button
-                      onClick={() => setShowActionModal('approve')}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-xs font-extrabold text-black flex items-center gap-1 shadow-lg"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>Approuver Alerte</span>
-                    </button>
-                    <button
-                      onClick={() => setShowActionModal('reject')}
-                      className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-xs font-extrabold text-white flex items-center gap-1 shadow-lg"
-                    >
-                      <X className="w-4 h-4" />
-                      <span>Rejeter</span>
-                    </button>
-                  </>
-                )}
-
-                {/* Action when state is ACTIVE */}
-                {(selectedAlert.status === 'ACTIVE' || selectedAlert.status === 'ACKNOWLEDGED') && (
-                  <>
-                    <button
-                      onClick={() => setShowActionModal('resolve')}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30 text-xs font-bold flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span>Marquer Résolu</span>
-                    </button>
-                    <button
-                      onClick={() => setShowActionModal('cancel')}
-                      className="px-4 py-2.5 rounded-xl bg-red-950/20 text-red-400 border border-red-500/20 hover:bg-red-950/30 text-xs font-bold flex items-center gap-1"
-                    >
-                      <AlertTriangle className="w-4 h-4 text-red-500" />
-                      <span>Annuler l'Alerte</span>
-                    </button>
-                  </>
+                {diagnosticLogs.length > 0 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[9px] font-bold text-gray-400 uppercase font-mono block">Résultat de la suite de tests :</span>
+                    
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto no-scrollbar font-mono text-[10px]">
+                      {diagnosticLogs.map((diag, index) => (
+                        <div key={index} className="p-2 rounded-xl bg-black/60 border border-gray-900 flex items-start gap-2">
+                          <span className="text-emerald-400 mt-0.5">✓</span>
+                          <div className="space-y-0.5">
+                            <strong className="text-white text-[11px] block">{diag.name}</strong>
+                            <p className="text-[9px] text-gray-400">{diag.details}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
               </div>
-            </div>
+            )}
 
           </div>
         )}
@@ -510,12 +1003,12 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
 
       {/* MODAL WINDOW FOR FOUNDER ACTION MOTIVATION */}
       {showActionModal && selectedAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-4 font-sans text-[#F5F1E6]">
-          <div className="w-full max-w-md bg-[#121212] border-2 border-[#D4AF37]/60 rounded-3xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 font-sans text-white">
+          <div className="w-full max-w-md bg-[#121212] border-2 border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl">
             
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
-              <h4 className="text-sm font-black font-serif text-white uppercase tracking-wider flex items-center gap-1.5">
-                <AlertOctagon className="w-5 h-5 text-[#D4AF37]" />
+              <h4 className="text-xs font-black font-serif text-white uppercase tracking-wider flex items-center gap-1.5">
+                <AlertOctagon className="w-4.5 h-4.5 text-[#D4AF37]" />
                 <span>
                   {showActionModal === 'approve' && 'Approbation d\'Alerte'}
                   {showActionModal === 'reject' && 'Rejet d\'Alerte'}
@@ -528,7 +1021,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                 onClick={() => setShowActionModal(null)}
                 className="p-1 rounded-lg bg-gray-900 text-gray-400 hover:text-white"
               >
-                <X className="w-4.5 h-4.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -540,7 +1033,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
               <form onSubmit={handleExecuteAction} className="space-y-4">
                 
                 {showActionModal === 'update_confidence' && (
-                  <div className="space-y-2">
+                  <div className="space-y-2 text-left">
                     <div className="flex justify-between items-center text-xs">
                       <span className="text-gray-300 font-bold">Nouvel Indice de Confiance (%) :</span>
                       <strong className="text-sky-400 font-mono text-sm">{customConfidence}%</strong>
@@ -557,7 +1050,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                   </div>
                 )}
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 text-left">
                   <label className="text-xs font-mono font-bold text-gray-300 block">
                     Justification / Raison Souveraine (Tracé d'Audit)
                   </label>
@@ -571,17 +1064,17 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setShowActionModal(null)}
-                    className="px-4 py-2.5 rounded-xl bg-gray-900 border border-gray-800 text-xs font-bold text-gray-400"
+                    className="px-4 py-2 rounded-xl bg-gray-900 border border-gray-800 text-xs font-bold text-gray-400"
                   >
                     Annuler
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs"
+                    className="px-5 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs"
                   >
                     Confirmer l'Action
                   </button>
@@ -597,3 +1090,22 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     </div>
   );
 };
+
+// Simple visual fallback icons to prevent missing named exports
+const CrownIcon: React.FC<React.SVGProps<SVGSVGElement>> = (props) => (
+  <svg
+    {...props}
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
+    <path d="M3 20h18" />
+  </svg>
+);

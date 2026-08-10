@@ -52,6 +52,22 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
+  // Only handle standard HTTP/HTTPS protocols to prevent extension/chrome errors
+  if (!url.protocol.startsWith('http')) return;
+
+  // Crucial: Exclude Firebase Auth, Firestore, FCM, Google login APIs and services
+  // This guarantees that sessions persist correctly, login states aren't cached stale,
+  // and real-time database channels aren't hijacked or delayed.
+  if (
+    url.hostname.includes('firebase') ||
+    url.hostname.includes('googleapis') ||
+    url.hostname.includes('googleusercontent') ||
+    url.hostname.includes('sentry.io') ||
+    url.pathname.startsWith('/__/auth/')
+  ) {
+    return; // Let browser handle these directly
+  }
+
   // 1. Navigation requests (HTML page loads / SPA routes)
   if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
     event.respondWith(

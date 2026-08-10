@@ -6,7 +6,6 @@ import {
   CheckCircle2, 
   ShieldAlert, 
   Award, 
-  ChevronRight, 
   X,
   UserCheck,
   PauseCircle,
@@ -15,23 +14,22 @@ import {
   FileText,
   Clock,
   ShieldCheck,
-  Activity
+  Activity,
+  Plus,
+  Trash2,
+  MapPin,
+  UserPlus,
+  AlertCircle,
+  RefreshCw,
+  ChevronRight,
+  Shield,
+  Briefcase
 } from 'lucide-react';
-import { SentinelApplication, SentinelStatus } from '../../types';
+import { SentinelApplication, SentinelStatus, SentinelProfile, SentinelRole } from '../../types';
 import { SentinelService } from '../../services/SentinelService';
 
-interface Sentinel {
-  id: string;
-  name: string;
-  city: string;
-  points: number;
-  rank: string;
-  badgeGranted: boolean;
-  status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED' | 'PAUSED';
-}
-
 interface SentinelCenterProps {
-  sentinelsList: Sentinel[];
+  sentinelsList: any[];
   grantFounderBadgeToSentinel: (id: string, name: string) => void;
   triggerQuickAction: (msg: string) => void;
 }
@@ -41,31 +39,57 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   grantFounderBadgeToSentinel,
   triggerQuickAction
 }) => {
-  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'discipline' | 'audit'>('roster');
+  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'activity' | 'audit'>('roster');
   const [search, setSearch] = useState('');
-  const [selectedSentinel, setSelectedSentinel] = useState<Sentinel | null>(null);
-
-  // Applications & Audit state
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  
+  // Real database profiles from service
+  const [profiles, setProfiles] = useState<SentinelProfile[]>([]);
   const [applications, setApplications] = useState<SentinelApplication[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [recentActions, setRecentActions] = useState<any[]>([]);
+
+  // Detailed Modal State
+  const [selectedProfile, setSelectedProfile] = useState<SentinelProfile | null>(null);
+
+  // Creation State
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: '',
+    email: '',
+    primaryZone: 'Abidjan - Cocody',
+    priority: 'NORMAL' as 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL',
+    xp: 500
+  });
+
+  // Procedure rehabilitation state
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [restoreReason, setRestoreReason] = useState('');
+  const [sentinelToRestore, setSentinelToRestore] = useState<SentinelProfile | null>(null);
+
+  // Assign zone state
+  const [newZoneInput, setNewZoneInput] = useState('');
 
   useEffect(() => {
     loadData();
   }, [activeTab]);
 
   const loadData = async () => {
+    const list = SentinelService.getStoredProfiles();
+    setProfiles(list);
     const apps = await SentinelService.fetchApplicationsForFounder();
     setApplications(apps);
     setAuditLogs(SentinelService.getAuditLogs());
+    setRecentActions(SentinelService.getStoredActions().slice(0, 30));
+
+    // Keep selectedProfile synchronized if open
+    if (selectedProfile) {
+      const updated = list.find(p => p.userId === selectedProfile.userId);
+      if (updated) {
+        setSelectedProfile(updated);
+      }
+    }
   };
-
-  const filteredSentinels = sentinelsList.filter(s => 
-    s.name.toLowerCase().includes(search.toLowerCase()) || 
-    s.city.toLowerCase().includes(search.toLowerCase()) ||
-    s.rank.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const pendingApplications = applications.filter(a => a.status === 'PENDING');
 
   const handleReviewApp = async (appId: string, status: 'APPROVED' | 'REJECTED') => {
     await SentinelService.reviewApplication(appId, status, 'jhs.kmj7@gmail.com', `Decision Founder: ${status}`);
@@ -73,76 +97,240 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     loadData();
   };
 
-  const handleDisciplineAction = async (userId: string, newStatus: SentinelStatus) => {
-    await SentinelService.setSentinelStatus(userId, newStatus, 'jhs.kmj7@gmail.com');
-    triggerQuickAction(`Statut de la Sentinelle mis à jour : ${newStatus}`);
-    setSelectedSentinel(null);
+  const handleStatusChange = async (userId: string, newStatus: SentinelStatus) => {
+    // Check revocation transition
+    if (newStatus === 'ACTIVE') {
+      const p = profiles.find(pr => pr.userId === userId);
+      if (p && p.status === 'REVOKED') {
+        // Must use procedure
+        const profileToRestore = profiles.find(pr => pr.userId === userId) || null;
+        setSentinelToRestore(profileToRestore);
+        setRestoreReason('');
+        setShowRestoreModal(true);
+        return;
+      }
+    }
+
+    const success = await SentinelService.setSentinelStatus(userId, newStatus, 'jhs.kmj7@gmail.com');
+    if (success) {
+      triggerQuickAction(`Statut de la Sentinelle mis à jour : ${newStatus}`);
+    } else {
+      triggerQuickAction(`⚠️ Échec de mise à jour du statut.`);
+    }
     loadData();
   };
 
+  const handleExecuteRestore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sentinelToRestore || !restoreReason.trim()) return;
+
+    const success = await SentinelService.restoreRevokedSentinel(
+      sentinelToRestore.userId, 
+      'jhs.kmj7@gmail.com', 
+      restoreReason
+    );
+
+    if (success) {
+      triggerQuickAction(`✓ Procédure validée : Sentinelle réhabilitée.`);
+      setShowRestoreModal(false);
+      setSentinelToRestore(null);
+      loadData();
+    } else {
+      triggerQuickAction(`✕ Erreur de réhabilitation.`);
+    }
+  };
+
+  const handleAddZone = async (userId: string) => {
+    if (!newZoneInput.trim()) return;
+    const updated = await SentinelService.assignZoneToSentinel(userId, newZoneInput.trim(), 'ASSIGN', 'jhs.kmj7@gmail.com');
+    if (updated) {
+      triggerQuickAction(`✓ Zone "${newZoneInput}" assignée.`);
+      setNewZoneInput('');
+      loadData();
+    }
+  };
+
+  const handleRemoveZone = async (userId: string, zone: string) => {
+    const updated = await SentinelService.assignZoneToSentinel(userId, zone, 'UNASSIGN', 'jhs.kmj7@gmail.com');
+    if (updated) {
+      triggerQuickAction(`✓ Zone "${zone}" désassignée.`);
+      loadData();
+    }
+  };
+
+  const handlePriorityChange = async (userId: string, priority: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL') => {
+    const updated = await SentinelService.updateSentinelPriority(userId, priority, 'jhs.kmj7@gmail.com');
+    if (updated) {
+      triggerQuickAction(`✓ Niveau de priorité réglé sur ${priority}.`);
+      loadData();
+    }
+  };
+
+  const handleCreateSentinel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const { name, email, primaryZone, priority, xp } = createForm;
+    if (!name.trim()) return;
+
+    const userId = `usr_${Date.now()}`;
+    const p = await SentinelService.createOrPromoteSentinelProfile(
+      userId,
+      name,
+      email || `${name.toLowerCase().replace(/\s+/g, '')}@afrisos.org`,
+      undefined,
+      primaryZone,
+      'jhs.kmj7@gmail.com'
+    );
+
+    // Set priority and XP if custom
+    if (p) {
+      if (priority !== 'NORMAL') {
+        await SentinelService.updateSentinelPriority(userId, priority, 'jhs.kmj7@gmail.com');
+      }
+      if (xp !== 500) {
+        p.xp = xp;
+        const profilesList = SentinelService.getStoredProfiles();
+        const found = profilesList.find(pr => pr.userId === userId);
+        if (found) {
+          found.xp = xp;
+          localStorage.setItem('afrisos_sentinel_profiles_v1', JSON.stringify(profilesList));
+        }
+      }
+    }
+
+    triggerQuickAction(`✓ Sentinelle créée avec ID unique matricule.`);
+    setShowCreateModal(false);
+    setCreateForm({
+      name: '',
+      email: '',
+      primaryZone: 'Abidjan - Cocody',
+      priority: 'NORMAL',
+      xp: 500
+    });
+    loadData();
+  };
+
+  // Filters
+  const filteredProfiles = profiles.filter(p => {
+    const matchesSearch = p.userName.toLowerCase().includes(search.toLowerCase()) || 
+                          p.sentinelId.toLowerCase().includes(search.toLowerCase()) ||
+                          p.primaryZone.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = statusFilter === 'ALL' || p.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const pendingApps = applications.filter(a => a.status === 'PENDING');
+
+  // Stats calculation
+  const totalActive = profiles.filter(p => p.status === 'ACTIVE').length;
+  const totalPending = pendingApps.length;
+  const totalPaused = profiles.filter(p => p.status === 'PAUSED').length;
+  const totalSuspended = profiles.filter(p => p.status === 'SUSPENDED').length;
+  const totalRevoked = profiles.filter(p => p.status === 'REVOKED').length;
+
+  const totalUniqueZones = Array.from(new Set(profiles.flatMap(p => p.assignedZones || []))).length;
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-white">
+    <div className="space-y-4 animate-in fade-in duration-200 text-white select-none">
       
-      {/* 1. Header & Navigation Tabs */}
+      {/* Dynamic Statistics Panel */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-[#D4AF37] uppercase">ACTIVES</span>
+          <p className="text-lg font-black text-white font-mono">{totalActive}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-amber-500 uppercase">EN ATTENTE</span>
+          <p className="text-lg font-black text-amber-400 font-mono">{totalPending}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-orange-400 uppercase">EN PAUSE</span>
+          <p className="text-lg font-black text-orange-300 font-mono">{totalPaused}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-red-500 uppercase">SUSPENDUES</span>
+          <p className="text-lg font-black text-red-400 font-mono">{totalSuspended}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-gray-400 uppercase">RÉVOQUÉES</span>
+          <p className="text-lg font-black text-gray-500 font-mono">{totalRevoked}</p>
+        </div>
+        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+          <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">ZONES COUVERTES</span>
+          <p className="text-lg font-black text-emerald-400 font-mono">{totalUniqueZones}</p>
+        </div>
+      </div>
+
+      {/* Header & Main Navigation Tabs */}
       <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div>
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" />
-              <span>COMMANDEMENT UNIFIÉ DES SENTINELLES</span>
+              <span>COMMANDEMENT OPÉRATIONNEL SUPRÊME</span>
             </span>
             <h3 className="text-base font-black text-white font-serif mt-0.5">
               Sentinel Command Center
             </h3>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Rechercher une sentinelle..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <div className="relative flex-1 md:w-64">
+              <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Rechercher par nom, matricule ou zone..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+              />
+            </div>
+
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center gap-1.5 transition-all shadow"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Créer Sentinelle</span>
+              <span className="sm:hidden">Créer</span>
+            </button>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex p-1 rounded-2xl bg-[#07090F] border border-gray-800 text-xs overflow-x-auto no-scrollbar gap-1">
+        <div className="flex p-1 rounded-2xl bg-black/80 border border-gray-800 text-xs overflow-x-auto no-scrollbar gap-1">
           <button
             onClick={() => setActiveTab('roster')}
-            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'roster' ? 'bg-[#D4AF37] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Effectif Sentinelles ({sentinelsList.length})</span>
+            <span>Réseau Sentinelles ({profiles.length})</span>
           </button>
 
           <button
             onClick={() => setActiveTab('applications')}
-            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'applications' ? 'bg-[#D4AF37] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
-            <span>Candidatures ({pendingApplications.length})</span>
+            <span>Candidatures ({pendingApps.length})</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('discipline')}
-            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'discipline' ? 'bg-[#D4AF37] text-black' : 'text-gray-400 hover:text-white'
+            onClick={() => setActiveTab('activity')}
+            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'activity' ? 'bg-[#D4AF37] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Discipline & Sanctions</span>
+            <Activity className="w-3.5 h-3.5" />
+            <span>Activité du Réseau</span>
           </button>
 
           <button
             onClick={() => setActiveTab('audit')}
-            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'audit' ? 'bg-[#D4AF37] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
@@ -152,62 +340,117 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
         </div>
       </div>
 
-      {/* 2. TAB A: ROSTER LIST */}
+      {/* TAB A: ROSTER */}
       {activeTab === 'roster' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {filteredSentinels.map((sentinel) => (
-            <div 
-              key={sentinel.id}
-              onClick={() => setSelectedSentinel(sentinel)}
-              className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/40 transition-all cursor-pointer flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#D4AF37]/30 to-[#F5D061]/20 border border-[#D4AF37] flex items-center justify-center font-black text-xs text-[#D4AF37] shadow">
-                  {sentinel.name.substring(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-xs text-white">{sentinel.name}</span>
-                    {sentinel.badgeGranted && (
-                      <span className="text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] px-2 py-0.5 rounded-full border border-[#D4AF37]/30 flex items-center gap-1">
-                        <Crown className="w-2.5 h-2.5" /> Médaillé
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-gray-400 font-mono block pt-0.5">
-                    📍 {sentinel.city} • {sentinel.rank} • <strong className="text-emerald-400">{sentinel.points} pts</strong>
-                  </span>
-                </div>
-              </div>
+        <div className="space-y-3">
+          {/* Status Sub-filter chips */}
+          <div className="flex flex-wrap items-center gap-1.5 px-1 py-1 overflow-x-auto no-scrollbar">
+            {[
+              { id: 'ALL', label: 'Toutes', color: 'bg-gray-800 text-gray-300' },
+              { id: 'ACTIVE', label: '🟢 Actives', color: 'bg-emerald-950/40 text-emerald-400 border border-emerald-800' },
+              { id: 'PAUSED', label: '🟠 En Pause', color: 'bg-orange-950/40 text-orange-400 border border-orange-800' },
+              { id: 'SUSPENDED', label: '🔴 Suspendues', color: 'bg-red-950/40 text-red-400 border border-red-800' },
+              { id: 'REVOKED', label: '💀 Révoquées', color: 'bg-gray-950 text-gray-500 border border-gray-800' }
+            ].map(chip => (
+              <button
+                key={chip.id}
+                onClick={() => setStatusFilter(chip.id)}
+                className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold transition-all whitespace-nowrap ${
+                  statusFilter === chip.id 
+                    ? 'bg-[#D4AF37] text-black font-extrabold border border-[#D4AF37]' 
+                    : `${chip.color} hover:brightness-125`
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
 
-              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                <button
-                  onClick={() => grantFounderBadgeToSentinel(sentinel.id, sentinel.name)}
-                  className={`px-3 py-1.5 rounded-xl font-mono text-xs font-extrabold transition-all ${
-                    sentinel.badgeGranted 
-                      ? 'bg-gray-800 text-gray-400 cursor-default' 
-                      : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
-                  }`}
-                >
-                  {sentinel.badgeGranted ? '✓ Médaillé' : '👑 Médaille'}
-                </button>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredProfiles.length === 0 ? (
+              <div className="col-span-1 md:col-span-2 p-10 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-500 font-mono text-xs">
+                <Shield className="w-8 h-8 text-gray-700 mx-auto mb-2" />
+                <span>Aucune sentinelle ne correspond à vos critères de recherche.</span>
               </div>
-            </div>
-          ))}
+            ) : (
+              filteredProfiles.map((sentinel) => (
+                <div 
+                  key={sentinel.userId}
+                  onClick={() => setSelectedProfile(sentinel)}
+                  className="p-4 rounded-3xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer flex flex-col justify-between gap-3 relative overflow-hidden group shadow-md"
+                >
+                  <div className="flex items-start justify-between gap-2 z-10">
+                    <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <img 
+                          src={sentinel.avatar} 
+                          alt={sentinel.userName}
+                          className="w-10 h-10 rounded-2xl object-cover border border-gray-700"
+                        />
+                        <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#121212] flex items-center justify-center text-[7px] font-black text-black ${
+                          sentinel.status === 'ACTIVE' ? 'bg-emerald-400' :
+                          sentinel.status === 'PAUSED' ? 'bg-orange-400' :
+                          sentinel.status === 'SUSPENDED' ? 'bg-red-500' : 'bg-gray-600'
+                        }`} />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-xs text-white group-hover:text-[#D4AF37] transition-colors">{sentinel.userName}</span>
+                          <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400 uppercase">
+                            {sentinel.sentinelId}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-400 font-mono block mt-0.5">
+                          📍 {sentinel.primaryZone} • <strong className="text-[#D4AF37]">{sentinel.rankTitle.replace(/[^\w\s-]/gi, '')}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                        sentinel.priority === 'CRITICAL' ? 'bg-red-950 text-red-400 border border-red-800' :
+                        sentinel.priority === 'HIGH' ? 'bg-orange-950 text-orange-400 border border-orange-800' :
+                        sentinel.priority === 'NORMAL' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
+                        'bg-gray-900 text-gray-400 border border-gray-800'
+                      }`}>
+                        {sentinel.priority}
+                      </span>
+                      <span className="text-[10px] font-mono text-emerald-400 block pt-1">
+                        Fiabilité: <strong>{sentinel.trustScore}%</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-gray-800/60 pt-2 text-[10px] text-gray-500 font-mono z-10">
+                    <span className="truncate max-w-[180px]">
+                      📂 {sentinel.assignedZones && sentinel.assignedZones.length > 0 ? sentinel.assignedZones.join(', ') : sentinel.primaryZone}
+                    </span>
+                    <span>
+                      Actif : {new Date(sentinel.lastActivityAt || sentinel.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+
+                  {/* Corner Accent */}
+                  <div className="absolute right-0 bottom-0 w-8 h-8 bg-[#D4AF37]/5 rounded-tl-full pointer-events-none transition-all group-hover:bg-[#D4AF37]/15" />
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
-      {/* 3. TAB B: CANDIDATURES */}
+      {/* TAB B: APPLICATIONS */}
       {activeTab === 'applications' && (
         <div className="space-y-3">
-          {pendingApplications.length === 0 ? (
+          {pendingApps.length === 0 ? (
             <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-50" />
               <p className="text-xs font-bold">Toutes les candidatures ont été traitées.</p>
             </div>
           ) : (
-            pendingApplications.map((app) => (
-              <div key={app.id} className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
+            pendingApps.map((app) => (
+              <div key={app.id} className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3 animate-in slide-in-from-bottom duration-200">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center font-bold text-xs text-[#D4AF37]">
@@ -218,14 +461,20 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                       <p className="text-[10px] text-gray-400 font-mono">📍 {app.zone} • {app.userEmail}</p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-800/60">
-                    PENDING
+                  <span className="text-[9px] font-mono text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-800/60">
+                    PENDING (Vérification requise)
                   </span>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-black/50 border border-gray-800 text-xs text-gray-300 space-y-1">
-                  <span className="text-[10px] text-gray-500 uppercase font-mono block">Motivation :</span>
-                  <p className="italic">{app.motivation}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl bg-black/50 border border-gray-800 text-xs text-gray-300">
+                  <div className="space-y-1">
+                    <span className="text-[9px] text-gray-500 uppercase font-mono block">Motivation :</span>
+                    <p className="italic">"{app.motivation}"</p>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[9px] text-gray-500 uppercase font-mono block">Expérience AfriSOS / Secours :</span>
+                    <p className="italic text-gray-400">"{app.experience || 'Non renseigné'}"</p>
+                  </div>
                 </div>
 
                 <div className="flex gap-2 pt-1">
@@ -234,7 +483,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                     className="flex-1 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Approuver & Promouvoir</span>
+                    <span>Vérifier & Promouvoir</span>
                   </button>
 
                   <button
@@ -250,66 +499,86 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
         </div>
       )}
 
-      {/* 4. TAB C: DISCIPLINE */}
-      {activeTab === 'discipline' && (
+      {/* TAB C: NET ACTIVITES */}
+      {activeTab === 'activity' && (
         <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-4">
-          <div className="flex items-center gap-2 text-red-400">
-            <ShieldAlert className="w-5 h-5" />
-            <h3 className="text-xs font-extrabold font-serif uppercase tracking-wider">Missions de Rétablissement de l'Ordre</h3>
+          <div className="flex items-center gap-2 text-[#D4AF37]">
+            <Activity className="w-5 h-5 animate-pulse" />
+            <h3 className="text-xs font-extrabold font-serif uppercase tracking-wider">Activité du Réseau & Vérifications</h3>
           </div>
 
           <p className="text-xs text-gray-300">
-            Sélectionnez une sentinelle pour modifier son statut opérationnel (Mettre en Pause, Suspendre, Réactiver).
+            Journal temps réel des actions menées par les sentinelles sur le terrain (confirmations, signalements d'incidents et observations de vigilance).
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {sentinelsList.map((s) => (
-              <div key={s.id} className="p-3 rounded-2xl bg-black/50 border border-gray-800 flex items-center justify-between">
-                <div>
-                  <span className="font-bold text-xs text-white block">{s.name}</span>
-                  <span className="text-[10px] text-gray-500 font-mono">Status : {s.status || 'ACTIVE'}</span>
-                </div>
-
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => handleDisciplineAction(s.id, 'SUSPENDED')}
-                    className="px-2.5 py-1 rounded-xl bg-red-950 hover:bg-red-900 border border-red-800 text-red-300 font-mono text-[10px] font-bold"
-                  >
-                    Suspendre
-                  </button>
-                  <button
-                    onClick={() => handleDisciplineAction(s.id, 'ACTIVE')}
-                    className="px-2.5 py-1 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 font-mono text-[10px] font-bold"
-                  >
-                    Réactiver
-                  </button>
-                </div>
-              </div>
-            ))}
+          <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
+            {recentActions.length === 0 ? (
+              <p className="text-xs text-gray-500 italic py-4 text-center">Aucune activité récente du réseau.</p>
+            ) : (
+              recentActions.map((act) => {
+                const associatedProfile = profiles.find(p => p.userId === act.userId);
+                return (
+                  <div key={act.id} className="p-3 rounded-2xl bg-black/60 border border-gray-800/80 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      <div className="w-7 h-7 rounded-lg bg-gray-900 border border-gray-800 flex items-center justify-center font-bold text-[10px] text-[#D4AF37]">
+                        {associatedProfile?.userName.substring(0,2).toUpperCase() || 'ST'}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span className="font-extrabold text-white text-[11px]">{associatedProfile?.userName || 'Sentinelle Terrain'}</span>
+                          <span className="text-[8px] font-mono text-gray-500">({associatedProfile?.sentinelId || 'Inconnu'})</span>
+                        </div>
+                        <span className="text-gray-300 text-[11px] block">{act.details || act.type}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-[10px] font-mono text-[#D4AF37] block">+{act.xpAwarded} XP</span>
+                      <span className="text-[9px] text-gray-500 font-mono block">
+                        {new Date(act.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}
 
-      {/* 5. TAB D: AUDIT LOG */}
+      {/* TAB D: AUDIT */}
       {activeTab === 'audit' && (
         <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
-          <h3 className="text-xs font-extrabold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
-            <Activity className="w-4 h-4" />
-            <span>Journal Supérieur d'Audit du Fondateur</span>
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-extrabold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4" />
+              <span>Journal Supérieur d'Audit du Commandement</span>
+            </h3>
+            <button
+              onClick={() => {
+                loadData();
+                triggerQuickAction('Actualisé');
+              }}
+              className="p-1 rounded bg-gray-900 border border-gray-800 hover:text-white text-gray-400"
+              title="Actualiser"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           {auditLogs.length === 0 ? (
-            <p className="text-xs text-gray-500 italic py-2">Aucun événement d'audit enregistré.</p>
+            <p className="text-xs text-gray-500 italic py-4 text-center">Aucun événement d'audit enregistré.</p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
               {auditLogs.map((log) => (
-                <div key={log.id} className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-center justify-between text-xs">
-                  <div>
+                <div key={log.id} className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-start justify-between text-xs gap-2">
+                  <div className="space-y-0.5">
                     <span className="font-bold text-gray-200 block">{log.action}</span>
-                    <span className="text-[10px] text-gray-500 font-mono">{log.actorUidOrEmail} • {new Date(log.timestamp).toLocaleString()}</span>
+                    <span className="text-[9px] text-gray-500 font-mono block">
+                      Par : {log.actorUidOrEmail} • {new Date(log.timestamp).toLocaleString('fr-FR')}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-2 py-0.5 rounded-md border border-[#D4AF37]/20">
-                    AUDIT OK
+                  <span className="text-[8px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-1.5 py-0.5 rounded border border-[#D4AF37]/20 shrink-0">
+                    SÉCURISÉ
                   </span>
                 </div>
               ))}
@@ -318,65 +587,385 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
         </div>
       )}
 
-      {/* Sentinel Detail Modal */}
-      {selectedSentinel && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0C0F17] border border-[#D4AF37]/50 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl relative">
+      {/* MODAL 1: ADD (CREATE) SENTINEL */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0C0F17] border border-[#D4AF37]/50 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl relative animate-in zoom-in-95 duration-150">
             <button
-              onClick={() => setSelectedSentinel(null)}
+              onClick={() => setShowCreateModal(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg bg-gray-900 border border-gray-800"
             >
               <X className="w-4 h-4" />
             </button>
 
+            <div className="flex items-center gap-2 text-[#D4AF37]">
+              <Crown className="w-5 h-5" />
+              <h4 className="text-sm font-black uppercase font-serif">Création/Promotion d'une Sentinelle</h4>
+            </div>
+
+            <p className="text-xs text-gray-300 leading-relaxed">
+              Enregistre formellement une nouvelle sentinelle avec ID matricule unique, une zone assignée et une priorité opérationnelle.
+            </p>
+
+            <form onSubmit={handleCreateSentinel} className="space-y-3 text-xs">
+              <div className="space-y-1.5">
+                <label className="text-gray-400 font-mono text-[10px] block uppercase">Nom Complet</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Babacar Ndiaye"
+                  value={createForm.name}
+                  onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-gray-400 font-mono text-[10px] block uppercase">Adresse Email (Unique)</label>
+                <input
+                  type="email"
+                  placeholder="Ex: babacar@gmail.com"
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-gray-400 font-mono text-[10px] block uppercase">Zone Primaire</label>
+                  <select
+                    value={createForm.primaryZone}
+                    onChange={(e) => setCreateForm({ ...createForm, primaryZone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none font-mono"
+                  >
+                    <option value="Abidjan - Cocody">Abidjan - Cocody</option>
+                    <option value="Abidjan - Plateau">Abidjan - Plateau</option>
+                    <option value="Abidjan - Yopougon">Abidjan - Yopougon</option>
+                    <option value="Dakar - Plateau">Dakar - Plateau</option>
+                    <option value="Dakar - Médina">Dakar - Médina</option>
+                    <option value="Cotonou - Littoral">Cotonou - Littoral</option>
+                    <option value="Lomé - Ville">Lomé - Ville</option>
+                    <option value="Douala - Akwa">Douala - Akwa</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-gray-400 font-mono text-[10px] block uppercase">Priorité Initiale</label>
+                  <select
+                    value={createForm.priority}
+                    onChange={(e) => setCreateForm({ ...createForm, priority: e.target.value as any })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none font-mono"
+                  >
+                    <option value="LOW">LOW</option>
+                    <option value="NORMAL">NORMAL</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="CRITICAL">CRITICAL</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-gray-400 font-mono text-[10px] block uppercase">XP de Départ</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="10000"
+                  value={createForm.xp}
+                  onChange={(e) => setCreateForm({ ...createForm, xp: parseInt(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none font-mono"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-400 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold flex items-center justify-center gap-1 hover:bg-[#F5D061]"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Activer Profil</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: FORMAL REHABILITATION PROCEDURE */}
+      {showRestoreModal && (
+        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0C0F17] border-2 border-amber-500 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl relative animate-in zoom-in-95 duration-150">
+            <button
+              onClick={() => {
+                setShowRestoreModal(false);
+                setSentinelToRestore(null);
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg bg-gray-900 border border-gray-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-2 text-amber-500">
+              <AlertTriangle className="w-6 h-6 animate-bounce" />
+              <h4 className="text-sm font-black uppercase font-serif">Procédure Formelle de Réhabilitation</h4>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+              <strong>Règle Système :</strong> Le passage d'une Sentinelle du statut <strong>REVOKED</strong> (Révoqué) au statut <strong>ACTIVE</strong> ne peut pas s'opérer directement pour des motifs de sécurité. Le fondateur doit obligatoirement expliciter la justification de cette dérogation et enregistrer l'acte dans le journal d'audit supérieur.
+            </div>
+
+            <form onSubmit={handleExecuteRestore} className="space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <span className="text-gray-400 font-mono text-[10px] block uppercase">Candidat réhabilité :</span>
+                <p className="text-white font-extrabold text-sm">{sentinelToRestore?.userName} ({sentinelToRestore?.sentinelId})</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-gray-400 font-mono text-[10px] block uppercase">Justification officielle du décret :</label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Explications motivant le rétablissement exceptionnel de la sentinelle..."
+                  value={restoreReason}
+                  onChange={(e) => setRestoreReason(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white focus:border-[#D4AF37] focus:outline-none resize-none font-sans"
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRestoreModal(false);
+                    setSentinelToRestore(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-400 font-bold"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 text-black font-extrabold flex items-center justify-center gap-1 hover:bg-amber-400"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Promulguer Décret</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: PROFILE DETAIL CONTROL BOARD */}
+      {selectedProfile && (
+        <div className="fixed inset-0 z-45 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0C0F17] border border-[#D4AF37]/50 rounded-3xl p-5 w-full max-w-lg space-y-4 shadow-2xl relative animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+            
+            <button
+              onClick={() => setSelectedProfile(null)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1 rounded-lg bg-gray-900 border border-gray-800 z-10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Header Profile Info */}
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] font-black text-base">
-                {selectedSentinel.name.substring(0, 2).toUpperCase()}
+              <img 
+                src={selectedProfile.avatar} 
+                alt={selectedProfile.userName}
+                className="w-12 h-12 rounded-2xl object-cover border border-[#D4AF37]"
+              />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-base font-black text-white font-serif">{selectedProfile.userName}</h4>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-900 border border-gray-800 text-gray-400 uppercase">
+                    {selectedProfile.sentinelId}
+                  </span>
+                </div>
+                <p className="text-xs text-[#D4AF37] font-mono">ID unique : {selectedProfile.userId}</p>
+              </div>
+            </div>
+
+            {/* Main Stats Summary */}
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-black/60 border border-gray-800 text-center text-xs">
+              <div>
+                <span className="text-[9px] text-gray-500 block">SCORE FIABILITÉ</span>
+                <span className="font-extrabold text-emerald-400 font-mono text-sm">{selectedProfile.trustScore}%</span>
               </div>
               <div>
-                <h4 className="text-base font-black text-white font-serif">{selectedSentinel.name}</h4>
-                <p className="text-xs text-[#D4AF37] font-mono">ID : {selectedSentinel.id}</p>
+                <span className="text-[9px] text-gray-500 block">XP EXPÉRIENCE</span>
+                <span className="font-extrabold text-[#D4AF37] font-mono text-sm">{selectedProfile.xp} pts</span>
+              </div>
+              <div>
+                <span className="text-[9px] text-gray-500 block">RANG SYSTÈME</span>
+                <span className="font-extrabold text-white truncate block text-[10px] pt-0.5">{selectedProfile.rankTitle.replace(/[^\w\s-]/gi, '')}</span>
               </div>
             </div>
 
-            <div className="space-y-2 text-xs font-mono bg-black/50 p-3 rounded-2xl border border-gray-800 text-gray-300">
-              <div className="flex justify-between py-1 border-b border-gray-800/80">
-                <span className="text-gray-400">Ville / Zone :</span>
-                <span className="text-white font-bold">{selectedSentinel.city}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-gray-800/80">
-                <span className="text-gray-400">Rang Actuel :</span>
-                <span className="text-[#D4AF37] font-bold">{selectedSentinel.rank}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-gray-800/80">
-                <span className="text-gray-400">Points de Confiance :</span>
-                <span className="text-emerald-400 font-bold">{selectedSentinel.points} pts</span>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              {!selectedSentinel.badgeGranted && (
-                <button
-                  onClick={() => {
-                    grantFounderBadgeToSentinel(selectedSentinel.id, selectedSentinel.name);
-                    setSelectedSentinel(null);
-                  }}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
+            {/* Priority & Status Controls */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Priority Selector */}
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-1.5">
+                <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Priorité Opérationnelle</span>
+                <select
+                  value={selectedProfile.priority}
+                  onChange={(e) => handlePriorityChange(selectedProfile.userId, e.target.value as any)}
+                  className="w-full px-3 py-1.5 rounded-xl bg-gray-900 border border-gray-700 text-white font-mono text-xs focus:outline-none focus:border-[#D4AF37]"
                 >
-                  <Crown className="w-4 h-4" />
-                  <span>Décerner Médaille d'Or</span>
+                  <option value="LOW">LOW (Basse)</option>
+                  <option value="NORMAL">NORMAL (Standard)</option>
+                  <option value="HIGH">HIGH (Élevée)</option>
+                  <option value="CRITICAL">CRITICAL (Critique)</option>
+                </select>
+              </div>
+
+              {/* Status Selector */}
+              <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-1.5">
+                <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Changer Statut</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {selectedProfile.status !== 'ACTIVE' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedProfile.userId, 'ACTIVE')}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900 border border-emerald-800 text-emerald-400 font-bold text-[10px]"
+                    >
+                      🟢 Activer
+                    </button>
+                  )}
+                  {selectedProfile.status !== 'PAUSED' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedProfile.userId, 'PAUSED')}
+                      className="px-2.5 py-1.5 rounded-xl bg-orange-950/60 hover:bg-orange-900 border border-orange-800 text-orange-400 font-bold text-[10px]"
+                    >
+                      🟠 Pause
+                    </button>
+                  )}
+                  {selectedProfile.status !== 'SUSPENDED' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedProfile.userId, 'SUSPENDED')}
+                      className="px-2.5 py-1.5 rounded-xl bg-red-950/60 hover:bg-red-900 border border-red-800 text-red-400 font-bold text-[10px]"
+                    >
+                      🔴 Suspendre
+                    </button>
+                  )}
+                  {selectedProfile.status !== 'REVOKED' && (
+                    <button
+                      onClick={() => handleStatusChange(selectedProfile.userId, 'REVOKED')}
+                      className="px-2.5 py-1.5 rounded-xl bg-gray-900 hover:bg-red-950 border border-gray-800 hover:border-red-800 hover:text-red-400 text-gray-400 font-bold text-[10px] col-span-2 sm:col-span-1"
+                    >
+                      💀 Révoquer
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* If Revoked warning message */}
+            {selectedProfile.status === 'REVOKED' && (
+              <div className="p-3 rounded-2xl bg-red-950/30 border border-red-900 text-[11px] text-red-300 leading-relaxed flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <strong>Statut Révoqué :</strong> Ce profil a fait l'objet d'un retrait d'accréditation. Une réactivation nécessite une procédure de réhabilitation explicite. Cliquez sur "🟢 Activer" ci-dessus pour engager la procédure.
+                </div>
+              </div>
+            )}
+
+            {/* Zone Assignation Engine */}
+            <div className="p-4 rounded-3xl bg-black/60 border border-gray-800 space-y-3">
+              <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">Assignation des Secteurs Urbains</span>
+              
+              <div className="flex flex-wrap gap-1.5">
+                {selectedProfile.assignedZones && selectedProfile.assignedZones.length > 0 ? (
+                  selectedProfile.assignedZones.map((z, idx) => (
+                    <span 
+                      key={idx} 
+                      className="text-[10px] font-mono bg-gray-900 border border-gray-800 text-gray-200 pl-2.5 pr-1.5 py-1 rounded-xl flex items-center gap-1.5 shadow"
+                    >
+                      <span>📍 {z}</span>
+                      <button
+                        onClick={() => handleRemoveZone(selectedProfile.userId, z)}
+                        className="p-0.5 rounded bg-black text-gray-500 hover:text-red-400"
+                        title="Désassigner"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-gray-500 italic text-xs">Aucune zone de terrain assignée actuellement.</span>
+                )}
+              </div>
+
+              {/* Quick Assign zone input form */}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Ex: Abidjan - Plateau..."
+                  value={newZoneInput}
+                  onChange={(e) => setNewZoneInput(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-xl bg-gray-900 border border-gray-800 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+                />
+                <button
+                  onClick={() => handleAddZone(selectedProfile.userId)}
+                  className="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-black hover:bg-[#F5D061] flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Assigner</span>
                 </button>
-              )}
+              </div>
+            </div>
+
+            {/* Assignment History Logs Timeline */}
+            <div className="p-4 rounded-3xl bg-black/60 border border-gray-800 space-y-3">
+              <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block">Historique d'Assignation</span>
+              
+              <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1">
+                {selectedProfile.assignmentHistory && selectedProfile.assignmentHistory.length > 0 ? (
+                  selectedProfile.assignmentHistory.map((hist, idx) => (
+                    <div key={idx} className="flex items-start justify-between text-[11px] py-1.5 border-b border-gray-800/50 last:border-0 font-mono">
+                      <div className="space-y-0.5">
+                        <span className={`font-bold ${hist.action === 'ASSIGN' ? 'text-emerald-400' : 'text-red-400'}`}>
+                          {hist.action === 'ASSIGN' ? '✓ Assignation' : '✕ Retrait'} : {hist.zone}
+                        </span>
+                        <span className="text-[9px] text-gray-500 block">Par : {hist.by}</span>
+                      </div>
+                      <span className="text-gray-500 text-[9px]">
+                        {new Date(hist.assignedAt).toLocaleDateString('fr-FR')} {new Date(hist.assignedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-[11px] text-gray-500 italic">Aucun transfert de zone historique.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1 border-t border-gray-800/50">
               <button
                 onClick={() => {
-                  triggerQuickAction(`Sentinelle ${selectedSentinel.name} notifiée avec succès.`);
-                  setSelectedSentinel(null);
+                  grantFounderBadgeToSentinel(selectedProfile.userId, selectedProfile.userName);
+                  triggerQuickAction(`✓ Médaille d'Or du Fondateur décernée à ${selectedProfile.userName}`);
                 }}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-gray-800 text-white font-bold text-xs"
+                className="flex-1 py-2 rounded-xl bg-gray-900 border border-gray-800 text-white font-mono font-extrabold text-[11px] flex items-center justify-center gap-1 hover:border-[#D4AF37]/50"
               >
-                Envoyer Directive
+                <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Décerner Médaille d'Or</span>
+              </button>
+
+              <button
+                onClick={() => setSelectedProfile(null)}
+                className="py-2 px-5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-[11px]"
+              >
+                Fermer
               </button>
             </div>
+
           </div>
         </div>
       )}

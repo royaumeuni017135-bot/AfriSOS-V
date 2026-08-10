@@ -10,7 +10,7 @@ import {
   SentinelleUser,
   Badge
 } from '../types';
-import { db } from '../config/firebase';
+import { db, isFirestore } from '../config/firebase';
 import { 
   collection, 
   doc, 
@@ -198,7 +198,7 @@ export class SentinelService {
     localStorage.setItem(STORAGE_KEYS.APPLICATIONS, JSON.stringify(existing));
 
     // Save to Firestore /sentinelApplications if db configured
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const appRef = doc(db, 'sentinelApplications', newApp.id);
         await setDoc(appRef, newApp);
@@ -221,7 +221,7 @@ export class SentinelService {
 
   static async fetchApplicationsForFounder(): Promise<SentinelApplication[]> {
     const local = this.getStoredApplications();
-    if (!db) return local;
+    if (!isFirestore(db)) return local;
 
     try {
       const snap = await getDocs(collection(db, 'sentinelApplications'));
@@ -261,7 +261,7 @@ export class SentinelService {
       }
     }
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const ref = doc(db, 'sentinelApplications', appId);
         await updateDoc(ref, {
@@ -278,6 +278,37 @@ export class SentinelService {
     this.recordAuditLog(reviewerEmail, `Reviewed application ${appId}: ${status}`, target?.userId);
   }
 
+  // --- RBAC & PERMISSIONS ENGINE ---
+  static ROLE_PERMISSIONS: Record<SentinelRole, string[]> = {
+    'FOUNDER': [
+      'VIEW_SENTINELS', 'CREATE_SENTINEL', 'ASSIGN_ZONE', 
+      'PAUSE_SENTINEL', 'SUSPEND_SENTINEL', 'REVOKE_SENTINEL', 
+      'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
+    'LEAD_SENTINEL': [
+      'VIEW_SENTINELS', 'ASSIGN_ZONE', 'PAUSE_SENTINEL', 
+      'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
+    'SENIOR_SENTINEL': [
+      'VIEW_SENTINELS', 'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
+    'SENTINEL': [
+      'VIEW_REPORTS', 'VERIFY_REPORTS'
+    ],
+    'USER': []
+  };
+
+  static hasPermission(role: SentinelRole, permission: string): boolean {
+    const perms = this.ROLE_PERMISSIONS[role] || [];
+    return perms.includes(permission);
+  }
+
+  static checkPermission(role: SentinelRole, permission: string): void {
+    if (!this.hasPermission(role, permission)) {
+      throw new Error(`Accès refusé : permission ${permission} manquante pour le rôle ${role}`);
+    }
+  }
+
   // --- 2. SENTINEL PROFILES ---
 
   static async createOrPromoteSentinelProfile(
@@ -285,14 +316,19 @@ export class SentinelService {
     userName: string, 
     userEmail?: string, 
     avatar?: string, 
-    zone?: string
+    zone?: string,
+    actorEmail: string = 'jhs.kmj7@gmail.com',
+    actorRole: SentinelRole = 'FOUNDER'
   ): Promise<SentinelProfile> {
+    this.checkPermission(actorRole, 'CREATE_SENTINEL');
+
     const profiles = this.getStoredProfiles();
     let profile = profiles.find(p => p.userId === userId);
 
     if (!profile) {
       profile = {
         userId,
+        sentinelId: `S-${userId.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
         userName,
         userEmail,
         avatar: avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
@@ -305,21 +341,29 @@ export class SentinelService {
         reliabilityRate: 100,
         completedMissions: 0,
         primaryZone: zone || 'Abidjan - Cocody',
+        assignedZones: zone ? [zone] : ['Abidjan - Cocody'],
+        priority: 'NORMAL',
         status: 'ACTIVE',
         founderBadgeGranted: false,
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        verifiedAt: new Date().toISOString(),
+        verifiedBy: actorEmail,
+        lastActivityAt: new Date().toISOString(),
+        assignmentHistory: []
       };
       profiles.unshift(profile);
     } else {
       profile.role = 'SENTINEL';
       profile.status = 'ACTIVE';
+      profile.verifiedAt = new Date().toISOString();
+      profile.verifiedBy = actorEmail;
       profile.updatedAt = new Date().toISOString();
     }
 
     localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const ref = doc(db, 'sentinelProfiles', userId);
         await setDoc(ref, profile, { merge: true });
@@ -336,13 +380,175 @@ export class SentinelService {
       }
     }
 
+    this.recordAuditLog(actorEmail, `Création/Promotion de la sentinelle ${userName} (${userId})`, userId);
+
     return profile;
   }
 
   static getStoredProfiles(): SentinelProfile[] {
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.PROFILES);
-      return raw ? JSON.parse(raw) : [];
+      const list: any[] = raw ? JSON.parse(raw) : [];
+      
+      // Inject fallback mock sentinels if localstorage is empty to have pre-populated real data
+      if (list.length === 0) {
+        const mockProfiles: SentinelProfile[] = [
+          {
+            userId: 'usr-1',
+            sentinelId: 'S-DIOP-4820',
+            userName: 'Moussa Diop',
+            userEmail: 'moussa@afrisos.org',
+            avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+            role: 'SENTINEL',
+            rankTitle: '🛡 SENTINELLE ACTIVE',
+            xp: 4200,
+            trustScore: 92,
+            totalReports: 12,
+            confirmedReports: 11,
+            reliabilityRate: 91,
+            completedMissions: 8,
+            primaryZone: 'Dakar - Plateau',
+            assignedZones: ['Dakar - Plateau', 'Dakar - Médina'],
+            priority: 'HIGH',
+            status: 'ACTIVE',
+            founderBadgeGranted: true,
+            createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            verifiedAt: new Date(Date.now() - 29 * 86400000).toISOString(),
+            verifiedBy: 'jhs.kmj7@gmail.com',
+            lastActivityAt: new Date(Date.now() - 3600000).toISOString(),
+            assignmentHistory: [
+              { zone: 'Dakar - Plateau', assignedAt: new Date(Date.now() - 29 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
+              { zone: 'Dakar - Médina', assignedAt: new Date(Date.now() - 15 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+            ]
+          },
+          {
+            userId: 'usr-2',
+            sentinelId: 'S-KONE-9051',
+            userName: 'Awa Koné',
+            userEmail: 'awa.kone@afrisos.org',
+            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+            role: 'LEAD_SENTINEL',
+            rankTitle: '👑 SENTINELLE LEAD',
+            xp: 7200,
+            trustScore: 98,
+            totalReports: 28,
+            confirmedReports: 28,
+            reliabilityRate: 100,
+            completedMissions: 15,
+            primaryZone: 'Abidjan - Cocody',
+            assignedZones: ['Abidjan - Cocody', 'Abidjan - Plateau'],
+            priority: 'CRITICAL',
+            status: 'ACTIVE',
+            founderBadgeGranted: true,
+            createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            verifiedAt: new Date(Date.now() - 44 * 86400000).toISOString(),
+            verifiedBy: 'jhs.kmj7@gmail.com',
+            lastActivityAt: new Date(Date.now() - 1200000).toISOString(),
+            assignmentHistory: [
+              { zone: 'Abidjan - Cocody', assignedAt: new Date(Date.now() - 44 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
+              { zone: 'Abidjan - Plateau', assignedAt: new Date(Date.now() - 10 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+            ]
+          },
+          {
+            userId: 'usr-3',
+            sentinelId: 'S-MENS-1229',
+            userName: 'Koffi Mensah',
+            userEmail: 'koffi@afrisos.org',
+            avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
+            role: 'SENTINEL',
+            rankTitle: '⭐ SENTINELLE EXPERTE',
+            xp: 2900,
+            trustScore: 88,
+            totalReports: 8,
+            confirmedReports: 7,
+            reliabilityRate: 87,
+            completedMissions: 4,
+            primaryZone: 'Lomé - Ville',
+            assignedZones: ['Lomé - Ville'],
+            priority: 'NORMAL',
+            status: 'PAUSED',
+            founderBadgeGranted: false,
+            createdAt: new Date(Date.now() - 12 * 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            verifiedAt: new Date(Date.now() - 11 * 86400000).toISOString(),
+            verifiedBy: 'jhs.kmj7@gmail.com',
+            lastActivityAt: new Date(Date.now() - 86400000).toISOString(),
+            assignmentHistory: [
+              { zone: 'Lomé - Ville', assignedAt: new Date(Date.now() - 11 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+            ]
+          },
+          {
+            userId: 'usr-4',
+            sentinelId: 'S-BAMB-3341',
+            userName: 'Fatou Bamba',
+            userEmail: 'fatou@afrisos.org',
+            avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
+            role: 'SENIOR_SENTINEL',
+            rankTitle: '🏅 SENTINELLE SENIOR',
+            xp: 5100,
+            trustScore: 95,
+            totalReports: 19,
+            confirmedReports: 18,
+            reliabilityRate: 94,
+            completedMissions: 11,
+            primaryZone: 'Cotonou - Littoral',
+            assignedZones: ['Cotonou - Littoral'],
+            priority: 'HIGH',
+            status: 'ACTIVE',
+            founderBadgeGranted: true,
+            createdAt: new Date(Date.now() - 25 * 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            verifiedAt: new Date(Date.now() - 24 * 86400000).toISOString(),
+            verifiedBy: 'jhs.kmj7@gmail.com',
+            lastActivityAt: new Date(Date.now() - 15 * 60000).toISOString(),
+            assignmentHistory: [
+              { zone: 'Cotonou - Littoral', assignedAt: new Date(Date.now() - 24 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+            ]
+          },
+          {
+            userId: 'usr-5',
+            sentinelId: 'S-YEBO-8812',
+            userName: 'Samuel Yeboah',
+            userEmail: 'samuel@afrisos.org',
+            avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150',
+            role: 'SENTINEL',
+            rankTitle: '🌱 SENTINELLE INITIÉE',
+            xp: 150,
+            trustScore: 45,
+            totalReports: 5,
+            confirmedReports: 2,
+            reliabilityRate: 40,
+            completedMissions: 0,
+            primaryZone: 'Douala - Akwa',
+            assignedZones: ['Douala - Akwa'],
+            priority: 'LOW',
+            status: 'SUSPENDED',
+            founderBadgeGranted: false,
+            createdAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+            updatedAt: new Date().toISOString(),
+            verifiedAt: new Date(Date.now() - 4 * 86400000).toISOString(),
+            verifiedBy: 'jhs.kmj7@gmail.com',
+            lastActivityAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+            assignmentHistory: [
+              { zone: 'Douala - Akwa', assignedAt: new Date(Date.now() - 4 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+            ]
+          }
+        ];
+        localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(mockProfiles));
+        return mockProfiles;
+      }
+
+      return list.map(p => ({
+        ...p,
+        sentinelId: p.sentinelId || `S-${p.userId.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        assignedZones: p.assignedZones || [p.primaryZone || 'Abidjan - Cocody'],
+        priority: p.priority || 'NORMAL',
+        status: p.status || 'ACTIVE',
+        lastActivityAt: p.lastActivityAt || p.updatedAt || new Date().toISOString(),
+        assignmentHistory: p.assignmentHistory || []
+      }));
     } catch {
       return [];
     }
@@ -351,13 +557,22 @@ export class SentinelService {
   static async getSentinelProfile(userId: string): Promise<SentinelProfile | null> {
     const local = this.getStoredProfiles().find(p => p.userId === userId);
 
-    if (!db) return local || null;
+    if (!isFirestore(db)) return local || null;
 
     try {
       const ref = doc(db, 'sentinelProfiles', userId);
       const snap = await getDoc(ref);
       if (snap.exists()) {
-        return { userId: snap.id, ...snap.data() } as SentinelProfile;
+        const d = snap.data();
+        return { 
+          userId: snap.id, 
+          ...d,
+          sentinelId: d.sentinelId || `S-${snap.id.substring(0, 4).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+          assignedZones: d.assignedZones || [d.primaryZone || 'Abidjan - Cocody'],
+          priority: d.priority || 'NORMAL',
+          status: d.status || 'ACTIVE',
+          assignmentHistory: d.assignmentHistory || []
+        } as SentinelProfile;
       }
     } catch (err) {
       console.warn('[SentinelService] Get remote profile error:', err);
@@ -366,16 +581,39 @@ export class SentinelService {
     return local || null;
   }
 
-  static async setSentinelStatus(userId: string, status: SentinelStatus, actorEmail: string): Promise<void> {
+  static async setSentinelStatus(
+    userId: string, 
+    status: SentinelStatus, 
+    actorEmail: string,
+    bypassProcedure = false,
+    actorRole: SentinelRole = 'FOUNDER'
+  ): Promise<boolean> {
+    const requiredPermission = 
+      status === 'PAUSED' ? 'PAUSE_SENTINEL' :
+      status === 'SUSPENDED' ? 'SUSPEND_SENTINEL' :
+      status === 'REVOKED' ? 'REVOKE_SENTINEL' : 'CREATE_SENTINEL';
+
+    this.checkPermission(actorRole, requiredPermission);
+
     const profiles = this.getStoredProfiles();
     const p = profiles.find(pr => pr.userId === userId);
     if (p) {
+      // Rule: No REVOKED -> ACTIVE transitions without formal procedure
+      if (p.status === 'REVOKED' && status === 'ACTIVE' && !bypassProcedure) {
+        console.warn('[SentinelService] Transition directe interdite de REVOKED à ACTIVE.');
+        return false;
+      }
+
       p.status = status;
+      if (status === 'ACTIVE' && !p.verifiedAt) {
+        p.verifiedAt = new Date().toISOString();
+        p.verifiedBy = actorEmail;
+      }
       p.updatedAt = new Date().toISOString();
       localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
     }
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const ref = doc(db, 'sentinelProfiles', userId);
         await updateDoc(ref, { status, updatedAt: new Date().toISOString() });
@@ -384,7 +622,112 @@ export class SentinelService {
       }
     }
 
-    this.recordAuditLog(actorEmail, `Set sentinel status for ${userId} to ${status}`, userId);
+    this.recordAuditLog(actorEmail, `Changement statut sentinelle ${userId} vers ${status}`, userId);
+    return true;
+  }
+
+  static async restoreRevokedSentinel(
+    userId: string, 
+    actorEmail: string, 
+    explanation: string,
+    actorRole: SentinelRole = 'FOUNDER'
+  ): Promise<boolean> {
+    this.checkPermission(actorRole, 'CREATE_SENTINEL');
+    this.recordAuditLog(actorEmail, `PROCÉDURE FORMELLE DE RÉTABLISSEMENT : Réactivation sentinelle révoquée ${userId}. Motif : ${explanation}`, userId);
+    return await this.setSentinelStatus(userId, 'ACTIVE', actorEmail, true, actorRole);
+  }
+
+  static async assignZoneToSentinel(
+    userId: string, 
+    zone: string, 
+    action: 'ASSIGN' | 'UNASSIGN', 
+    actorEmail: string,
+    actorRole: SentinelRole = 'FOUNDER'
+  ): Promise<SentinelProfile | null> {
+    this.checkPermission(actorRole, 'ASSIGN_ZONE');
+    
+    const profiles = this.getStoredProfiles();
+    const p = profiles.find(pr => pr.userId === userId);
+    if (p) {
+      if (!p.assignedZones) p.assignedZones = [];
+      if (!p.assignmentHistory) p.assignmentHistory = [];
+
+      if (action === 'ASSIGN') {
+        if (!p.assignedZones.includes(zone)) {
+          p.assignedZones.push(zone);
+        }
+      } else if (action === 'UNASSIGN') {
+        p.assignedZones = p.assignedZones.filter(z => z !== zone);
+      }
+
+      p.assignmentHistory.unshift({
+        zone,
+        assignedAt: new Date().toISOString(),
+        action,
+        by: actorEmail
+      });
+      p.updatedAt = new Date().toISOString();
+
+      localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+
+      if (isFirestore(db)) {
+        try {
+          const ref = doc(db, 'sentinelProfiles', userId);
+          await updateDoc(ref, {
+            assignedZones: p.assignedZones,
+            assignmentHistory: p.assignmentHistory,
+            updatedAt: new Date().toISOString()
+          });
+        } catch (err) {
+          console.warn('[SentinelService] Firestore assignZone error:', err);
+        }
+      }
+
+      this.recordAuditLog(actorEmail, `${action === 'ASSIGN' ? 'Assignation' : 'Désassignation'} zone "${zone}" pour la sentinelle ${userId}`, userId);
+      return p;
+    }
+    return null;
+  }
+
+  static async reassignZoneForSentinel(
+    userId: string,
+    oldZone: string,
+    newZone: string,
+    actorEmail: string,
+    actorRole: SentinelRole = 'FOUNDER'
+  ): Promise<SentinelProfile | null> {
+    await this.assignZoneToSentinel(userId, oldZone, 'UNASSIGN', actorEmail, actorRole);
+    return await this.assignZoneToSentinel(userId, newZone, 'ASSIGN', actorEmail, actorRole);
+  }
+
+  static async updateSentinelPriority(
+    userId: string,
+    priority: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL',
+    actorEmail: string,
+    actorRole: SentinelRole = 'FOUNDER'
+  ): Promise<SentinelProfile | null> {
+    this.checkPermission(actorRole, 'ASSIGN_ZONE');
+    
+    const profiles = this.getStoredProfiles();
+    const p = profiles.find(pr => pr.userId === userId);
+    if (p) {
+      p.priority = priority;
+      p.updatedAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
+
+      if (isFirestore(db)) {
+        try {
+          const ref = doc(db, 'sentinelProfiles', userId);
+          await updateDoc(ref, { priority, updatedAt: new Date().toISOString() });
+        } catch (err) {
+          console.warn('[SentinelService] Firestore update priority error:', err);
+        }
+      }
+
+      this.recordAuditLog(actorEmail, `Mise à jour priorité à ${priority} pour la sentinelle ${userId}`, userId);
+      return p;
+    }
+    return null;
   }
 
   // --- 3. ACTIONS & XP SYSTEM ---
@@ -432,6 +775,7 @@ export class SentinelService {
 
     if (profile) {
       profile.xp = Math.max(0, profile.xp + xpAwarded);
+      profile.lastActivityAt = new Date().toISOString();
       if (type === 'confirm') profile.confirmedReports += 1;
       if (type === 'report') profile.totalReports += 1;
       
@@ -445,7 +789,7 @@ export class SentinelService {
       
       localStorage.setItem(STORAGE_KEYS.PROFILES, JSON.stringify(profiles));
 
-      if (db) {
+      if (isFirestore(db)) {
         try {
           const pRef = doc(db, 'sentinelProfiles', userId);
           await updateDoc(pRef, {
@@ -454,6 +798,7 @@ export class SentinelService {
             role: profile.role,
             confirmedReports: profile.confirmedReports,
             totalReports: profile.totalReports,
+            lastActivityAt: profile.lastActivityAt,
             updatedAt: new Date().toISOString()
           });
         } catch (err) {
@@ -462,7 +807,7 @@ export class SentinelService {
       }
     }
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const actRef = doc(db, 'sentinelActions', action.id);
         await setDoc(actRef, action);
@@ -510,7 +855,7 @@ export class SentinelService {
       await this.recordAction(userId, 'mission_complete', m.incidentId, `Mission accomplie : ${m.title}`);
     }
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const mRef = doc(db, 'sentinelMissions', missionId);
         await updateDoc(mRef, { status: 'COMPLETED', assignedTo: userId });
@@ -542,7 +887,7 @@ export class SentinelService {
     appeals.unshift(appeal);
     localStorage.setItem(STORAGE_KEYS.APPEALS, JSON.stringify(appeals));
 
-    if (db) {
+    if (isFirestore(db)) {
       try {
         const aRef = doc(db, 'sentinelAppeals', appeal.id);
         await setDoc(aRef, appeal);

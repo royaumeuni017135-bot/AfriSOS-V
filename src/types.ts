@@ -23,7 +23,7 @@ export type SentinelleLevel =
 
 export type SentinelRole = 'USER' | 'SENTINEL' | 'SENIOR_SENTINEL' | 'LEAD_SENTINEL' | 'FOUNDER';
 
-export type SentinelStatus = 'ACTIVE' | 'PAUSED' | 'SUSPENDED';
+export type SentinelStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'INACTIVE' | 'REVOKED';
 
 export type SentinelRankTitle = 
   | '🌱 SENTINELLE INITIÉE'
@@ -184,6 +184,7 @@ export interface SentinelleUser {
 
 export interface SentinelProfile {
   userId: string;
+  sentinelId: string;
   userName: string;
   userEmail?: string;
   avatar: string;
@@ -196,10 +197,16 @@ export interface SentinelProfile {
   reliabilityRate: number; // percentage
   completedMissions: number;
   primaryZone: string;
+  assignedZones: string[];
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
   status: SentinelStatus;
   founderBadgeGranted: boolean;
   createdAt: string;
   updatedAt: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
+  lastActivityAt?: string;
+  assignmentHistory?: { zone: string; assignedAt: string; action: 'ASSIGN' | 'UNASSIGN'; by: string }[];
 }
 
 export interface SentinelApplication {
@@ -232,16 +239,22 @@ export interface SentinelAction {
 
 export interface SentinelMission {
   id: string;
+  missionId?: string; // fallback mapping to id
+  sentinelId?: string; // fallback mapping to assignedTo
+  alertId?: string; // fallback mapping to incidentId
   title: string;
   description: string;
   zone: string;
-  priority: 'FAIBLE' | 'MOYENNE' | 'HAUTE' | 'URGENTE';
-  status: 'AVAILABLE' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'EXPIRED' | 'CANCELLED';
+  priority: 'FAIBLE' | 'MOYENNE' | 'HAUTE' | 'URGENTE' | 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
+  status: 'AVAILABLE' | 'ASSIGNED' | 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED' | 'EXPIRED' | 'CANCELLED';
   createdAt: string;
   expiresAt: string;
   assignedTo?: string;
   xpReward: number;
   incidentId?: string;
+  startedAt?: string;
+  completedAt?: string;
+  result?: string;
 }
 
 export interface SentinelAppeal {
@@ -274,10 +287,23 @@ export interface NotificationItem {
   title: string;
   message: string;
   timeAgo: string;
-  type: 'alert' | 'activity' | 'community' | 'system';
+  type: 'alert' | 'activity' | 'community' | 'system' | 'mission' | 'sentinel' | 'security' | 'wallet' | 'support' | 'alert_update' | 'alert_resolved';
   read: boolean;
   incidentId?: string;
   iconName?: string;
+  
+  // Phase C6.3 Architecture additions
+  notificationId?: string;
+  userId?: string;
+  body?: string; // backup to message
+  severity?: 'faible' | 'modere' | 'eleve' | 'critique';
+  alertId?: string;
+  createdAt?: string;
+  readAt?: string;
+  expiresAt?: string;
+  status?: 'UNREAD' | 'READ' | 'EXPIRED' | 'ARCHIVED';
+  deepLink?: string;
+  metadata?: Record<string, any>;
 }
 
 export interface CityPreset {

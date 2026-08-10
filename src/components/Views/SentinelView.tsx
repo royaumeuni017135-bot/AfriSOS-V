@@ -203,6 +203,23 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     loadSentinelData();
   };
 
+  // Accept Mission
+  const handleAcceptMission = async (missionId: string) => {
+    if (isGuest) {
+      triggerAuthRequiredModal('Connectez-vous pour accepter une mission.');
+      return;
+    }
+    const list = [...missions];
+    const m = list.find(mi => mi.id === missionId);
+    if (m) {
+      m.status = 'ACCEPTED';
+      m.assignedTo = user.id;
+      setMissions(list);
+      localStorage.setItem('afrisos_sentinel_missions_v1', JSON.stringify(list));
+      showToast('✓ Mission acceptée ! Rendez-vous sur place pour la valider.');
+    }
+  };
+
   // Complete Mission
   const handleCompleteMission = async (missionId: string) => {
     if (isGuest) {
@@ -608,66 +625,103 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
       {/* TAB C: MISSIONS */}
       {activeTab === 'missions' && (
-        <div className="space-y-3">
+        <div className="space-y-3 animate-in fade-in duration-200">
           <div className="p-3.5 rounded-2xl bg-[#0D0D0D] border border-gray-800 space-y-1">
             <h3 className="text-xs font-bold text-[#D4AF37] flex items-center gap-1.5">
               <Zap className="w-4 h-4 text-[#D4AF37]" />
-              <span>Missions Tactiques de Terrain</span>
+              <span>Centre Tactique des Missions de Terrain</span>
             </h3>
             <p className="text-[11px] text-gray-400">
-              Accomplissez des vérifications sur le terrain pour protéger votre quartier et accumuler de l'XP d'élite (+25 XP).
+              Engagez-vous sur des missions géolocalisées pour corroborer les incidents de votre secteur et sécuriser la population.
             </p>
           </div>
 
           <div className="space-y-3">
-            {missions.map((mission) => (
-              <div 
-                key={mission.id}
-                className="p-4 rounded-3xl bg-[#0D0D0D] border border-gray-800 hover:border-[#D4AF37]/50 transition-all space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                        📍 {mission.zone}
-                      </span>
-                      <span className="text-[10px] text-amber-400 font-mono font-bold">
-                        +{mission.xpReward} XP
-                      </span>
+            {missions.map((mission) => {
+              const isUrgent = mission.priority === 'URGENTE' || mission.priority === 'HIGH' || mission.priority === 'CRITICAL';
+              const isMyAcceptedMission = mission.status === 'ACCEPTED' || mission.status === 'IN_PROGRESS';
+              
+              return (
+                <div 
+                  key={mission.id}
+                  className={`p-4 rounded-3xl bg-[#0D0D0D] border transition-all space-y-3 relative overflow-hidden ${
+                    isUrgent 
+                      ? 'border-red-500/50 shadow-[0_0_15px_rgba(239,68,68,0.1)]' 
+                      : 'border-gray-800 hover:border-[#D4AF37]/50'
+                  }`}
+                >
+                  {/* Urgent Warning Banner */}
+                  {isUrgent && mission.status !== 'COMPLETED' && (
+                    <div className="bg-red-500/10 border border-red-500/30 p-2 rounded-2xl flex items-center gap-2 text-red-400 animate-pulse text-[10px] font-mono font-bold">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>⚠️ DEPLOIEMENT REQUIS : INCIDENT CRITIQUE SIGNALÉ</span>
                     </div>
-                    <h4 className="text-sm font-extrabold text-white font-serif mt-1">{mission.title}</h4>
-                    <p className="text-xs text-gray-300 mt-0.5">{mission.description}</p>
+                  )}
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[9px] font-bold font-mono px-2 py-0.5 rounded-full bg-gray-900 text-gray-300 border border-gray-800">
+                          📍 {mission.zone}
+                        </span>
+                        <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-950/40 text-blue-400 border border-blue-800/60">
+                          +{mission.xpReward} XP
+                        </span>
+                        <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                          mission.priority === 'CRITICAL' || mission.priority === 'URGENTE' ? 'bg-red-950/60 text-red-400 border border-red-800/40' :
+                          'bg-gray-950 text-gray-400 border border-gray-800'
+                        }`}>
+                          Priorité: {mission.priority}
+                        </span>
+                      </div>
+                      
+                      <h4 className="text-sm font-extrabold text-white font-serif mt-2">{mission.title}</h4>
+                      <p className="text-xs text-gray-300 mt-1 leading-relaxed">{mission.description}</p>
+                    </div>
+
+                    <span className={`text-[9px] font-mono font-extrabold px-2 py-1 rounded-xl border shrink-0 ${
+                      mission.status === 'COMPLETED' ? 'bg-emerald-950 text-emerald-400 border-emerald-800' :
+                      isMyAcceptedMission ? 'bg-blue-950 text-blue-400 border-blue-800' :
+                      'bg-amber-950 text-amber-400 border-amber-800'
+                    }`}>
+                      {mission.status === 'COMPLETED' ? '✓ RÉUSSIE' :
+                       isMyAcceptedMission ? '⚡ ACCEPTÉE' : 'DISPONIBLE'}
+                    </span>
                   </div>
 
-                  <span className={`text-[10px] font-mono font-extrabold px-2 py-1 rounded-xl border ${
-                    mission.status === 'COMPLETED' ? 'bg-emerald-950 text-emerald-400 border-emerald-800' :
-                    'bg-amber-950 text-amber-400 border-amber-800'
-                  }`}>
-                    {mission.status === 'COMPLETED' ? '✓ TERMINEE' : 'DISPONIBLE'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-gray-800/80">
-                  <span className="text-[10px] text-gray-500 font-mono">
-                    Priorité : <strong className="text-amber-400">{mission.priority}</strong>
-                  </span>
-
-                  {mission.status !== 'COMPLETED' ? (
-                    <button
-                      onClick={() => handleCompleteMission(mission.id)}
-                      className="py-2 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center gap-1.5 shadow"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Valider la Mission (+25 XP)</span>
-                    </button>
-                  ) : (
-                    <span className="text-xs text-emerald-400 font-extrabold flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4" /> Récompense attribuée
+                  {/* Operational Action Block */}
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2.5 border-t border-gray-800/80 text-[10px] font-mono">
+                    <span className="text-gray-500">
+                      ID Mission : <strong className="text-gray-400">{mission.id}</strong>
                     </span>
-                  )}
+
+                    <div className="flex items-center gap-2">
+                      {mission.status === 'AVAILABLE' || mission.status === 'ASSIGNED' ? (
+                        <button
+                          onClick={() => handleAcceptMission(mission.id)}
+                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Accepter la Mission</span>
+                        </button>
+                      ) : isMyAcceptedMission ? (
+                        <button
+                          onClick={() => handleCompleteMission(mission.id)}
+                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Confirmer & Valider la Mission (+25 XP)</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs text-emerald-400 font-extrabold flex items-center gap-1">
+                          <CheckCircle2 className="w-4 h-4" /> Récompense attribuée (+25 XP)
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

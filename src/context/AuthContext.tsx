@@ -6,7 +6,7 @@ import {
   User as FirebaseUser 
 } from 'firebase/auth';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { auth, db, googleProvider, isFirebaseConfigured } from '../config/firebase';
+import { auth, db, googleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
 
@@ -99,7 +99,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Sync profile document to Firestore users/{uid} safely in background
-    if (db) {
+    if (isFirestore(db)) {
       const userRef = doc(db, 'users', fUser.uid);
       setDoc(userRef, {
         displayName: memberProfile.name,

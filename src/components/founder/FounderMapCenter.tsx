@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MapView } from '../Views/MapView';
-import { Incident } from '../../types';
+import { Incident, SentinelProfile, SentinelMission } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
-import { MapPin, Globe } from 'lucide-react';
+import { MapPin, Globe, Shield, Briefcase, AlertTriangle, Users, Target } from 'lucide-react';
+import { SentinelService } from '../../services/SentinelService';
 
 interface FounderMapCenterProps {
   incidents: Incident[];
@@ -16,19 +17,46 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
   onShareIncident
 }) => {
   const [selectedCity, setSelectedCity] = useState(CITY_PRESETS[0]);
+  const [activeSentinels, setActiveSentinels] = useState<SentinelProfile[]>([]);
+  const [activeMissions, setActiveMissions] = useState<SentinelMission[]>([]);
+
+  useEffect(() => {
+    // Load dynamic data
+    const profiles = SentinelService.getStoredProfiles().filter(p => p.status === 'ACTIVE');
+    setActiveSentinels(profiles);
+
+    const missions = SentinelService.getStoredMissions();
+    setActiveMissions(missions);
+  }, [selectedCity]);
+
+  // Filter sentinels for the currently selected city (e.g. Abidjan, Dakar, etc.)
+  const citySentinels = activeSentinels.filter(p => 
+    p.primaryZone.toLowerCase().includes(selectedCity.name.toLowerCase()) ||
+    p.assignedZones.some(z => z.toLowerCase().includes(selectedCity.name.toLowerCase()))
+  );
+
+  // Filter missions for the currently selected city
+  const cityMissions = activeMissions.filter(m => 
+    m.zone.toLowerCase().includes(selectedCity.name.toLowerCase())
+  );
+
+  // Filter alerts for the currently selected city
+  const cityAlerts = incidents.filter(i => 
+    i.city.toLowerCase() === selectedCity.id.toLowerCase()
+  );
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200">
+    <div className="space-y-4 animate-in fade-in duration-200 text-white select-none">
       
       {/* Header & City Selector */}
-      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
         <div>
           <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Globe className="w-4 h-4 text-[#D4AF37]" />
-            <span>Carte Opérationnelle des Incidents en Direct</span>
+            <span>Console de Géosurveillance Opérationnelle</span>
           </h3>
           <p className="text-[11px] text-gray-400">
-            Supervisez la géolocalisation spatiale des urgences signalées sur le territoire.
+            Supervisez en temps réel le maillage spatial : Sentinelles, Zones assignées, Alertes et Missions en cours.
           </p>
         </div>
 
@@ -50,15 +78,161 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
         </div>
       </div>
 
-      {/* Embedded Map Container */}
-      <div className="w-full h-[500px] sm:h-[600px] rounded-3xl overflow-hidden border border-[#D4AF37]/30 shadow-2xl relative">
-        <MapView
-          incidents={incidents}
-          selectedCity={selectedCity}
-          onVoteIncident={onVoteIncident}
-          onShareIncident={onShareIncident}
-          onOpenReport={() => {}}
-        />
+      {/* Main Dashboard Workspace split-screen */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        
+        {/* Left 2 cols: Interactive Geolocation Map */}
+        <div className="lg:col-span-2 w-full h-[500px] sm:h-[600px] rounded-3xl overflow-hidden border border-[#D4AF37]/30 shadow-2xl relative">
+          <MapView
+            incidents={incidents}
+            selectedCity={selectedCity}
+            onVoteIncident={onVoteIncident}
+            onShareIncident={onShareIncident}
+            onOpenReport={() => {}}
+          />
+
+          {/* Quick HUD Legend Overlay on Map */}
+          <div className="absolute bottom-4 left-4 p-3 rounded-2xl bg-black/90 backdrop-blur-md border border-gray-800 text-[10px] space-y-1.5 font-mono z-10 max-w-[200px]">
+            <span className="font-bold text-gray-400 block uppercase border-b border-gray-800 pb-1 mb-1">LÉGENDE CARTE HUD</span>
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+              <span>Incident Critique</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#D4AF37]" />
+              <span>Sentinelle Active</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-400" />
+              <span>Mission Terrain</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right 1 col: Operational Command Center Sidebar */}
+        <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-4 max-h-[600px] overflow-y-auto no-scrollbar shadow-lg">
+          
+          {/* Active Sentinels HUD */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-1.5">
+              <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Sentinelles Actives ({citySentinels.length})</span>
+              </span>
+              <span className="text-[10px] font-mono text-emerald-400">EN DIRECT</span>
+            </div>
+
+            {citySentinels.length === 0 ? (
+              <p className="text-[10px] text-gray-500 italic py-2">Aucune sentinelle active connectée sur cette région.</p>
+            ) : (
+              <div className="space-y-2">
+                {citySentinels.map((sentinel) => (
+                  <div key={sentinel.userId} className="p-2 rounded-2xl bg-black/50 border border-gray-800 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img 
+                        src={sentinel.avatar} 
+                        alt={sentinel.userName}
+                        className="w-7 h-7 rounded-lg object-cover border border-[#D4AF37]/50"
+                      />
+                      <div className="min-w-0">
+                        <span className="font-extrabold text-white block truncate text-[11px]">{sentinel.userName}</span>
+                        <span className="text-[9px] text-gray-500 font-mono block truncate">📍 {sentinel.primaryZone}</span>
+                      </div>
+                    </div>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 shrink-0">
+                      Score: {sentinel.trustScore}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Assigned Zones Covered */}
+          <div className="space-y-2 pt-1">
+            <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-gray-800 pb-1.5">
+              <Target className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Secteurs Assignés ({Array.from(new Set(citySentinels.flatMap(s => s.assignedZones || []))).length})</span>
+            </span>
+
+            <div className="flex flex-wrap gap-1">
+              {Array.from(new Set(citySentinels.flatMap(s => s.assignedZones || []))).map((zone, idx) => (
+                <span key={idx} className="text-[9px] font-mono px-2 py-0.5 rounded bg-gray-950 border border-gray-800 text-gray-300">
+                  📍 {zone}
+                </span>
+              ))}
+              {citySentinels.length === 0 && (
+                <span className="text-[10px] text-gray-500 italic">Aucune zone patrouillée actuellement.</span>
+              )}
+            </div>
+          </div>
+
+          {/* Active Missions HUD */}
+          <div className="space-y-2 pt-1">
+            <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-gray-800 pb-1.5">
+              <Briefcase className="w-3.5 h-3.5 text-blue-400" />
+              <span>Missions du Réseau ({cityMissions.length})</span>
+            </span>
+
+            {cityMissions.length === 0 ? (
+              <p className="text-[10px] text-gray-500 italic py-2">Aucune mission opérationnelle planifiée.</p>
+            ) : (
+              <div className="space-y-2">
+                {cityMissions.map((mission) => (
+                  <div key={mission.id} className="p-2.5 rounded-2xl bg-black/50 border border-gray-800 space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-[#D4AF37] block text-[11px] truncate max-w-[120px]">{mission.title}</span>
+                      <span className={`text-[8px] font-mono px-1.5 py-0.5 rounded ${
+                        mission.status === 'COMPLETED' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' :
+                        mission.status === 'IN_PROGRESS' ? 'bg-blue-950 text-blue-400 border border-blue-800 animate-pulse' :
+                        'bg-gray-900 text-gray-400 border border-gray-800'
+                      }`}>
+                        {mission.status}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-gray-400 line-clamp-2">{mission.description}</p>
+                    <div className="flex items-center justify-between text-[8px] text-gray-500 font-mono pt-1">
+                      <span>Secteur: {mission.zone}</span>
+                      <span>+{mission.xpReward} XP</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Incidents Alerts HUD */}
+          <div className="space-y-2 pt-1">
+            <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-gray-800 pb-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+              <span>Alertes Emergences ({cityAlerts.length})</span>
+            </span>
+
+            {cityAlerts.length === 0 ? (
+              <p className="text-[10px] text-gray-500 italic py-2">Aucune alerte active dans cette région.</p>
+            ) : (
+              <div className="space-y-2">
+                {cityAlerts.map((incident) => (
+                  <div key={incident.id} className="p-2 rounded-2xl bg-black/50 border border-gray-800/80 flex items-center justify-between gap-1 text-xs">
+                    <div>
+                      <span className="font-bold text-gray-200 block text-[11px] truncate max-w-[150px]">{incident.title}</span>
+                      <span className="text-[9px] text-gray-500 font-mono block">📍 {incident.district} • {incident.type}</span>
+                    </div>
+                    <span className={`text-[8px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                      incident.severity === 'critique' ? 'bg-rose-950 text-rose-400 border border-rose-800 animate-pulse' :
+                      incident.severity === 'eleve' ? 'bg-orange-950 text-orange-400 border border-orange-800' :
+                      'bg-gray-900 text-gray-400 border border-gray-800'
+                    }`}>
+                      {incident.severity}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+        </div>
+
       </div>
 
     </div>

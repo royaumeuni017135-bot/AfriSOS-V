@@ -45,6 +45,18 @@ try {
 
 export const isFirebaseConfigured = Boolean(app && auth);
 
+export function isFirestore(database: any): database is Firestore {
+  return !!(
+    database &&
+    typeof database === 'object' &&
+    (database.type === 'firestore' || 
+     database.type === 'firestore-lite' || 
+     database.constructor?.name === 'Firestore' || 
+     database.constructor?.name === 'FirebaseFirestore' ||
+     (typeof database.app === 'object' && typeof database._databaseId === 'object'))
+  );
+}
+
 export { auth, db };
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
