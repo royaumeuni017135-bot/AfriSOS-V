@@ -43,7 +43,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         
         <div 
           onClick={() => onNavigateTab('users')}
-          className="p-4 rounded-2xl bg-gradient-to-b from-[#141B28] to-[#0A0E17] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
+          className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
         >
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-bold tracking-wider font-mono">Utilisateurs & Sentinelles</span>
@@ -59,7 +59,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
         <div 
           onClick={() => onNavigateTab('emergency')}
-          className="p-4 rounded-2xl bg-gradient-to-b from-[#141B28] to-[#0A0E17] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
+          className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
         >
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-bold tracking-wider font-mono">Signalements Réseau</span>
@@ -71,7 +71,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
         <div 
           onClick={() => onNavigateTab('business')}
-          className="p-4 rounded-2xl bg-gradient-to-b from-[#141B28] to-[#0A0E17] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
+          className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
         >
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-bold tracking-wider font-mono">Revenus & Subscriptions</span>
@@ -83,7 +83,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
         <div 
           onClick={() => onNavigateTab('system')}
-          className="p-4 rounded-2xl bg-gradient-to-b from-[#141B28] to-[#0A0E17] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
+          className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-1 relative overflow-hidden shadow-lg"
         >
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-bold tracking-wider font-mono">Système & Sécurité</span>
@@ -121,7 +121,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       )}
 
       {/* Regional Vigilance Matrix */}
-      <div className="p-5 rounded-3xl bg-[#0B0F18] border border-[#D4AF37]/30 space-y-4 shadow-xl">
+      <div className="p-5 rounded-3xl bg-[#121212] border border-[#D4AF37]/30 space-y-4 shadow-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-gray-800/80 pb-3">
           <div>
             <h3 className="text-sm font-black text-white font-serif flex items-center gap-2">
@@ -143,7 +143,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
             return (
               <div 
                 key={city.id} 
-                className={`p-3.5 rounded-2xl bg-[#121824] border transition-all space-y-2.5 ${
+                className={`p-3.5 rounded-2xl bg-[#121212] border transition-all space-y-2.5 ${
                   status === 'crise' 
                     ? 'border-red-500/60 bg-red-950/25 shadow-[0_0_15px_rgba(239,68,68,0.25)]' 
                     : status === 'vigilance' 

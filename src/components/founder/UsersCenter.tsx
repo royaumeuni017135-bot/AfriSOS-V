@@ -48,7 +48,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header & Search */}
-      <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-3">
+      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
@@ -79,7 +79,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
           <div 
             key={u.id}
             onClick={() => setSelectedUser(u)}
-            className={`p-4 rounded-2xl bg-[#0B0F18] border transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+            className={`p-4 rounded-2xl bg-[#121212] border transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
               u.status === 'SUSPENDED' ? 'border-red-500/50 bg-red-950/10' : 'border-gray-800 hover:border-[#D4AF37]/40'
             }`}
           >
@@ -93,7 +93,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${
                     u.role === 'FOUNDER' ? 'bg-[#D4AF37] text-black font-black' :
                     u.role === 'ADMIN' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' :
-                    u.role === 'MODERATOR' ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' :
+                    u.role === 'MODERATOR' ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40' :
                     u.role === 'SENTINEL' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
                     'bg-gray-800 text-gray-300'
                   }`}>

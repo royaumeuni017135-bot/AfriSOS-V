@@ -47,7 +47,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Filters & Search */}
-      <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-3">
+      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -85,7 +85,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
 
       {/* Incidents Queue */}
       {filtered.length === 0 ? (
-        <div className="p-8 text-center bg-[#0B0F18] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+        <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
           <AlertOctagon className="w-8 h-8 text-[#D4AF37] mx-auto opacity-50" />
           <p className="text-xs font-bold">Aucun incident d'urgence actif dans ce filtre.</p>
         </div>
@@ -95,7 +95,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
             <div 
               key={inc.id}
               onClick={() => setSelectedIncident(inc)}
-              className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+              className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-3 flex flex-col justify-between"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">

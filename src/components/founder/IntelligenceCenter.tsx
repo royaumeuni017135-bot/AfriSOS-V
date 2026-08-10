@@ -227,7 +227,7 @@ export const IntelligenceCenter: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="p-8 text-center rounded-2xl bg-[#0B0F18] border border-gray-800 text-xs text-gray-400">
+            <div className="p-8 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400">
               Sélectionnez une situation pour inspecter son score de confiance.
             </div>
           )}

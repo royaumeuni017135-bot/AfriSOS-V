@@ -17,7 +17,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header */}
-      <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-1">
+      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
         <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
           <Bell className="w-4 h-4 text-[#D4AF37]" />
           <span>Centre d'Alertes Souverain & Directives</span>
@@ -43,7 +43,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       {/* Alert Cards Feed */}
       <div className="space-y-2.5">
         {criticalIncidents.length > 0 && criticalIncidents.map(inc => (
-          <div key={inc.id} className="p-4 rounded-2xl bg-[#0B0F18] border border-red-500/40 flex items-start gap-3">
+          <div key={inc.id} className="p-4 rounded-2xl bg-[#121212] border border-red-500/40 flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-500/50 flex items-center justify-center text-red-400 shrink-0">
               <ShieldAlert className="w-4 h-4" />
             </div>
@@ -57,7 +57,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
           </div>
         ))}
 
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-emerald-500/30 flex items-start gap-3">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-emerald-500/30 flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-emerald-400 shrink-0">
             <CheckCircle2 className="w-4 h-4" />
           </div>
@@ -69,7 +69,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 flex items-start gap-3">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-gray-900 border border-gray-700 flex items-center justify-center text-[#D4AF37] shrink-0">
             <Server className="w-4 h-4" />
           </div>

@@ -119,16 +119,16 @@ export const SOSModal: React.FC<SOSModalProps> = ({ isOpen, onClose, selectedCit
           {/* Police */}
           <button
             onClick={() => triggerEmergencyCall('Police Secours', emergencyNumbers.police)}
-            className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-blue-950/60 to-blue-900/30 border border-blue-800/50 hover:border-blue-500 transition-all active:scale-[0.98] group"
+            className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-[#121212] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all active:scale-[0.98] group"
           >
             <div className="flex items-center gap-3">
               <span className="text-2xl">🚓</span>
               <div className="text-left">
-                <h3 className="font-bold text-sm text-white group-hover:text-blue-400">Police / Gendarmerie</h3>
+                <h3 className="font-bold text-sm text-white group-hover:text-[#D4AF37]">Police / Gendarmerie</h3>
                 <p className="text-xs text-gray-400">Agression, vol ou danger imminent</p>
               </div>
             </div>
-            <div className="flex items-center gap-2 bg-blue-600 text-white font-mono font-bold text-sm px-3 py-1.5 rounded-xl">
+            <div className="flex items-center gap-2 bg-[#D4AF37] text-black font-mono font-bold text-sm px-3 py-1.5 rounded-xl">
               <PhoneCall className="w-3.5 h-3.5" />
               <span>{emergencyNumbers.police}</span>
             </div>
@@ -154,7 +154,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({ isOpen, onClose, selectedCit
         </div>
 
         {/* Personal Circle & GPS Sharing */}
-        <div className="p-4 rounded-2xl bg-[#1A2232] border border-gray-800 space-y-3">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
           <p className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-4 h-4" /> Cercle de Confiance & Localisation
           </p>

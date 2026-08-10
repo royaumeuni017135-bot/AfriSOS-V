@@ -21,7 +21,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header & City Selector */}
-      <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Globe className="w-4 h-4 text-[#D4AF37]" />
