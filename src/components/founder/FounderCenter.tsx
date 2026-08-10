@@ -569,7 +569,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         )}
 
         {activeTab === 'broadcast' && (
-          <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-b from-[#121824] via-[#0B0F18] to-[#0B0F18] border-2 border-[#D4AF37]/50 space-y-5 max-w-2xl mx-auto shadow-2xl animate-in fade-in duration-200">
+          <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-b from-[#1A1A1A] via-[#121212] to-[#000000] border-2 border-[#D4AF37]/50 space-y-5 max-w-2xl mx-auto shadow-2xl animate-in fade-in duration-200">
             <div className="flex items-center gap-2 text-[#D4AF37]">
               <Radio className="w-6 h-6 animate-pulse" />
               <h2 className="text-base font-black text-white font-serif">

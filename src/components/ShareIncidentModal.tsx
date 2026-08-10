@@ -42,7 +42,7 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
       <div 
-        className="w-full max-w-sm bg-[#121824] text-white border border-[#D4AF37]/40 rounded-3xl p-5 shadow-2xl relative overflow-hidden"
+        className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37]/40 rounded-3xl p-5 shadow-2xl relative overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Gold Bar */}
@@ -65,7 +65,7 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
         </div>
 
         {/* Elegant Share Card Visual */}
-        <div className="p-4 rounded-2xl bg-[#1A2233] border border-gray-800 shadow-inner mb-4 space-y-3">
+        <div className="p-4 rounded-2xl bg-[#1A1A1A] border border-gray-800 shadow-inner mb-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black tracking-widest text-[#D4AF37] uppercase font-serif">
               AFRISOS SÉCURITÉ

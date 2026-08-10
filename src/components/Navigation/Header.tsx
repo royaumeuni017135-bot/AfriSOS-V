@@ -9,7 +9,8 @@ import {
   ChevronDown,
   Sparkles,
   Crown,
-  Settings
+  Settings,
+  ShieldCheck
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -23,6 +24,8 @@ interface HeaderProps {
   unreadNotifsCount: number;
   onOpenInbox: () => void;
   onOpenCopilot: () => void;
+  onOpenSentinelHub?: () => void;
+  onOpenIntelligence?: () => void;
   onOpenFounderDashboard?: () => void;
   onOpenSettings?: () => void;
   theme: ThemeMode;
@@ -37,6 +40,8 @@ export const Header: React.FC<HeaderProps> = ({
   unreadNotifsCount,
   onOpenInbox,
   onOpenCopilot,
+  onOpenSentinelHub,
+  onOpenIntelligence,
   onOpenFounderDashboard,
   onOpenSettings,
   theme,
@@ -47,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [showCityMenu, setShowCityMenu] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#0B0F17]/90 dark:bg-[#0B0F17]/95 light:bg-[#FBF9F5]/90 border-b border-gray-800/60 light:border-gray-200/80 px-3 py-2.5 transition-colors">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#000000]/90 dark:bg-[#000000]/95 light:bg-[#F5F1E6]/90 border-b border-[#D4AF37]/20 light:border-[#D4AF37]/30 px-3 py-2.5 transition-colors">
       <div className="flex items-center justify-between w-full max-w-lg mx-auto">
         
         {/* Brand Logo & Version */}
@@ -87,7 +92,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="fixed inset-0 z-40" 
                     onClick={() => setShowCityMenu(false)} 
                   />
-                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#141A26] light:bg-white border border-gray-700 light:border-gray-200 shadow-xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#121212] light:bg-white border border-[#D4AF37]/30 light:border-gray-200 shadow-xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
                     <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-gray-400 border-b border-gray-800 light:border-gray-100">
                       Changer de ville
                     </div>
@@ -140,6 +145,28 @@ export const Header: React.FC<HeaderProps> = ({
               title="Tableau de bord Fondateur"
             >
               <Crown className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Sentinel Hub Link */}
+          {onOpenSentinelHub && (
+            <button
+              onClick={onOpenSentinelHub}
+              className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
+              title="Hub Officiel des Sentinelles"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Intelligence Engine Link */}
+          {onOpenIntelligence && (
+            <button
+              onClick={onOpenIntelligence}
+              className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
+              title="AfriSOS Intelligence — Situations & Corrélation"
+            >
+              <Sparkles className="w-4 h-4 text-[#D4AF37]" />
             </button>
           )}
 

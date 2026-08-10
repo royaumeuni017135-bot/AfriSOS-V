@@ -33,9 +33,54 @@ service cloud.firestore {
       allow update, delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }
 
+    // Situations / Clusters collection (AfriSOS Intelligence Engine)
+    match /situations/{situationId} {
+      allow read: if true;
+      allow create, update, delete: if isFounder();
+    }
+
     // System / Founder Audit & Broadcasts
     match /founder/{document=**} {
       allow read, write: if isFounder();
+    }
+
+    // Sentinel Applications collection
+    match /sentinelApplications/{appId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isFounder();
+    }
+
+    // Sentinel Profiles collection
+    match /sentinelProfiles/{userId} {
+      allow read: if true;
+      allow create, delete: if isFounder();
+      allow update: if isFounder() || (
+        isAuthenticated() 
+        && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'rankTitle', 'xp', 'trustScore', 'status', 'founderBadgeGranted'])
+      );
+    }
+
+    // Sentinel Actions Log collection
+    match /sentinelActions/{actionId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isFounder();
+    }
+
+    // Sentinel Missions collection
+    match /sentinelMissions/{missionId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isFounder();
+    }
+
+    // Sentinel Appeals collection
+    match /sentinelAppeals/{appealId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isFounder();
     }
   }
 }

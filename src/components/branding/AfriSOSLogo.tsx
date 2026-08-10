@@ -39,7 +39,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
     >
       <defs>
         <radialGradient id="logoBgGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={isDark ? "#141B28" : "#FFFFFF"} />
+          <stop offset="0%" stopColor={isDark ? "#121212" : "#FFFFFF"} />
           <stop offset="100%" stopColor={isDark ? "#000000" : "#F7F3E9"} />
         </radialGradient>
 
@@ -76,7 +76,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
       {/* 3. SHIELD */}
       <path 
         d="M 256 80 C 348 80 408 106 408 200 C 408 335 306 428 256 458 C 206 428 104 335 104 200 C 104 106 164 80 256 80 Z" 
-        fill={isDark ? "#0A0E17" : "#3B2A1A"} 
+        fill={isDark ? "#121212" : "#FFFFFF"} 
         stroke="url(#logoGoldGrad)" 
         strokeWidth="12" 
         strokeLinejoin="round"

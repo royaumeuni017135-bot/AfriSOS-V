@@ -61,7 +61,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({ isOpen, onClose, selectedCit
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-0 sm:p-4 animate-in fade-in">
       <div 
-        className="w-full max-w-lg bg-[#111622] text-white border border-red-500/30 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="w-full max-w-lg bg-[#121212] text-white border border-red-500/30 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl relative overflow-hidden max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Emergency Glow Accent */}

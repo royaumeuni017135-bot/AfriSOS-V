@@ -71,12 +71,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#0E1420] light:bg-white text-white light:text-gray-900 border border-[#D4AF37]/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-lg bg-[#121212] light:bg-white text-white light:text-gray-900 border border-[#D4AF37]/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1A2232] via-[#141A26] to-[#121620] light:from-gray-100 light:to-gray-50 border-b border-gray-800 light:border-gray-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-gray-100 light:to-gray-50 border-b border-gray-800 light:border-gray-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
               <Settings className="w-5 h-5 animate-spin-slow" />
@@ -103,7 +103,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
 
           {/* 1. Apparence & Thème */}
-          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-[#FFFDF7] border border-gray-800 light:border-[#B8941F]/30 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFDF7] border border-gray-800 light:border-[#B8941F]/30 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#B8941F] flex items-center gap-1.5">
                 <Sliders className="w-4 h-4" />
@@ -119,7 +119,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onSelectTheme('dark')}
                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'dark' 
-                    ? 'bg-[#1E2738] border-[#D4AF37] text-white shadow-md font-bold' 
+                    ? 'bg-[#1A1A1A] border-[#D4AF37] text-white shadow-md font-bold' 
                     : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
@@ -149,7 +149,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onSelectTheme('system')}
                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'system' 
-                    ? 'bg-[#1E2738] border-[#D4AF37] text-white shadow-md font-bold' 
+                    ? 'bg-[#1A1A1A] border-[#D4AF37] text-white shadow-md font-bold' 
                     : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
                 }`}
               >
@@ -163,7 +163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* 2. Firebase & Authorised Domains Guide */}
-          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-gray-50 border border-[#D4AF37]/30 space-y-3">
+          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-[#D4AF37]/30 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#D4AF37]">
                 <ShieldCheck className="w-4 h-4" />
@@ -208,7 +208,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 3. Super Founder Quick Access */}
           {onOpenFounderDashboard && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#21190B] to-[#141A26] border border-[#D4AF37] flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#121212] border border-[#D4AF37] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
                   <Crown className="w-5 h-5" />
@@ -232,7 +232,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* 4. Notifications & Audio Preferences */}
-          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
               <Bell className="w-4 h-4" />
               <span>Signaux & Alertes Sonores</span>
@@ -262,7 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* 5. PWA & Cache Management */}
-          <div className="p-3.5 rounded-2xl bg-[#141A26] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4" />
@@ -331,7 +331,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 bg-[#141A26] light:bg-gray-100 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[11px] text-gray-400 shrink-0">
+        <div className="p-3 bg-[#121212] light:bg-gray-100 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[11px] text-gray-400 shrink-0">
           <span>AfriSOS App • Build 2026</span>
           <button
             onClick={onClose}

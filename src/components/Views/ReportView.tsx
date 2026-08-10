@@ -132,7 +132,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
       {/* Top Banner fast report timer badge */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#221B09] via-[#141A26] to-[#221B09] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
+      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37]" />
           <div>
@@ -172,7 +172,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 2: Location with GPS */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#141A26] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" /> 2. Localisation ({selectedCity.name})
@@ -217,7 +217,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 3: Severity Level */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#141A26] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
           <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
             3. Niveau de gravité
           </label>
@@ -244,7 +244,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 4: Quick Tags & Description */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#141A26] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
           <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
             4. Précisions rapides (Tags au choix)
           </label>
@@ -272,7 +272,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 5: Photo / Media Attachment */}
-        <div className="p-3.5 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
+        <div className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Camera className="w-5 h-5 text-[#D4AF37]" />
@@ -329,7 +329,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Success XP Modal */}
       {lastReportResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#121824] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>

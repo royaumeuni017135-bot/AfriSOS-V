@@ -62,7 +62,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
       {/* 1. Header Greeting & User Rank Bar */}
-      <div className="flex items-center justify-between bg-gradient-to-r from-[#141A26] via-[#10141F] to-[#141A26] light:from-white light:to-gray-50 p-4 rounded-2xl border border-gray-800 light:border-gray-200 shadow-md">
+      <div className="flex items-center justify-between bg-gradient-to-r from-[#121212] via-[#000000] to-[#121212] light:from-white light:to-gray-50 p-4 rounded-2xl border border-gray-800 light:border-gray-200 shadow-md">
         <div className="flex items-center gap-3">
           <img 
             src={user.avatar} 
@@ -109,7 +109,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* 3. "Avant de sortir" Card */}
-      <div className="p-4 rounded-2xl bg-gradient-to-br from-[#182030] via-[#121724] to-[#182030] light:from-amber-50 light:to-orange-50 border border-[#D4AF37]/40 light:border-amber-200 shadow-xl relative overflow-hidden">
+      <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1A1A1A] via-[#121212] to-[#1A1A1A] light:from-amber-50 light:to-orange-50 border border-[#D4AF37]/40 light:border-amber-200 shadow-xl relative overflow-hidden">
         
         <div className="flex items-start justify-between mb-3">
           <div>
@@ -170,7 +170,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <div className="grid grid-cols-3 gap-2">
         <button
           onClick={() => onNavigateTab('report')}
-          className="p-3 rounded-2xl bg-gradient-to-br from-[#201808] to-[#141A26] light:bg-amber-100/60 border border-[#D4AF37]/40 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md group"
+          className="p-3 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#121212] light:bg-amber-100/60 border border-[#D4AF37]/40 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md group"
         >
           <PlusCircle className="w-6 h-6 text-[#D4AF37] group-hover:rotate-90 transition-transform" />
           <span className="text-xs font-bold text-white light:text-gray-900">Signaler</span>
@@ -179,7 +179,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <button
           onClick={onOpenCopilot}
-          className="p-3 rounded-2xl bg-[#141A26] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
+          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
         >
           <Bot className="w-6 h-6 text-[#D4AF37]" />
           <span className="text-xs font-bold text-white light:text-gray-900">Copilot IA</span>
@@ -188,7 +188,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <button
           onClick={onOpenExplore}
-          className="p-3 rounded-2xl bg-[#141A26] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
+          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
         >
           <Compass className="w-6 h-6 text-sky-400" />
           <span className="text-xs font-bold text-white light:text-gray-900">Explorer</span>
@@ -212,7 +212,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {incidents.length === 0 ? (
-          <div className="p-8 rounded-2xl bg-[#141A26] text-center text-gray-400 text-xs">
+          <div className="p-8 rounded-2xl bg-[#121212] text-center text-gray-400 text-xs">
             Aucun incident actif à {selectedCity.name}. Soyez le premier à signaler !
           </div>
         ) : (
@@ -223,7 +223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             return (
               <div
                 key={incident.id}
-                className="p-4 rounded-2xl bg-[#141A26] light:bg-white border border-gray-800 light:border-gray-200 shadow-md space-y-2.5 transition-all hover:border-[#D4AF37]/50"
+                className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow-md space-y-2.5 transition-all hover:border-[#D4AF37]/50"
               >
                 {/* Incident Header */}
                 <div className="flex items-start justify-between gap-2">

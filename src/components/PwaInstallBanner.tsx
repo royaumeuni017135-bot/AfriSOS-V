@@ -29,7 +29,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ deferredProm
   };
 
   return (
-    <div className="w-full bg-gradient-to-r from-[#17130A] via-[#211A0E] to-[#121824] border-b-2 border-[#D4AF37] px-3.5 py-2.5 text-white shadow-xl relative z-40 animate-in slide-in-from-top duration-300">
+    <div className="w-full bg-gradient-to-r from-[#17130A] via-[#1A1A1A] to-[#000000] border-b-2 border-[#D4AF37] px-3.5 py-2.5 text-white shadow-xl relative z-40 animate-in slide-in-from-top duration-300">
       <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
         
         <div className="flex items-center gap-2.5 min-w-0">

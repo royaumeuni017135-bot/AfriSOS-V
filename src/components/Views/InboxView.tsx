@@ -55,7 +55,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
             className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               activeFilter === f.id
                 ? 'bg-[#D4AF37] text-black shadow'
-                : 'bg-[#141A26] text-gray-300 hover:bg-gray-800'
+                : 'bg-[#121212] text-gray-300 hover:bg-gray-800'
             }`}
           >
             {f.label}
@@ -66,7 +66,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
       {/* Notification Cards */}
       <div className="space-y-2">
         {filteredNotifs.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-xs bg-[#141A26] rounded-2xl">
+          <div className="p-8 text-center text-gray-400 text-xs bg-[#121212] rounded-2xl">
             Aucun message dans cette catégorie.
           </div>
         ) : (
@@ -75,8 +75,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
               key={notif.id}
               className={`p-4 rounded-2xl border transition-all ${
                 notif.read
-                  ? 'bg-[#141A26]/80 border-gray-800'
-                  : 'bg-[#192233] border-[#D4AF37]/50 shadow-md'
+                  ? 'bg-[#121212]/80 border-gray-800'
+                  : 'bg-[#1A1A1A] border-[#D4AF37]/50 shadow-md'
               }`}
             >
               <div className="flex items-start gap-3">

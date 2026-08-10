@@ -84,7 +84,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
       {/* Top Toggle Pills */}
-      <div className="flex p-1 rounded-2xl bg-[#141A26] border border-gray-800">
+      <div className="flex p-1 rounded-2xl bg-[#121212] border border-gray-800">
         <button
           onClick={() => setActiveTab('notifs')}
           className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
@@ -133,8 +133,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 key={notif.id}
                 className={`p-3.5 rounded-2xl border transition-all ${
                   notif.read
-                    ? 'bg-[#141A26]/60 border-gray-800/80'
-                    : 'bg-[#172030] border-[#D4AF37]/40 ring-1 ring-[#D4AF37]/20'
+                    ? 'bg-[#121212]/60 border-gray-800/80'
+                    : 'bg-[#1A1A1A] border-[#D4AF37]/40 ring-1 ring-[#D4AF37]/20'
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -183,7 +183,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
             {favorites.map((fav) => (
               <div
                 key={fav.id}
-                className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-3"
+                className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -253,7 +253,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
       {/* Add Favorite Modal */}
       {showAddFavModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-[#121824] border border-[#D4AF37]/50 rounded-3xl p-5 space-y-4">
+          <div className="w-full max-w-sm bg-[#121212] border border-[#D4AF37]/50 rounded-3xl p-5 space-y-4">
             <h3 className="text-base font-bold text-white font-serif">Ajouter un Lieu Favori</h3>
             
             <form onSubmit={handleAddFavorite} className="space-y-3">

@@ -33,9 +33,10 @@ interface ProfileViewProps {
   user: SentinelleUser;
   onUserDataChanged?: () => void;
   onOpenFounderDashboard?: () => void;
+  onOpenSentinelHub?: () => void;
 }
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged, onOpenFounderDashboard }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChanged, onOpenFounderDashboard, onOpenSentinelHub }) => {
   const { isGuest, isAuthenticated, signInWithGoogle, signOutUser, triggerAuthRequiredModal } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
@@ -92,7 +93,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
       {/* 1. Main Profile Banner Card */}
-      <div className="p-4 rounded-3xl bg-gradient-to-br from-[#1E170A] via-[#141A26] to-[#121824] border border-[#D4AF37]/50 shadow-xl space-y-3 relative overflow-hidden">
+      <div className="p-4 rounded-3xl bg-gradient-to-br from-[#1F190B] via-[#121212] to-[#000000] border border-[#D4AF37]/50 shadow-xl space-y-3 relative overflow-hidden">
         
         {/* Background Decorative Shield */}
         <ShieldCheck className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
@@ -177,7 +178,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
       </div>
 
       {/* 2. Navigation Tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#141A26] border border-gray-800 text-xs overflow-x-auto no-scrollbar">
+      <div className="flex p-1 rounded-2xl bg-[#121212] border border-gray-800 text-xs overflow-x-auto no-scrollbar">
         {[
           { id: 'overview', label: 'Aperçu' },
           { id: 'badges', label: 'Badges' },
@@ -203,24 +204,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           
           {/* Stats Grid */}
           <div className="grid grid-cols-3 gap-2">
-            <div className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 text-center">
+            <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center">
               <span className="text-xl font-black text-white font-mono block">{user.totalReports}</span>
               <span className="text-[10px] text-gray-400">Signalements</span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 text-center">
+            <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center">
               <span className="text-xl font-black text-[#D4AF37] font-mono block">{user.totalConfirmations}</span>
               <span className="text-[10px] text-gray-400">Confirmations</span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 text-center">
+            <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center">
               <span className="text-xl font-black text-emerald-400 font-mono block">{user.usefulIncidentsCount}</span>
               <span className="text-[10px] text-gray-400">Utiles</span>
             </div>
           </div>
 
           {/* Level Progression */}
-          <div className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
+          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
               Niveaux de Sentinelle
             </h3>
@@ -260,7 +261,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           </div>
 
           {/* Settings & Auth Actions */}
-          <div className="p-4 rounded-2xl bg-[#141A26] border border-gray-800 space-y-2">
+          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider">
               Session & Administration
             </h3>
@@ -268,7 +269,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
             {onOpenFounderDashboard && (
               <button
                 onClick={onOpenFounderDashboard}
-                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#2B210F] to-[#1A2232] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group"
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#1F190B] to-[#121212] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group"
               >
                 <div className="flex items-center gap-2">
                   <Crown className="w-4 h-4 text-[#D4AF37] group-hover:text-black" />
@@ -326,8 +327,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
                 key={badge.id}
                 className={`p-3.5 rounded-2xl border flex flex-col items-center text-center gap-2 transition-all ${
                   badge.unlocked
-                    ? 'bg-gradient-to-b from-[#1C2433] to-[#121824] border-[#D4AF37]/40 shadow-md'
-                    : 'bg-[#10141D] border-gray-800/80 opacity-50 grayscale'
+                    ? 'bg-gradient-to-b from-[#1A1A1A] to-[#121212] border-[#D4AF37]/40 shadow-md'
+                    : 'bg-[#121212] border-gray-800/80 opacity-50 grayscale'
                 }`}
               >
                 <span className="text-3xl p-2 rounded-2xl bg-black/40 border border-gray-800">{badge.icon}</span>
@@ -368,12 +369,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
 
           <div className="space-y-2">
             {favorites.length === 0 ? (
-              <div className="p-8 text-center bg-[#141A26] rounded-2xl text-xs text-gray-400">
+              <div className="p-8 text-center bg-[#121212] rounded-2xl text-xs text-gray-400">
                 Aucun lieu favori enregistré. Ajoutez votre Maison ou Travail !
               </div>
             ) : (
               favorites.map((fav) => (
-                <div key={fav.id} className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 flex items-center justify-between">
+                <div key={fav.id} className="p-3 rounded-2xl bg-[#121212] border border-gray-800 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
                       <Heart className="w-4 h-4" />
@@ -406,7 +407,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-extrabold text-white font-serif">Classement des Sentinelles</h2>
             
-            <div className="flex gap-1 bg-[#141A26] p-1 rounded-xl border border-gray-800 text-[10px]">
+            <div className="flex gap-1 bg-[#121212] p-1 rounded-xl border border-gray-800 text-[10px]">
               {(['today', 'week', 'month', 'global'] as const).map((t) => (
                 <button
                   key={t}
@@ -428,7 +429,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
                 className={`p-3 rounded-2xl border flex items-center justify-between transition-all ${
                   sent.id === user.id
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
-                    : 'bg-[#141A26] border-gray-800'
+                    : 'bg-[#121212] border-gray-800'
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -460,7 +461,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
 
       {/* TAB 5: Official Neighborhood Sentinelle */}
       {activeTab === 'official' && (
-        <div className="p-4 rounded-3xl bg-[#141A26] border border-[#D4AF37]/40 space-y-3 relative overflow-hidden">
+        <div className="p-4 rounded-3xl bg-[#121212] border border-[#D4AF37]/40 space-y-3 relative overflow-hidden">
           
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-[#D4AF37]">
@@ -488,18 +489,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
             </ul>
           </div>
 
+          {onOpenSentinelHub && (
+            <button
+              onClick={onOpenSentinelHub}
+              className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-black text-xs shadow-lg hover:brightness-110 transition-all flex items-center justify-center gap-2"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Ouvrir le Hub Officiel des Sentinelles</span>
+            </button>
+          )}
+
           <button
             onClick={() => {
-              if (isGuest) {
+              if (onOpenSentinelHub) {
+                onOpenSentinelHub();
+              } else if (isGuest) {
                 triggerAuthRequiredModal('Connectez-vous pour postuler comme Sentinelle Officielle.');
               } else {
                 setAppliedOfficial(true);
               }
             }}
-            disabled={appliedOfficial}
-            className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all disabled:bg-gray-700 disabled:text-gray-400"
+            disabled={appliedOfficial && !onOpenSentinelHub}
+            className="w-full py-3 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs hover:bg-[#D4AF37]/30 transition-all disabled:bg-gray-700 disabled:text-gray-400"
           >
-            {appliedOfficial ? '✓ Candidature Envoyée (En revue de démonstration)' : 'Postuler comme Sentinelle Officielle'}
+            {appliedOfficial ? '✓ Candidature Envoyée (En revue)' : 'Postuler / Gérer mon statut de Sentinelle'}
           </button>
         </div>
       )}
@@ -507,7 +520,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
       {/* Modal Add Favorite */}
       {showAddFavModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-[#121824] border border-[#D4AF37] rounded-3xl p-5 space-y-3 text-white">
+          <div className="w-full max-w-sm bg-[#121212] border border-[#D4AF37] rounded-3xl p-5 space-y-3 text-white">
             <h2 className="text-sm font-extrabold font-serif">Ajouter un Lieu Favori</h2>
 
             <form onSubmit={handleAddFavorite} className="space-y-3 text-xs">
@@ -572,7 +585,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
       {/* Reset Confirmation Modal */}
       {showResetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-[#121824] border border-red-500 rounded-3xl p-5 space-y-3 text-center text-white">
+          <div className="w-full max-w-sm bg-[#121212] border border-red-500 rounded-3xl p-5 space-y-3 text-center text-white">
             <AlertTriangle className="w-10 h-10 text-red-500 mx-auto animate-bounce" />
             <h2 className="text-base font-extrabold font-serif">Réinitialiser les Données ?</h2>
             <p className="text-xs text-gray-300">
@@ -598,7 +611,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
       )}
 
       {/* AfriSOS Brand Identity Footer Card */}
-      <div className="p-5 rounded-3xl bg-gradient-to-b from-[#141A26] to-[#0D121D] border border-[#D4AF37]/30 shadow-lg flex flex-col items-center text-center space-y-3">
+      <div className="p-5 rounded-3xl bg-gradient-to-b from-[#1A1A1A] to-[#121212] border border-[#D4AF37]/30 shadow-lg flex flex-col items-center text-center space-y-3">
         <AfriSOSLogo variant="full" size="md" showTagline={true} />
         <p className="text-[11px] text-gray-400 max-w-xs leading-relaxed">
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.

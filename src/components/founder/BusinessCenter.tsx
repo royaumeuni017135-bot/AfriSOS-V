@@ -11,19 +11,19 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       
       {/* Top Business Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-1 shadow">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 shadow">
           <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 font-mono">Abonnements Chauffeurs Pro</span>
           <span className="text-2xl font-black text-white font-mono block">1,420 actifs</span>
           <span className="text-[10px] text-emerald-400 font-mono">5,000 FCFA / mois / chauffeur</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-1 shadow">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 shadow">
           <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 font-mono">Partenaires Entreprises</span>
           <span className="text-2xl font-black text-[#D4AF37] font-mono block">38 partenaires</span>
           <span className="text-[10px] text-gray-400 font-mono">Assurances & Logistique</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-1 shadow">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 shadow">
           <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 font-mono">Volume Mensuel Évalué</span>
           <span className="text-2xl font-black text-emerald-400 font-mono block">7.1M FCFA</span>
           <span className="text-[10px] text-emerald-400 font-mono">Devise officielle XOF</span>
@@ -31,7 +31,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       </div>
 
       {/* Local Mobile Money Gateway Readiness */}
-      <div className="p-5 rounded-3xl bg-[#0B0F18] border border-[#D4AF37]/30 space-y-4 shadow-xl">
+      <div className="p-5 rounded-3xl bg-[#121212] border border-[#D4AF37]/30 space-y-4 shadow-xl">
         <div className="border-b border-gray-800 pb-3">
           <h3 className="text-sm font-black text-white font-serif flex items-center gap-2">
             <Smartphone className="w-4 h-4 text-[#D4AF37]" />

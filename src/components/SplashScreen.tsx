@@ -33,7 +33,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   return (
     <div 
-      className={`fixed inset-0 z-[9999] bg-[#0B0F17] flex flex-col items-center justify-center p-6 transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[9999] bg-[#000000] flex flex-col items-center justify-center p-6 transition-opacity duration-300 ${
         isFading ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >

@@ -2,20 +2,20 @@
 
 :root {
   /* Design Tokens - Noir & Or Default (Dark) */
-  --afri-black: #050505;
-  --afri-bg: #0B0B0B;
+  --afri-black: #000000;
+  --afri-bg: #000000;
   --afri-surface: #121212;
-  --afri-surface-elevated: #181818;
+  --afri-surface-elevated: #1A1A1A;
   --afri-gold: #D4AF37;
-  --afri-gold-bright: #F4D35E;
-  --afri-gold-premium: #E6C65C;
+  --afri-gold-bright: #E6C75A;
+  --afri-gold-premium: #E6C75A;
   --afri-gold-soft: #B8962E;
   --afri-text: #F5F1E6;
-  --afri-text-secondary: #A9A59B;
+  --afri-text-secondary: #B8B3A5;
   --afri-border: rgba(212, 175, 55, 0.22);
   --afri-success: #18A558;
   --afri-warning: #F5A623;
-  --afri-danger: #D64545;
+  --afri-danger: #EF4444;
 
   --bg: var(--afri-bg);
   --surface: var(--afri-surface);
@@ -32,20 +32,20 @@
 }
 
 .dark {
-  --afri-black: #050505;
-  --afri-bg: #0B0B0B;
+  --afri-black: #000000;
+  --afri-bg: #000000;
   --afri-surface: #121212;
-  --afri-surface-elevated: #181818;
+  --afri-surface-elevated: #1A1A1A;
   --afri-gold: #D4AF37;
-  --afri-gold-bright: #F4D35E;
-  --afri-gold-premium: #E6C65C;
+  --afri-gold-bright: #E6C75A;
+  --afri-gold-premium: #E6C75A;
   --afri-gold-soft: #B8962E;
   --afri-text: #F5F1E6;
-  --afri-text-secondary: #A9A59B;
+  --afri-text-secondary: #B8B3A5;
   --afri-border: rgba(212, 175, 55, 0.22);
   --afri-success: #18A558;
   --afri-warning: #F5A623;
-  --afri-danger: #D64545;
+  --afri-danger: #EF4444;
 
   --bg: var(--afri-bg);
   --surface: var(--afri-surface);
@@ -64,16 +64,16 @@
   --afri-bg: #F5F1E6;
   --afri-surface: #FFFFFF;
   --afri-surface-elevated: #EFEADF;
-  --afri-gold: #B08D20;
-  --afri-gold-bright: #D4AF37;
-  --afri-gold-premium: #C5A028;
-  --afri-gold-soft: #997818;
-  --afri-text: #171511;
+  --afri-gold: #D4AF37;
+  --afri-gold-bright: #E6C75A;
+  --afri-gold-premium: #D4AF37;
+  --afri-gold-soft: #B8962E;
+  --afri-text: #000000;
   --afri-text-secondary: #6E685D;
-  --afri-border: rgba(176, 141, 32, 0.25);
+  --afri-border: rgba(212, 175, 55, 0.25);
   --afri-success: #15803D;
   --afri-warning: #D97706;
-  --afri-danger: #DC2626;
+  --afri-danger: #EF4444;
 
   --bg: var(--afri-bg);
   --surface: var(--afri-surface);
@@ -81,7 +81,7 @@
   --card-border: var(--afri-border);
   --gold: var(--afri-gold);
   --gold-bright: var(--afri-gold-bright);
-  --gold-muted: rgba(176, 141, 32, 0.15);
+  --gold-muted: rgba(212, 175, 55, 0.15);
   --accent-red: var(--afri-danger);
   --accent-green: var(--afri-success);
   --accent-orange: var(--afri-warning);

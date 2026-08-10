@@ -9,6 +9,8 @@ import { ProfileView } from './components/Views/ProfileView';
 import { InboxView } from './components/Views/InboxView';
 import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
+import { SentinelView } from './components/Views/SentinelView';
+import { IntelligenceView } from './components/Views/IntelligenceView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { SettingsModal } from './components/SettingsModal';
@@ -64,7 +66,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'founder'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -196,11 +198,11 @@ function MainAppContent() {
   // Initial Auth Loading state check to avoid flashing interface
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-[#0B0F17] flex flex-col items-center justify-center p-4 text-center text-white space-y-4 font-sans">
+      <div className="min-h-screen w-full bg-[#000000] flex flex-col items-center justify-center p-4 text-center text-[#F5F1E6] space-y-4 font-sans">
         <div className="w-12 h-12 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
         <div className="space-y-1">
           <h2 className="text-base font-bold font-serif text-[#D4AF37]">AfriSOS</h2>
-          <p className="text-xs text-gray-400">Vérification de la session en cours...</p>
+          <p className="text-xs text-[#B8B3A5]">Vérification de la session en cours...</p>
         </div>
       </div>
     );
@@ -208,7 +210,7 @@ function MainAppContent() {
 
   return (
     <div className={`min-h-screen w-full transition-colors font-sans ${
-      theme === 'dark' ? 'bg-[#0B0F17] text-gray-100' : 'bg-[#FBF9F5] text-gray-900'
+      theme === 'dark' ? 'bg-[#000000] text-[#F5F1E6]' : 'bg-[#F5F1E6] text-[#000000]'
     }`}>
       
       {/* App Launch Splash Screen */}
@@ -246,13 +248,13 @@ function MainAppContent() {
 
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
       {(isFounderRoute || secondaryView === 'founder') && (
-        <div className="fixed inset-0 z-50 bg-[#04060B] text-white overflow-hidden animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-50 bg-[#000000] text-white overflow-hidden animate-in fade-in duration-300">
           <SuperFounderDashboardView onBack={closeFounderDashboard} />
         </div>
       )}
 
       {/* Main Container - Strict Viewport Height Layout for Independent Tab Scrolling */}
-      <div className="w-full max-w-lg mx-auto h-[100dvh] flex flex-col relative overflow-hidden bg-[#0B0F17] light:bg-[#F8F6F0]">
+      <div className="w-full max-w-lg mx-auto h-[100dvh] flex flex-col relative overflow-hidden bg-[#000000] light:bg-[#F5F1E6]">
         
         {/* Top Fixed Header */}
         <Header
@@ -261,6 +263,8 @@ function MainAppContent() {
           unreadNotifsCount={unreadNotifsCount}
           onOpenInbox={() => setSecondaryView('inbox')}
           onOpenCopilot={() => setSecondaryView('copilot')}
+          onOpenSentinelHub={() => setSecondaryView('sentinel')}
+          onOpenIntelligence={() => setSecondaryView('intelligence')}
           onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
           onOpenSettings={() => setIsSettingsOpen(true)}
           theme={theme}
@@ -300,6 +304,26 @@ function MainAppContent() {
                 incidents={incidents}
                 selectedCity={selectedCity}
                 onBack={() => setSecondaryView('none')}
+              />
+            </div>
+          )}
+
+          {/* Secondary View: Sentinel Hub */}
+          {secondaryView === 'sentinel' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <SentinelView 
+                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              />
+            </div>
+          )}
+
+          {/* Secondary View: AfriSOS Intelligence */}
+          {secondaryView === 'intelligence' && (
+            <div className="h-full w-full overflow-y-auto px-3 py-3 scroll-smooth">
+              <IntelligenceView
+                incidents={incidents}
+                selectedCity={selectedCity}
+                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
               />
             </div>
           )}
@@ -348,6 +372,7 @@ function MainAppContent() {
               user={user} 
               onUserDataChanged={refreshAppData} 
               onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenSentinelHub={() => setSecondaryView('sentinel')}
             />
           </div>
 

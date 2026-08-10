@@ -52,7 +52,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         <input
           type="text"
           placeholder="Rechercher un quartier, service ou gare..."
-          className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-[#141A26] border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
+          className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-[#121212] border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
         />
       </div>
 
@@ -66,7 +66,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           {selectedCity.districts.slice(0, 6).map((district) => (
             <div
               key={district}
-              className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 flex items-center justify-between"
+              className="p-3 rounded-2xl bg-[#121212] border border-gray-800 flex items-center justify-between"
             >
               <div>
                 <h3 className="text-xs font-bold text-white">{district}</h3>
@@ -82,7 +82,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       </div>
 
       {/* 2. Sentinelles Actives du Secteur */}
-      <div className="space-y-2 p-4 rounded-2xl bg-[#141A26] border border-gray-800">
+      <div className="space-y-2 p-4 rounded-2xl bg-[#121212] border border-gray-800">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-4 h-4 text-[#D4AF37]" /> Sentinelles Actives en Garde
@@ -120,7 +120,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <div
               key={srv.name}
               onClick={onOpenMonetization}
-              className="p-3 rounded-2xl bg-[#141A26] border border-gray-800 hover:border-[#D4AF37] cursor-pointer transition-all"
+              className="p-3 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37] cursor-pointer transition-all"
             >
               <span className="text-2xl">{srv.icon}</span>
               <h3 className="text-xs font-bold text-white mt-1">{srv.name}</h3>
@@ -133,7 +133,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {/* Marketplace Teaser Banner */}
       <div 
         onClick={onOpenMonetization}
-        className="p-4 rounded-3xl bg-gradient-to-r from-[#201808] to-[#141A26] border border-[#D4AF37]/50 shadow-xl cursor-pointer hover:scale-[1.01] transition-all flex items-center justify-between"
+        className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] to-[#121212] border border-[#D4AF37]/50 shadow-xl cursor-pointer hover:scale-[1.01] transition-all flex items-center justify-between"
       >
         <div>
           <span className="text-[10px] font-bold text-[#D4AF37] uppercase font-mono tracking-widest block">

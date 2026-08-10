@@ -15,7 +15,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   unreadAlertsCount = 0
 }) => {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0B0F17]/95 light:bg-[#FFFDF7]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#B8941F]/20 safe-pb pt-1.5 px-3">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#000000]/95 light:bg-[#F5F1E6]/95 backdrop-blur-lg border-t border-[#D4AF37]/20 light:border-[#D4AF37]/30 safe-pb pt-1.5 px-3">
       <div className="flex items-center justify-around w-full max-w-lg mx-auto relative h-14">
 
         {/* 1. Accueil */}
@@ -48,7 +48,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <div className="relative -top-5 flex flex-col items-center">
           <button
             onClick={() => onTabChange('report')}
-            className={`flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-[#D4AF37] via-[#F3C649] to-[#FFE285] text-black shadow-lg shadow-[#D4AF37]/30 border-4 border-[#0B0F17] light:border-[#FBF9F5] transform transition-all active:scale-95 ${
+            className={`flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-[#D4AF37] via-[#F3C649] to-[#FFE285] text-black shadow-lg shadow-[#D4AF37]/30 border-4 border-[#000000] light:border-[#F5F1E6] transform transition-all active:scale-95 ${
               activeTab === 'report' ? 'ring-4 ring-[#D4AF37]/40 scale-105' : ''
             }`}
             title="Publier un signalement"
@@ -73,7 +73,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         >
           <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
           {unreadAlertsCount > 0 && (
-            <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#0B0F17]" />
+            <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#000000] light:ring-[#F5F1E6]" />
           )}
           <span className="text-[10px] mt-1 font-medium">Alertes</span>
         </button>

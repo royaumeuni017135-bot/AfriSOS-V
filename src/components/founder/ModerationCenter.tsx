@@ -24,7 +24,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header */}
-      <div className="p-4 rounded-2xl bg-[#0B0F18] border border-gray-800 space-y-3">
+      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
@@ -62,7 +62,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       {activeSubTab === 'suspects' && (
         <div className="space-y-3">
           {suspectIncidents.length === 0 ? (
-            <div className="p-8 text-center bg-[#0B0F18] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+            <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
               <CheckCircle className="w-8 h-8 text-emerald-400 mx-auto opacity-60" />
               <p className="text-xs font-bold text-white">Aucun signalement suspect détecté.</p>
               <p className="text-[11px] text-gray-400">Tous les incidents actifs ont un niveau de confiance satisfaisant.</p>
@@ -70,7 +70,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {suspectIncidents.map(inc => (
-                <div key={inc.id} className="p-4 rounded-2xl bg-[#0B0F18] border border-amber-500/40 space-y-3">
+                <div key={inc.id} className="p-4 rounded-2xl bg-[#121212] border border-amber-500/40 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono font-bold uppercase">
                       ⚠️ Contestation élevée ({inc.contestationsCount})
@@ -113,7 +113,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       )}
 
       {activeSubTab === 'reported' && (
-        <div className="p-8 text-center bg-[#0B0F18] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+        <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
           <Flag className="w-8 h-8 text-[#D4AF37] mx-auto opacity-50" />
           <p className="text-xs font-bold text-white">Aucun contenu modéré signalé par les utilisateurs.</p>
           <p className="text-[11px] text-gray-400">La communauté n'a soumis aucun commentaire ou media offensant.</p>
@@ -121,7 +121,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       )}
 
       {activeSubTab === 'sentinels' && (
-        <div className="p-8 text-center bg-[#0B0F18] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+        <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
           <UserX className="w-8 h-8 text-emerald-400 mx-auto opacity-60" />
           <p className="text-xs font-bold text-white">Aucune sentinelle sous procédure disciplinaire.</p>
           <p className="text-[11px] text-gray-400">Toutes les sentinelles enregistrées maintiennent un score de confiance &gt; 80%.</p>

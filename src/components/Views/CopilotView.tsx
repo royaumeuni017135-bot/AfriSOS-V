@@ -130,7 +130,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               <div
                 className={`max-w-[90%] p-3.5 rounded-2xl text-xs leading-relaxed space-y-2 ${
                   isCopilot
-                    ? 'bg-[#141A26] border border-[#D4AF37]/40 text-gray-200 shadow-md'
+                    ? 'bg-[#121212] border border-[#D4AF37]/40 text-gray-200 shadow-md'
                     : 'bg-[#D4AF37] text-black font-semibold'
                 }`}
               >
@@ -163,7 +163,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         })}
 
         {isTyping && (
-          <div className="flex items-center gap-2 p-3 rounded-2xl bg-[#141A26] text-xs text-[#D4AF37] w-fit border border-gray-800">
+          <div className="flex items-center gap-2 p-3 rounded-2xl bg-[#1A1A1A] text-xs text-[#D4AF37] w-fit border border-gray-800">
             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
             <span>Copilot analyse les données de {selectedCity.name}...</span>
           </div>
@@ -184,7 +184,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             placeholder="Posez une question sur la sécurité..."
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
-            className="flex-1 p-3 rounded-2xl bg-[#141A26] border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
+            className="flex-1 p-3 rounded-2xl bg-[#121212] border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
           />
           <button
             type="submit"

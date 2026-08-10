@@ -15,9 +15,12 @@ import {
   Car,
   Droplets,
   Flame,
-  Zap
+  Zap,
+  Sparkles,
+  Users
 } from 'lucide-react';
 import { Incident, IncidentType, CityPreset } from '../../types';
+import { correlateIncidentsIntoSituations } from '../../services/IntelligenceService';
 import { formatTimeAgo } from '../../utils/storage';
 
 interface MapViewProps {
@@ -54,6 +57,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all'>('all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [showLegend, setShowLegend] = useState(false);
+  const [viewMode, setViewMode] = useState<'incidents' | 'situations'>('situations');
+
+  const situations = React.useMemo(() => correlateIncidentsIntoSituations(incidents), [incidents]);
 
   // Initialize or re-center Leaflet map
   useEffect(() => {
@@ -90,77 +96,151 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [selectedCity]);
 
-  // Update map markers when incidents or active filter changes
+  // Update map markers when incidents, situations or active filter changes
   useEffect(() => {
     if (!mapInstanceRef.current || !markersGroupRef.current) return;
 
     const group = markersGroupRef.current;
     group.clearLayers();
 
-    const filtered = incidents.filter(
-      (inc) => activeFilter === 'all' || inc.type === activeFilter
-    );
+    if (viewMode === 'situations') {
+      const filteredSituations = situations.filter(
+        (sit) => activeFilter === 'all' || sit.type === activeFilter
+      );
 
-    filtered.forEach((incident) => {
-      const isCritical = incident.severity === 'critique' || incident.severity === 'eleve';
-      const color = isCritical ? '#EF4444' : incident.severity === 'modere' ? '#F97316' : '#EAB308';
+      filteredSituations.forEach((sit) => {
+        const isCritical = sit.severity === 'critique' || sit.severity === 'eleve';
+        const color = isCritical ? '#EF4444' : sit.severity === 'modere' ? '#F59E0B' : '#10B981';
 
-      // Custom DivIcon with glowing halo
-      const customHtml = `
-        <div style="
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 36px;
-          height: 36px;
-          border-radius: 50%;
-          background: #0B0F17;
-          border: 3px solid ${color};
-          box-shadow: 0 0 15px ${color}80;
-          cursor: pointer;
-        ">
-          <span style="font-size: 16px;">
-            ${
-              incident.type === 'accident' ? '🚗' :
-              incident.type === 'inondation' ? '🌧️' :
-              incident.type === 'incendie' ? '🔥' :
-              incident.type === 'coupure' ? '⚡' :
-              incident.type === 'route_bloquee' ? '🚧' : '🚨'
-            }
-          </span>
-        </div>
-      `;
+        const customHtml = `
+          <div style="
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 42px;
+            height: 42px;
+            padding: 0 8px;
+            border-radius: 20px;
+            background: #121212;
+            border: 3px solid ${color};
+            box-shadow: 0 0 18px ${color}A0;
+            cursor: pointer;
+            color: #FFFFFF;
+            font-family: monospace;
+            font-weight: 900;
+            font-size: 12px;
+          ">
+            <span style="margin-right: 4px;">
+              ${
+                sit.type === 'accident' ? '🚗' :
+                sit.type === 'inondation' ? '🌧️' :
+                sit.type === 'incendie' ? '🔥' :
+                sit.type === 'coupure' ? '⚡' :
+                sit.type === 'route_bloquee' ? '🚧' : '🚨'
+              }
+            </span>
+            <span>${sit.reportCount > 1 ? sit.reportCount : sit.confidenceScore + '%'}</span>
+          </div>
+        `;
 
-      const icon = L.divIcon({
-        html: customHtml,
-        className: 'custom-map-marker',
-        iconSize: [36, 36],
-        iconAnchor: [18, 18]
-      });
+        const icon = L.divIcon({
+          html: customHtml,
+          className: 'custom-map-marker',
+          iconSize: [42, 42],
+          iconAnchor: [21, 21]
+        });
 
-      // Add Halo Circle around critical/eleve incidents
-      if (isCritical) {
-        L.circle([incident.location.lat, incident.location.lng], {
-          radius: 350,
+        // Add Cluster Circle
+        L.circle([sit.center.lat, sit.center.lng], {
+          radius: sit.radiusMeters,
           color: color,
           fillColor: color,
-          fillOpacity: 0.18,
-          weight: 1
+          fillOpacity: 0.2,
+          weight: 1.5
         }).addTo(group);
-      }
 
-      // Add Marker
-      const marker = L.marker([incident.location.lat, incident.location.lng], { icon }).addTo(group);
+        const marker = L.marker([sit.center.lat, sit.center.lng], { icon }).addTo(group);
 
-      marker.on('click', () => {
-        setSelectedIncident(incident);
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.panTo([incident.location.lat, incident.location.lng]);
-        }
+        marker.on('click', () => {
+          // Find matching primary incident or create placeholder incident view
+          const primaryInc = incidents.find(i => sit.incidentIds.includes(i.id)) || incidents[0];
+          if (primaryInc) {
+            setSelectedIncident({
+              ...primaryInc,
+              title: sit.title,
+              description: `${sit.recommendation} (${sit.independentSourcesCount} sources indépendantes • Confiance ${sit.confidenceScore}/100)`
+            });
+          }
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.panTo([sit.center.lat, sit.center.lng]);
+          }
+        });
       });
-    });
-  }, [incidents, activeFilter]);
+
+    } else {
+      const filtered = incidents.filter(
+        (inc) => activeFilter === 'all' || inc.type === activeFilter
+      );
+
+      filtered.forEach((incident) => {
+        const isCritical = incident.severity === 'critique' || incident.severity === 'eleve';
+        const color = isCritical ? '#EF4444' : incident.severity === 'modere' ? '#F97316' : '#EAB308';
+
+        const customHtml = `
+          <div style="
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: #121212;
+            border: 3px solid ${color};
+            box-shadow: 0 0 15px ${color}80;
+            cursor: pointer;
+          ">
+            <span style="font-size: 16px;">
+              ${
+                incident.type === 'accident' ? '🚗' :
+                incident.type === 'inondation' ? '🌧️' :
+                incident.type === 'incendie' ? '🔥' :
+                incident.type === 'coupure' ? '⚡' :
+                incident.type === 'route_bloquee' ? '🚧' : '🚨'
+              }
+            </span>
+          </div>
+        `;
+
+        const icon = L.divIcon({
+          html: customHtml,
+          className: 'custom-map-marker',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18]
+        });
+
+        if (isCritical) {
+          L.circle([incident.location.lat, incident.location.lng], {
+            radius: 350,
+            color: color,
+            fillColor: color,
+            fillOpacity: 0.18,
+            weight: 1
+          }).addTo(group);
+        }
+
+        const marker = L.marker([incident.location.lat, incident.location.lng], { icon }).addTo(group);
+
+        marker.on('click', () => {
+          setSelectedIncident(incident);
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.panTo([incident.location.lat, incident.location.lng]);
+          }
+        });
+      });
+    }
+  }, [incidents, situations, activeFilter, viewMode]);
 
   const handleRecenter = () => {
     if (mapInstanceRef.current) {
@@ -172,7 +252,7 @@ export const MapView: React.FC<MapViewProps> = ({
     <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 shadow-2xl flex flex-col">
       
       {/* 1. Category Filter Pill Bar */}
-      <div className="absolute top-3 left-3 right-3 z-[400] flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0B0F17]/85 backdrop-blur-md rounded-2xl border border-gray-800/80 shadow-lg">
+      <div className="absolute top-3 left-3 right-3 z-[400] flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#121212]/85 light:bg-[#FFFFFF]/90 backdrop-blur-md rounded-2xl border border-gray-800/80 shadow-lg">
         {CATEGORY_FILTERS.map((f) => (
           <button
             key={f.id}
@@ -180,7 +260,7 @@ export const MapView: React.FC<MapViewProps> = ({
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
               activeFilter === f.id
                 ? 'bg-[#D4AF37] text-black shadow'
-                : 'bg-gray-800/80 text-gray-300 hover:bg-gray-700'
+                : 'bg-gray-800/80 light:bg-gray-100 text-gray-300 light:text-gray-800 hover:bg-gray-700'
             }`}
           >
             <span>{f.icon}</span>
@@ -192,8 +272,20 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* 2. Floating Map Map Controls */}
       <div className="absolute top-16 right-3 z-[400] flex flex-col gap-2">
         <button
+          onClick={() => setViewMode(viewMode === 'situations' ? 'incidents' : 'situations')}
+          className={`p-3 rounded-2xl border shadow-xl transition-all ${
+            viewMode === 'situations'
+              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+              : 'bg-[#121212]/90 light:bg-white text-white light:text-black border-gray-800 hover:text-[#D4AF37]'
+          }`}
+          title={viewMode === 'situations' ? 'Afficher les incidents bruts' : 'Afficher les clusters d\'intelligence'}
+        >
+          <Sparkles className="w-5 h-5" />
+        </button>
+
+        <button
           onClick={handleRecenter}
-          className="p-3 rounded-2xl bg-[#0B0F17]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+          className="p-3 rounded-2xl bg-[#121212]/90 light:bg-white text-white light:text-black border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
           title="Recentrer ma position"
         >
           <Navigation className="w-5 h-5" />
@@ -201,7 +293,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
         <button
           onClick={() => setShowLegend(!showLegend)}
-          className="p-3 rounded-2xl bg-[#0B0F17]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+          className="p-3 rounded-2xl bg-[#121212]/90 light:bg-white text-white light:text-black border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
           title="Légende de la carte"
         >
           <Layers className="w-5 h-5" />
@@ -210,7 +302,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* 3. Map Legend Popup Drawer */}
       {showLegend && (
-        <div className="absolute top-16 left-3 z-[400] p-3.5 rounded-2xl bg-[#0B0F17]/95 border border-gray-800 text-white text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
+        <div className="absolute top-16 left-3 z-[400] p-3.5 rounded-2xl bg-[#121212]/95 light:bg-white border border-gray-800 light:border-gray-200 text-white light:text-black text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
           <div className="flex items-center justify-between border-b border-gray-800 pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37]">
             <span>Légende des Risques</span>
             <button onClick={() => setShowLegend(false)}><X className="w-3.5 h-3.5" /></button>
@@ -237,11 +329,11 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* 4. Leaflet Map Canvas */}
-      <div ref={mapContainerRef} className="w-full h-full bg-[#0B0F17] z-0" />
+      <div ref={mapContainerRef} className="w-full h-full bg-[#000000] z-0" />
 
       {/* 5. Selected Incident Sheet Popup */}
       {selectedIncident && (
-        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#111723]/95 backdrop-blur-md border border-[#D4AF37]/50 text-white shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#121212]/95 light:bg-white/95 backdrop-blur-md border border-[#D4AF37]/50 text-white light:text-black shadow-2xl animate-in slide-in-from-bottom duration-200">
           
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>

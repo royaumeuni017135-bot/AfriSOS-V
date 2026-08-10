@@ -259,7 +259,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full">
         
         {/* Top Control Action Card */}
-        <div className="p-4 rounded-2xl bg-[#0B0F18] border border-[#D4AF37]/30 space-y-3 shadow-xl">
+        <div className="p-4 rounded-2xl bg-[#121212] border border-[#D4AF37]/30 space-y-3 shadow-xl">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black uppercase font-serif text-[#D4AF37] flex items-center gap-2">
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
@@ -311,7 +311,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
           <div className="space-y-3 text-xs font-mono">
             
             {/* 1. SECURE CONTEXT & HTTPS */}
-            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
                   <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
@@ -328,7 +328,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 2. MANIFEST DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
                   <FileText className="w-4 h-4 text-[#D4AF37]" />
@@ -360,7 +360,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 3. SERVICE WORKER DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
                   <Cpu className="w-4 h-4 text-[#D4AF37]" />
@@ -382,7 +382,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 4. ICONS DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
                   <Image className="w-4 h-4 text-[#D4AF37]" />
@@ -413,7 +413,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 5. CHROME PROMPT & STANDALONE */}
-            <div className={`p-3.5 rounded-2xl bg-[#0B0F18] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
