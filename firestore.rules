@@ -82,6 +82,39 @@ service cloud.firestore {
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if isFounder();
     }
+
+
+    // Partners collection
+    match /partners/{partnerId} {
+      // Anyone can read active/verified partners (handled by query in frontend, but here broadly allowed for reading)
+      allow read: if true; 
+      
+      // Only Founder can create or manage roles directly, but partners can update their own availability
+      allow create: if isFounder();
+      allow update: if isFounder() || (
+        isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['status', 'verificationStatus', 'trustScore', 'rating', 'serviceCategories', 'commissionRate'])
+      );
+      allow delete: if isFounder();
+    }
+
+    // Service Requests collection
+    match /serviceRequests/{requestId} {
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      allow read: if isFounder() || 
+                  (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+                  (isAuthenticated() && resource.data.assignedPartnerId == request.auth.uid);
+      
+      allow update: if isFounder() || 
+                    (isAuthenticated() && resource.data.userId == request.auth.uid) ||
+                    (isAuthenticated() && resource.data.assignedPartnerId == request.auth.uid);
+                    
+      allow delete: if isFounder();
+    }
   }
 }
+
 

@@ -6,11 +6,52 @@ import {
   IntelligenceConfidenceLabel,
   ZoneSituationIndex,
   RiskZone,
-  IncidentType
+  IncidentType,
+  RiskLevel
 } from '../types';
 import { isIncidentExpired } from './IncidentExpirationService';
 
 export const ENGINE_VERSION = "AFRISOS_INTELLIGENCE_2.2";
+
+export interface GeneralRiskAnalysis {
+  level: RiskLevel;
+  levelKey: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
+  label: string;
+  color: string;
+  score: number;
+  countNear: number;
+  interruptedRoutes: number;
+  criticalCount: number;
+  advice: string;
+  trend: {
+    status: 'RISING' | 'FALLING' | 'STABLE' | 'INSUFFICIENT_DATA';
+    label: string;
+    explanation: string;
+  };
+  anomalies: {
+    detected: boolean;
+    explanation: string;
+    anomalyDetail?: Anomaly;
+  };
+  mainFactors: string[];
+}
+
+export function getRiskLevelFromScore(score: number): {
+  levelKey: 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
+  riskLevel: RiskLevel;
+  label: string;
+  color: string;
+} {
+  if (score >= 75) {
+    return { levelKey: 'CRITICAL', riskLevel: 'eleve', label: 'Risque Critique', color: '#EF4444' };
+  } else if (score >= 50) {
+    return { levelKey: 'HIGH', riskLevel: 'eleve', label: 'Risque Élevé', color: '#F97316' };
+  } else if (score >= 25) {
+    return { levelKey: 'MODERATE', riskLevel: 'prudence', label: 'Prudence Recommandée', color: '#EAB308' };
+  } else {
+    return { levelKey: 'LOW', riskLevel: 'faible', label: 'Risque Faible', color: '#10B981' };
+  }
+}
 
 const CORRELATION_RADIUS_METERS = 450;
 const CORRELATION_TIME_MS = 60 * 60 * 1000; // 60 mins
@@ -473,6 +514,98 @@ export function detectAnomalies(incidents: Incident[]): { detected: boolean; exp
   return {
     detected: false,
     explanation: 'Aucune anomalie statistique ou déviation significative détectée.'
+  };
+}
+
+/**
+ * Unified calculation of general territorial risk for HomeView & "Avant de sortir"
+ */
+export function calculateGeneralRisk(incidents: Incident[]): GeneralRiskAnalysis {
+  const activeIncidents = incidents.filter(i => !isIncidentExpired(i) && i.confidenceStatus !== 'peu_fiable');
+  const countNear = activeIncidents.length;
+  const criticals = activeIncidents.filter(i => i.severity === 'critique' || i.severity === 'eleve');
+  const interruptedRoutes = activeIncidents.filter(i => i.type === 'route_bloquee' || i.type === 'inondation' || i.type === 'accident').length;
+
+  const trend = calculateTrend(incidents);
+  const anomalies = detectAnomalies(incidents);
+
+  if (activeIncidents.length === 0) {
+    return {
+      level: 'faible',
+      levelKey: 'LOW',
+      label: 'Risque Faible',
+      color: '#10B981',
+      score: 0,
+      countNear: 0,
+      interruptedRoutes: 0,
+      criticalCount: 0,
+      advice: 'Situation calme autour de vous. Aucun danger majeur signalé.',
+      trend: {
+        status: 'INSUFFICIENT_DATA',
+        label: 'Données insuffisantes',
+        explanation: 'Données insuffisantes : Aucun incident actif dans la zone.'
+      },
+      anomalies: {
+        detected: false,
+        explanation: 'Aucune anomalie détectée.'
+      },
+      mainFactors: ['Aucun incident actif signalé dans la zone.']
+    };
+  }
+
+  // Calculate composite risk score (0-100)
+  let rawScore = 0;
+  activeIncidents.forEach(inc => {
+    let weight = 15;
+    if (inc.severity === 'critique') weight = 40;
+    else if (inc.severity === 'eleve') weight = 28;
+    else if (inc.severity === 'modere') weight = 18;
+    else weight = 8;
+    
+    // factor in confirmations
+    const confFactor = Math.min(1.3, 0.8 + (inc.confirmationsCount || 0) * 0.1);
+    rawScore += weight * confFactor;
+  });
+
+  const score = Math.min(100, Math.round(rawScore));
+  const riskInfo = getRiskLevelFromScore(score);
+
+  let advice = 'Situation sous contrôle. Observez la signalétique et la vitesse réglementaire.';
+  if (score >= 75 || criticals.length >= 2) {
+    advice = 'Prudence maximale requise. Évitez les déplacements non essentiels ou contournez les zones à haut risque.';
+  } else if (score >= 50 || criticals.length === 1) {
+    advice = 'Plusieurs perturbations importantes signalées. Consultez la carte avant tout trajet.';
+  } else if (score >= 25) {
+    advice = 'Ralentissements et faits de voie signalés. Conduite vigilante recommandée.';
+  }
+
+  const mainFactors: string[] = [];
+  if (criticals.length > 0) mainFactors.push(`${criticals.length} incident(s) à gravité élevée ou critique`);
+  if (interruptedRoutes > 0) mainFactors.push(`${interruptedRoutes} voie(s) perturbée(s) ou bloquée(s)`);
+  if (trend.status === 'RISING') mainFactors.push(`Tendance de signalement en hausse`);
+  if (anomalies.detected) mainFactors.push(`Anomalie statistique : ${anomalies.explanation}`);
+
+  if (mainFactors.length === 0) {
+    mainFactors.push('Activité courante modérée sur le réseau');
+  }
+
+  return {
+    level: riskInfo.riskLevel,
+    levelKey: riskInfo.levelKey,
+    label: riskInfo.label,
+    color: riskInfo.color,
+    score,
+    countNear,
+    interruptedRoutes,
+    criticalCount: criticals.length,
+    advice,
+    trend: {
+      status: trend.status === 'UNKNOWN' ? 'INSUFFICIENT_DATA' : trend.status,
+      label: trend.status === 'RISING' ? 'En hausse' : trend.status === 'FALLING' ? 'En baisse' : trend.status === 'STABLE' ? 'Stable' : 'Données insuffisantes',
+      explanation: trend.explanation
+    },
+    anomalies,
+    mainFactors
   };
 }
 

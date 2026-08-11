@@ -1,80 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Warm Ivory Background -->
-    <radialGradient id="bgGradLight" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#F7F3E9"/>
+    <radialGradient id="afrisosBgGradLight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F5F1E6" />
     </radialGradient>
 
-    <!-- Metallic Gold/Bronze Gradient -->
-    <linearGradient id="goldGradLight" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#D4AF37"/>
-      <stop offset="40%" stop-color="#B8860B"/>
-      <stop offset="80%" stop-color="#8B6508"/>
-      <stop offset="100%" stop-color="#C59B27"/>
+    <linearGradient id="afrisosGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2BF" />
+      <stop offset="30%" stop-color="#D4AF37" />
+      <stop offset="75%" stop-color="#A88219" />
+      <stop offset="100%" stop-color="#F5D061" />
     </linearGradient>
 
-    <!-- Signal Pulse Red Glow -->
-    <radialGradient id="pinGlowLight" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#E53E3E" stop-opacity="0.8"/>
-      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    <radialGradient id="afrisosBeaconGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="1" />
+      <stop offset="50%" stop-color="#FF3B30" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
     </radialGradient>
   </defs>
 
-  <rect width="512" height="512" rx="120" fill="url(#bgGradLight)" stroke="#E8E0D0" stroke-width="4"/>
+  <!-- Container -->
+  <rect width="512" height="512" rx="128" fill="url(#afrisosBgGradLight)" stroke="url(#afrisosGoldGrad)" stroke-width="8" />
 
-  <g>
-    <!-- 1. SIGNAL WAVES -->
-    <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#goldGradLight)" stroke-width="6" stroke-linecap="round"/>
-    <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#goldGradLight)" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
-    <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#goldGradLight)" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+  <!-- 1. SOS EMERGENCY SIGNAL ARCS -->
+  <path d="M 186 68 A 80 80 0 0 1 326 68" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="10" stroke-linecap="round" />
+  <path d="M 154 44 A 120 120 0 0 1 358 44" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="8" stroke-linecap="round" opacity="0.8" />
+  <path d="M 122 20 A 160 160 0 0 1 390 20" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="6" stroke-linecap="round" opacity="0.5" />
 
-    <!-- 2. DYNAMIC COMMUNITY ARC -->
-    <path d="M 80 230 C 65 330 140 440 256 478 C 372 440 447 330 432 230" fill="none" stroke="url(#goldGradLight)" stroke-width="4" stroke-dasharray="10 8" opacity="0.6"/>
+  <!-- 2. APEX BEACON DIAMOND -->
+  <circle cx="256" cy="98" r="24" fill="url(#afrisosBeaconGlow)" opacity="0.6" />
+  <path d="M 256 78 L 270 98 L 256 118 L 242 98 Z" fill="url(#afrisosGoldGrad)" />
 
-    <!-- 3. SHIELD -->
-    <path d="M 256 80 
-             C 348 80 408 106 408 200 
-             C 408 335 306 428 256 458 
-             C 206 428 104 335 104 200 
-             C 104 106 164 80 256 80 Z" 
-          fill="#3B2A1A" 
-          stroke="url(#goldGradLight)" 
-          stroke-width="12" 
-          stroke-linejoin="round"/>
+  <!-- 3. ICONIC LETTER 'A' CHEVRON LEGS -->
+  <path d="M 256 110 L 118 425 L 180 425 L 256 250 L 332 425 L 394 425 Z" fill="url(#afrisosGoldGrad)" />
 
-    <!-- 4. STYLIZED 'A' -->
-    <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#goldGradLight)"/>
-    <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#goldGradLight)"/>
+  <!-- 4. EMERGENCY CROSSBAR & SHIELD BRIDGE -->
+  <path d="M 172 315 L 340 315 L 324 355 L 188 355 Z" fill="url(#afrisosGoldGrad)" />
 
-    <!-- 5. AFRICA CONTINENT SILHOUETTE -->
-    <path d="M 235 242 
-             C 248 238, 272 236, 288 248 
-             C 298 256, 310 270, 302 285 
-             C 298 295, 285 300, 288 312 
-             C 292 322, 280 340, 270 355 
-             C 264 366, 258 380, 256 392 
-             C 254 380, 248 366, 242 355 
-             C 236 340, 225 330, 218 315 
-             C 210 300, 202 285, 208 272 
-             C 214 258, 224 246, 235 242 Z" 
-          fill="url(#goldGradLight)" 
-          opacity="0.95"/>
-    
-    <path d="M 310 325 C 313 320, 317 332, 313 342 C 310 345, 308 332, 310 325 Z" fill="url(#goldGradLight)"/>
+  <!-- 5. INNER PROTECTION SHIELD CORE -->
+  <path d="M 256 325 L 292 352 C 292 396 256 422 256 422 C 256 422 220 396 220 352 Z" fill="#FFFFFF" stroke="url(#afrisosGoldGrad)" stroke-width="4" stroke-linejoin="round" />
 
-    <!-- 6. LOCATION PIN & BEACON -->
-    <circle cx="242" cy="285" r="28" fill="url(#pinGlowLight)"/>
-
-    <path d="M 242 268 
-             C 233 268, 225 276, 225 285 
-             C 225 298, 242 314, 242 314 
-             C 242 314, 259 298, 259 285 
-             C 259 276, 251 268, 242 268 Z" 
-          fill="#E53E3E" 
-          stroke="#FFFFFF" 
-          stroke-width="2"/>
-
-    <circle cx="242" cy="284" r="4.5" fill="#FFFFFF"/>
-  </g>
+  <!-- 6. CENTRAL ALERT NODE IN SHIELD -->
+  <circle cx="256" cy="365" r="8" fill="#FF3B30" />
+  <circle cx="256" cy="365" r="4" fill="#000000" />
 </svg>

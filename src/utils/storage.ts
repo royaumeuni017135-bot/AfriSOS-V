@@ -245,50 +245,9 @@ export function resetAllDemoData(): { incidents: Incident[]; user: SentinelleUse
   return { incidents, user, favorites, notifications };
 }
 
-export function calculateGeneralRisk(incidents: Incident[]): { level: RiskLevel; label: string; color: string; countNear: number; interruptedRoutes: number; advice: string } {
-  const activeIncidents = incidents.filter(i => i.confidenceStatus !== 'peu_fiable');
-  const countNear = activeIncidents.length;
-  const criticals = activeIncidents.filter(i => i.severity === 'critique' || i.severity === 'eleve');
-  const interruptedRoutes = activeIncidents.filter(i => i.type === 'route_bloquee' || i.type === 'inondation' || i.type === 'accident').length;
+import { calculateGeneralRisk as calculateGeneralRiskEngine } from '../services/IntelligenceService';
 
-  if (criticals.length >= 2 || countNear >= 6) {
-    return {
-      level: 'eleve',
-      label: 'Risque Élevé',
-      color: '#EF4444', // Red
-      countNear,
-      interruptedRoutes,
-      advice: 'Prudence maximale requise. Évitez les déplacements non essentiels.'
-    };
-  } else if (criticals.length === 1 || countNear >= 3) {
-    return {
-      level: 'prudence',
-      label: 'Prudence Recommandée',
-      color: '#F97316', // Orange
-      countNear,
-      interruptedRoutes,
-      advice: 'Plusieurs perturbations signalées. Vérifiez votre itinéraire sur la carte.'
-    };
-  } else if (countNear >= 1) {
-    return {
-      level: 'vigilance',
-      label: 'Vigilance Modérée',
-      color: '#EAB308', // Yellow
-      countNear,
-      interruptedRoutes,
-      advice: 'Faible niveau d\'incident. Circulation fluide sur les axes majeurs.'
-    };
-  } else {
-    return {
-      level: 'faible',
-      label: 'Risque Faible',
-      color: '#10B981', // Green
-      countNear: 0,
-      interruptedRoutes: 0,
-      advice: 'Situation calme autour de vous. Aucun danger majeur signalé.'
-    };
-  }
-}
+export const calculateGeneralRisk = calculateGeneralRiskEngine;
 
 export function formatTimeAgo(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();

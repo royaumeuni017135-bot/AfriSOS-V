@@ -428,13 +428,36 @@ export interface BusinessMember {
   createdAt: string;
 }
 
+export type PartnerStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'REJECTED';
+export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+export type AvailabilityStatus = 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+
 export interface Partner {
-  id: string;
-  name: string;
-  category: 'transport' | 'security' | 'insurance' | 'fleet_operator';
-  commissionRate: number; // percentage
-  active: boolean;
-  contactPhone: string;
+  partnerId: string;
+  userId: string;
+  businessName: string;
+  displayName: string;
+  serviceCategories: string[];
+  status: PartnerStatus;
+  verificationStatus: VerificationStatus;
+  trustScore: number;
+  rating: number;
+  reviewCount?: number;
+  acceptanceRate?: number; // 0-100
+  avgResponseTimeMins?: number;
+  completedJobsCount?: number;
+  cancellationRate?: number; // 0-100
+  location?: {
+    lat: number;
+    lng: number;
+    zone?: string;
+    city?: string;
+  };
+  availability: AvailabilityStatus;
+  commissionRate?: number;
+  contactPhone?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Fleet {
@@ -580,4 +603,125 @@ export interface AlertAudit {
 }
 
 
+
+
+
+// C7.1 Service & Partner Architecture
+
+export type ServiceCategory = 
+  | 'AUTO_ASSISTANCE'
+  | 'MOTO_ASSISTANCE'
+  | 'TOWING'
+  | 'MECHANIC'
+  | 'DRIVER'
+  | 'VTC'
+  | 'PHARMACY'
+  | 'MEDICAL'
+  | 'SECURITY'
+  | 'EMERGENCY_ASSISTANCE'
+  | 'FUEL'
+  | 'TIRE_SERVICE'
+  | 'BATTERY'
+  | 'LOCKSMITH'
+  | 'ELECTRICIAN'
+  | 'PLUMBER';
+
+export interface ServiceModel {
+  serviceId: string;
+  category: ServiceCategory;
+  name: string;
+  description: string;
+  icon: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+export type ServiceRequestStatus = 
+  | 'SEARCHING'
+  | 'MATCHED'
+  | 'SENT'
+  | 'ACCEPTED'
+  | 'EN_ROUTE'
+  | 'ARRIVED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'REJECTED'
+  | 'EXPIRED';
+
+export interface ServiceRequest {
+  requestId: string;
+  userId: string;
+  serviceId: string;
+  category: ServiceCategory;
+  location: {
+    lat?: number;
+    lng?: number;
+    address?: string;
+    locationAvailable: boolean;
+  };
+  description?: string;
+  urgency: RequestUrgency;
+  status: ServiceRequestStatus;
+  assignedPartnerId?: string;
+  matchedPartnerId?: string;
+  partnerCandidates?: string[];
+  rejectedPartnerIds?: string[];
+  estimatedPrice?: number;
+  paymentStatus?: 'PENDING' | 'HELD' | 'PAID' | 'REFUNDED';
+  rating?: {
+    stars: number;
+    comment?: string;
+    createdAt: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+// C7.2 Matching Engine Interfaces
+
+export type RequestUrgency = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
+
+export interface MatchingCriteria {
+  category: ServiceCategory | string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  urgency?: RequestUrgency;
+  locationName?: string;
+  timeContext?: string;
+  riskLevel?: RiskLevel | string;
+  userConstraints?: {
+    verifiedOnly?: boolean;
+    maxDistanceKm?: number;
+  };
+}
+
+export interface PartnerMatchScore {
+  partner: Partner;
+  totalScore: number; // 0 - 100
+  distanceKm: number | null;
+  distanceUnavailable: boolean;
+  scoreBreakdown: {
+    availabilityScore: number;
+    distanceScore: number;
+    verificationScore: number;
+    trustScorePart: number;
+    ratingScore: number;
+    reliabilityScore: number;
+  };
+  explanations: string[];
+  recommendedTag?: string;
+  confidenceLevel: number; // 0 - 100
+}
+
+export interface MatchingResult {
+  matches: PartnerMatchScore[];
+  confidence: number;
+  expansionLevel: 1 | 2 | 3 | 4; // 1: Immediate Zone, 2: Expanded Zone, 3: City, 4: Region
+  expandedRadiusKm: number;
+  totalCandidatesEvaluated: number;
+  eligibleCandidatesCount: number;
+  fallbackTriggered: boolean;
+  explanation: string;
+}
 

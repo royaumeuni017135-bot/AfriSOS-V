@@ -10,13 +10,15 @@ import {
 } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 
+const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (process.env || {});
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "afri-3e790.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "afri-3e790.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "693925706167",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:693925706167:web:4eef3da8e38e76a6931032"
+  apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0",
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "afri-3e790.firebaseapp.com",
+  projectId: env.VITE_FIREBASE_PROJECT_ID || "afri-3e790",
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "afri-3e790.firebasestorage.app",
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "693925706167",
+  appId: env.VITE_FIREBASE_APP_ID || "1:693925706167:web:4eef3da8e38e76a6931032"
 };
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;

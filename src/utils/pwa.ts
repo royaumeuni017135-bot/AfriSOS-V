@@ -8,8 +8,12 @@ export interface VersionData {
 
 let waitingWorker: ServiceWorker | null = null;
 let isRefreshing = false;
+let isRegistered = false;
 
 export function registerServiceWorker(): void {
+  if (isRegistered) return;
+  isRegistered = true;
+
   if ('serviceWorker' in navigator) {
     const doRegister = async () => {
       try {

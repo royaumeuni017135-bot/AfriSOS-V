@@ -27,6 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
+import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 
 import { FounderOverview } from './FounderOverview';
 import { SentinelCenter } from './SentinelCenter';
@@ -382,8 +383,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
       {/* Top Regal Header Bar */}
       <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-gray-300 px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] z-30">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
-            <Crown className="w-5 h-5 text-[#D4AF37] animate-pulse" />
+          <AfriSOSLogo variant="symbol" size="sm" />
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
+            <Crown className="w-4 h-4 text-[#D4AF37] animate-pulse" />
           </div>
 
           <div>

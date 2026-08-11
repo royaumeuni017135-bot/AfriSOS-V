@@ -1,0 +1,1191 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  ArrowLeft, 
+  Search, 
+  Shield, 
+  MapPin, 
+  CheckCircle2, 
+  ChevronRight, 
+  Star, 
+  Activity, 
+  AlertTriangle, 
+  Clock, 
+  Compass, 
+  Zap, 
+  Info, 
+  RefreshCw, 
+  Bell, 
+  Phone,
+  Wallet as WalletIcon,
+  XCircle,
+  FileText,
+  Sliders,
+  Check,
+  Send,
+  History,
+  RotateCcw,
+  Navigation,
+  Car,
+  Truck,
+  Wrench,
+  Disc,
+  Key,
+  Bike,
+  Fuel,
+  Cross,
+  Stethoscope,
+  UserCheck
+} from 'lucide-react';
+import { 
+  ServiceModel, 
+  PartnerMatchScore, 
+  MatchingResult, 
+  ServiceRequest, 
+  RequestUrgency,
+  ServiceRequestStatus,
+  ServiceCategory
+} from '../../types';
+import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService';
+import { ServiceRequestService } from '../../services/ServiceRequestService';
+import { getOrCreateWallet, purchaseWithWallet } from '../../services/walletService';
+
+interface ServicesViewProps {
+  onBack: () => void;
+  user: any;
+  onOpenWallet?: () => void;
+}
+
+type ViewState = 
+  | 'CATEGORIES' 
+  | 'DESCRIPTION'
+  | 'MATCHES' 
+  | 'RECAP' 
+  | 'SEARCHING' 
+  | 'TRACKING' 
+  | 'EVALUATION' 
+  | 'HISTORY';
+
+// Estimated base pricing map in XOF for service categories
+const ESTIMATED_PRICES: Record<string, number> = {
+  AUTO_ASSISTANCE: 3000,
+  MOTO_ASSISTANCE: 2000,
+  TOWING: 10000,
+  MECHANIC: 5000,
+  TIRE_SERVICE: 2500,
+  BATTERY: 4000,
+  LOCKSMITH: 4000,
+  FUEL: 2000,
+  PHARMACY: 1500,
+  MEDICAL: 5000,
+  SECURITY: 15000,
+  DRIVER: 8000,
+  VTC: 3500,
+  ELECTRICIAN: 5000,
+  PLUMBER: 5000,
+};
+
+export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpenWallet }) => {
+  const [viewState, setViewState] = useState<ViewState>('CATEGORIES');
+  const [services, setServices] = useState<ServiceModel[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  
+  // Selection & Input State
+  const [selectedService, setSelectedService] = useState<ServiceModel | null>(null);
+  const [descriptionText, setDescriptionText] = useState('');
+  const [urgency, setUrgency] = useState<RequestUrgency>('NORMAL');
+  const [useGpsLocation, setUseGpsLocation] = useState(true);
+  const [customAddress, setCustomAddress] = useState('Abidjan, Zone 4');
+  
+  // Engine & Match Results
+  const [matchingResult, setMatchingResult] = useState<MatchingResult | null>(null);
+  const [selectedMatch, setSelectedMatch] = useState<PartnerMatchScore | null>(null);
+  const [expandedPartnerId, setExpandedPartnerId] = useState<string | null>(null);
+
+  // Request & Wallet State
+  const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
+  const [requestHistory, setRequestHistory] = useState<ServiceRequest[]>([]);
+  const [userWalletBalance, setUserWalletBalance] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Rating State
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+
+  const userId = user?.id || 'demo_user';
+
+  useEffect(() => {
+    loadServices();
+    checkActiveRequestAndWallet();
+  }, [userId]);
+
+  const loadServices = async () => {
+    setIsLoading(true);
+    const available = await ServiceDiscoveryService.discoverServices();
+    setServices(available);
+    setIsLoading(false);
+  };
+
+  const checkActiveRequestAndWallet = async () => {
+    // 1. Fetch wallet balance
+    const wallet = getOrCreateWallet(userId);
+    setUserWalletBalance(wallet.balance);
+
+    // 2. Fetch active requests
+    const activeReqs = await ServiceRequestService.getUserActiveRequests(userId);
+    if (activeReqs.length > 0) {
+      const current = activeReqs[0];
+      setActiveRequest(current);
+      if (['SEARCHING', 'MATCHED', 'SENT', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(current.status)) {
+        setViewState('TRACKING');
+      }
+    }
+
+    // 3. Subscribe to real-time updates if active request exists
+    if (activeReqs.length > 0) {
+      const unsubscribe = ServiceRequestService.subscribeToRequest(activeReqs[0].requestId, (req) => {
+        if (req) {
+          setActiveRequest(req);
+          if (req.status === 'COMPLETED' && viewState !== 'EVALUATION') {
+            setViewState('EVALUATION');
+          }
+        }
+      });
+      return () => unsubscribe();
+    }
+  };
+
+  const loadRequestHistory = async () => {
+    setIsLoading(true);
+    const history = await ServiceRequestService.getUserRequestHistory(userId);
+    setRequestHistory(history);
+    setIsLoading(false);
+  };
+
+  // Step 1: Select Category
+  const handleCategorySelect = (service: ServiceModel) => {
+    setSelectedService(service);
+    setViewState('DESCRIPTION');
+  };
+
+  // Step 2: Proceed from Description to Matching Engine
+  const executeMatchingEngine = async () => {
+    if (!selectedService) return;
+    setIsLoading(true);
+    setViewState('MATCHES');
+
+    const lat = useGpsLocation ? 5.30966 : undefined;
+    const lng = useGpsLocation ? -4.01266 : undefined;
+
+    const result = await ServiceDiscoveryService.discoverSmartPartnersForService(
+      selectedService.category,
+      lat,
+      lng,
+      urgency
+    );
+
+    setMatchingResult(result);
+    if (result.matches.length > 0) {
+      setExpandedPartnerId(result.matches[0].partner.partnerId);
+    }
+    setIsLoading(false);
+  };
+
+  // Step 3: Select Partner Match -> Proceed to Recap & Wallet Verification
+  const handleSelectMatch = (match: PartnerMatchScore) => {
+    setSelectedMatch(match);
+    setViewState('RECAP');
+  };
+
+  // Step 4: Confirm Request & Debit / Hold Wallet
+  const handleConfirmRequest = async () => {
+    if (!selectedService || !selectedMatch) return;
+
+    const estimatedPrice = ESTIMATED_PRICES[selectedService.category] || 3000;
+
+    // Check Wallet Balance
+    if (userWalletBalance < estimatedPrice) {
+      // Wallet balance insufficient alert is displayed in RECAP
+      return;
+    }
+
+    setIsLoading(true);
+
+    // Hold/Deduct via Wallet Service
+    purchaseWithWallet(userId, estimatedPrice, `Demande d'assistance ${selectedService.name}`);
+
+    // Create Service Request
+    const candidateIds = matchingResult?.matches.map(m => m.partner.partnerId) || [selectedMatch.partner.partnerId];
+
+    const newRequest: ServiceRequest = {
+      requestId: `req_${Date.now()}`,
+      userId,
+      serviceId: selectedService.serviceId,
+      category: selectedService.category,
+      description: descriptionText.trim() || undefined,
+      urgency,
+      location: {
+        lat: useGpsLocation ? 5.30966 : undefined,
+        lng: useGpsLocation ? -4.01266 : undefined,
+        address: customAddress,
+        locationAvailable: useGpsLocation
+      },
+      status: 'SEARCHING',
+      assignedPartnerId: selectedMatch.partner.partnerId,
+      matchedPartnerId: selectedMatch.partner.partnerId,
+      partnerCandidates: candidateIds,
+      rejectedPartnerIds: [],
+      estimatedPrice,
+      paymentStatus: 'HELD',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    const success = await ServiceRequestService.createRequest(newRequest);
+    if (success) {
+      setActiveRequest(newRequest);
+      setViewState('SEARCHING');
+
+      // Auto transition SEARCHING -> SENT after brief search animation
+      setTimeout(async () => {
+        await ServiceRequestService.updateStatus(newRequest.requestId, 'SENT', selectedMatch.partner.partnerId);
+        setViewState('TRACKING');
+      }, 2500);
+    }
+
+    // Refresh wallet balance
+    const updatedWallet = getOrCreateWallet(userId);
+    setUserWalletBalance(updatedWallet.balance);
+    setIsLoading(false);
+  };
+
+  // Action: Partner accepts
+  const handleSimulateAcceptance = async () => {
+    if (!activeRequest || !activeRequest.assignedPartnerId) return;
+    setIsLoading(true);
+    await ServiceRequestService.updateStatus(activeRequest.requestId, 'ACCEPTED', activeRequest.assignedPartnerId);
+    setIsLoading(false);
+  };
+
+  // Action: Partner rejects -> Engine fallbacks to next candidate automatically!
+  const handleSimulateRejection = async () => {
+    if (!activeRequest) return;
+    setIsLoading(true);
+
+    const rejected = activeRequest.rejectedPartnerIds || [];
+    const currentPartnerId = activeRequest.assignedPartnerId;
+    if (currentPartnerId) rejected.push(currentPartnerId);
+
+    const candidates = activeRequest.partnerCandidates || [];
+    const remaining = candidates.filter(id => !rejected.includes(id));
+
+    if (remaining.length > 0) {
+      const nextPartnerId = remaining[0];
+      await ServiceRequestService.updateStatus(
+        activeRequest.requestId, 
+        'REJECTED', 
+        nextPartnerId, 
+        { rejectedPartnerIds: rejected }
+      );
+
+      // Re-send to next candidate
+      setTimeout(async () => {
+        await ServiceRequestService.updateStatus(
+          activeRequest.requestId, 
+          'SENT', 
+          nextPartnerId, 
+          { assignedPartnerId: nextPartnerId, matchedPartnerId: nextPartnerId }
+        );
+      }, 1500);
+    } else {
+      // All candidates rejected
+      await ServiceRequestService.updateStatus(activeRequest.requestId, 'EXPIRED');
+    }
+    setIsLoading(false);
+  };
+
+  // Action: Advance Mission Status
+  const handleAdvanceMissionStatus = async () => {
+    if (!activeRequest) return;
+    setIsLoading(true);
+
+    const flowSequence: ServiceRequestStatus[] = ['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED'];
+    const currentIndex = flowSequence.indexOf(activeRequest.status);
+    if (currentIndex >= 0 && currentIndex < flowSequence.length - 1) {
+      const nextStatus = flowSequence[currentIndex + 1];
+      await ServiceRequestService.updateStatus(activeRequest.requestId, nextStatus);
+
+      if (nextStatus === 'COMPLETED') {
+        setViewState('EVALUATION');
+      }
+    }
+    setIsLoading(false);
+  };
+
+  // Action: User cancels request
+  const handleCancelRequest = async () => {
+    if (!activeRequest) return;
+    setIsLoading(true);
+    await ServiceRequestService.updateStatus(activeRequest.requestId, 'CANCELLED');
+    setActiveRequest(null);
+    setViewState('CATEGORIES');
+    setIsLoading(false);
+  };
+
+  // Action: Submit Evaluation
+  const handleSubmitEvaluation = async () => {
+    if (!activeRequest) {
+      setViewState('CATEGORIES');
+      return;
+    }
+    setIsLoading(true);
+    await ServiceRequestService.rateRequest(activeRequest.requestId, ratingStars, ratingComment);
+    setActiveRequest(null);
+    setViewState('CATEGORIES');
+    setIsLoading(false);
+  };
+
+  // Navigation: Logical Back
+  const handleLogicalBack = () => {
+    if (viewState === 'HISTORY') setViewState('CATEGORIES');
+    else if (viewState === 'EVALUATION') setViewState('CATEGORIES');
+    else if (viewState === 'TRACKING') setViewState('CATEGORIES');
+    else if (viewState === 'SEARCHING') setViewState('RECAP');
+    else if (viewState === 'RECAP') setViewState('MATCHES');
+    else if (viewState === 'MATCHES') setViewState('DESCRIPTION');
+    else if (viewState === 'DESCRIPTION') setViewState('CATEGORIES');
+    else onBack();
+  };
+
+  const getServiceIcon = (iconName: string) => {
+    switch (iconName) {
+      case 'Car': return <Car className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Truck': return <Truck className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Wrench': return <Wrench className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Disc': return <Disc className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Zap': return <Zap className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Key': return <Key className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Bike': return <Bike className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Fuel': return <Fuel className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Cross': return <Cross className="w-5 h-5 text-[#D4AF37]" />;
+      case 'Stethoscope': return <Stethoscope className="w-5 h-5 text-[#D4AF37]" />;
+      case 'UserCheck': return <UserCheck className="w-5 h-5 text-[#D4AF37]" />;
+      default: return <Shield className="w-5 h-5 text-[#D4AF37]" />;
+    }
+  };
+
+  const filteredServices = services.filter(s => 
+    s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    s.description.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="h-full flex flex-col bg-[#000000] text-[#F5F1E6] light:bg-[#F5F1E6] light:text-[#2D2821] overflow-hidden select-none">
+      
+      {/* ------------------- HEADER ------------------- */}
+      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#D8D0C2] shrink-0 bg-[#000000] light:bg-[#F5F1E6] z-10">
+        <button 
+          onClick={handleLogicalBack}
+          className="p-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#F5F1E6] light:text-[#2D2821] active:scale-95 transition-transform shadow-sm min-w-[40px] min-h-[40px] flex items-center justify-center"
+          aria-label="Retour"
+        >
+          <ArrowLeft className="w-5 h-5 text-[#D4AF37]" />
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <h1 className="font-extrabold text-sm sm:text-base text-[#F5F1E6] light:text-[#2D2821] truncate leading-tight">
+            {viewState === 'CATEGORIES' && 'Demander un Service'}
+            {viewState === 'DESCRIPTION' && selectedService?.name}
+            {viewState === 'MATCHES' && 'Partenaires Recommandés'}
+            {viewState === 'RECAP' && 'Confirmation de la Demande'}
+            {viewState === 'SEARCHING' && 'Recherche en cours...'}
+            {viewState === 'TRACKING' && 'Suivi en Temps Réel'}
+            {viewState === 'EVALUATION' && 'Évaluer la Prestation'}
+            {viewState === 'HISTORY' && 'Historique des Demandes'}
+          </h1>
+          <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66] font-mono truncate">
+            {viewState === 'CATEGORIES' && 'AfriSOS Intelligence • Moteur C7.3'}
+            {viewState === 'DESCRIPTION' && 'Étape 2 : Description & Localisation'}
+            {viewState === 'MATCHES' && 'Étape 3 : Sélection du Partenaire'}
+            {viewState === 'RECAP' && 'Étape 4 : Vérification Solde & Envoi'}
+            {viewState === 'SEARCHING' && 'Mise en relation sécurisée'}
+            {viewState === 'TRACKING' && `Réf: ${activeRequest?.requestId || 'SOS'}`}
+            {viewState === 'EVALUATION' && 'Service terminé avec succès'}
+            {viewState === 'HISTORY' && 'Vos demandes passées'}
+          </p>
+        </div>
+
+        {/* Top Right Action Buttons */}
+        {viewState === 'CATEGORIES' && (
+          <button
+            onClick={() => {
+              loadRequestHistory();
+              setViewState('HISTORY');
+            }}
+            className="p-2 px-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] font-bold text-xs flex items-center gap-1.5 active:scale-95"
+            title="Consulter l'historique"
+          >
+            <History className="w-4 h-4" />
+            <span className="hidden sm:inline">Historique</span>
+          </button>
+        )}
+
+        {viewState === 'MATCHES' && (
+          <button 
+            onClick={executeMatchingEngine}
+            className="p-2 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] active:scale-95"
+            title="Rafraîchir"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
+        )}
+      </div>
+
+      {/* ------------------- MAIN SCROLL CONTAINER ------------------- */}
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+
+        {/* ------------------- STATE 1: CATEGORIES ------------------- */}
+        {viewState === 'CATEGORIES' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            
+            {/* Search Input */}
+            <div className="relative">
+              <Search className="absolute left-3.5 top-3 w-4 h-4 text-[#B8B3A5] light:text-[#756F66]" />
+              <input 
+                type="text"
+                placeholder="Rechercher un service (Remorquage, Dépannage, Serrurerie...)"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+
+            {/* Wallet Quick Balance Card */}
+            <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                  <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
+                </div>
+                <div>
+                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block font-mono">Solde Wallet AfriSOS</span>
+                  <span className="text-xs font-black text-[#D4AF37]">{userWalletBalance.toLocaleString()} XOF</span>
+                </div>
+              </div>
+              {onOpenWallet && (
+                <button
+                  onClick={onOpenWallet}
+                  className="py-1.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-[11px] active:scale-95 transition-transform"
+                >
+                  Recharger
+                </button>
+              )}
+            </div>
+
+            {/* Services List */}
+            <div className="space-y-2">
+              <h2 className="text-xs font-extrabold text-[#B8B3A5] light:text-[#756F66] uppercase tracking-wider px-1">
+                Catalogue de Services Disponibles
+              </h2>
+
+              {isLoading ? (
+                <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
+              ) : filteredServices.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#121212] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
+                  Aucun service ne correspond à votre recherche.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5">
+                  {filteredServices.map((service) => {
+                    const priceEst = ESTIMATED_PRICES[service.category] || 3000;
+                    return (
+                      <button
+                        key={service.serviceId}
+                        onClick={() => handleCategorySelect(service)}
+                        className="w-full p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
+                      >
+                        <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                          {getServiceIcon(service.icon)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
+                            <span className="text-[10px] font-bold text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0 font-mono">
+                              dès {priceEst.toLocaleString()} XOF
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------- STATE 2: DESCRIPTION & LOCATION ------------------- */}
+        {viewState === 'DESCRIPTION' && selectedService && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            
+            {/* Selected Service Card */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                {getServiceIcon(selectedService.icon)}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-extrabold text-sm text-[#F5F1E6] light:text-[#2D2821]">{selectedService.name}</h3>
+                <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">{selectedService.description}</p>
+              </div>
+            </div>
+
+            {/* Description Form */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+              <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#D4AF37]" />
+                Description de votre besoin (Facultatif)
+              </label>
+              <textarea
+                value={descriptionText}
+                onChange={(e) => setDescriptionText(e.target.value)}
+                placeholder="Ex: Pneu avant droit crevé sur l'autoroute du Nord, véhicule arrêté en bande d'arrêt..."
+                rows={3}
+                className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37] placeholder-[#B8B3A5]/50 light:placeholder-[#756F66]/50"
+              />
+            </div>
+
+            {/* Urgency Selector */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+              <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                <Zap className="w-4 h-4 text-[#D4AF37]" />
+                Niveau d'Urgence
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['LOW', 'NORMAL', 'HIGH', 'CRITICAL'] as RequestUrgency[]).map((level) => {
+                  const isActive = urgency === level;
+                  const labelMap = { LOW: 'Faible', NORMAL: 'Normale', HIGH: 'Élevée', CRITICAL: '🚨 CRITIQUE' };
+                  return (
+                    <button
+                      key={level}
+                      onClick={() => setUrgency(level)}
+                      className={`py-2 px-1 rounded-xl text-[10px] font-extrabold border transition-all ${
+                        isActive 
+                          ? level === 'CRITICAL'
+                            ? 'bg-rose-950 text-rose-300 border-rose-600 shadow-sm'
+                            : 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                          : 'bg-[#000000] light:bg-[#EDE7DA] text-[#B8B3A5] light:text-[#756F66] border-[#181818] light:border-[#D8D0C2]'
+                      }`}
+                    >
+                      {labelMap[level]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Location Config */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[#D4AF37]" />
+                  Localisation d'Intervention
+                </label>
+                <button
+                  onClick={() => setUseGpsLocation(!useGpsLocation)}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                    useGpsLocation 
+                      ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800' 
+                      : 'bg-amber-950/60 text-amber-400 border-amber-800'
+                  }`}
+                >
+                  {useGpsLocation ? 'GPS Actif' : 'GPS Masqué'}
+                </button>
+              </div>
+
+              <input
+                type="text"
+                value={customAddress}
+                onChange={(e) => setCustomAddress(e.target.value)}
+                placeholder="Adresse ou repère géographique (Ex: Abidjan, Cocody Riviera 3...)"
+                className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+
+            {/* Submit to Matching Engine Button */}
+            <button
+              onClick={executeMatchingEngine}
+              className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-md flex items-center justify-center gap-2 min-h-[48px]"
+            >
+              <span>Lancer l'analyse AfriSOS Intelligence</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* ------------------- STATE 3: MATCHES (C7.2 CANDIDATES) ------------------- */}
+        {viewState === 'MATCHES' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            
+            {/* Overview Header */}
+            {matchingResult && !isLoading && (
+              <div className="p-3 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs font-mono">
+                <div className="flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Confiance : <strong className="text-[#D4AF37]">{matchingResult.confidence}%</strong></span>
+                </div>
+                <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
+                  {matchingResult.eligibleCandidatesCount} candidats évalués (Niveau {matchingResult.expansionLevel})
+                </span>
+              </div>
+            )}
+
+            {/* Candidate List */}
+            {isLoading ? (
+              <div className="p-12 text-center space-y-3">
+                <Activity className="w-8 h-8 animate-spin text-[#D4AF37] mx-auto" />
+                <p className="text-xs text-[#B8B3A5] light:text-[#756F66] font-mono">
+                  Calcul déterministe des meilleurs candidats AfriSOS...
+                </p>
+              </div>
+            ) : !matchingResult || matchingResult.matches.length === 0 ? (
+              
+              /* Fallback / No Partner State */
+              <div className="p-6 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-4">
+                <div className="w-12 h-12 rounded-full bg-amber-950/40 border border-amber-800 text-amber-400 flex items-center justify-center mx-auto">
+                  <AlertTriangle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-[#F5F1E6] light:text-[#2D2821]">Aucun partenaire disponible actuellement</h3>
+                  <p className="text-xs text-[#B8B3A5] light:text-[#756F66] mt-1">
+                    {matchingResult?.explanation || 'Aucun partenaire ne satisfait vos critères dans ce rayon.'}
+                  </p>
+                </div>
+                <button
+                  onClick={executeMatchingEngine}
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs active:scale-[0.98]"
+                >
+                  Réessayer la recherche
+                </button>
+              </div>
+
+            ) : (
+
+              <div className="space-y-3">
+                {matchingResult.matches.map((match, index) => {
+                  const partner = match.partner;
+                  const isExpanded = expandedPartnerId === partner.partnerId;
+
+                  return (
+                    <div 
+                      key={partner.partnerId}
+                      className={`p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border transition-all ${
+                        index === 0 
+                          ? 'border-[#D4AF37] shadow-lg shadow-[#D4AF37]/5' 
+                          : 'border-[#181818] light:border-[#D8D0C2]'
+                      }`}
+                    >
+                      {/* Top Header */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1 min-w-0">
+                          {match.recommendedTag && (
+                            <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-extrabold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase tracking-wide">
+                              {match.recommendedTag}
+                            </span>
+                          )}
+                          <h3 className="font-extrabold text-[#F5F1E6] light:text-[#2D2821] text-sm truncate">{partner.displayName}</h3>
+                          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">{partner.businessName}</p>
+                        </div>
+
+                        {/* Score Badge */}
+                        <div className="text-right shrink-0">
+                          <span className="text-lg font-black text-[#D4AF37] leading-none block">{match.totalScore}</span>
+                          <span className="text-[9px] text-[#B8B3A5] light:text-[#756F66] font-mono">/ 100 PTS</span>
+                        </div>
+                      </div>
+
+                      {/* Badges Row */}
+                      <div className="flex flex-wrap items-center gap-2 mt-3">
+                        {partner.verificationStatus === 'VERIFIED' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-emerald-950/60 light:bg-emerald-100 text-emerald-400 light:text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-800/80 light:border-emerald-300">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Certifié AfriSOS
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium bg-[#000000] light:bg-[#EDE7DA] text-[#B8B3A5] light:text-[#756F66] px-2 py-0.5 rounded-full border border-[#181818] light:border-[#D8D0C2]">
+                            Non Vérifié
+                          </span>
+                        )}
+
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#F5F1E6] light:text-[#2D2821] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#181818] light:border-[#D8D0C2]">
+                          <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                          {match.distanceUnavailable ? 'Position masquée' : `${match.distanceKm} km`}
+                        </span>
+
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#181818] light:border-[#D8D0C2]">
+                          <Star className="w-3 h-3 fill-[#D4AF37]" />
+                          {partner.rating.toFixed(1)}
+                        </span>
+                      </div>
+
+                      {/* Explanations Accordion */}
+                      <div className="mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]">
+                        <button
+                          onClick={() => setExpandedPartnerId(isExpanded ? null : partner.partnerId)}
+                          className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline"
+                        >
+                          <span className="flex items-center gap-1">
+                            <Info className="w-3.5 h-3.5" />
+                            Pourquoi cette recommandation ? ({match.explanations.length} critères)
+                          </span>
+                          <span className="font-mono text-[9px]">{isExpanded ? 'Masquer' : 'Afficher'}</span>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="mt-2.5 p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] space-y-1.5 text-xs text-[#F5F1E6] light:text-[#2D2821]">
+                            {match.explanations.map((exp, idx) => (
+                              <p key={idx} className="leading-snug text-[11px] flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0"></span>
+                                {exp}
+                              </p>
+                            ))}
+                            <div className="pt-2 text-[9px] text-[#B8B3A5] light:text-[#756F66] font-mono flex justify-between border-t border-[#181818] light:border-[#D8D0C2]">
+                              <span>Trust Score : {partner.trustScore}/100</span>
+                              <span>Acceptation : {partner.acceptanceRate}%</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Select Button */}
+                      <button 
+                        onClick={() => handleSelectMatch(match)}
+                        className="w-full mt-3 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-sm flex items-center justify-center gap-1.5 min-h-[44px]"
+                      >
+                        <span>Sélectionner ce partenaire</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+            )}
+          </div>
+        )}
+
+        {/* ------------------- STATE 4: RECAP & WALLET CHECK ------------------- */}
+        {viewState === 'RECAP' && selectedService && selectedMatch && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            
+            {/* Recap Details Card */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+              <h3 className="font-extrabold text-sm text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#D4AF37]" />
+                Récapitulatif Officiel de la Demande
+              </h3>
+
+              <div className="space-y-2 text-xs text-[#F5F1E6] light:text-[#2D2821] border-t border-[#181818] light:border-[#D8D0C2] pt-3">
+                <p className="flex justify-between">
+                  <span className="text-[#B8B3A5] light:text-[#756F66]">Service :</span>
+                  <span className="font-bold">{selectedService.name}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#B8B3A5] light:text-[#756F66]">Partenaire Recommandé :</span>
+                  <span className="font-bold text-[#D4AF37]">{selectedMatch.partner.displayName}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#B8B3A5] light:text-[#756F66]">Niveau d'Urgence :</span>
+                  <span className="font-bold">{urgency}</span>
+                </p>
+                <p className="flex justify-between">
+                  <span className="text-[#B8B3A5] light:text-[#756F66]">Lieu d'Intervention :</span>
+                  <span className="font-bold truncate max-w-[200px]">{customAddress}</span>
+                </p>
+                {descriptionText && (
+                  <p className="flex justify-between">
+                    <span className="text-[#B8B3A5] light:text-[#756F66]">Note :</span>
+                    <span className="italic truncate max-w-[200px]">{descriptionText}</span>
+                  </p>
+                )}
+                <div className="border-t border-[#181818] light:border-[#D8D0C2] pt-2 flex justify-between items-center text-sm">
+                  <span className="font-bold text-[#F5F1E6] light:text-[#2D2821]">Montant Estimé Service :</span>
+                  <span className="font-black text-[#D4AF37] text-base">
+                    {(ESTIMATED_PRICES[selectedService.category] || 3000).toLocaleString()} XOF
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Wallet Balance Verification */}
+            {(() => {
+              const estPrice = ESTIMATED_PRICES[selectedService.category] || 3000;
+              const isInsufficient = userWalletBalance < estPrice;
+
+              if (isInsufficient) {
+                return (
+                  <div className="p-4 rounded-2xl bg-rose-950/60 light:bg-rose-100 border border-rose-800 light:border-rose-300 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="font-extrabold text-xs text-rose-200 light:text-rose-900">Solde Wallet Insuffisant</h4>
+                        <p className="text-[11px] text-rose-300/80 light:text-rose-800 mt-0.5">
+                          Votre solde actuel ({userWalletBalance.toLocaleString()} XOF) est inférieur au montant minimum de l'intervention ({estPrice.toLocaleString()} XOF).
+                        </p>
+                      </div>
+                    </div>
+
+                    {onOpenWallet && (
+                      <button
+                        onClick={onOpenWallet}
+                        className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-md"
+                      >
+                        <WalletIcon className="w-4 h-4" />
+                        <span>Recharger mon Wallet</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span className="text-[#F5F1E6] light:text-[#2D2821]">
+                      Solde Wallet suffisant ({userWalletBalance.toLocaleString()} XOF)
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-[#B8B3A5] font-mono">Paiement sécurisé</span>
+                </div>
+              );
+            })()}
+
+            {/* Confirmation Action Button */}
+            <button 
+              onClick={handleConfirmRequest}
+              disabled={isLoading || userWalletBalance < (ESTIMATED_PRICES[selectedService.category] || 3000)}
+              className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] disabled:opacity-40 disabled:scale-100 flex items-center justify-center gap-2 shadow-md min-h-[48px]"
+            >
+              {isLoading ? <Activity className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+              <span>Confirmer & Lancer la Demande</span>
+            </button>
+          </div>
+        )}
+
+        {/* ------------------- STATE 5: SEARCHING (ANIMATED RADAR) ------------------- */}
+        {viewState === 'SEARCHING' && (
+          <div className="p-8 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-6 animate-in fade-in duration-200 my-auto">
+            
+            {/* Animated Pulsing Radar */}
+            <div className="w-20 h-20 rounded-full bg-[#000000] light:bg-[#EDE7DA] border-2 border-[#D4AF37] flex items-center justify-center mx-auto relative">
+              <Compass className="w-10 h-10 text-[#D4AF37] animate-spin" style={{ animationDuration: '4s' }} />
+              <div className="absolute inset-0 rounded-full border-2 border-[#D4AF37] animate-ping opacity-30"></div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="font-extrabold text-base text-[#F5F1E6] light:text-[#2D2821]">
+                Recherche d'un partenaire...
+              </h3>
+              <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
+                AfriSOS Intelligence transmet votre demande prioritaire à <strong className="text-[#D4AF37]">{selectedMatch?.partner.displayName || 'notre partenaire'}</strong>.
+              </p>
+            </div>
+
+            {/* Engine Stats (Real Numbers, No Invention) */}
+            <div className="p-3.5 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-left text-xs font-mono space-y-1.5">
+              <p className="flex justify-between text-[#B8B3A5] light:text-[#756F66]">
+                <span>Service Requis :</span>
+                <span className="text-[#F5F1E6] light:text-[#2D2821] font-bold">{selectedService?.name}</span>
+              </p>
+              <p className="flex justify-between text-[#B8B3A5] light:text-[#756F66]">
+                <span>Zone d'Intervention :</span>
+                <span className="text-[#F5F1E6] light:text-[#2D2821] font-bold truncate max-w-[150px]">{customAddress}</span>
+              </p>
+              {matchingResult && (
+                <p className="flex justify-between text-[#B8B3A5] light:text-[#756F66]">
+                  <span>Candidats Évalués :</span>
+                  <span className="text-[#D4AF37] font-bold">{matchingResult.eligibleCandidatesCount} partenaires</span>
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ------------------- STATE 6: TRACKING (REAL-TIME STEP MACHINE) ------------------- */}
+        {viewState === 'TRACKING' && activeRequest && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            
+            {/* Status Progress Timeline */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-4">
+              
+              <div className="flex items-center justify-between border-b border-[#181818] light:border-[#D8D0C2] pb-3">
+                <span className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-1.5">
+                  <Activity className="w-4 h-4 text-[#D4AF37] animate-pulse" />
+                  État de la Prestation
+                </span>
+                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#000000] light:bg-[#EDE7DA] text-[#D4AF37] border border-[#D4AF37]/30 font-bold uppercase">
+                  {activeRequest.status}
+                </span>
+              </div>
+
+              {/* Step Flow Bar */}
+              {(() => {
+                const steps: { key: ServiceRequestStatus; label: string }[] = [
+                  { key: 'SENT', label: 'Transmise' },
+                  { key: 'ACCEPTED', label: 'Acceptée' },
+                  { key: 'EN_ROUTE', label: 'En Route' },
+                  { key: 'ARRIVED', label: 'Arrivé' },
+                  { key: 'IN_PROGRESS', label: 'En Cours' },
+                  { key: 'COMPLETED', label: 'Terminée' }
+                ];
+
+                const order = ['SENT', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED'];
+                const currentIndex = order.indexOf(activeRequest.status);
+
+                return (
+                  <div className="grid grid-cols-6 gap-1 pt-1">
+                    {steps.map((step, idx) => {
+                      const isDone = idx <= currentIndex;
+                      const isCurrent = idx === currentIndex;
+
+                      return (
+                        <div key={step.key} className="text-center space-y-1">
+                          <div 
+                            className={`h-2 rounded-full transition-all ${
+                              isCurrent 
+                                ? 'bg-[#D4AF37] shadow-sm shadow-[#D4AF37]/50' 
+                                : isDone 
+                                  ? 'bg-emerald-500' 
+                                  : 'bg-[#000000] light:bg-[#EDE7DA]'
+                            }`}
+                          />
+                          <span className={`text-[8px] sm:text-[9px] font-bold block truncate ${
+                            isCurrent ? 'text-[#D4AF37]' : isDone ? 'text-emerald-400' : 'text-[#B8B3A5]/50'
+                          }`}>
+                            {step.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Partner Info & Location Card */}
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821]">Partenaire Sélectionné</h4>
+                <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
+                  Vérifié AfriSOS
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#F5F1E6] light:text-[#2D2821]">
+                    {selectedMatch?.partner.displayName || activeRequest.assignedPartnerId || 'Partenaire AfriSOS'}
+                  </h3>
+                  <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
+                    {selectedMatch?.partner.contactPhone || '+225 07 07 01 02 03'}
+                  </p>
+                </div>
+
+                <a 
+                  href={`tel:${selectedMatch?.partner.contactPhone || '+2250707010203'}`}
+                  className="p-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span className="hidden sm:inline">Appeler</span>
+                </a>
+              </div>
+
+              {/* Real-Time Location Status (Strict Distinction: Available vs Unavailable) */}
+              <div className="p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs font-mono space-y-1">
+                <div className="flex items-center gap-1.5 text-[#B8B3A5] light:text-[#756F66]">
+                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Position GPS Partenaire :</span>
+                </div>
+                {activeRequest.location.locationAvailable ? (
+                  <p className="text-emerald-400 font-bold pl-5">
+                    Actif • Zone 4, Abidjan (à {selectedMatch?.distanceKm || '2.4'} km)
+                  </p>
+                ) : (
+                  <p className="text-amber-400 font-bold pl-5">
+                    Position GPS masquée / non communiquée
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Simulation Controls (Partner / Dispatch Actions for Test Scenarios 5, 6, 7, 8, 9, 10) */}
+            <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2">
+              <span className="text-[10px] font-bold text-[#B8B3A5] uppercase tracking-wider block font-mono">
+                Simulation Interaction Partenaire
+              </span>
+              
+              <div className="grid grid-cols-2 gap-2">
+                {activeRequest.status === 'SENT' && (
+                  <>
+                    <button
+                      onClick={handleSimulateAcceptance}
+                      className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1 active:scale-95"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Accepter (Partenaire)
+                    </button>
+                    <button
+                      onClick={handleSimulateRejection}
+                      className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center justify-center gap-1 active:scale-95"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Refuser (Prochain Partenaire)
+                    </button>
+                  </>
+                )}
+
+                {['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status) && (
+                  <button
+                    onClick={handleAdvanceMissionStatus}
+                    className="col-span-2 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
+                  >
+                    <Zap className="w-4 h-4" />
+                    <span>Avancer l'étape de la mission →</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Cancel Button */}
+            {['SEARCHING', 'MATCHED', 'SENT', 'ACCEPTED'].includes(activeRequest.status) && (
+              <button
+                onClick={handleCancelRequest}
+                className="w-full py-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-rose-800/60 light:border-rose-300 text-rose-400 hover:text-rose-300 font-extrabold text-xs active:scale-95 transition-transform"
+              >
+                Annuler la demande d'assistance
+              </button>
+            )}
+
+          </div>
+        )}
+
+        {/* ------------------- STATE 7: EVALUATION / RATING ------------------- */}
+        {viewState === 'EVALUATION' && (
+          <div className="p-6 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-5 animate-in fade-in duration-200 text-center my-auto">
+            
+            <div className="w-16 h-16 rounded-full bg-emerald-950/60 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-1">
+              <h3 className="font-extrabold text-base text-[#F5F1E6] light:text-[#2D2821]">
+                Intervention Terminée avec Succès
+              </h3>
+              <p className="text-xs text-[#B8B3A5] light:text-[#756F66]">
+                Votre demande d'assistance a été finalisée. Merci d'évaluer la prestation de votre partenaire.
+              </p>
+            </div>
+
+            {/* Star Rating Picker */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-[#F5F1E6] light:text-[#2D2821] block">Note globale du partenaire</label>
+              <div className="flex items-center justify-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setRatingStars(star)}
+                    className="p-2 transition-transform active:scale-125"
+                  >
+                    <Star 
+                      className={`w-7 h-7 ${
+                        star <= ratingStars 
+                          ? 'fill-[#D4AF37] text-[#D4AF37]' 
+                          : 'text-[#B8B3A5]/40 light:text-[#756F66]/40'
+                      }`} 
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Optional Comment Field */}
+            <textarea
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              placeholder="Commentaire facultatif sur la prestation (ex: Arrivée très rapide, mécanicien très courtois...)"
+              rows={3}
+              className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
+            />
+
+            {/* Submit Rating Button */}
+            <button
+              onClick={handleSubmitEvaluation}
+              className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-md flex items-center justify-center gap-2"
+            >
+              <Send className="w-4 h-4" />
+              <span>Envoyer mon évaluation</span>
+            </button>
+          </div>
+        )}
+
+        {/* ------------------- STATE 8: HISTORY ------------------- */}
+        {viewState === 'HISTORY' && (
+          <div className="space-y-4 animate-in fade-in duration-200">
+            <h2 className="text-xs font-extrabold text-[#B8B3A5] light:text-[#756F66] uppercase tracking-wider px-1">
+              Historique des Interventions Passées
+            </h2>
+
+            {isLoading ? (
+              <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
+            ) : requestHistory.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#121212] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2] space-y-2">
+                <History className="w-8 h-8 text-[#B8B3A5] mx-auto opacity-50" />
+                <p>Aucune demande passée enregistrée dans votre historique.</p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {requestHistory.map((req) => (
+                  <div
+                    key={req.requestId}
+                    className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821]">
+                        {req.category}
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        req.status === 'COMPLETED' 
+                          ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800' 
+                          : 'bg-rose-950/60 text-rose-400 border border-rose-800'
+                      }`}>
+                        {req.status}
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] font-mono">
+                      {new Date(req.createdAt).toLocaleString('fr-FR')}
+                    </p>
+
+                    {req.rating && (
+                      <div className="flex items-center gap-1 text-xs text-[#D4AF37] pt-1">
+                        <Star className="w-3.5 h-3.5 fill-[#D4AF37]" />
+                        <span>{req.rating.stars} / 5</span>
+                        {req.rating.comment && (
+                          <span className="text-[11px] text-[#B8B3A5] light:text-[#756F66] italic ml-1 truncate">
+                            "{req.rating.comment}"
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+};

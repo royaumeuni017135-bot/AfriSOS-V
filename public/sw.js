@@ -1,12 +1,16 @@
-const CACHE_NAME = 'afrisos-v1.3.0';
+const CACHE_NAME = 'afrisos-v2.0.0-brand';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
   '/version.json',
+  '/.well-known/assetlinks.json',
   '/branding/afrisos-symbol.svg',
+  '/branding/afrisos-symbol-light.svg',
+  '/branding/afrisos-logo.svg',
   '/branding/afrisos-logo-dark.svg',
   '/branding/afrisos-logo-light.svg',
+  '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-192.png',
@@ -87,8 +91,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Network-first for dynamic files (manifest, version, API)
-  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.startsWith('/api/')) {
+  // 2. Network-first for dynamic files (manifest, version, assetlinks, API)
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/') || url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {

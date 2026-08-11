@@ -62,18 +62,18 @@
 }
 
 .light {
-  /* Design Tokens - ☀️ Ivoire Clair */
-  --afri-black: #FAF8F2;
+  /* Design Tokens - ☀️ Ivoire Clair Officiel AfriSOS */
+  --afri-black: #EDE7DA;
   --afri-bg: #F5F1E6;
   --afri-surface: #FFFFFF;
-  --afri-surface-elevated: #EFEADF;
+  --afri-surface-elevated: #EDE7DA;
   --afri-gold: #D4AF37;
   --afri-gold-bright: #E6C75A;
   --afri-gold-premium: #D4AF37;
   --afri-gold-soft: #B8962E;
-  --afri-text: #000000;
-  --afri-text-secondary: #6E685D;
-  --afri-border: rgba(212, 175, 55, 0.25);
+  --afri-text: #2D2821;
+  --afri-text-secondary: #756F66;
+  --afri-border: #D8D0C2;
   --afri-success: #15803D;
   --afri-warning: #D97706;
   --afri-danger: #EF4444;

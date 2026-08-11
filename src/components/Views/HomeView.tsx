@@ -1,5 +1,5 @@
 import React from 'react';
-import { 
+import { Briefcase,   
   AlertTriangle, 
   MapPin, 
   ShieldCheck, 
@@ -18,9 +18,9 @@ import {
   PhoneCall,
   ShieldAlert,
   ChevronRight
-} from 'lucide-react';
-import { Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
-import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
+ } from 'lucide-react';
+import {  Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
+import {  calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -30,6 +30,7 @@ interface HomeViewProps {
   onOpenSOS: () => void;
   onOpenCopilot: () => void;
   onOpenExplore: () => void;
+  onOpenServices?: () => void;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
 }
@@ -42,6 +43,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenSOS,
   onOpenCopilot,
   onOpenExplore,
+  onOpenServices,
   onVoteIncident,
   onShareIncident
 }) => {
@@ -108,17 +110,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </p>
       </div>
 
-      {/* 3. "Avant de sortir" Card */}
+      {/* 3. "Avant de sortir" Card (Powered by AfriSOS Intelligence) */}
       <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1A1A1A] via-[#121212] to-[#1A1A1A] light:from-amber-50 light:to-orange-50 border border-[#D4AF37]/40 light:border-amber-200 shadow-xl relative overflow-hidden">
         
         <div className="flex items-start justify-between mb-3">
           <div>
-            <span className="text-[10px] uppercase font-bold tracking-widest text-[#D4AF37] light:text-amber-800 font-mono">
-              AVANT DE SORTIR
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase font-bold tracking-widest text-[#D4AF37] light:text-amber-800 font-mono">
+                AVANT DE SORTIR — AFRISOS INTELLIGENCE
+              </span>
+              <span className="px-1.5 py-0.2 text-[9px] font-mono font-bold rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
+                Score: {generalRisk.score}/100
+              </span>
+            </div>
             <div className="flex items-center gap-2 mt-1">
               <span 
-                className="w-3 h-3 rounded-full animate-ping"
+                className="w-3 h-3 rounded-full animate-ping shrink-0"
                 style={{ backgroundColor: generalRisk.color }}
               />
               <h3 className="text-base font-extrabold text-white light:text-gray-900">
@@ -129,35 +136,57 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <button
             onClick={() => onNavigateTab('map')}
-            className="flex items-center gap-1 text-xs font-bold text-[#D4AF37] hover:underline"
+            className="flex items-center gap-1 text-xs font-bold text-[#D4AF37] hover:underline shrink-0"
           >
             <span>Voir Carte</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Situation Stats Grid */}
-        <div className="grid grid-cols-2 gap-2 my-3">
-          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+        {/* Situation Stats & Trend Grid */}
+        <div className="grid grid-cols-3 gap-2 my-3">
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
             <div>
-              <span className="text-base font-black text-white light:text-gray-900 block leading-none">
+              <span className="text-sm font-black text-white light:text-gray-900 block leading-none">
                 {generalRisk.countNear}
               </span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600">Incidents proches</span>
+              <span className="text-[9px] text-gray-400 light:text-gray-600">Incidents proches</span>
             </div>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2.5">
-            <Car className="w-5 h-5 text-orange-400 shrink-0" />
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+            <Car className="w-4 h-4 text-orange-400 shrink-0" />
             <div>
-              <span className="text-base font-black text-white light:text-gray-900 block leading-none">
+              <span className="text-sm font-black text-white light:text-gray-900 block leading-none">
                 {generalRisk.interruptedRoutes}
               </span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600">Routes perturbées</span>
+              <span className="text-[9px] text-gray-400 light:text-gray-600">Axes perturbés</span>
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <div>
+              <span className="text-xs font-bold text-[#D4AF37] block leading-none truncate">
+                {generalRisk.trend.label}
+              </span>
+              <span className="text-[9px] text-gray-400 light:text-gray-600">Tendance</span>
             </div>
           </div>
         </div>
+
+        {/* Main Explicable Risk Factors */}
+        {generalRisk.mainFactors.length > 0 && (
+          <div className="mb-3 p-2 rounded-xl bg-black/30 light:bg-white/60 border border-gray-800/60 light:border-amber-100 text-[11px] text-gray-300 light:text-gray-700 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#D4AF37] light:text-amber-800 block">Facteurs explicatifs :</span>
+            <ul className="list-disc list-inside space-y-0.5 text-[10px]">
+              {generalRisk.mainFactors.map((factor, idx) => (
+                <li key={idx}>{factor}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Recommendation Conseil */}
         <div className="p-2.5 rounded-xl bg-[#D4AF37]/10 light:bg-amber-100/70 border border-[#D4AF37]/30 text-xs font-medium text-gray-200 light:text-gray-800 flex items-center gap-2">
@@ -167,7 +196,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* 4. Quick Action Shortcuts Grid */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         <button
           onClick={() => onNavigateTab('report')}
           className="p-3 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#121212] light:bg-amber-100/60 border border-[#D4AF37]/40 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md group"
@@ -194,6 +223,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <span className="text-xs font-bold text-white light:text-gray-900">Explorer</span>
           <span className="text-[9px] text-gray-400 light:text-gray-600">Quartiers & Offres</span>
         </button>
+
+        <button
+          onClick={onOpenServices}
+          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
+        >
+          <Briefcase className="w-6 h-6 text-emerald-400" />
+          <span className="text-xs font-bold text-white light:text-gray-900">Services</span>
+          <span className="text-[9px] text-gray-400 light:text-gray-600">Assistance Pro</span>
+        </button>
+  
       </div>
 
       {/* 5. Recent Incidents Feed with Verification Actions */}

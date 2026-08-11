@@ -34,10 +34,15 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
   const [swControllerUrl, setSwControllerUrl] = useState<string | null>(null);
 
   // Icons
-  const [icon192, setIcon192] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
-  const [icon512, setIcon512] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
-  const [iconMask192, setIconMask192] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
-  const [iconMask512, setIconMask512] = useState<{ ok: boolean; status: number; mime: string; size: string }>({ ok: false, status: 0, mime: '', size: '' });
+  const [icon192, setIcon192] = useState<{ ok: boolean; status: number; mime: string; size: string; decodable: boolean }>({ ok: false, status: 0, mime: '', size: '', decodable: false });
+  const [icon512, setIcon512] = useState<{ ok: boolean; status: number; mime: string; size: string; decodable: boolean }>({ ok: false, status: 0, mime: '', size: '', decodable: false });
+  const [iconMask192, setIconMask192] = useState<{ ok: boolean; status: number; mime: string; size: string; decodable: boolean }>({ ok: false, status: 0, mime: '', size: '', decodable: false });
+  const [iconMask512, setIconMask512] = useState<{ ok: boolean; status: number; mime: string; size: string; decodable: boolean }>({ ok: false, status: 0, mime: '', size: '', decodable: false });
+
+  // TWA Digital Asset Links
+  const [assetLinksStatus, setAssetLinksStatus] = useState<number | null>(null);
+  const [assetLinksMime, setAssetLinksMime] = useState('');
+  const [assetLinksJson, setAssetLinksJson] = useState<any>(null);
 
   // PWA states
   const [beforeInstallPromptReceived, setBeforeInstallPromptReceived] = useState(false);
@@ -131,28 +136,71 @@ export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) 
       }
     }
 
-    // 7. Icons fetch test
-    const testIcon = async (path: string) => {
+    // 7. Icons fetch, decode & dimension validation test
+    const testIcon = async (path: string, expectedWidth?: number, expectedHeight?: number) => {
       try {
         const res = await fetch(path);
         const ctype = res.headers.get('content-type') || '';
-        const len = res.headers.get('content-length') || 'inconnu';
         const isHtml = ctype.includes('html');
+        if (!res.ok || isHtml || !ctype.includes('image')) {
+          return { ok: false, status: res.status, mime: ctype, size: 'Non image / HTML', decodable: false };
+        }
+        const blob = await res.blob();
+        if (blob.size === 0) {
+          return { ok: false, status: res.status, mime: ctype, size: '0 KB (Fichier vide)', decodable: false };
+        }
+
+        // Test real decoding with Image bitmap
+        const decoded = await new Promise<{ ok: boolean; width: number; height: number }>((resolve) => {
+          const img = new window.Image();
+          const url = URL.createObjectURL(blob);
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve({ ok: true, width: img.width, height: img.height });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve({ ok: false, width: 0, height: 0 });
+          };
+          img.src = url;
+        });
+
+        const dimOk = expectedWidth && expectedHeight ? (decoded.width === expectedWidth && decoded.height === expectedHeight) : true;
+        const finalOk = res.ok && decoded.ok && dimOk;
+
         return {
-          ok: res.ok && !isHtml && ctype.includes('image'),
+          ok: finalOk,
           status: res.status,
           mime: ctype,
-          size: len !== 'inconnu' ? `${Math.round(Number(len) / 1024)} KB` : 'Inconnu'
+          size: `${Math.round(blob.size / 1024)} KB (${decoded.width}x${decoded.height})`,
+          decodable: decoded.ok
         };
       } catch (e) {
-        return { ok: false, status: 0, mime: 'Erreur', size: '0' };
+        return { ok: false, status: 0, mime: 'Erreur', size: '0 KB', decodable: false };
       }
     };
 
-    setIcon192(await testIcon('/icons/icon-192.png'));
-    setIcon512(await testIcon('/icons/icon-512.png'));
-    setIconMask192(await testIcon('/icons/icon-maskable-192.png'));
-    setIconMask512(await testIcon('/icons/icon-maskable-512.png'));
+    setIcon192(await testIcon('/icons/icon-192.png', 192, 192));
+    setIcon512(await testIcon('/icons/icon-512.png', 512, 512));
+    setIconMask192(await testIcon('/icons/icon-maskable-192.png', 192, 192));
+    setIconMask512(await testIcon('/icons/icon-maskable-512.png', 512, 512));
+
+    // 8. TWA Digital Asset Links test
+    try {
+      const res = await fetch('/.well-known/assetlinks.json');
+      setAssetLinksStatus(res.status);
+      setAssetLinksMime(res.headers.get('content-type') || '');
+      if (res.ok) {
+        const data = await res.json();
+        setAssetLinksJson(data);
+      } else {
+        setAssetLinksJson(null);
+      }
+    } catch (e: any) {
+      setAssetLinksStatus(0);
+      setAssetLinksMime('Erreur réseau');
+      setAssetLinksJson(null);
+    }
 
     setLoading(false);
   };
@@ -412,7 +460,34 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
               </div>
             </div>
 
-            {/* 5. CHROME PROMPT & STANDALONE */}
+            {/* 5. TWA DIGITAL ASSET LINKS DIAGNOSTIC */}
+            <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${assetLinksStatus === 200 ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
+              <div className="flex items-center justify-between font-bold">
+                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                  <Globe className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Digital Asset Links TWA (/.well-known/assetlinks.json)</span>
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${assetLinksStatus === 200 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                  {assetLinksStatus === 200 ? '🟢 ACCESSIBLE' : '🟠 NON TROUVÉ'}
+                </span>
+              </div>
+              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={assetLinksStatus === 200 ? 'text-emerald-400' : 'text-amber-400'}>{assetLinksStatus || 'N/A'}</strong></p>
+                <p>• Content-Type : <strong className={assetLinksMime.includes('json') ? 'text-emerald-400' : 'text-amber-400'}>{assetLinksMime || 'N/A'}</strong></p>
+                {assetLinksJson && Array.isArray(assetLinksJson) && assetLinksJson.length > 0 ? (
+                  <div className="mt-1 pt-1 border-t border-gray-800 space-y-0.5 text-[10px]">
+                    <p>• Target Package : <span className="text-[#D4AF37] font-bold">{assetLinksJson[0]?.target?.package_name}</span></p>
+                    <p>• Relation : <span className="text-white">{assetLinksJson[0]?.relation?.join(', ')}</span></p>
+                    <p>• SHA-256 Fingerprint : <span className="text-amber-400 font-bold truncate block">{assetLinksJson[0]?.target?.sha256_cert_fingerprints?.[0]}</span></p>
+                    <p className="text-[9px] text-gray-400 italic">Structure TWA prête pour intégration du certificat Android réel.</p>
+                  </div>
+                ) : (
+                  <p className="text-amber-400 text-[10px]">Structure assetlinks.json absente ou mal formatée.</p>
+                )}
+              </div>
+            </div>
+
+            {/* 6. CHROME PROMPT & STANDALONE */}
             <div className={`p-3.5 rounded-2xl bg-[#121212] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">

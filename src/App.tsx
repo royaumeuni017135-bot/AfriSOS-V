@@ -16,6 +16,7 @@ import { ProDashboardView } from './components/Views/ProDashboardView';
 import { WalletView } from './components/Views/WalletView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
+import { ServicesView } from './components/Views/ServicesView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -69,7 +70,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -77,7 +78,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services';
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -464,6 +465,18 @@ function MainAppContent() {
           />
         )}
 
+        
+        {/* Secondary View: Services & Partners */}
+        {secondaryView === 'services' && (
+          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+            <ServicesView
+              onBack={navigateBack}
+              user={user}
+              onOpenWallet={() => changeView('wallet')}
+            />
+          </div>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
           <HomeView
@@ -477,6 +490,7 @@ function MainAppContent() {
             }}
             onOpenCopilot={() => changeView('copilot')}
             onOpenExplore={() => changeView('explore')}
+            onOpenServices={() => changeView('services')}
             onVoteIncident={handleVoteIncident}
             onShareIncident={(incident) => {
               window.history.pushState({ modal: 'share' }, '');

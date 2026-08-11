@@ -1,7 +1,7 @@
 import React from 'react';
 
 export interface AfriSOSLogoProps {
-  variant?: 'full' | 'symbol' | 'compact';
+  variant?: 'full' | 'symbol' | 'compact' | 'icon';
   theme?: 'dark' | 'light';
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showTagline?: boolean;
@@ -21,95 +21,122 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   // Dimension presets
   const sizeMap = {
-    sm: { symbol: 28, text: 'text-sm', tagline: 'text-[9px]' },
-    md: { symbol: 40, text: 'text-lg', tagline: 'text-[10px]' },
-    lg: { symbol: 64, text: 'text-2xl', tagline: 'text-xs' },
+    sm: { symbol: 32, text: 'text-sm', tagline: 'text-[9px]' },
+    md: { symbol: 44, text: 'text-xl', tagline: 'text-[10px]' },
+    lg: { symbol: 68, text: 'text-2xl', tagline: 'text-xs' },
     xl: { symbol: 96, text: 'text-4xl', tagline: 'text-sm' }
   };
 
   const dims = sizeMap[size];
 
-  // SVG Symbol Component
+  // SVG Symbol Graphic - Iconic "A" with Integrated Emergency SOS Signal
   const SymbolGraphic = (
     <svg 
       viewBox="0 0 512 512" 
       width={dims.symbol} 
       height={dims.symbol} 
       className={`shrink-0 ${animated ? 'animate-pulse' : ''}`}
+      aria-label="AfriSOS Symbol A - Signal d'urgence"
+      role="img"
     >
       <defs>
-        <radialGradient id="logoBgGrad" cx="50%" cy="50%" r="50%">
+        <radialGradient id="afrisosBgGrad" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor={isDark ? "#121212" : "#FFFFFF"} />
-          <stop offset="100%" stopColor={isDark ? "#000000" : "#F7F3E9"} />
+          <stop offset="100%" stopColor={isDark ? "#000000" : "#F5F1E6"} />
         </radialGradient>
 
-        <linearGradient id="logoGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFE599" />
-          <stop offset="35%" stopColor="#D4AF37" />
-          <stop offset="75%" stopColor="#AA7C11" />
-          <stop offset="100%" stopColor="#F3C649" />
+        <linearGradient id="afrisosGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFF2BF" />
+          <stop offset="30%" stopColor="#D4AF37" />
+          <stop offset="75%" stopColor="#A88219" />
+          <stop offset="100%" stopColor="#F5D061" />
         </linearGradient>
 
-        <linearGradient id="logoGoldSoftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id="afrisosGoldSoft" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#F5D061" />
-          <stop offset="100%" stopColor="#B8860B" />
+          <stop offset="100%" stopColor="#967114" />
         </linearGradient>
 
-        <radialGradient id="logoPinGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FF3B30" stopOpacity="0.9" />
-          <stop offset="70%" stopColor="#D4AF37" stopOpacity="0.3" />
-          <stop offset="100%" stopColor="#FF3B30" stopOpacity="0" />
+        <radialGradient id="afrisosBeaconGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#D4AF37" stopOpacity="1" />
+          <stop offset="50%" stopColor="#FF3B30" stopOpacity="0.8" />
+          <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* Rounded Container Background */}
-      <rect width="512" height="512" rx="120" fill="url(#logoBgGrad)" />
+      {/* Outer App Container (Only rendered when variant is 'icon' or inside rounded badges) */}
+      {variant === 'icon' && (
+        <rect width="512" height="512" rx="128" fill="url(#afrisosBgGrad)" stroke="url(#afrisosGoldGrad)" strokeWidth="8" />
+      )}
 
-      {/* 1. SIGNAL WAVES */}
-      <path d="M 212 55 A 52 52 0 0 1 300 55" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="6" strokeLinecap="round" />
-      <path d="M 188 38 A 82 82 0 0 1 324 38" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="5" strokeLinecap="round" opacity="0.8" />
-      <path d="M 164 21 A 112 112 0 0 1 348 21" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="4" strokeLinecap="round" opacity="0.5" />
-
-      {/* 2. DYNAMIC ORBIT ARC */}
-      <path d="M 80 230 C 65 330 140 440 256 478 C 372 440 447 330 432 230" fill="none" stroke="url(#logoGoldGrad)" strokeWidth="4" strokeDasharray="10 8" opacity="0.6" />
-
-      {/* 3. SHIELD */}
+      {/* 1. SOS EMERGENCY SIGNAL ARCS (Integrated at Crown of 'A') */}
       <path 
-        d="M 256 80 C 348 80 408 106 408 200 C 408 335 306 428 256 458 C 206 428 104 335 104 200 C 104 106 164 80 256 80 Z" 
+        d="M 186 68 A 80 80 0 0 1 326 68" 
+        fill="none" 
+        stroke="url(#afrisosGoldGrad)" 
+        strokeWidth="10" 
+        strokeLinecap="round" 
+      />
+      <path 
+        d="M 154 44 A 120 120 0 0 1 358 44" 
+        fill="none" 
+        stroke="url(#afrisosGoldGrad)" 
+        strokeWidth="8" 
+        strokeLinecap="round" 
+        opacity="0.8" 
+      />
+      <path 
+        d="M 122 20 A 160 160 0 0 1 390 20" 
+        fill="none" 
+        stroke="url(#afrisosGoldGrad)" 
+        strokeWidth="6" 
+        strokeLinecap="round" 
+        opacity="0.5" 
+      />
+
+      {/* 2. APEX BEACON DIAMOND (Crown Pulse Core) */}
+      <circle cx="256" cy="98" r="24" fill="url(#afrisosBeaconGlow)" opacity="0.6" />
+      <path 
+        d="M 256 78 L 270 98 L 256 118 L 242 98 Z" 
+        fill="url(#afrisosGoldGrad)" 
+      />
+
+      {/* 3. ICONIC LETTER "A" CHEVRON LEGS */}
+      <path 
+        d="M 256 110 L 118 425 L 180 425 L 256 250 L 332 425 L 394 425 Z" 
+        fill="url(#afrisosGoldGrad)" 
+      />
+
+      {/* 4. EMERGENCY CROSSBAR & SHIELD BRIDGE */}
+      <path 
+        d="M 172 315 L 340 315 L 324 355 L 188 355 Z" 
+        fill="url(#afrisosGoldGrad)" 
+      />
+
+      {/* 5. INNER PROTECTION SHIELD CORE */}
+      <path 
+        d="M 256 325 L 292 352 C 292 396 256 422 256 422 C 256 422 220 396 220 352 Z" 
         fill={isDark ? "#121212" : "#FFFFFF"} 
-        stroke="url(#logoGoldGrad)" 
-        strokeWidth="12" 
-        strokeLinejoin="round"
+        stroke="url(#afrisosGoldGrad)" 
+        strokeWidth="4" 
+        strokeLinejoin="round" 
       />
 
-      {/* 4. STYLIZED 'A' */}
-      <path d="M 256 118 L 165 315 L 198 315 L 256 188 L 314 315 L 347 315 Z" fill="url(#logoGoldGrad)" />
-      <path d="M 192 250 L 320 250 L 310 270 L 202 270 Z" fill="url(#logoGoldGrad)" />
-
-      {/* 5. AFRICA CONTINENT SILHOUETTE */}
-      <path 
-        d="M 235 242 C 248 238, 272 236, 288 248 C 298 256, 310 270, 302 285 C 298 295, 285 300, 288 312 C 292 322, 280 340, 270 355 C 264 366, 258 380, 256 392 C 254 380, 248 366, 242 355 C 236 340, 225 330, 218 315 C 210 300, 202 285, 208 272 C 214 258, 224 246, 235 242 Z" 
-        fill="url(#logoGoldSoftGrad)" 
-        opacity="0.95"
-      />
-      <path d="M 310 325 C 313 320, 317 332, 313 342 C 310 345, 308 332, 310 325 Z" fill="url(#logoGoldSoftGrad)" />
-
-      {/* 6. LOCATION PIN & BEACON */}
-      <circle cx="242" cy="285" r="28" fill="url(#logoPinGlow)" />
-      <path d="M 242 268 C 233 268, 225 276, 225 285 C 225 298, 242 314, 242 314 C 242 314, 259 298, 259 285 C 259 276, 251 268, 242 268 Z" fill="#FF3B30" stroke="#FFFFFF" strokeWidth="2" />
-      <circle cx="242" cy="284" r="4.5" fill="#FFFFFF" />
+      {/* 6. CENTRAL ALERT NODE IN SHIELD */}
+      <circle cx="256" cy="365" r="8" fill="#FF3B30" />
+      <circle cx="256" cy="365" r="4" fill="#FFFFFF" />
     </svg>
   );
 
-  if (variant === 'symbol') {
+  if (variant === 'symbol' || variant === 'icon') {
     return <div className={`inline-flex items-center justify-center ${className}`}>{SymbolGraphic}</div>;
   }
 
   if (variant === 'compact') {
     return (
-      <div className={`inline-flex items-center gap-2 ${className}`}>
+      <div className={`inline-flex items-center gap-2.5 ${className}`}>
         {SymbolGraphic}
-        <span className={`font-black tracking-tight font-serif ${dims.text} ${isDark ? 'text-white' : 'text-gray-900'}`}>
+        <span className={`font-black tracking-wider font-serif ${dims.text} ${isDark ? 'text-[#F5F1E6]' : 'text-[#000000]'}`}>
           AFRI<span className="text-[#D4AF37]">SOS</span>
         </span>
       </div>
@@ -118,16 +145,16 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   // Variant "full"
   return (
-    <div className={`flex flex-col items-center text-center gap-2 ${className}`}>
+    <div className={`flex flex-col items-center text-center gap-2.5 ${className}`}>
       {SymbolGraphic}
       
       <div>
-        <h1 className={`font-black tracking-widest font-serif leading-none ${dims.text} ${isDark ? 'text-white' : 'text-gray-900'}`}>
+        <h1 className={`font-black tracking-widest font-serif leading-none ${dims.text} ${isDark ? 'text-[#F5F1E6]' : 'text-[#000000]'}`}>
           AFRI<span className="text-[#D4AF37]">SOS</span>
         </h1>
 
         {showTagline && (
-          <p className={`font-extrabold tracking-widest uppercase mt-1 ${dims.tagline} text-[#D4AF37]`}>
+          <p className={`font-extrabold tracking-widest uppercase mt-1.5 ${dims.tagline} text-[#D4AF37]`}>
             Votre sécurité. Notre communauté.
           </p>
         )}

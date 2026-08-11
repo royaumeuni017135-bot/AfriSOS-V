@@ -1,7 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="100" fill="#0B0F17"/>
-  <path d="M256 60 L420 130 V250 C420 350 340 430 256 460 C172 430 92 350 92 250 V130 Z" fill="#161F30" stroke="#D4AF37" stroke-width="16"/>
-  <circle cx="256" cy="240" r="80" fill="none" stroke="#D4AF37" stroke-width="12" stroke-dasharray="12 8"/>
-  <path d="M256 180 L256 260 M256 300 L256 304" stroke="#F3C649" stroke-width="20" stroke-linecap="round"/>
-  <text x="256" y="400" font-family="Arial, sans-serif" font-weight="900" font-size="42" fill="#D4AF37" text-anchor="middle" letter-spacing="4">AFRISOS</text>
+  <defs>
+    <radialGradient id="afrisosBgGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#121212" />
+      <stop offset="100%" stop-color="#000000" />
+    </radialGradient>
+
+    <linearGradient id="afrisosGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2BF" />
+      <stop offset="30%" stop-color="#D4AF37" />
+      <stop offset="75%" stop-color="#A88219" />
+      <stop offset="100%" stop-color="#F5D061" />
+    </linearGradient>
+
+    <radialGradient id="afrisosBeaconGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="1" />
+      <stop offset="50%" stop-color="#FF3B30" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Container -->
+  <rect width="512" height="512" rx="128" fill="url(#afrisosBgGrad)" stroke="url(#afrisosGoldGrad)" stroke-width="8" />
+
+  <!-- 1. SOS EMERGENCY SIGNAL ARCS -->
+  <path d="M 186 68 A 80 80 0 0 1 326 68" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="10" stroke-linecap="round" />
+  <path d="M 154 44 A 120 120 0 0 1 358 44" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="8" stroke-linecap="round" opacity="0.8" />
+  <path d="M 122 20 A 160 160 0 0 1 390 20" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="6" stroke-linecap="round" opacity="0.5" />
+
+  <!-- 2. APEX BEACON DIAMOND -->
+  <circle cx="256" cy="98" r="24" fill="url(#afrisosBeaconGlow)" opacity="0.6" />
+  <path d="M 256 78 L 270 98 L 256 118 L 242 98 Z" fill="url(#afrisosGoldGrad)" />
+
+  <!-- 3. ICONIC LETTER 'A' CHEVRON LEGS -->
+  <path d="M 256 110 L 118 425 L 180 425 L 256 250 L 332 425 L 394 425 Z" fill="url(#afrisosGoldGrad)" />
+
+  <!-- 4. EMERGENCY CROSSBAR & SHIELD BRIDGE -->
+  <path d="M 172 315 L 340 315 L 324 355 L 188 355 Z" fill="url(#afrisosGoldGrad)" />
+
+  <!-- 5. INNER PROTECTION SHIELD CORE -->
+  <path d="M 256 325 L 292 352 C 292 396 256 422 256 422 C 256 422 220 396 220 352 Z" fill="#121212" stroke="url(#afrisosGoldGrad)" stroke-width="4" stroke-linejoin="round" />
+
+  <!-- 6. CENTRAL ALERT NODE IN SHIELD -->
+  <circle cx="256" cy="365" r="8" fill="#FF3B30" />
+  <circle cx="256" cy="365" r="4" fill="#FFFFFF" />
 </svg>
