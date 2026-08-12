@@ -1,5 +1,6 @@
 import React from 'react';
-import { Briefcase,   
+import { 
+  Briefcase,   
   AlertTriangle, 
   MapPin, 
   ShieldCheck, 
@@ -17,10 +18,13 @@ import { Briefcase,
   Bot,
   PhoneCall,
   ShieldAlert,
-  ChevronRight
+  ChevronRight,
+  Sparkles,
+  Inbox,
+  Crown
  } from 'lucide-react';
-import {  Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
-import {  calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
+import { Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
+import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -30,7 +34,12 @@ interface HomeViewProps {
   onOpenSOS: () => void;
   onOpenCopilot: () => void;
   onOpenExplore: () => void;
+  onOpenTripProtection: () => void;
   onOpenServices?: () => void;
+  onOpenSentinelHub?: () => void;
+  onOpenIntelligence?: () => void;
+  onOpenInbox?: () => void;
+  onOpenFounderDashboard?: () => void;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
 }
@@ -43,7 +52,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenSOS,
   onOpenCopilot,
   onOpenExplore,
+  onOpenTripProtection,
   onOpenServices,
+  onOpenSentinelHub,
+  onOpenIntelligence,
+  onOpenInbox,
+  onOpenFounderDashboard,
   onVoteIncident,
   onShareIncident
 }) => {
@@ -64,7 +78,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
       {/* 1. Header Greeting & User Rank Bar */}
-      <div className="flex items-center justify-between bg-gradient-to-r from-[#121212] via-[#000000] to-[#121212] light:from-white light:to-gray-50 p-4 rounded-2xl border border-gray-800 light:border-gray-200 shadow-md">
+      <div className="flex items-center justify-between bg-[#121215] light:bg-white p-4 rounded-2xl border border-gray-800 light:border-gray-200 shadow-md">
         <div className="flex items-center gap-3">
           <img 
             src={user.avatar} 
@@ -78,7 +92,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <p className="text-xs text-gray-400 light:text-gray-600 flex items-center gap-1.5 mt-0.5">
               <span className="font-semibold text-[#D4AF37]">{user.level}</span>
               <span>•</span>
-              <span className="text-[11px] bg-[#D4AF37]/15 text-[#D4AF37] px-2 py-0.2 rounded-full font-mono font-bold">
+              <span className="text-[11px] bg-white/5 light:bg-gray-100 text-[#D4AF37] px-2 py-0.5 rounded-full font-mono font-bold border border-white/10 light:border-gray-300">
                 {user.trustScore}/100 Confiance
               </span>
             </p>
@@ -88,7 +102,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Quick SOS Trigger */}
         <button
           onClick={onOpenSOS}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-red-600 to-red-700 text-white font-extrabold text-xs shadow-lg shadow-red-600/30 hover:scale-105 active:scale-95 transition-all"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow-md shadow-red-600/30 hover:scale-105 active:scale-95 transition-all"
         >
           <PhoneCall className="w-3.5 h-3.5 animate-pulse" />
           <span>SOS</span>
@@ -102,7 +116,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Que se passe-t-il autour de vous ?
           </h2>
           <span className="text-[11px] text-[#D4AF37] font-semibold flex items-center gap-1">
-            <MapPin className="w-3 h-3" /> {selectedCity.name}
+            <MapPin className="w-3 h-3 text-[#D4AF37]" /> {selectedCity.name}
           </span>
         </div>
         <p className="text-xs text-gray-400 light:text-gray-600 px-1">
@@ -111,15 +125,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* 3. "Avant de sortir" Card (Powered by AfriSOS Intelligence) */}
-      <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1A1A1A] via-[#121212] to-[#1A1A1A] light:from-amber-50 light:to-orange-50 border border-[#D4AF37]/40 light:border-amber-200 shadow-xl relative overflow-hidden">
+      <div className="p-4 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 shadow-xl relative overflow-hidden">
         
         <div className="flex items-start justify-between mb-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase font-bold tracking-widest text-[#D4AF37] light:text-amber-800 font-mono">
-                AVANT DE SORTIR — AFRISOS INTELLIGENCE
+              <span className="text-[10px] uppercase font-bold tracking-widest text-gray-400 light:text-gray-600 font-mono">
+                AVANT DE SORTIR — INTELLIGENCE
               </span>
-              <span className="px-1.5 py-0.2 text-[9px] font-mono font-bold rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
+              <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
                 Score: {generalRisk.score}/100
               </span>
             </div>
@@ -145,7 +159,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Situation Stats & Trend Grid */}
         <div className="grid grid-cols-3 gap-2 my-3">
-          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800/80 light:border-gray-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
             <div>
               <span className="text-sm font-black text-white light:text-gray-900 block leading-none">
@@ -155,7 +169,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800/80 light:border-gray-200 flex items-center gap-2">
             <Car className="w-4 h-4 text-orange-400 shrink-0" />
             <div>
               <span className="text-sm font-black text-white light:text-gray-900 block leading-none">
@@ -165,7 +179,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-gray-800 light:border-amber-100 flex items-center gap-2">
+          <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800/80 light:border-gray-200 flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <div>
               <span className="text-xs font-bold text-[#D4AF37] block leading-none truncate">
@@ -178,8 +192,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Main Explicable Risk Factors */}
         {generalRisk.mainFactors.length > 0 && (
-          <div className="mb-3 p-2 rounded-xl bg-black/30 light:bg-white/60 border border-gray-800/60 light:border-amber-100 text-[11px] text-gray-300 light:text-gray-700 space-y-1">
-            <span className="text-[10px] uppercase font-bold text-[#D4AF37] light:text-amber-800 block">Facteurs explicatifs :</span>
+          <div className="mb-3 p-2 rounded-xl bg-black/30 light:bg-gray-50 border border-gray-800/60 light:border-gray-200 text-[11px] text-gray-300 light:text-gray-700 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#D4AF37] block">Facteurs explicatifs :</span>
             <ul className="list-disc list-inside space-y-0.5 text-[10px]">
               {generalRisk.mainFactors.map((factor, idx) => (
                 <li key={idx}>{factor}</li>
@@ -189,50 +203,248 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
 
         {/* Recommendation Conseil */}
-        <div className="p-2.5 rounded-xl bg-[#D4AF37]/10 light:bg-amber-100/70 border border-[#D4AF37]/30 text-xs font-medium text-gray-200 light:text-gray-800 flex items-center gap-2">
+        <div className="p-2.5 rounded-xl bg-white/5 light:bg-gray-100 border border-white/10 light:border-gray-200 text-xs font-medium text-gray-200 light:text-gray-800 flex items-center gap-2">
           <span className="text-base">💡</span>
           <span><strong>Conseil :</strong> {generalRisk.advice}</span>
         </div>
       </div>
 
-      {/* 4. Quick Action Shortcuts Grid */}
-      <div className="grid grid-cols-4 gap-2">
-        <button
-          onClick={() => onNavigateTab('report')}
-          className="p-3 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#121212] light:bg-amber-100/60 border border-[#D4AF37]/40 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md group"
-        >
-          <PlusCircle className="w-6 h-6 text-[#D4AF37] group-hover:rotate-90 transition-transform" />
-          <span className="text-xs font-bold text-white light:text-gray-900">Signaler</span>
-          <span className="text-[9px] text-gray-400 light:text-gray-600">&lt; 15 secondes</span>
-        </button>
+      {/* 4. Actions & Services AfriSOS (3-Tier Hierarchy) */}
+      <div className="space-y-3.5 pt-1">
+        
+        {/* Section Header */}
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-lg bg-white/5 light:bg-gray-100 text-[#D4AF37] border border-white/10 light:border-gray-200">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm font-extrabold text-white light:text-gray-900 tracking-wide font-serif">
+              Actions & Services AfriSOS
+            </h2>
+          </div>
+          <span className="text-[10px] font-mono text-gray-400 light:text-gray-600 font-semibold uppercase bg-white/5 light:bg-gray-100 px-2 py-0.5 rounded-full border border-white/10 light:border-gray-200">
+            Centre de Commande
+          </span>
+        </div>
 
-        <button
-          onClick={onOpenCopilot}
-          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
-        >
-          <Bot className="w-6 h-6 text-[#D4AF37]" />
-          <span className="text-xs font-bold text-white light:text-gray-900">Copilot IA</span>
-          <span className="text-[9px] text-gray-400 light:text-gray-600">Résumé intelligent</span>
-        </button>
+        {/* PRIORITÉ 1 — Actions Essentielles & Urgence */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Signaler */}
+          <button
+            onClick={() => onNavigateTab('report')}
+            className="p-3.5 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 hover:border-[#D4AF37]/50 flex flex-col items-center text-center gap-2 transition-all hover:scale-[1.02] active:scale-95 shadow-md group relative overflow-hidden"
+          >
+            <div className="p-2.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 group-hover:rotate-90 transition-transform">
+              <PlusCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-xs font-black text-white light:text-gray-900 block leading-tight">
+                Signaler Incident
+              </span>
+              <span className="text-[9px] font-mono text-[#D4AF37]">
+                Rapide &lt; 15 sec
+              </span>
+            </div>
+          </button>
 
-        <button
-          onClick={onOpenExplore}
-          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
-        >
-          <Compass className="w-6 h-6 text-sky-400" />
-          <span className="text-xs font-bold text-white light:text-gray-900">Explorer</span>
-          <span className="text-[9px] text-gray-400 light:text-gray-600">Quartiers & Offres</span>
-        </button>
+          {/* SOS Urgence */}
+          <button
+            onClick={onOpenSOS}
+            className="p-3.5 rounded-2xl bg-gradient-to-br from-red-950/80 via-[#1A0A0A] to-[#121212] light:bg-red-50 border border-red-500/50 flex flex-col items-center text-center gap-2 transition-all hover:scale-[1.02] active:scale-95 shadow-md group relative overflow-hidden"
+          >
+            <div className="p-2.5 rounded-xl bg-red-600/20 text-red-400 border border-red-500/40 group-hover:scale-110 transition-transform">
+              <PhoneCall className="w-5 h-5 animate-pulse" />
+            </div>
+            <div>
+              <span className="text-xs font-black text-white light:text-gray-900 block leading-tight">
+                SOS Urgence
+              </span>
+              <span className="text-[9px] font-mono text-red-400">
+                Alerte & Secours
+              </span>
+            </div>
+          </button>
 
-        <button
-          onClick={onOpenServices}
-          className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-1.5 transition-all hover:scale-105 active:scale-95 shadow-md"
-        >
-          <Briefcase className="w-6 h-6 text-emerald-400" />
-          <span className="text-xs font-bold text-white light:text-gray-900">Services</span>
-          <span className="text-[9px] text-gray-400 light:text-gray-600">Assistance Pro</span>
-        </button>
-  
+          {/* Carte Directe */}
+          <button
+            onClick={() => onNavigateTab('map')}
+            className="p-3.5 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-2 transition-all hover:scale-[1.02] active:scale-95 shadow-md group"
+          >
+            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 group-hover:scale-110 transition-transform">
+              <MapPin className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-xs font-extrabold text-white light:text-gray-900 block leading-tight">
+                Carte Directe
+              </span>
+              <span className="text-[9px] text-gray-400 light:text-gray-600">
+                Alertes carte
+              </span>
+            </div>
+          </button>
+
+          {/* Protection Trajet & Explorer */}
+          <button
+            onClick={onOpenTripProtection}
+            className="p-3.5 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 flex flex-col items-center text-center gap-2 transition-all hover:scale-[1.02] active:scale-95 shadow-md group"
+          >
+            <div className="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 group-hover:scale-110 transition-transform">
+              <Compass className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-xs font-extrabold text-white light:text-gray-900 block leading-tight">
+                Protéger Mon Trajet
+              </span>
+              <span className="text-[9px] text-gray-400 light:text-gray-600 font-mono text-sky-400">
+                Surveillance active
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* PRIORITÉ 2 — Intelligence & Réseau de Sécurité */}
+        <div className="p-3 rounded-2xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-200 space-y-2">
+          <div className="text-[10px] uppercase font-bold tracking-wider text-gray-400 light:text-gray-600 px-1 font-mono flex items-center justify-between">
+            <span>Moteur d'Intelligence & Sécurité</span>
+            <span className="text-[#D4AF37]">4 modules</span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {/* AfriSOS Intelligence */}
+            {onOpenIntelligence && (
+              <button
+                onClick={onOpenIntelligence}
+                className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 flex items-center gap-2.5 text-left transition-all hover:border-[#D4AF37]/60 active:scale-95"
+              >
+                <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                    Intelligence
+                  </span>
+                  <span className="text-[9px] text-gray-400 block truncate">
+                    Corrélation
+                  </span>
+                </div>
+              </button>
+            )}
+
+            {/* Copilot IA */}
+            <button
+              onClick={onOpenCopilot}
+              className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 flex items-center gap-2.5 text-left transition-all hover:border-gray-600 active:scale-95"
+            >
+              <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-400 shrink-0">
+                <Bot className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                  Copilot IA
+                </span>
+                <span className="text-[9px] text-gray-400 block truncate">
+                  Assistant vocal
+                </span>
+              </div>
+            </button>
+
+            {/* Hub Sentinelles */}
+            {onOpenSentinelHub && (
+              <button
+                onClick={onOpenSentinelHub}
+                className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 flex items-center gap-2.5 text-left transition-all hover:border-gray-600 active:scale-95"
+              >
+                <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                    Sentinelles
+                  </span>
+                  <span className="text-[9px] text-gray-400 block truncate">
+                    Missions & Badges
+                  </span>
+                </div>
+              </button>
+            )}
+
+            {/* Alertes Météo & Risques */}
+            <button
+              onClick={() => onNavigateTab('alerts')}
+              className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 flex items-center gap-2.5 text-left transition-all hover:border-gray-600 active:scale-95"
+            >
+              <div className="p-1.5 rounded-lg bg-blue-500/15 text-blue-400 shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                  Risques Météo
+                </span>
+                <span className="text-[9px] text-gray-400 block truncate">
+                  Zones fermées
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* PRIORITÉ 3 — Services & Espace Pro/Fondateur */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {/* Services & Assistance Pro */}
+          {onOpenServices && (
+            <button
+              onClick={onOpenServices}
+              className="p-2.5 rounded-xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 flex items-center gap-2 text-left transition-all hover:border-gray-600 active:scale-95"
+            >
+              <Briefcase className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                  Services Pros
+                </span>
+                <span className="text-[9px] text-gray-400 block truncate">
+                  Dépannage & Santé
+                </span>
+              </div>
+            </button>
+          )}
+
+          {/* Boîte de Réception */}
+          {onOpenInbox && (
+            <button
+              onClick={onOpenInbox}
+              className="p-2.5 rounded-xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 flex items-center gap-2 text-left transition-all hover:border-gray-600 active:scale-95"
+            >
+              <Inbox className="w-4 h-4 text-gray-300 light:text-gray-700 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-gray-900 block truncate">
+                  Boîte de Réception
+                </span>
+                <span className="text-[9px] text-gray-400 block truncate">
+                  Décrets & Alerte
+                </span>
+              </div>
+            </button>
+          )}
+
+          {/* Espace Fondateur / Le Trône (Seulement si Fondateur) */}
+          {onOpenFounderDashboard && (
+            <button
+              onClick={onOpenFounderDashboard}
+              className="p-2.5 rounded-xl bg-[#121215] light:bg-white border border-[#D4AF37]/40 flex items-center gap-2 text-left transition-all hover:border-[#D4AF37] active:scale-95 col-span-2 sm:col-span-1"
+            >
+              <Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <span className="text-xs font-black text-[#D4AF37] block truncate">
+                  Le Trône (Fondateur)
+                </span>
+                <span className="text-[9px] text-gray-400 block truncate">
+                  Administration
+                </span>
+              </div>
+            </button>
+          )}
+        </div>
+
       </div>
 
       {/* 5. Recent Incidents Feed with Verification Actions */}
@@ -262,7 +474,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             return (
               <div
                 key={incident.id}
-                className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow-md space-y-2.5 transition-all hover:border-[#D4AF37]/50"
+                className="p-4 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 shadow-md space-y-2.5 transition-all hover:border-[#D4AF37]/50"
               >
                 {/* Incident Header */}
                 <div className="flex items-start justify-between gap-2">

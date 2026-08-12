@@ -4,20 +4,20 @@
 @variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Design Tokens - Noir & Or Default (Dark) */
-  --afri-black: #000000;
-  --afri-bg: #000000;
-  --afri-surface: #121212;
-  --afri-surface-elevated: #1A1A1A;
+  /* Design Tokens - Noir Profond, Ivoire & Accent Or Refiné */
+  --afri-black: #08080A;
+  --afri-bg: #08080A;
+  --afri-surface: #121215;
+  --afri-surface-elevated: #18181C;
   --afri-gold: #D4AF37;
   --afri-gold-bright: #E6C75A;
-  --afri-gold-premium: #E6C75A;
-  --afri-gold-soft: #B8962E;
+  --afri-gold-premium: #D4AF37;
+  --afri-gold-soft: rgba(212, 175, 55, 0.12);
   --afri-text: #F5F1E6;
-  --afri-text-secondary: #B8B3A5;
-  --afri-border: rgba(212, 175, 55, 0.22);
-  --afri-success: #18A558;
-  --afri-warning: #F5A623;
+  --afri-text-secondary: #A19E95;
+  --afri-border: rgba(255, 255, 255, 0.08);
+  --afri-success: #10B981;
+  --afri-warning: #F59E0B;
   --afri-danger: #EF4444;
 
   --bg: var(--afri-bg);
@@ -26,7 +26,7 @@
   --card-border: var(--afri-border);
   --gold: var(--afri-gold);
   --gold-bright: var(--afri-gold-bright);
-  --gold-muted: rgba(212, 175, 55, 0.2);
+  --gold-muted: rgba(212, 175, 55, 0.12);
   --accent-red: var(--afri-danger);
   --accent-green: var(--afri-success);
   --accent-orange: var(--afri-warning);
@@ -35,19 +35,19 @@
 }
 
 .dark {
-  --afri-black: #000000;
-  --afri-bg: #000000;
-  --afri-surface: #121212;
-  --afri-surface-elevated: #1A1A1A;
+  --afri-black: #08080A;
+  --afri-bg: #08080A;
+  --afri-surface: #121215;
+  --afri-surface-elevated: #18181C;
   --afri-gold: #D4AF37;
   --afri-gold-bright: #E6C75A;
-  --afri-gold-premium: #E6C75A;
-  --afri-gold-soft: #B8962E;
+  --afri-gold-premium: #D4AF37;
+  --afri-gold-soft: rgba(212, 175, 55, 0.12);
   --afri-text: #F5F1E6;
-  --afri-text-secondary: #B8B3A5;
-  --afri-border: rgba(212, 175, 55, 0.22);
-  --afri-success: #18A558;
-  --afri-warning: #F5A623;
+  --afri-text-secondary: #A19E95;
+  --afri-border: rgba(255, 255, 255, 0.08);
+  --afri-success: #10B981;
+  --afri-warning: #F59E0B;
   --afri-danger: #EF4444;
 
   --bg: var(--afri-bg);
@@ -56,27 +56,27 @@
   --card-border: var(--afri-border);
   --gold: var(--afri-gold);
   --gold-bright: var(--afri-gold-bright);
-  --gold-muted: rgba(212, 175, 55, 0.2);
+  --gold-muted: rgba(212, 175, 55, 0.12);
   --text-primary: var(--afri-text);
   --text-secondary: var(--afri-text-secondary);
 }
 
 .light {
   /* Design Tokens - ☀️ Ivoire Clair Officiel AfriSOS */
-  --afri-black: #EDE7DA;
-  --afri-bg: #F5F1E6;
+  --afri-black: #EFECE3;
+  --afri-bg: #F7F4EC;
   --afri-surface: #FFFFFF;
-  --afri-surface-elevated: #EDE7DA;
-  --afri-gold: #D4AF37;
-  --afri-gold-bright: #E6C75A;
-  --afri-gold-premium: #D4AF37;
-  --afri-gold-soft: #B8962E;
-  --afri-text: #2D2821;
-  --afri-text-secondary: #756F66;
-  --afri-border: #D8D0C2;
-  --afri-success: #15803D;
+  --afri-surface-elevated: #EFECE3;
+  --afri-gold: #B88D20;
+  --afri-gold-bright: #C29829;
+  --afri-gold-premium: #B88D20;
+  --afri-gold-soft: rgba(184, 141, 32, 0.1);
+  --afri-text: #1C1917;
+  --afri-text-secondary: #78716C;
+  --afri-border: #E7E5E4;
+  --afri-success: #16A34A;
   --afri-warning: #D97706;
-  --afri-danger: #EF4444;
+  --afri-danger: #DC2626;
 
   --bg: var(--afri-bg);
   --surface: var(--afri-surface);
@@ -84,12 +84,55 @@
   --card-border: var(--afri-border);
   --gold: var(--afri-gold);
   --gold-bright: var(--afri-gold-bright);
-  --gold-muted: rgba(212, 175, 55, 0.15);
+  --gold-muted: rgba(184, 141, 32, 0.1);
   --accent-red: var(--afri-danger);
   --accent-green: var(--afri-success);
   --accent-orange: var(--afri-warning);
   --text-primary: var(--afri-text);
   --text-secondary: var(--afri-text-secondary);
+}
+
+/* Comprehensive Light Theme Enforcement (Zero Black) */
+.light body {
+  background-color: #F7F4EC !important;
+  color: #1C1917 !important;
+}
+
+.light .bg-\[\#08080A\],
+.light .bg-\[\#121212\],
+.light .bg-\[\#121215\],
+.light .bg-black,
+.light [class*="bg-black/"],
+.light .bg-gray-900,
+.light .bg-gray-950 {
+  background-color: #FFFFFF !important;
+  color: #1C1917 !important;
+}
+
+.light .bg-\[\#18181C\],
+.light .bg-gray-800 {
+  background-color: #F4F1E8 !important;
+  color: #1C1917 !important;
+}
+
+.light .border-gray-800,
+.light .border-gray-700,
+.light .border-gray-900 {
+  border-color: #E7E5E4 !important;
+}
+
+.light .text-white {
+  color: #1C1917 !important;
+}
+
+.light .text-gray-300,
+.light .text-gray-400,
+.light .text-gray-500 {
+  color: #78716C !important;
+}
+
+.light .fixed.inset-0[class*="bg-black"] {
+  background-color: rgba(28, 25, 23, 0.4) !important;
 }
 
 body {
@@ -115,8 +158,11 @@ body {
   background: var(--bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--gold-bright);
+  background: #27272A;
   border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gold);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -131,21 +177,21 @@ body {
 .luxury-card {
   background: var(--card);
   border: 1px solid var(--card-border);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.4), 0 0 15px -5px rgba(212, 175, 55, 0.15);
-  border-radius: 24px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  border-radius: 20px;
 }
 
 .light .luxury-card {
   background: #FFFFFF;
-  border: 1px solid rgba(176, 141, 32, 0.25);
-  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.05), 0 0 10px rgba(176, 141, 32, 0.05);
-  border-radius: 24px;
+  border: 1px solid #E7E5E4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  border-radius: 20px;
 }
 
 .luxury-glow-gold {
-  box-shadow: 0 0 20px rgba(212, 175, 55, 0.35);
+  box-shadow: 0 0 15px rgba(212, 175, 55, 0.2);
 }
 
 .luxury-glow-red {
-  box-shadow: 0 0 20px rgba(214, 69, 69, 0.45);
+  box-shadow: 0 0 15px rgba(239, 68, 68, 0.3);
 }

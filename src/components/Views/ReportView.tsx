@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   AlertTriangle, 
   MapPin, 
@@ -8,7 +8,16 @@ import {
   Navigation,
   CheckCircle2,
   Award,
-  Upload
+  Upload,
+  Mic,
+  Square,
+  Volume2,
+  Trash2,
+  WifiOff,
+  Check,
+  Edit3,
+  ShieldCheck,
+  Info
 } from 'lucide-react';
 import { IncidentType, CityPreset } from '../../types';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
@@ -51,6 +60,139 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastReportResult, setLastReportResult] = useState<AddIncidentResult | null>(null);
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+
+  // Confirmation Summary Modal state
+  const [showConfirmationModal, setShowConfirmationModal] = useState(false);
+
+  // Voice Speech Recognition State
+  const [isListening, setIsListening] = useState(false);
+  const [transcriptDraft, setTranscriptDraft] = useState('');
+  const [showTranscriptReview, setShowTranscriptReview] = useState(false);
+
+  // Audio recording state (fallback / raw audio)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<any>(null);
+
+  // AfriSOS Intelligence AI suggestion state
+  const [aiAnalysis, setAiAnalysis] = useState<{
+    suggestedType: IncidentType;
+    suggestedSeverity: 'faible' | 'modere' | 'eleve' | 'critique';
+    confidence: number;
+    explanation: string;
+  } | null>(null);
+  const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  // Web Speech API Voice Transcription
+  const startSpeechRecognition = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('La reconnaissance vocale native n\'est pas supportée par ce navigateur. Utilisez l\'enregistrement audio classique.');
+      startVoiceRecording();
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'fr-FR';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      setIsListening(true);
+
+      recognition.onresult = (event: any) => {
+        const current = event.resultIndex;
+        const text = event.results[current][0].transcript;
+        setTranscriptDraft(text);
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('Speech recognition error:', event.error);
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        if (transcriptDraft.trim()) {
+          setShowTranscriptReview(true);
+        }
+      };
+
+      recognition.start();
+    } catch (e) {
+      console.error('Speech recognition exception:', e);
+      setIsListening(false);
+      startVoiceRecording();
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const url = URL.createObjectURL(audioBlob);
+        setAudioUrl(url);
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds(prev => {
+          if (prev >= 30) {
+            stopVoiceRecording();
+            return 30;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+    } catch (err) {
+      alert('Impossible d\'accéder au microphone.');
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+  };
+
+  const discardVoiceRecording = () => {
+    setAudioUrl(null);
+    setRecordingSeconds(0);
+  };
 
   const handleAddTag = (tag: string) => {
     if (description.includes(tag)) return;
@@ -72,9 +214,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         setIsLocating(false);
       },
       (err) => {
-        console.warn('GPS location failed or denied, falling back to city preset:', err);
+        console.warn('GPS location failed or denied:', err);
         setIsLocating(false);
-        // Fallback to city default coordinates
         setGpsLocation({
           lat: selectedCity.lat + (Math.random() * 0.01 - 0.005),
           lng: selectedCity.lng + (Math.random() * 0.01 - 0.005)
@@ -87,6 +228,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > 8 * 1024 * 1024) {
+        alert('L\'image est trop volumineuse (max 8 Mo). Veuillez choisir une image plus légère.');
+        return;
+      }
       const reader = new FileReader();
       reader.onloadend = () => {
         setMediaPreview(reader.result as string);
@@ -95,12 +240,53 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // AfriSOS Intelligence Analysis Simulation
+  const handleRunAiAnalysis = () => {
+    setIsAnalyzingAi(true);
+    setTimeout(() => {
+      const lower = description.toLowerCase();
+      let suggestedType: IncidentType = type;
+      let suggestedSeverity: 'faible' | 'modere' | 'eleve' | 'critique' = severity;
+
+      if (lower.includes('eau') || lower.includes('inond') || lower.includes('pluie')) {
+        suggestedType = 'inondation';
+        suggestedSeverity = 'eleve';
+      } else if (lower.includes('feu') || lower.includes('fumée') || lower.includes('incendie')) {
+        suggestedType = 'incendie';
+        suggestedSeverity = 'critique';
+      } else if (lower.includes('accident') || lower.includes('collision') || lower.includes('voiture')) {
+        suggestedType = 'accident';
+        suggestedSeverity = 'critique';
+      } else if (lower.includes('bloqué') || lower.includes('barrage') || lower.includes('route')) {
+        suggestedType = 'route_bloquee';
+        suggestedSeverity = 'modere';
+      }
+
+      setAiAnalysis({
+        suggestedType,
+        suggestedSeverity,
+        confidence: 91,
+        explanation: `Analyse contextuelle AfriSOS Intelligence : Le texte décrit un incident de type ${suggestedType} avec un niveau de criticité évalué à ${suggestedSeverity}. Cohérence validée à 91%.`
+      });
+      setIsAnalyzingAi(false);
+    }, 600);
+  };
+
+  const handlePreSubmitCheck = (e: React.FormEvent) => {
     e.preventDefault();
     if (isGuest) {
       triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
       return;
     }
+    if (!description.trim() && !mediaPreview && !audioUrl) {
+      alert('Veuillez fournir au moins une description textuelle, vocale ou une photo.');
+      return;
+    }
+    setShowConfirmationModal(true);
+  };
+
+  const executeFinalSubmit = () => {
+    setShowConfirmationModal(false);
     setIsSubmitting(true);
 
     setTimeout(() => {
@@ -125,29 +311,107 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       setIsSubmitting(false);
       setLastReportResult(result);
-    }, 500);
+    }, 600);
   };
 
   return (
-    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200 max-w-2xl mx-auto px-1 sm:px-2">
       
-      {/* Top Banner fast report timer badge */}
+      {/* Top Banner fast report */}
       <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37]" />
           <div>
-            <h1 className="text-sm font-extrabold text-white">Signalement Express</h1>
-            <p className="text-[11px] text-gray-300">Alerte publiée en moins de 15s sur le réseau</p>
+            <h1 className="text-sm font-extrabold text-white">Signalement Voix & Photo</h1>
+            <p className="text-[11px] text-gray-300">Alimentation directe carte & AfriSOS Intelligence</p>
           </div>
         </div>
-        <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-[#D4AF37] text-black">
-          ⚡ RAPIDE
-        </span>
+
+        {isOffline ? (
+          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+            <WifiOff className="w-3 h-3" /> HORS LIGNE (File d'attente)
+          </span>
+        ) : (
+          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-[#D4AF37] text-black">
+            ⚡ TEMPS RÉEL
+          </span>
+        )}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handlePreSubmitCheck} className="space-y-4">
         
-        {/* Step 1: Type Selection Grid */}
+        {/* Step 1: Voice or Photo Quick Action Bar */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={startSpeechRecognition}
+            disabled={isListening}
+            className={`p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-extrabold transition-all shadow-md active:scale-95 ${
+              isListening 
+                ? 'bg-red-600 text-white border-red-400 animate-pulse' 
+                : 'bg-red-500/15 text-red-300 border-red-500/40 hover:bg-red-500/25'
+            }`}
+          >
+            <Mic className="w-4 h-4" />
+            <span>{isListening ? 'Écoute en cours...' : '🎙️ Décrire par la voix'}</span>
+          </button>
+
+          <label className="p-3 rounded-2xl border bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 flex items-center justify-center gap-2 text-xs font-extrabold transition-all cursor-pointer shadow-md active:scale-95">
+            <Camera className="w-4 h-4" />
+            <span>📷 Photo / Galerie</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {/* TRANSCRIPTION REVIEW MODAL */}
+        {showTranscriptReview && (
+          <div className="p-4 rounded-2xl bg-[#1A1A1E] border border-sky-500/60 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-sky-400 uppercase font-mono flex items-center gap-1.5">
+                <Mic className="w-4 h-4" /> Description Vocale Détectée
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowTranscriptReview(false)}
+                className="text-xs text-gray-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-white bg-black/50 p-3 rounded-xl italic border border-gray-800">
+              "{transcriptDraft}"
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDescription(transcriptDraft);
+                  setShowTranscriptReview(false);
+                  setTranscriptDraft('');
+                }}
+                className="flex-1 py-2 rounded-xl bg-sky-500 text-black font-bold text-xs flex items-center justify-center gap-1.5 shadow"
+              >
+                <Check className="w-3.5 h-3.5" /> Confirmer la transcription
+              </button>
+              <button
+                type="button"
+                onClick={() => startSpeechRecognition()}
+                className="py-2 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700"
+              >
+                Réessayer
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Type Selection Grid */}
         <div className="space-y-2">
           <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
             1. Type d'incident <span className="text-red-400">*</span>
@@ -171,7 +435,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         </div>
 
-        {/* Step 2: Location with GPS */}
+        {/* Step 3: Location with GPS */}
         <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -216,7 +480,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         </div>
 
-        {/* Step 3: Severity Level */}
+        {/* Step 4: Severity Level */}
         <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
           <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
             3. Niveau de gravité
@@ -243,11 +507,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         </div>
 
-        {/* Step 4: Quick Tags & Description */}
+        {/* Step 5: Description & AfriSOS Intelligence Assistant */}
         <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
-          <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
-            4. Précisions rapides (Tags au choix)
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
+              4. Description & Analyse IA
+            </label>
+
+            <button
+              type="button"
+              onClick={handleRunAiAnalysis}
+              disabled={isAnalyzingAi || !description.trim()}
+              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
+            </button>
+          </div>
 
           <div className="flex flex-wrap gap-1.5 mb-2">
             {PRESET_TAGS.map((tag) => (
@@ -263,50 +539,59 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
 
           <textarea
-            rows={2}
-            placeholder="Description rapide de la situation..."
+            rows={3}
+            placeholder="Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
           />
-        </div>
 
-        {/* Step 5: Photo / Media Attachment */}
-        <div className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Camera className="w-5 h-5 text-[#D4AF37]" />
-              <div>
-                <span className="text-xs font-bold text-white block">Preuve Visuelle (Optionnelle)</span>
-                <span className="text-[10px] text-gray-400">+10 XP bonus si vous joignez une photo</span>
+          {aiAnalysis && (
+            <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-500/40 text-xs space-y-1">
+              <div className="flex items-center justify-between text-sky-300 font-bold font-mono">
+                <span className="flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" /> Suggestion AfriSOS Intelligence
+                </span>
+                <span>Cohérence: {aiAnalysis.confidence}%</span>
               </div>
-            </div>
-
-            <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black text-xs font-bold hover:bg-[#F3C649] transition-all flex items-center gap-1">
-              <Upload className="w-3.5 h-3.5" />
-              <span>{mediaPreview ? 'Changer' : 'Prendre/Joindre'}</span>
-              <input
-                type="file"
-                accept="image/*,video/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          {mediaPreview && (
-            <div className="relative rounded-xl overflow-hidden border border-[#D4AF37]/50 max-h-36 bg-black">
-              <img src={mediaPreview} alt="Preuve" className="w-full h-36 object-cover" />
-              <button
-                type="button"
-                onClick={() => setMediaPreview(null)}
-                className="absolute top-2 right-2 bg-black/80 text-white rounded-full p-1 text-[10px]"
-              >
-                ✕ Retirer
-              </button>
+              <p className="text-gray-300 text-[11px]">{aiAnalysis.explanation}</p>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setType(aiAnalysis.suggestedType);
+                    setSeverity(aiAnalysis.suggestedSeverity);
+                    setAiAnalysis(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-sky-500 text-black font-bold text-[10px]"
+                >
+                  Appliquer la suggestion IA
+                </button>
+              </div>
             </div>
           )}
         </div>
+
+        {/* Step 6: Photo Preview */}
+        {mediaPreview && (
+          <div className="p-3.5 rounded-2xl bg-[#121212] border border-[#D4AF37]/50 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-[#D4AF37]" /> Photo jointe (Preuve visuelle)
+              </span>
+              <button
+                type="button"
+                onClick={() => setMediaPreview(null)}
+                className="text-xs text-red-400 hover:text-red-300 font-bold"
+              >
+                Supprimer
+              </button>
+            </div>
+            <div className="relative rounded-xl overflow-hidden border border-gray-800 max-h-40 bg-black">
+              <img src={mediaPreview} alt="Aperçu" className="w-full h-40 object-cover" />
+            </div>
+          </div>
+        )}
 
         {/* Submit Button */}
         <button
@@ -315,29 +600,103 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           className="w-full py-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black font-extrabold text-sm shadow-xl shadow-[#D4AF37]/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
         >
           {isSubmitting ? (
-            <span className="animate-spin text-black font-bold">⏳ Enregistrement...</span>
+            <span className="animate-spin text-black font-bold">⏳ Publication en cours...</span>
           ) : (
             <>
               <Send className="w-4 h-4" />
-              <span>Publier le signalement (+{mediaPreview ? '30' : '20'} XP)</span>
+              <span>Vérifier et Publier le Signalement (+{(mediaPreview ? 10 : 0) + 20} XP)</span>
             </>
           )}
         </button>
 
       </form>
 
+      {/* CONFIRMATION SUMMARY MODAL (Section 9) */}
+      {showConfirmationModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
+          <div className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
+
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+                <span className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37]">
+                  📢 Résumé du Signalement
+                </span>
+              </div>
+              <button
+                onClick={() => setShowConfirmationModal(false)}
+                className="p-1 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-2.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Type :</span>
+                <span className="font-extrabold text-white capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Gravité :</span>
+                <span className={`font-extrabold uppercase ${
+                  severity === 'critique' ? 'text-red-400' :
+                  severity === 'eleve' ? 'text-orange-400' :
+                  severity === 'modere' ? 'text-amber-400' : 'text-emerald-400'
+                }`}>{severity}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Lieu :</span>
+                <span className="font-extrabold text-white">{addressName || district}, {selectedCity.name}</span>
+              </div>
+              <div>
+                <span className="text-gray-400 block mb-1">Description :</span>
+                <p className="italic text-gray-200 bg-gray-900/80 p-2 rounded-xl">"{description || 'Signalement rapide'}"</p>
+              </div>
+              {mediaPreview && (
+                <div className="flex items-center gap-2 text-emerald-400 font-bold">
+                  <Camera className="w-3.5 h-3.5" /> <span>Photo jointe incluse</span>
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300">
+              ⚠️ Statut après envoi : <strong>🟡 En attente de vérification</strong> (soumis à la modération communautaire).
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowConfirmationModal(false)}
+                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700"
+              >
+                Annuler
+              </button>
+
+              <button
+                type="button"
+                onClick={executeFinalSubmit}
+                className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] shadow-lg"
+              >
+                Confirmer & Envoyer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Success XP Modal */}
       {lastReportResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
           <div className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>
 
             <div>
-              <h2 className="text-lg font-black text-white font-serif">Signalement Publié !</h2>
+              <h2 className="text-lg font-black text-white font-serif">Signalement Transmis !</h2>
               <p className="text-xs text-gray-300 mt-1">
-                Merci Sentinelle ! Votre alerte est désormais visible sur la carte.
+                🟡 En attente de vérification par la communauté et le modérateur.
               </p>
             </div>
 
@@ -346,11 +705,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               {lastReportResult.hasLeveledUp && (
                 <span className="block text-emerald-400 font-extrabold flex items-center justify-center gap-1">
                   <Award className="w-4 h-4" /> Passé au niveau {lastReportResult.newLevel} !
-                </span>
-              )}
-              {lastReportResult.unlockedBadges.length > 0 && (
-                <span className="block text-amber-300 font-semibold">
-                  🎖️ Nouveau Badge : {lastReportResult.unlockedBadges.join(', ')}
                 </span>
               )}
             </div>
@@ -362,7 +716,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               }}
               className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649]"
             >
-              Voir sur l'Accueil
+              Retour à l'Accueil & Carte
             </button>
           </div>
         </div>

@@ -52,11 +52,11 @@ export const Header: React.FC<HeaderProps> = ({
   const [showCityMenu, setShowCityMenu] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#000000]/90 dark:bg-[#000000]/95 light:bg-[#F5F1E6]/90 border-b border-[#D4AF37]/20 light:border-[#D4AF37]/30 px-3 py-2.5 transition-colors">
-      <div className="flex items-center justify-between w-full max-w-lg mx-auto">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#08080A]/95 light:bg-[#F7F4EC]/95 border-b border-gray-800/80 light:border-gray-200 px-3 py-2.5 transition-colors">
+      <div className="flex items-center justify-between w-full max-w-lg mx-auto gap-2">
         
-        {/* Brand Logo & Version */}
-        <div className="flex items-center gap-2">
+        {/* Brand Logo & City Selector */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <AfriSOSLogo 
             variant="symbol" 
             theme={theme === 'light' ? 'light' : 'dark'} 
@@ -64,12 +64,12 @@ export const Header: React.FC<HeaderProps> = ({
             animated={false} 
           />
 
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-black text-base tracking-wider text-white dark:text-white light:text-gray-900 font-serif">
+              <span className="font-black text-base tracking-wider text-white light:text-gray-900 font-serif">
                 AFRI<span className="text-[#D4AF37]">SOS</span>
               </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] font-semibold border border-[#D4AF37]/30">
+              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-gray-700 font-semibold border border-white/10 light:border-gray-300 shrink-0">
                 v1.0
               </span>
             </div>
@@ -78,11 +78,11 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowCityMenu(!showCityMenu)}
-                className="flex items-center gap-1 text-[11px] font-medium text-gray-300 dark:text-gray-300 light:text-gray-700 hover:text-[#D4AF37] transition-colors"
+                className="flex items-center gap-1 text-[11px] font-medium text-gray-300 light:text-gray-700 hover:text-white light:hover:text-black transition-colors truncate"
               >
-                <MapPin className="w-3 h-3 text-[#D4AF37]" />
-                <span>{selectedCity.flag} {selectedCity.name}</span>
-                <ChevronDown className="w-3 h-3 opacity-60" />
+                <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                <span className="truncate">{selectedCity.flag} {selectedCity.name}</span>
+                <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
               </button>
 
               {/* City Dropdown Menu */}
@@ -92,8 +92,8 @@ export const Header: React.FC<HeaderProps> = ({
                     className="fixed inset-0 z-40" 
                     onClick={() => setShowCityMenu(false)} 
                   />
-                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#121212] light:bg-white border border-[#D4AF37]/30 light:border-gray-200 shadow-xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
-                    <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-gray-400 border-b border-gray-800 light:border-gray-100">
+                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 shadow-2xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                    <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-gray-400 light:text-gray-500 border-b border-gray-800 light:border-gray-100">
                       Changer de ville
                     </div>
                     {CITY_PRESETS.map((city) => (
@@ -106,7 +106,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className={`w-full flex items-center justify-between px-3 py-2 text-xs text-left transition-colors ${
                           selectedCity.id === city.id
                             ? 'bg-[#D4AF37]/15 text-[#D4AF37] font-bold'
-                            : 'text-gray-200 light:text-gray-800 hover:bg-gray-800/50 light:hover:bg-gray-100'
+                            : 'text-gray-200 light:text-gray-800 hover:bg-white/5 light:hover:bg-gray-100'
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -123,72 +123,30 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Quick Action Icons */}
-        <div className="flex items-center gap-1">
-          {/* PWA Install Button if prompt available */}
+        {/* Clean, Android-First Right Actions (Inbox & Settings) */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* PWA Install Pill (Compact) */}
           {deferredPrompt && (
             <button
               onClick={onInstallPwa}
-              className="flex items-center gap-1 text-[10px] font-bold px-2 py-1.5 rounded-lg bg-[#D4AF37] text-black hover:bg-[#F3C649] transition-all shadow-sm active:scale-95"
+              className="flex items-center gap-1 text-[10px] font-bold px-2 py-1.5 rounded-xl bg-gray-800 light:bg-gray-200 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm active:scale-95 shrink-0 border border-gray-700 light:border-gray-300"
               title="Installer l'application PWA"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Installer</span>
+              <span className="hidden sm:inline">PWA</span>
             </button>
           )}
-
-          {/* Founder Dashboard Link - Visible only when logged in as founder */}
-          {onOpenFounderDashboard && (
-            <button
-              onClick={onOpenFounderDashboard}
-              className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
-              title="Tableau de bord Fondateur"
-            >
-              <Crown className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Sentinel Hub Link */}
-          {onOpenSentinelHub && (
-            <button
-              onClick={onOpenSentinelHub}
-              className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
-              title="Hub Officiel des Sentinelles"
-            >
-              <ShieldCheck className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Intelligence Engine Link */}
-          {onOpenIntelligence && (
-            <button
-              onClick={onOpenIntelligence}
-              className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-colors relative"
-              title="AfriSOS Intelligence — Situations & Corrélation"
-            >
-              <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-            </button>
-          )}
-
-          {/* Copilot Assistant Link */}
-          <button
-            onClick={onOpenCopilot}
-            className="p-2 rounded-xl bg-gray-800/60 light:bg-gray-200/80 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors relative"
-            title="AfriSOS Copilot IA"
-          >
-            <Bot className="w-4 h-4 text-[#D4AF37]" />
-            <Sparkles className="w-2.5 h-2.5 text-[#F3C649] absolute top-1 right-1" />
-          </button>
 
           {/* Inbox Link */}
           <button
             onClick={onOpenInbox}
-            className="p-2 rounded-xl bg-gray-800/60 light:bg-gray-200/80 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors relative"
-            title="Boîte de réception"
+            className="p-2 rounded-xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-colors relative active:scale-95 shrink-0"
+            title="Boîte de réception & Décrets"
+            aria-label="Boîte de réception"
           >
-            <Inbox className="w-4 h-4" />
+            <Inbox className="w-4.5 h-4.5 text-gray-300 light:text-gray-700 hover:text-[#D4AF37]" />
             {unreadNotifsCount > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white">
+              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm">
                 {unreadNotifsCount}
               </span>
             )}
@@ -197,10 +155,11 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Settings Button */}
           <button
             onClick={onOpenSettings}
-            className="p-2 rounded-xl bg-gray-800/60 light:bg-gray-200/80 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
+            className="p-2 rounded-xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:border-[#D4AF37]/50 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center"
             title="Paramètres & Configuration"
+            aria-label="Paramètres"
           >
-            <Settings className="w-4 h-4 text-[#D4AF37]" />
+            <Settings className="w-4.5 h-4.5" />
           </button>
         </div>
 

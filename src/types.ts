@@ -10,7 +10,7 @@ export type IncidentType =
   | 'danger'
   | 'autre';
 
-export type ConfidenceStatus = 'confirme' | 'en_verification' | 'peu_fiable';
+export type ConfidenceStatus = 'confirme' | 'en_verification' | 'peu_fiable' | 'probable' | 'resolu' | 'rejete';
 
 export type SentinelleLevel = 
   | 'Nouveau'
@@ -156,6 +156,59 @@ export interface Badge {
   category: 'reporter' | 'community' | 'guardian' | 'special' | 'founder';
 }
 
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  relation: string; // e.g., 'Maman', 'Papa', 'Conjoint(e)', 'Frère/Sœur', 'Proche'
+  phone: string;
+  whatsappEnabled?: boolean;
+}
+
+export type SOSStatus = 
+  | 'PREPARING'      // Countdown / hold activation
+  | 'ACTIVE'         // SOS triggered & active locally
+  | 'TRANSMITTING'   // Attempting network transmission
+  | 'RECEIVED'       // Confirmed synced to cloud/server
+  | 'QUEUED_OFFLINE' // Saved locally awaiting network connection
+  | 'FAILED'         // Transmission error
+  | 'RESOLVED'       // Closed safely by user or admin
+  | 'CANCELLED';     // Cancelled during preparation countdown
+
+export type SOSEmergencyType = 'GENERIC' | 'MEDICAL' | 'SECURITY' | 'FIRE' | 'ACCIDENT';
+
+export interface SOSAlertData {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  userLevel?: string;
+  userPhone?: string;
+  city: string;
+  location?: {
+    lat: number;
+    lng: number;
+    accuracy?: number; // meters e.g. ±12m
+    addressName?: string;
+  };
+  locationAvailable: boolean;
+  timestamp: string; // ISO string
+  batteryLevel?: number | null; // 0 - 100
+  batteryCharging?: boolean | null;
+  batteryAvailable: boolean;
+  networkStatus: 'online' | 'offline';
+  destinationRoute?: string | null;
+  emergencyType: SOSEmergencyType;
+  status: SOSStatus;
+  customNote?: string;
+  emergencyContactsNotified: string[]; // list of contact IDs
+  syncedToCloud: boolean;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  resolutionNote?: string;
+}
+
 export interface SentinelleUser {
   id: string;
   name: string;
@@ -180,6 +233,7 @@ export interface SentinelleUser {
   sentinelRankTitle?: SentinelRankTitle;
   sentinelStatus?: SentinelStatus;
   founderBadgeGranted?: boolean;
+  emergencyContacts?: EmergencyContact[];
 }
 
 export interface SentinelProfile {
@@ -303,6 +357,7 @@ export interface NotificationItem {
   expiresAt?: string;
   status?: 'UNREAD' | 'READ' | 'EXPIRED' | 'ARCHIVED';
   deepLink?: string;
+  targetCity?: string;
   metadata?: Record<string, any>;
 }
 
@@ -724,4 +779,60 @@ export interface MatchingResult {
   fallbackTriggered: boolean;
   explanation: string;
 }
+
+// --- Protected Trip ("PROTECTION DU TRAJET") Types ---
+export interface GeographicPoint {
+  id?: string;
+  name: string;
+  city: string;
+  district?: string;
+  lat: number;
+  lng: number;
+  isGpsPosition?: boolean;
+}
+
+export type ProtectedTripStatus = 'INACTIVE' | 'PROTECTED' | 'WARNING' | 'ALERT' | 'ARRIVED' | 'CANCELLED';
+
+export interface RouteImpact {
+  incidentId: string;
+  incidentType: IncidentType;
+  title: string;
+  locationName: string;
+  distanceKmToRoute: number;
+  severity: 'faible' | 'modere' | 'eleve' | 'critique';
+  estimatedDelayMinutes: number;
+  level: 'info' | 'attention' | 'important' | 'critique';
+  recommendation: string;
+  alternativeAvailable?: boolean;
+  alternativeRouteName?: string;
+  alternativeDelayAddMinutes?: number;
+  detectedAt: string;
+}
+
+export interface ProtectedTrip {
+  id: string;
+  userId?: string;
+  origin: GeographicPoint;
+  destination: GeographicPoint;
+  status: ProtectedTripStatus;
+  startedAt: string; // ISO string
+  updatedAt: string;
+  endedAt?: string;
+  distanceKm: number;
+  estimatedMinutes: number;
+  activeImpacts: RouteImpact[];
+  waypoints?: GeographicPoint[];
+  alternativeRoute?: {
+    id: string;
+    name: string;
+    distanceKm: number;
+    estimatedMinutes: number;
+    delayDifferenceMinutes: number;
+    waypoints: GeographicPoint[];
+    description: string;
+  } | null;
+  mode: 'NORMAL' | 'DRIVE_MODE';
+  offlineSyncedAt?: string;
+}
+
 

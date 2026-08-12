@@ -1274,3 +1274,106 @@ export function getSimulationScenarios() {
     }
   ];
 }
+
+export interface IncidentImpactAnalysis {
+  incidentId: string;
+  estimatedDelayMinutes: { min: number; max: number; formatted: string };
+  trafficImpact: 'FAIBLE' | 'MODERE' | 'SEVERE' | 'BLOCAGE_TOTAL';
+  affectedAxe: string;
+  recommendation: string;
+  alternativeRouteRecommended: boolean;
+  alternativeRouteAdvice?: string;
+  confidenceScore: number;
+  isEstimation: boolean;
+  factors: string[];
+}
+
+/**
+ * Produces structured impact analysis for an incident or situation
+ */
+export function analyzeIncidentImpact(incident: Incident): IncidentImpactAnalysis {
+  const isCritical = incident.severity === 'critique' || incident.severity === 'eleve';
+  
+  let minDelay = 5;
+  let maxDelay = 15;
+  let trafficImpact: IncidentImpactAnalysis['trafficImpact'] = 'MODERE';
+  let altRoute = false;
+  let altAdvice = 'Ralentissement modéré. Maintenez une distance de sécurité.';
+
+  if (incident.type === 'inondation' || incident.type === 'route_bloquee') {
+    if (isCritical) {
+      minDelay = 25;
+      maxDelay = 45;
+      trafficImpact = 'BLOCAGE_TOTAL';
+      altRoute = true;
+      altAdvice = 'Axe totalement impraticable. Contournez impérativement par les voies secondaires parallèles.';
+    } else {
+      minDelay = 15;
+      maxDelay = 25;
+      trafficImpact = 'SEVERE';
+      altRoute = true;
+      altAdvice = 'Forte congestion. Empruntez les axes de déviation conseillés.';
+    }
+  } else if (incident.type === 'accident') {
+    if (isCritical) {
+      minDelay = 20;
+      maxDelay = 35;
+      trafficImpact = 'SEVERE';
+      altRoute = true;
+      altAdvice = 'Accident perturbant les voies principales. Prévoyez un délai de +25 min ou déviez.';
+    } else {
+      minDelay = 10;
+      maxDelay = 20;
+      trafficImpact = 'MODERE';
+      altRoute = false;
+      altAdvice = 'Dégagement en cours. Prudence aux abords du sinistre.';
+    }
+  } else if (incident.type === 'incendie' || incident.type === 'danger') {
+    minDelay = 15;
+    maxDelay = 30;
+    trafficImpact = 'SEVERE';
+    altRoute = true;
+    altAdvice = 'Périmètre de sécurité actif. Évitez le secteur immédiat.';
+  } else if (incident.type === 'trafic') {
+    minDelay = 10;
+    maxDelay = 20;
+    trafficImpact = 'MODERE';
+    altRoute = false;
+    altAdvice = 'Bouchon habituel. Restez vigilant et observez le trafic.';
+  } else {
+    minDelay = 5;
+    maxDelay = 10;
+    trafficImpact = 'FAIBLE';
+    altRoute = false;
+    altAdvice = 'Impact minime sur la circulation générale.';
+  }
+
+  // Adjust by confirmations count
+  const confBonus = Math.min(20, (incident.confirmationsCount || 0) * 5);
+  const confidenceScore = Math.min(95, 60 + confBonus - (incident.contestationsCount || 0) * 10);
+
+  const factors: string[] = [];
+  factors.push(`Type : ${incident.type.toUpperCase()}`);
+  factors.push(`Sévérité déclarée : ${incident.severity.toUpperCase()}`);
+  if (incident.confirmationsCount > 0) {
+    factors.push(`${incident.confirmationsCount} confirmation(s) enregistrée(s)`);
+  }
+  factors.push(`Axe concerné : ${incident.location.addressName || incident.location.district}`);
+
+  return {
+    incidentId: incident.id,
+    estimatedDelayMinutes: {
+      min: minDelay,
+      max: maxDelay,
+      formatted: `${minDelay}–${maxDelay} min`
+    },
+    trafficImpact,
+    affectedAxe: incident.location.addressName || incident.location.district,
+    recommendation: altAdvice,
+    alternativeRouteRecommended: altRoute,
+    alternativeRouteAdvice: altRoute ? altAdvice : undefined,
+    confidenceScore,
+    isEstimation: true,
+    factors
+  };
+}

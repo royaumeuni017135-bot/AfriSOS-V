@@ -71,15 +71,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#121212] light:bg-white text-white light:text-gray-900 border border-[#D4AF37]/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-lg bg-[#121215] light:bg-white text-white light:text-gray-900 border border-gray-800 light:border-gray-200 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-gray-100 light:to-gray-50 border-b border-gray-800 light:border-gray-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-[#18181C] light:bg-gray-100 border-b border-gray-800 light:border-gray-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
-              <Settings className="w-5 h-5 animate-spin-slow" />
+            <div className="p-2 rounded-xl bg-white/5 light:bg-gray-200 border border-white/10 text-[#D4AF37]">
+              <Settings className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-black font-serif tracking-wide text-white light:text-gray-900">

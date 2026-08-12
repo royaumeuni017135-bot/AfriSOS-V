@@ -186,74 +186,77 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ user, onUserDataChange
 
       </div>
 
-      {/* AfriSOS Business Subscription Card */}
-      <div 
-        onClick={() => setShowSubModal(true)}
-        className="p-4 rounded-3xl bg-gradient-to-r from-[#20190C] via-[#121212] to-[#1A160A] border border-[#D4AF37]/50 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
-            <Crown className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Abonnement AfriSOS</h2>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                {BUSINESS_PLANS[currentPlan.planId]?.name || 'Standard'}
-              </span>
+      {/* 3 Full-Width Vertical Cards matching screenshot */}
+      <div className="space-y-3">
+        {/* 1. AfriSOS Business Subscription Card */}
+        <div 
+          onClick={() => setShowSubModal(true)}
+          className="p-4 rounded-3xl bg-gradient-to-r from-[#20190C] via-[#121212] to-[#1A160A] border border-[#D4AF37]/50 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
+              <Crown className="w-5 h-5" />
             </div>
-            <p className="text-[11px] text-gray-300">Gérer mon plan Chauffeur, Pro ou Flotte</p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Abonnement AfriSOS</h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
+                  {BUSINESS_PLANS[currentPlan.planId]?.name || 'Standard'}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-300">Gérer mon plan Chauffeur, Pro ou Flotte</p>
+            </div>
           </div>
+          <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
         </div>
-        <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
-      </div>
 
-      {/* AfriSOS Pro Workspace Card */}
-      <div 
-        onClick={() => {
-          if (onOpenProDashboard) onOpenProDashboard();
-        }}
-        className="p-4 rounded-3xl bg-gradient-to-r from-[#19150B] via-[#121212] to-[#16140A] border border-[#D4AF37]/40 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
-            <Building2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Espace Pro & Flottes</h2>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                Entreprise
-              </span>
+        {/* 2. Wallet AfriSOS Card */}
+        <div 
+          onClick={() => {
+            if (onOpenWallet) onOpenWallet();
+          }}
+          className="p-4 rounded-3xl bg-gradient-to-r from-[#19150B] via-[#121212] to-[#16140A] border border-[#D4AF37]/40 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
+              <WalletIcon className="w-5 h-5" />
             </div>
-            <p className="text-[11px] text-gray-300">Gérer mes véhicules, membres et statistiques pro</p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Wallet AfriSOS & Recharges</h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Solde Actif
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-300">Solde, recharges Wave / Mobile & retraits</p>
+            </div>
           </div>
+          <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
         </div>
-        <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
-      </div>
 
-      {/* Wallet AfriSOS Card */}
-      <div 
-        onClick={() => {
-          if (onOpenWallet) onOpenWallet();
-        }}
-        className="p-4 rounded-3xl bg-gradient-to-r from-[#19150B] via-[#121212] to-[#16140A] border border-[#D4AF37]/40 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
-      >
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
-            <WalletIcon className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Wallet AfriSOS & Recharges</h2>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Bêta Active
-              </span>
+        {/* 3. AfriSOS Pro Workspace Card */}
+        <div 
+          onClick={() => {
+            if (onOpenProDashboard) onOpenProDashboard();
+          }}
+          className="p-4 rounded-3xl bg-gradient-to-r from-[#19150B] via-[#121212] to-[#16140A] border border-[#D4AF37]/40 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#D4AF37] transition-all group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] group-hover:scale-105 transition-transform">
+              <Building2 className="w-5 h-5" />
             </div>
-            <p className="text-[11px] text-gray-300">Solde, recharges Wave / Mobile & retraits</p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Espace Pro & Flottes</h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
+                  Entreprise
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-300">Gérer mes véhicules, membres et statistiques pro</p>
+            </div>
           </div>
+          <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
         </div>
-        <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
       </div>
 
       {/* 2. Navigation Tabs */}

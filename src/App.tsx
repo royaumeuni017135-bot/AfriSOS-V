@@ -17,6 +17,7 @@ import { WalletView } from './components/Views/WalletView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { ServicesView } from './components/Views/ServicesView';
+import { TripProtectionView } from './components/Views/TripProtectionView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -70,7 +71,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -78,7 +79,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection';
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -477,6 +478,17 @@ function MainAppContent() {
           </div>
         )}
 
+        {/* Secondary View: Trip Protection */}
+        {secondaryView === 'trip-protection' && (
+          <TripProtectionView
+            selectedCity={selectedCity}
+            incidents={incidents}
+            onOpenMap={() => setActiveTab('map')}
+            onOpenIntelligence={() => changeView('intelligence')}
+            onBack={navigateBack}
+          />
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
           <HomeView
@@ -490,7 +502,12 @@ function MainAppContent() {
             }}
             onOpenCopilot={() => changeView('copilot')}
             onOpenExplore={() => changeView('explore')}
+            onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
+            onOpenSentinelHub={() => changeView('sentinel')}
+            onOpenIntelligence={() => changeView('intelligence')}
+            onOpenInbox={() => changeView('inbox')}
+            onOpenFounderDashboard={isSuperFounder ? () => changeView('founder') : undefined}
             onVoteIncident={handleVoteIncident}
             onShareIncident={(incident) => {
               window.history.pushState({ modal: 'share' }, '');
@@ -499,7 +516,7 @@ function MainAppContent() {
           />
         </div>
 
-        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <div className={`h-full w-full relative ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
           <MapView
             incidents={incidents}
             selectedCity={selectedCity}
@@ -509,6 +526,7 @@ function MainAppContent() {
               setSharedIncident(incident);
             }}
             onOpenReport={() => changeTab('report')}
+            isActive={activeTab === 'map' && secondaryView === 'none'}
           />
         </div>
 

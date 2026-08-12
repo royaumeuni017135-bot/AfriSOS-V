@@ -1,0 +1,330 @@
+import { SOSAlertData, SOSStatus, SOSEmergencyType, CityPreset } from '../types';
+import { db, isFirebaseConfigured } from '../config/firebase';
+import { collection, doc, setDoc, updateDoc, getDocs, query, where } from 'firebase/firestore';
+import { UserRepository } from './UserRepository';
+import { ProtectedTripRepository } from './ProtectedTripRepository';
+
+const ACTIVE_SOS_STORAGE_KEY = 'afrisos_active_sos_v1';
+const SOS_HISTORY_STORAGE_KEY = 'afrisos_sos_history_v1';
+const SOS_QUEUE_STORAGE_KEY = 'afrisos_sos_queue_v1';
+
+export class SOSRepository {
+  private static listenersInitialized = false;
+
+  /**
+   * Initializes network listener to automatically flush queued SOS alerts when reconnected.
+   */
+  static initAutoSync(): void {
+    if (this.listenersInitialized || typeof window === 'undefined') return;
+    this.listenersInitialized = true;
+
+    window.addEventListener('online', () => {
+      console.log('[SOSRepository] Network restored. Flushing offline SOS queue...');
+      this.flushQueue().catch((err) => console.warn('[SOSRepository] Queue flush error:', err));
+    });
+  }
+
+  /**
+   * Returns current active SOS if any, or null
+   */
+  static getActiveSOS(): SOSAlertData | null {
+    try {
+      const raw = localStorage.getItem(ACTIVE_SOS_STORAGE_KEY);
+      if (!raw) return null;
+      const sos: SOSAlertData = JSON.parse(raw);
+      if (sos.status === 'RESOLVED' || sos.status === 'CANCELLED') {
+        localStorage.removeItem(ACTIVE_SOS_STORAGE_KEY);
+        return null;
+      }
+      return sos;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Save or update the active SOS locally
+   */
+  static setActiveSOS(sos: SOSAlertData | null): void {
+    try {
+      if (!sos || sos.status === 'RESOLVED' || sos.status === 'CANCELLED') {
+        localStorage.removeItem(ACTIVE_SOS_STORAGE_KEY);
+        if (sos) {
+          this.addToHistory(sos);
+        }
+      } else {
+        localStorage.setItem(ACTIVE_SOS_STORAGE_KEY, JSON.stringify(sos));
+        this.addToHistory(sos);
+      }
+    } catch (e) {
+      console.error('[SOSRepository] Failed to update active SOS:', e);
+    }
+  }
+
+  /**
+   * Store history of all SOS alerts
+   */
+  static getHistory(): SOSAlertData[] {
+    try {
+      const raw = localStorage.getItem(SOS_HISTORY_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private static addToHistory(sos: SOSAlertData): void {
+    try {
+      const history = this.getHistory();
+      const index = history.findIndex(h => h.id === sos.id);
+      let updated: SOSAlertData[];
+      if (index >= 0) {
+        updated = [...history];
+        updated[index] = sos;
+      } else {
+        updated = [sos, ...history];
+      }
+      localStorage.setItem(SOS_HISTORY_STORAGE_KEY, JSON.stringify(updated.slice(0, 50)));
+    } catch (e) {
+      console.error('[SOSRepository] Failed to save history:', e);
+    }
+  }
+
+  /**
+   * Queue unsynced SOS for offline storage
+   */
+  private static enqueueOffline(sos: SOSAlertData): void {
+    try {
+      const raw = localStorage.getItem(SOS_QUEUE_STORAGE_KEY);
+      const queue: SOSAlertData[] = raw ? JSON.parse(raw) : [];
+      const index = queue.findIndex(q => q.id === sos.id);
+      if (index >= 0) {
+        queue[index] = sos;
+      } else {
+        queue.push(sos);
+      }
+      localStorage.setItem(SOS_QUEUE_STORAGE_KEY, JSON.stringify(queue));
+    } catch (e) {
+      console.error('[SOSRepository] Failed to enqueue offline SOS:', e);
+    }
+  }
+
+  /**
+   * Flush queued offline SOS alerts to Firestore when online
+   */
+  static async flushQueue(): Promise<void> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (!isFirebaseConfigured || !db) return;
+
+    try {
+      const raw = localStorage.getItem(SOS_QUEUE_STORAGE_KEY);
+      if (!raw) return;
+      const queue: SOSAlertData[] = JSON.parse(raw);
+      if (queue.length === 0) return;
+
+      const remainingQueue: SOSAlertData[] = [];
+
+      for (const sos of queue) {
+        try {
+          const docRef = doc(db, 'sosAlerts', sos.id);
+          const syncedSos = { ...sos, syncedToCloud: true, updatedAt: new Date().toISOString() };
+          await setDoc(docRef, syncedSos, { merge: true });
+          
+          // Update active or history
+          const active = this.getActiveSOS();
+          if (active && active.id === sos.id) {
+            this.setActiveSOS(syncedSos);
+          } else {
+            this.addToHistory(syncedSos);
+          }
+        } catch (e) {
+          console.warn(`[SOSRepository] Could not sync SOS ${sos.id}:`, e);
+          remainingQueue.push(sos);
+        }
+      }
+
+      if (remainingQueue.length > 0) {
+        localStorage.setItem(SOS_QUEUE_STORAGE_KEY, JSON.stringify(remainingQueue));
+      } else {
+        localStorage.removeItem(SOS_QUEUE_STORAGE_KEY);
+      }
+    } catch (e) {
+      console.error('[SOSRepository] Flush queue failed:', e);
+    }
+  }
+
+  /**
+   * Triggers a new SOS or updates an existing SOS
+   */
+  static async triggerSOS(payload: {
+    emergencyType: SOSEmergencyType;
+    cityPreset: CityPreset;
+    locationData: { lat: number; lng: number; accuracy: number | null; locationAvailable: boolean; addressName: string };
+    deviceStatus: { batteryLevel: number | null; batteryCharging: boolean | null; batteryAvailable: boolean; networkStatus: 'online' | 'offline' };
+    emergencyContactsNotified?: string[];
+    customNote?: string;
+  }): Promise<SOSAlertData> {
+    const user = UserRepository.get();
+    const nowIso = new Date().toISOString();
+    
+    const isOnline = payload.deviceStatus.networkStatus === 'online';
+
+    const activeTrip = ProtectedTripRepository.getActiveTrip();
+    let autoDestinationRoute: string | null = null;
+    if (activeTrip) {
+      const threatCount = activeTrip.activeImpacts.length;
+      autoDestinationRoute = `Trajet Protégé: ${activeTrip.origin.name} ➔ ${activeTrip.destination.name} (${activeTrip.distanceKm} km, Statut: ${activeTrip.status}, Perturbations: ${threatCount})`;
+    }
+
+    const newSOS: SOSAlertData = {
+      id: `sos_${Date.now()}`,
+      userId: user.id,
+      userName: user.name,
+      userAvatar: user.avatar,
+      userLevel: user.level,
+      userPhone: user.email || '',
+      city: payload.cityPreset.name,
+      location: {
+        lat: payload.locationData.lat,
+        lng: payload.locationData.lng,
+        accuracy: payload.locationData.accuracy || undefined,
+        addressName: payload.locationData.addressName
+      },
+      locationAvailable: payload.locationData.locationAvailable,
+      timestamp: nowIso,
+      batteryLevel: payload.deviceStatus.batteryLevel,
+      batteryCharging: payload.deviceStatus.batteryCharging,
+      batteryAvailable: payload.deviceStatus.batteryAvailable,
+      networkStatus: payload.deviceStatus.networkStatus,
+      destinationRoute: autoDestinationRoute,
+      emergencyType: payload.emergencyType,
+      status: isOnline ? 'ACTIVE' : 'QUEUED_OFFLINE',
+      customNote: payload.customNote || '',
+      emergencyContactsNotified: payload.emergencyContactsNotified || [],
+      syncedToCloud: false,
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+
+    // Save locally first
+    this.setActiveSOS(newSOS);
+
+    // Try cloud sync if online & Firestore available
+    if (isOnline && isFirebaseConfigured && db) {
+      try {
+        newSOS.status = 'TRANSMITTING';
+        this.setActiveSOS(newSOS);
+
+        const docRef = doc(db, 'sosAlerts', newSOS.id);
+        const cloudData: SOSAlertData = { 
+          ...newSOS, 
+          syncedToCloud: true, 
+          status: 'RECEIVED' as SOSStatus, 
+          updatedAt: new Date().toISOString() 
+        };
+        await setDoc(docRef, cloudData);
+
+        cloudData.status = 'RECEIVED';
+        cloudData.syncedToCloud = true;
+        this.setActiveSOS(cloudData);
+        return cloudData;
+      } catch (err) {
+        console.warn('[SOSRepository] Firestore sync failed, saved locally:', err);
+        newSOS.status = 'QUEUED_OFFLINE';
+        newSOS.syncedToCloud = false;
+        this.setActiveSOS(newSOS);
+        this.enqueueOffline(newSOS);
+      }
+    } else {
+      // Offline mode
+      newSOS.status = 'QUEUED_OFFLINE';
+      newSOS.syncedToCloud = false;
+      this.setActiveSOS(newSOS);
+      this.enqueueOffline(newSOS);
+    }
+
+    return newSOS;
+  }
+
+  /**
+   * Resolves (Clôturer) an active SOS
+   */
+  static async resolveSOS(sosId: string, resolutionNote?: string, resolvedBy?: string): Promise<SOSAlertData | null> {
+    const active = this.getActiveSOS();
+    const history = this.getHistory();
+    const target = (active && active.id === sosId) ? active : history.find(h => h.id === sosId);
+
+    if (!target) return null;
+
+    const user = UserRepository.get();
+    const nowIso = new Date().toISOString();
+
+    const resolvedSOS: SOSAlertData = {
+      ...target,
+      status: 'RESOLVED',
+      resolvedAt: nowIso,
+      resolvedBy: resolvedBy || user.name,
+      resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
+      updatedAt: nowIso
+    };
+
+    // Update local state & history
+    this.setActiveSOS(resolvedSOS);
+
+    // Sync resolution to cloud if possible
+    if (navigator.onLine && isFirebaseConfigured && db) {
+      try {
+        const docRef = doc(db, 'sosAlerts', sosId);
+        await updateDoc(docRef, {
+          status: 'RESOLVED',
+          resolvedAt: nowIso,
+          resolvedBy: resolvedBy || user.name,
+          resolutionNote: resolutionNote || 'SOS résolu en sécurité.',
+          updatedAt: nowIso
+        });
+      } catch (err) {
+        console.warn('[SOSRepository] Cloud resolution sync deferred:', err);
+        this.enqueueOffline(resolvedSOS);
+      }
+    } else {
+      this.enqueueOffline(resolvedSOS);
+    }
+
+    return resolvedSOS;
+  }
+
+  /**
+   * Fetch all active SOS alerts (for Admin Center & Map)
+   */
+  static async getAllActiveAlerts(): Promise<SOSAlertData[]> {
+    const localActive = this.getActiveSOS();
+    const localHistory = this.getHistory().filter(h => h.status !== 'RESOLVED' && h.status !== 'CANCELLED');
+    
+    const alertMap = new Map<string, SOSAlertData>();
+    
+    if (localActive && localActive.status !== 'RESOLVED') {
+      alertMap.set(localActive.id, localActive);
+    }
+    localHistory.forEach(h => alertMap.set(h.id, h));
+
+    // Try fetching from Firestore if available
+    if (navigator.onLine && isFirebaseConfigured && db) {
+      try {
+        const sosRef = collection(db, 'sosAlerts');
+        const q = query(sosRef, where('status', 'in', ['ACTIVE', 'TRANSMITTING', 'RECEIVED', 'QUEUED_OFFLINE']));
+        const snapshot = await getDocs(q);
+        snapshot.forEach((d) => {
+          const cloudSOS = d.data() as SOSAlertData;
+          alertMap.set(cloudSOS.id, cloudSOS);
+        });
+      } catch (e) {
+        console.warn('[SOSRepository] Firestore fetch active SOS failed, using local:', e);
+      }
+    }
+
+    return Array.from(alertMap.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+}
+
+// Initialize listener
+SOSRepository.initAutoSync();
