@@ -18,6 +18,7 @@ import { SuperFounderDashboardView } from './components/Views/SuperFounderDashbo
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { ServicesView } from './components/Views/ServicesView';
 import { TripProtectionView } from './components/Views/TripProtectionView';
+import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -71,7 +72,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -79,7 +80,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family';
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -395,7 +396,7 @@ function MainAppContent() {
         {/* Secondary View: Inbox */}
         {secondaryView === 'inbox' && (
           <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
-            <InboxView onBack={navigateBack} />
+            <InboxView selectedCity={selectedCity} onBack={navigateBack} />
           </div>
         )}
 
@@ -489,6 +490,16 @@ function MainAppContent() {
           />
         )}
 
+        {/* Secondary View: AfriSOS Family */}
+        {secondaryView === 'family' && (
+          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+            <FamilyDashboardView
+              currentUser={user}
+              onBack={navigateBack}
+            />
+          </div>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
           <HomeView
@@ -508,6 +519,7 @@ function MainAppContent() {
             onOpenIntelligence={() => changeView('intelligence')}
             onOpenInbox={() => changeView('inbox')}
             onOpenFounderDashboard={isSuperFounder ? () => changeView('founder') : undefined}
+            onOpenFamily={() => changeView('family')}
             onVoteIncident={handleVoteIncident}
             onShareIncident={(incident) => {
               window.history.pushState({ modal: 'share' }, '');
@@ -537,11 +549,12 @@ function MainAppContent() {
               refreshAppData();
               changeTab('home');
             }}
+            onBack={() => changeTab('home')}
           />
         </div>
 
-        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-          <AlertsView selectedCity={selectedCity} />
+        <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <InboxView selectedCity={selectedCity} onBack={() => changeTab('home')} />
         </div>
 
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
@@ -552,6 +565,7 @@ function MainAppContent() {
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenProDashboard={() => changeView('pro')}
             onOpenWallet={() => changeView('wallet')}
+            onOpenFamily={() => changeView('family')}
           />
         </div>
       </AndroidPageLayout>

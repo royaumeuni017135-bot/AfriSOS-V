@@ -38,7 +38,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
   const [notifications, setNotifications] = useState<NotificationItem[]>(getStoredNotifications());
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [audits, setAudits] = useState<AlertAudit[]>([]);
-  const [activeTab, setActiveTab] = useState<'notifs' | 'alerts_feed' | 'favorites'>('alerts_feed');
+  const [activeTab, setActiveTab] = useState<'alerts_feed' | 'favorites'>('alerts_feed');
   const [showAddFavModal, setShowAddFavModal] = useState(false);
   
   // Alert feed filters
@@ -407,17 +407,6 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
           }`}
         >
           🚨 Alertes Officielles ({filteredAlerts.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('notifs')}
-          className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
-            activeTab === 'notifs'
-              ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          🔔 Notifications
         </button>
 
         <button

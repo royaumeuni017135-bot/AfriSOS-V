@@ -62,7 +62,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           </span>
         </div>
 
-        {/* 4. Alertes */}
+        {/* 4. Notifications */}
         <button
           onClick={() => onTabChange('alerts')}
           className={`flex flex-col items-center justify-center w-14 py-1 relative transition-all ${
@@ -75,7 +75,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {unreadAlertsCount > 0 && (
             <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#08080A] light:ring-[#F7F4EC]" />
           )}
-          <span className="text-[10px] mt-1 font-medium">Alertes</span>
+          <span className="text-[10px] mt-1 font-medium">Notifications</span>
         </button>
 
         {/* 5. Profil */}

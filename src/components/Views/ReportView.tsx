@@ -26,6 +26,7 @@ import { useAuth } from '../../context/AuthContext';
 interface ReportViewProps {
   selectedCity: CityPreset;
   onReportSuccess: () => void;
+  onBack?: () => void;
 }
 
 const INCIDENT_TYPES: { type: IncidentType; label: string; icon: string; bg: string; border: string }[] = [
@@ -48,7 +49,7 @@ const PRESET_TAGS = [
   'Véhicules accidentés'
 ];
 
-export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack }) => {
   const { isGuest, triggerAuthRequiredModal } = useAuth();
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState(selectedCity.districts[0] || 'Centre-ville');
@@ -316,6 +317,19 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   return (
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200 max-w-2xl mx-auto px-1 sm:px-2">
+      
+      {/* Elegant Header with Back Button */}
+      {onBack && (
+        <div className="flex items-center pb-1">
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-white dark:text-gray-400 dark:hover:text-white transition-colors"
+          >
+            ← Retour à l'accueil
+          </button>
+        </div>
+      )}
       
       {/* Top Banner fast report */}
       <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">

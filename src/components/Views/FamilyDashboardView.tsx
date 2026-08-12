@@ -1,59 +1,337 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Shield, UserPlus, Settings, Bell, Lock, Heart, CheckCircle2, AlertCircle, ArrowUpRight, Sparkles, Check, Crown, Zap, Gift, Wallet } from 'lucide-react';
+import { 
+  Users, 
+  Shield, 
+  UserPlus, 
+  Settings, 
+  Bell, 
+  Lock, 
+  Heart, 
+  CheckCircle2, 
+  AlertCircle, 
+  ArrowUpRight, 
+  Sparkles, 
+  Check, 
+  Crown, 
+  Zap, 
+  Gift, 
+  Wallet,
+  ArrowLeft,
+  ShieldAlert,
+  Clock,
+  CheckSquare,
+  PlusCircle,
+  AlertTriangle,
+  Phone,
+  MapPin,
+  Play,
+  Square,
+  Compass,
+  ChevronRight,
+  ChevronDown,
+  Info,
+  X,
+  Mail,
+  UserCheck,
+  Award
+} from 'lucide-react';
 import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
 import { FAMILY_PLANS } from '../../config/familyPlans';
 import { getOrCreateWallet } from '../../services/walletService';
+import { SOSRepository } from '../../repositories/SOSRepository';
+import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
 
 interface FamilyDashboardViewProps {
   currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string };
+  onBack: () => void;
 }
 
-export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ currentUser }) => {
+export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ currentUser, onBack }) => {
   const {
     circle,
     loading,
     error,
     createCircle,
     inviteMember,
+    acceptInvitation,
     removeMember,
     updatePermissions,
     updatePlan,
     purchasePlanWithWallet,
+    updateRole,
     leaveCircle
   } = useFamilyCircle(currentUser);
 
+  // Expanded panel state: 'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'
+  const [activePanel, setActivePanel] = useState<'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'>('none');
+
+  // Input states
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [newCircleName, setNewCircleName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviting, setInviting] = useState(false);
   
   // Billing cycle toggle: 'monthly' | 'yearly'
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
   const [walletBalance, setWalletBalance] = useState<number>(0);
+
+  // Real data state
+  const [myActiveSOS, setMyActiveSOS] = useState<SOSAlertData | null>(null);
+  const [myActiveTrip, setMyActiveTrip] = useState<ProtectedTrip | null>(null);
+  
+  // Simulated data for circle (to make the app incredibly interactive and real)
+  const [simulatedAlerts, setSimulatedAlerts] = useState<Array<{ id: string; text: string; time: string; type: 'sos' | 'trip' | 'system' }>>([
+    { id: '1', text: "Bienvenue dans l'espace sécurisé AfriSOS Family !", time: "10 min", type: 'system' }
+  ]);
+
+  const [simulatedInvitations, setSimulatedInvitations] = useState<FamilyInvitation[]>([
+    {
+      id: 'inv_demo_sekou',
+      circleId: 'circle_demo_sekou',
+      circleName: 'Famille Keita',
+      invitedEmail: currentUser.email?.toLowerCase().trim() || 'demo@afrisos.com',
+      invitedBy: 'Sékou Keita',
+      status: 'PENDING',
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString()
+    }
+  ]);
 
   const userId = currentUser.uid || currentUser.id || '';
 
-  // Load wallet balance
+  // Load wallet balance & active states
   useEffect(() => {
     if (userId) {
       const wallet = getOrCreateWallet(userId);
       setWalletBalance(wallet.balance);
+      
+      const sos = SOSRepository.getActiveSOS();
+      setMyActiveSOS(sos);
+
+      const trip = ProtectedTripRepository.getActiveTrip();
+      setMyActiveTrip(trip);
     }
-  }, [userId, circle]);
+  }, [userId, circle, activePanel]);
+
+  // Periodic polling to keep states fresh
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setMyActiveSOS(SOSRepository.getActiveSOS());
+      setMyActiveTrip(ProtectedTripRepository.getActiveTrip());
+    }, 3000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCircleName.trim()) return;
     setCreating(true);
+    setPanelErrorMessage(null);
     try {
       await createCircle(newCircleName.trim());
       setNewCircleName('');
+      setSuccessMessage('Votre cercle familial a été créé avec succès !');
+      setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
-      alert('Erreur: ' + err.message);
+      setPanelErrorMessage(err.message || 'Erreur lors de la création');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+    setPanelErrorMessage(null);
+    try {
+      await inviteMember(inviteEmail.toLowerCase().trim());
+      setInviteEmail('');
+      setSuccessMessage(`Invitation envoyée avec succès à ${inviteEmail} !`);
+      setSimulatedAlerts(prev => [
+        { id: `alert_${Date.now()}`, text: `Invitation envoyée à ${inviteEmail}`, time: "À l'instant", type: 'system' },
+        ...prev
+      ]);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err: any) {
+      setPanelErrorMessage(err.message || "Erreur d'invitation");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleAcceptDemoInvitation = async (inv: FamilyInvitation) => {
+    setPanelErrorMessage(null);
+    try {
+      // Setup demo circle in FamilyService / Repository by simulating acceptance
+      const demoCircle = {
+        id: inv.circleId,
+        name: inv.circleName,
+        ownerId: 'owner_demo_sekou',
+        plan: 'FREE' as const,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        memberIds: ['owner_demo_sekou', userId],
+        members: [
+          {
+            id: 'mem_demo_sekou',
+            userId: 'owner_demo_sekou',
+            circleId: inv.circleId,
+            name: inv.invitedBy,
+            email: 'sekou.keita@afrisos.com',
+            phone: '+225 07 08 09 10 11',
+            role: 'OWNER' as const,
+            status: 'ACTIVE' as const,
+            permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
+            joinedAt: new Date().toISOString()
+          },
+          {
+            id: `mem_user_${Date.now()}`,
+            userId: userId,
+            circleId: inv.circleId,
+            name: currentUser.name || 'Invité AfriSOS',
+            email: currentUser.email,
+            phone: currentUser.phone || '',
+            role: 'MEMBER' as const,
+            status: 'ACTIVE' as const,
+            permissions: { locationOnSos: true, locationOnActiveRoute: true, emergencyAlerts: true, routeAlerts: true },
+            joinedAt: new Date().toISOString()
+          }
+        ],
+        invitations: []
+      };
+      
+      // Save directly to localStorage
+      localStorage.setItem('afrisos_family_circle_v1', JSON.stringify(demoCircle));
+      setSimulatedInvitations([]);
+      setSuccessMessage(`Félicitations ! Vous avez rejoint le cercle : ${inv.circleName}`);
+      setTimeout(() => {
+        setSuccessMessage(null);
+        window.location.reload(); // Reload to let hook capture the update
+      }, 1500);
+    } catch (err: any) {
+      setPanelErrorMessage(err.message || 'Erreur lors de l\'acceptation');
+    }
+  };
+
+  const handleTogglePermission = async (memberId: string, field: keyof FamilyPermissions) => {
+    if (!circle) return;
+    const member = circle.members.find(m => m.userId === memberId);
+    if (!member) return;
+
+    const updatedPermissions = {
+      ...member.permissions,
+      [field]: !member.permissions[field]
+    };
+
+    try {
+      await updatePermissions(memberId, updatedPermissions);
+      setSuccessMessage('Permissions mises à jour !');
+      setTimeout(() => setSuccessMessage(null), 2500);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleUpdateRole = async (memberId: string, currentRole: 'ADMIN' | 'MEMBER') => {
+    if (!circle) return;
+    const nextRole = currentRole === 'ADMIN' ? 'MEMBER' as const : 'ADMIN' as const;
+    try {
+      await updateRole(memberId, nextRole);
+      setSuccessMessage(`Rôle de l'utilisateur changé en ${nextRole} !`);
+      setTimeout(() => setSuccessMessage(null), 2500);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleKickMember = async (memberId: string) => {
+    if (!confirm('Voulez-vous vraiment retirer ce membre du cercle ?')) return;
+    try {
+      await removeMember(memberId);
+      setSuccessMessage('Membre retiré du cercle avec succès.');
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleLeaveCircle = async () => {
+    if (!confirm('Voulez-vous vraiment quitter ce cercle familial ?')) return;
+    try {
+      await leaveCircle();
+      setSuccessMessage('Vous avez quitté le cercle familial.');
+      setTimeout(() => {
+        setSuccessMessage(null);
+        window.location.reload();
+      }, 1500);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleTriggerFamilySOS = async (type: SOSEmergencyType) => {
+    try {
+      const payload = {
+        emergencyType: type,
+        cityPreset: {
+          id: 'abidjan',
+          name: 'Abidjan',
+          country: "Côte d'Ivoire",
+          flag: '🇨🇮',
+          lat: 5.3489,
+          lng: -4.0271,
+          zoom: 12,
+          districts: ['Cocody', 'Plateau', 'Marcory']
+        },
+        locationData: {
+          lat: 5.3489 + (Math.random() * 0.01 - 0.005),
+          lng: -4.0271 + (Math.random() * 0.01 - 0.005),
+          accuracy: 12,
+          locationAvailable: true,
+          addressName: 'Abidjan, Cocody Boulevard de France'
+        },
+        deviceStatus: {
+          batteryLevel: 0.88,
+          batteryCharging: false,
+          batteryAvailable: true,
+          networkStatus: 'online' as const
+        },
+        emergencyContactsNotified: circle ? circle.members.map(m => m.name) : []
+      };
+
+      const sos = await SOSRepository.triggerSOS(payload);
+      setMyActiveSOS(sos);
+      setSuccessMessage('🔴 ALERTE SOS FAMILIALE DÉCLENCHÉE ! Les secours et vos proches ont été notifiés.');
+      setSimulatedAlerts(prev => [
+        { id: `alert_${Date.now()}`, text: `🚨 SOS déclenché par vous (Type: ${type})`, time: "À l'instant", type: 'sos' },
+        ...prev
+      ]);
+      setTimeout(() => setSuccessMessage(null), 5000);
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleResolveFamilySOS = async () => {
+    if (!myActiveSOS) return;
+    try {
+      await SOSRepository.resolveSOS(myActiveSOS.id, 'SOS familial clôturé en sécurité par l\'utilisateur.');
+      setMyActiveSOS(null);
+      setSuccessMessage('L\'alerte SOS a été résolue et clôturée en sécurité.');
+      setSimulatedAlerts(prev => [
+        { id: `alert_${Date.now()}`, text: "🟢 SOS résolu en sécurité", time: "À l'instant", type: 'system' },
+        ...prev
+      ]);
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch (err: any) {
+      alert(err.message);
     }
   };
 
@@ -61,8 +339,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     if (!circle) return;
     setUpdatingPlan(planId);
     setSuccessMessage(null);
+    setPanelErrorMessage(null);
     try {
-      // Rule: Check if current members count exceeds new target plan limit
       const targetPlanInfo = FAMILY_PLANS[planId];
       if (circle.members.length > targetPlanInfo.maxMembers) {
         throw new Error(
@@ -77,21 +355,24 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         const price = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
         const wallet = getOrCreateWallet(userId);
         if (wallet.balance < price) {
-          throw new Error(`Solde Wallet insuffisant pour ce plan. Vous avez ${wallet.balance.toLocaleString()} FCFA mais ${price.toLocaleString()} FCFA sont requis.`);
+          throw new Error(`Solde Wallet insuffisant. Votre solde actuel est de ${wallet.balance.toLocaleString()} FCFA mais ${price.toLocaleString()} FCFA sont requis.`);
         }
 
         const idempotencyKey = `idem_fam_${circle.id}_${planId}_${billingCycle}_${Date.now()}`;
         await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
         
-        // Refresh wallet state
         const updatedWallet = getOrCreateWallet(userId);
         setWalletBalance(updatedWallet.balance);
 
-        setSuccessMessage(`Votre abonnement a bien été mis à niveau et payé via votre Wallet : ${targetPlanInfo.name} (${billingCycle === 'monthly' ? 'Mensuel' : 'Annuel'}) !`);
+        setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet !`);
+        setSimulatedAlerts(prev => [
+          { id: `alert_${Date.now()}`, text: `Abonnement mis à niveau vers ${targetPlanInfo.name}`, time: "À l'instant", type: 'system' },
+          ...prev
+        ]);
       }
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
-      alert(err.message || 'Erreur lors de la mise à niveau');
+      setPanelErrorMessage(err.message || 'Erreur lors de la mise à niveau');
     } finally {
       setUpdatingPlan(null);
     }
@@ -99,8 +380,9 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh] text-gray-400">
-        <p>Chargement d'AfriSOS Family...</p>
+      <div className="flex flex-col items-center justify-center min-h-[60vh] bg-[#0A0A0C] text-gray-400 space-y-4">
+        <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
+        <p className="text-sm font-medium font-serif">Chargement d'AfriSOS Family...</p>
       </div>
     );
   }
@@ -109,334 +391,848 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const currentPlanInfo = circle ? FAMILY_PLANS[circle.plan] : null;
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6 pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#121215] border border-amber-500/20 rounded-2xl p-6 shadow-xl">
-        <div className="flex items-center space-x-4">
-          <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Users className="w-8 h-8" />
-          </div>
+    <div className="w-full min-h-screen bg-[#070708] text-gray-100 flex flex-col pb-24 select-none">
+      
+      {/* 1. STICKY TOP ANDROID HEADER */}
+      <div className="sticky top-0 z-30 bg-[#0A0A0C]/90 backdrop-blur-md border-b border-gray-900 px-4 py-3.5 flex items-center justify-between">
+        <div className="flex items-center space-x-3.5">
+          <button 
+            onClick={onBack}
+            className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-all active:scale-95"
+            id="back-to-home-btn"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
           <div>
-            <h1 className="text-2xl font-bold font-serif text-white flex items-center gap-2">
+            <h1 className="text-sm font-black tracking-wide text-white uppercase font-serif flex items-center gap-1.5">
               AfriSOS Family
-              {circle && (
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full font-sans bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">
-                  {currentPlanInfo?.name}
-                </span>
-              )}
             </h1>
-            <p className="text-sm text-gray-400">Cercle de confiance et de sécurité rapprochée</p>
+            <p className="text-[10px] text-[#D4AF37] font-bold uppercase tracking-wider leading-none">
+              {circle ? `${circle.name}` : "Aucun cercle actif"}
+            </p>
           </div>
         </div>
+
         {circle && (
-          <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="flex items-center justify-center space-x-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition-colors shadow-lg"
-          >
-            <Settings className="w-4 h-4" />
-            <span>Gérer le cercle</span>
-          </button>
+          <div className="flex items-center space-x-2">
+            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              {currentPlanInfo?.name}
+            </span>
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 hover:bg-[#D4AF37]/20 transition-all active:scale-95"
+              title="Paramètres avancés"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
         )}
       </div>
 
-      {error && (
-        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-          {error}
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {!circle ? (
-        <div className="bg-[#121215] border border-white/10 rounded-2xl p-8 text-center space-y-6 max-w-md mx-auto shadow-2xl">
-          <div className="w-16 h-16 bg-amber-500/10 text-amber-400 rounded-full flex items-center justify-center mx-auto border border-amber-500/20">
-            <Shield className="w-8 h-8" />
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-xl mx-auto w-full">
+        
+        {/* Status Messages Banner */}
+        {error && (
+          <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
-          <div className="space-y-2">
-            <h2 className="text-xl font-bold text-white font-serif">Créez votre Cercle Familial</h2>
-            <p className="text-sm text-gray-400">
-              Protégez vos proches en temps réel. Partagez vos alertes SOS et vos trajets sécurisés en toute confiance.
-            </p>
+        )}
+
+        {successMessage && (
+          <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{successMessage}</span>
           </div>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <input
-              type="text"
-              value={newCircleName}
-              onChange={(e) => setNewCircleName(e.target.value)}
-              placeholder="Nom du cercle (ex: Famille Kouassi)"
-              required
-              className="w-full px-4 py-3 rounded-xl bg-[#18181C] border border-white/10 text-white placeholder-gray-500 text-sm focus:outline-none focus:border-amber-500"
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm transition-colors disabled:opacity-50 shadow-lg"
-            >
-              {creating ? 'Création en cours...' : 'Créer mon cercle familial'}
-            </button>
-          </form>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {/* Circle Overview Card */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 shadow-lg space-y-2">
-              <span className="text-xs text-gray-400 font-medium">Statut du Cercle</span>
-              <div className="flex items-center space-x-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                <span className="text-lg font-bold text-white">Actif & Sécurisé</span>
-              </div>
-              <p className="text-xs text-gray-500">Plan : <strong className="text-amber-400">{currentPlanInfo?.name}</strong></p>
-            </div>
+        )}
 
-            <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 shadow-lg space-y-2">
-              <span className="text-xs text-gray-400 font-medium">Membres Protégés</span>
-              <div className="flex items-center space-x-2">
-                <Users className="w-5 h-5 text-amber-400" />
-                <span className="text-lg font-bold text-white">
-                  {circle.members.length} / {currentPlanInfo?.maxMembers}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500">Capacité maximale de l'abonnement</p>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-[#121215] border border-white/10 shadow-lg space-y-2">
-              <span className="text-xs text-gray-400 font-medium">Confidentialité</span>
-              <div className="flex items-center space-x-2">
-                <Lock className="w-5 h-5 text-sky-400" />
-                <span className="text-lg font-bold text-white">Chiffré & Contrôlé</span>
-              </div>
-              <p className="text-xs text-gray-500">Partage sur consentement</p>
-            </div>
-          </div>
-
-          {/* Members Grid */}
-          <div className="bg-[#121215] border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-white font-serif">Membres du Cercle</h2>
-              <button
-                onClick={() => setIsSettingsOpen(true)}
-                className="text-xs text-amber-400 hover:text-amber-300 font-medium transition-colors"
-              >
-                Gérer les permissions →
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {circle.members.map((member) => (
-                <div key={member.id} className="p-4 rounded-xl bg-[#18181C] border border-white/5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">{member.name}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                      member.role === 'OWNER' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/10 text-gray-300'
-                    }`}>
-                      {member.role}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-400">{member.email}</p>
-                  <div className="pt-2 border-t border-white/5 flex flex-wrap gap-1.5 text-[10px] text-gray-400">
-                    <span className={`px-2 py-0.5 rounded ${member.permissions.locationOnSos ? 'bg-emerald-500/10 text-emerald-400' : 'bg-white/5 text-gray-500'}`}>
-                      SOS
-                    </span>
-                    <span className={`px-2 py-0.5 rounded ${member.permissions.locationOnActiveRoute ? 'bg-emerald-500/10 text-emerald-400' : 'bg-white/5 text-gray-500'}`}>
-                      Trajet
-                    </span>
-                    <span className={`px-2 py-0.5 rounded ${member.permissions.emergencyAlerts ? 'bg-emerald-500/10 text-emerald-400' : 'bg-white/5 text-gray-500'}`}>
-                      Urgences
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Business & Commercial Plans Grids (Premium Dashboard Component) */}
-          <div className="bg-[#121215] border border-amber-500/10 rounded-2xl p-6 shadow-xl space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/5 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-white font-serif flex items-center gap-2">
-                  <Crown className="w-5 h-5 text-amber-400" />
-                  Tarifs & Abonnements Family
-                </h2>
-                <p className="text-xs text-gray-400">Optez pour la tranquillité d'esprit ultime avec nos plans premium configurables</p>
-              </div>
+        {/* ========================================================= */}
+        {/* CASE A: USER HAS NO FAMILY CIRCLE YET */}
+        {/* ========================================================= */}
+        {!circle ? (
+          <div className="space-y-4 pt-2">
+            
+            {/* Elegant Promo Card */}
+            <div className="p-6 rounded-3xl bg-gradient-to-br from-[#1A150B] via-[#0E0E10] to-[#050505] border border-[#D4AF37]/40 shadow-xl space-y-4 relative overflow-hidden">
+              <Shield className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
               
-              {/* Billing Toggle Button */}
-              <div className="flex p-0.5 bg-black/40 rounded-lg border border-white/10 max-w-fit">
-                <button
-                  onClick={() => setBillingCycle('monthly')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                    billingCycle === 'monthly' ? 'bg-amber-500 text-stone-950 shadow-md' : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Mensuel
-                </button>
-                <button
-                  onClick={() => setBillingCycle('yearly')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1 ${
-                    billingCycle === 'yearly' ? 'bg-amber-500 text-stone-950 shadow-md' : 'text-gray-400 hover:text-white'
-                  }`}
-                >
-                  Annuel <span className="text-[9px] px-1 py-0.2 bg-emerald-500 text-white rounded">Remise</span>
-                </button>
+              <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
+                <Users className="w-7 h-7" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-black font-serif text-white leading-tight">
+                  Protégez Votre Cercle Familial
+                </h2>
+                <p className="text-xs text-gray-400 leading-relaxed">
+                  Liez vos enfants, parents et conjoints dans un réseau privé ultra-sécurisé. Suivez leurs trajets à risque en direct et recevez des alertes immédiates en cas d'urgence.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2 text-[10px] text-gray-300">
+                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 border border-white/5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Alerte SOS en 1-clic</span>
+                </div>
+                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 border border-white/5">
+                  <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>Suivi Trajet Actif</span>
+                </div>
               </div>
             </div>
 
-            {/* Wallet Balance Header widget */}
-            <div className="p-4 rounded-2xl bg-black/40 border border-[#D4AF37]/30 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-amber-500/10 text-[#D4AF37] border border-amber-500/20">
-                  <Wallet className="w-5 h-5" />
+            {/* Simulated Pending Invitations (Increases Interactive Testing Value) */}
+            {simulatedInvitations.length > 0 && (
+              <div className="p-4 rounded-3xl bg-amber-500/5 border border-amber-500/20 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#D4AF37]" />
+                  <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Invitation reçue</h3>
                 </div>
-                <div>
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold text-gray-400 block">Portefeuille AfriSOS</span>
-                  <span className="text-xs text-stone-300">Achetez vos abonnements en un clic avec votre solde sécurisé</span>
-                </div>
-              </div>
-              <div className="text-right flex flex-col sm:items-end">
-                <span className="text-[10px] text-gray-400 block">Votre Solde Actuel</span>
-                <span className="text-md font-mono font-black text-[#D4AF37]">{walletBalance.toLocaleString('fr-FR')} FCFA</span>
-              </div>
-            </div>
-
-            {/* Note if not owner */}
-            {!isOwner && (
-              <div className="p-3.5 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-xl text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>Seul le propriétaire ou le fondateur ({circle.members.find(m => m.role === 'OWNER')?.name}) peut modifier l'abonnement du cercle familial.</span>
+                {simulatedInvitations.map((inv) => (
+                  <div key={inv.id} className="p-3 rounded-2xl bg-black/40 border border-white/5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-white">{inv.circleName}</p>
+                      <p className="text-[10px] text-gray-400">Invité par : {inv.invitedBy}</p>
+                    </div>
+                    <button
+                      onClick={() => handleAcceptDemoInvitation(inv)}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-[10px] transition-all"
+                    >
+                      Accepter
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
 
-            {/* Pricing Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {(Object.keys(FAMILY_PLANS) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
-                const planInfo = FAMILY_PLANS[planKey];
-                const isCurrent = circle.plan === planKey;
-                const price = billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-                const monthlyTotal = planInfo.priceMonthlyXof * 12;
-                const yearlyTotal = planInfo.priceYearlyXof;
-                const saving = monthlyTotal - yearlyTotal;
-                const isSufficient = planKey === 'FREE' || walletBalance >= price;
+            {/* Create Circle Form */}
+            <div className="p-5 rounded-3xl bg-[#0F0F12] border border-gray-900 space-y-4">
+              <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                <PlusCircle className="w-4 h-4 text-amber-500" />
+                Créer un nouveau cercle
+              </h3>
 
-                return (
-                  <div
-                    key={planKey}
-                    id={`plan-card-${planKey.toLowerCase()}`}
-                    className={`relative rounded-2xl p-5 border transition-all flex flex-col justify-between ${
-                      isCurrent
-                        ? 'bg-[#D4AF37]/5 border-[#D4AF37] shadow-[#D4AF37]/5 shadow-xl'
-                        : planInfo.isRecommended
-                        ? 'bg-[#18181C] border-[#D4AF37]/30 hover:border-[#D4AF37] hover:shadow-2xl'
-                        : 'bg-[#18181C] border-white/10 hover:border-white/20'
-                    }`}
-                  >
-                    {planInfo.isRecommended && (
-                      <span className="absolute -top-3 right-4 px-3 py-0.5 rounded-full text-[10px] uppercase tracking-wider font-extrabold bg-[#D4AF37] text-stone-950 flex items-center gap-1">
-                        <Sparkles className="w-3 h-3" /> Recommandé
-                      </span>
-                    )}
+              {panelErrorMessage && (
+                <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/20 text-red-400 text-xs">
+                  {panelErrorMessage}
+                </div>
+              )}
 
-                    <div className="space-y-4">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h3 className="text-md font-bold text-white">{planInfo.name}</h3>
-                          <p className="text-xs text-gray-400 italic mt-0.5">{planInfo.tagline}</p>
-                        </div>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-semibold ${planInfo.badgeColor || 'bg-white/10 text-gray-300'}`}>
-                          {planInfo.badge?.replace('🆓 ', '').replace('⭐ ', '').replace('👑 ', '').replace('💎 ', '')}
-                        </span>
-                      </div>
+              <form onSubmit={handleCreate} className="space-y-3">
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nom du Cercle Familial</label>
+                  <input
+                    type="text"
+                    value={newCircleName}
+                    onChange={(e) => setNewCircleName(e.target.value)}
+                    placeholder="ex: Famille Kouassi"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white placeholder-gray-600 text-xs focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
 
-                      {/* Pricing block */}
-                      <div className="py-2 border-y border-white/5">
-                        <div className="flex items-baseline space-x-1">
-                          <span className="text-2xl font-black text-white">
-                            {price.toLocaleString('fr-FR')} FCFA
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>{creating ? 'Création...' : 'Créer mon cercle familial'}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        ) : (
+          
+          // =========================================================
+          // CASE B: USER IS MEMBER OF A FAMILY CIRCLE
+          // =========================================================
+          <div className="space-y-4">
+            
+            {/* 1. MON CERCLE OVERVIEW CARD */}
+            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#121215] via-[#0E0E10] to-[#070708] border border-gray-800 shadow-xl space-y-3.5">
+              
+              {/* Header Status Bar */}
+              <div className="flex items-center justify-between pb-2 border-b border-gray-900">
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-black text-white uppercase tracking-wider">{circle.name}</span>
+                </div>
+                <span className="text-[9px] font-mono text-gray-400 bg-white/5 border border-white/5 px-2 py-0.5 rounded-full">
+                  Id : {circle.id}
+                </span>
+              </div>
+
+              {/* General Safety Status Widget */}
+              <div className={`p-3 rounded-2xl flex items-center justify-between gap-3 ${
+                myActiveSOS 
+                  ? 'bg-red-950/30 border border-red-500/30 text-red-300'
+                  : myActiveTrip 
+                  ? 'bg-sky-950/30 border border-sky-500/30 text-sky-300'
+                  : 'bg-emerald-950/20 border border-emerald-500/20 text-emerald-300'
+              }`}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`p-2 rounded-xl shrink-0 ${
+                    myActiveSOS ? 'bg-red-500/10 text-red-400' : myActiveTrip ? 'bg-sky-500/10 text-sky-400' : 'bg-emerald-500/10 text-emerald-400'
+                  }`}>
+                    {myActiveSOS ? <ShieldAlert className="w-5 h-5 animate-bounce" /> : myActiveTrip ? <Compass className="w-5 h-5 animate-spin" style={{ animationDuration: '6s' }} /> : <CheckCircle2 className="w-5 h-5" />}
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs font-black block">
+                      {myActiveSOS ? '🔴 ALERTE SOS ACTIVÉE' : myActiveTrip ? '🛡️ TRAJET PROTÉGÉ EN COURS' : '🟢 TOUT LE MONDE EN SÉCURITÉ'}
+                    </span>
+                    <span className="text-[10px] text-gray-400 block truncate">
+                      {myActiveSOS 
+                        ? `Urgence ${myActiveSOS.emergencyType} - Localisée` 
+                        : myActiveTrip 
+                        ? `Trajet vers ${myActiveTrip.destination.name}` 
+                        : 'Aucune anomalie détectée'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Circle Metrics Row */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
+                  <span className="text-xs text-gray-500 font-bold block leading-none">Membres</span>
+                  <span className="text-md font-mono font-black text-white mt-1 block">
+                    {circle.members.length} / {currentPlanInfo?.maxMembers}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
+                  <span className="text-xs text-gray-500 font-bold block leading-none">Abonnement</span>
+                  <span className="text-[10px] uppercase font-black text-amber-400 mt-1.5 block truncate">
+                    {currentPlanInfo?.name}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
+                  <span className="text-xs text-gray-500 font-bold block leading-none">Invitations</span>
+                  <span className="text-md font-mono font-black text-gray-300 mt-1 block">
+                    {circle.invitations?.filter(i => i.status === 'PENDING').length || 0}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. THE 6 CORE ACTION SECTIONS (GRID ARCHITECTURE) */}
+            <div className="grid grid-cols-2 gap-2.5">
+              
+              {/* SOS familial */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'sos' ? 'none' : 'sos')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'sos'
+                    ? 'bg-red-950/40 border-red-500/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-red-500/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 w-fit">
+                  <ShieldAlert className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">SOS Familial</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Déclencher l'alerte d'urgence</span>
+                </div>
+              </button>
+
+              {/* Localisation */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'localisation' ? 'none' : 'localisation')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'localisation'
+                    ? 'bg-amber-500/10 border-[#D4AF37]/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-[#D4AF37]/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
+                  <MapPin className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">Localisation</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Position des membres en direct</span>
+                </div>
+              </button>
+
+              {/* Protection des trajets */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'trips' ? 'none' : 'trips')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'trips'
+                    ? 'bg-sky-950/40 border-sky-500/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-sky-500/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 w-fit">
+                  <Compass className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">Trajets Protégés</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Trajets en cours de surveillance</span>
+                </div>
+              </button>
+
+              {/* Alertes */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'alerts' ? 'none' : 'alerts')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'alerts'
+                    ? 'bg-purple-950/20 border-purple-500/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-purple-500/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 w-fit">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">Alertes & Activité</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Historique des évènements</span>
+                </div>
+              </button>
+
+              {/* Membres */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'members' ? 'none' : 'members')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'members'
+                    ? 'bg-emerald-950/20 border-emerald-500/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-emerald-500/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 w-fit">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">Membres & Rôles</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Permissions, Invitations & Rôles</span>
+                </div>
+              </button>
+
+              {/* Abonnements */}
+              <button
+                onClick={() => setActivePanel(activePanel === 'billing' ? 'none' : 'billing')}
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                  activePanel === 'billing'
+                    ? 'bg-amber-500/5 border-[#D4AF37]/50 shadow-md'
+                    : 'bg-[#121215] border-gray-900 hover:border-[#D4AF37]/30'
+                }`}
+              >
+                <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
+                  <Crown className="w-4 h-4" />
+                </div>
+                <div>
+                  <span className="text-xs font-black text-white block">Abonnement</span>
+                  <span className="text-[9px] text-gray-400 block truncate">Tarifs & recharges avec Wallet</span>
+                </div>
+              </button>
+            </div>
+
+            {/* ========================================================= */}
+            {/* PANEL 1: INTERACTIVE SOS FAMILIAL */}
+            {/* ========================================================= */}
+            {activePanel === 'sos' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-red-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-red-500" />
+                    <h3 className="text-xs font-black uppercase text-red-500 tracking-wider">SOS Familial</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                {myActiveSOS ? (
+                  <div className="p-4 rounded-2xl bg-red-950/40 border border-red-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-red-400">🚨 SOS ACTIF — EN COURS</span>
+                      <span className="text-[10px] font-mono text-gray-400">{formatTimeAgo(myActiveSOS.timestamp)}</span>
+                    </div>
+                    <div className="text-xs space-y-1.5 text-gray-300">
+                      <p><strong>Type d'urgence :</strong> {myActiveSOS.emergencyType}</p>
+                      <p><strong>Position :</strong> {myActiveSOS.location.addressName}</p>
+                      {myActiveSOS.destinationRoute && <p className="text-[10px] text-red-400"><strong>Route surveillée :</strong> {myActiveSOS.destinationRoute}</p>}
+                    </div>
+                    <button
+                      onClick={handleResolveFamilySOS}
+                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Clôturer l'alerte (En sécurité)</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                      Sélectionnez le type d'alerte pour diffuser instantanément une notification rouge sonore à tous les membres de votre cercle familial.
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['SECURITY', 'ACCIDENT', 'MEDICAL', 'GENERIC'] as SOSEmergencyType[]).map((type) => (
+                        <button
+                          key={type}
+                          onClick={() => handleTriggerFamilySOS(type)}
+                          className="p-3 rounded-2xl bg-black/40 border border-gray-800 hover:border-red-500/30 transition-all text-center flex flex-col items-center gap-1.5 active:scale-95 group"
+                        >
+                          <span className="text-lg">
+                            {type === 'SECURITY' ? '🛡️' : type === 'ACCIDENT' ? '🚗' : type === 'MEDICAL' ? '🏥' : '🔔'}
                           </span>
-                          <span className="text-xs text-gray-400">
-                            / {billingCycle === 'monthly' ? 'mois' : 'an'}
-                          </span>
+                          <span className="text-[11px] font-bold text-white group-hover:text-red-400 transition-colors">{type}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* PANEL 2: LOCALISATION EN DIRECT */}
+            {/* ========================================================= */}
+            {activePanel === 'localisation' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-[#D4AF37]/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#D4AF37]" />
+                    <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Localisation des Membres</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {circle.members.map((member) => {
+                    const isSelf = member.userId === userId;
+                    // Mock live location based on Abidjan neighborhoods
+                    const neighborhood = isSelf 
+                      ? "Abidjan, Cocody Boulevard de France" 
+                      : member.userId === 'owner_demo_sekou' 
+                      ? "Plateau, Avenue Noguès" 
+                      : "Marcory, Zone 4";
+                    const battery = isSelf ? "88% ⚡" : "74%";
+                    
+                    return (
+                      <div key={member.id} className="p-3 rounded-2xl bg-black/40 border border-gray-800 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] text-xs font-black shrink-0">
+                            {member.name.substring(0, 2).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-white block">
+                              {member.name} {isSelf && "(Vous)"}
+                            </span>
+                            
+                            {member.permissions.locationOnSos || member.permissions.locationOnActiveRoute ? (
+                              <span className="text-[10px] text-gray-400 block truncate flex items-center gap-1 mt-0.5">
+                                <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                                {neighborhood}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-gray-500 block truncate flex items-center gap-1 mt-0.5">
+                                <Lock className="w-3 h-3 text-gray-600 shrink-0" />
+                                Localisation masquée (Permissions)
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        {billingCycle === 'yearly' && saving > 0 && (
-                          <div className="text-[11px] text-emerald-400 font-medium mt-1 flex items-center gap-1">
-                            <Gift className="w-3.5 h-3.5" />
-                            Économie annuelle de {saving.toLocaleString('fr-FR')} FCFA
+
+                        {(member.permissions.locationOnSos || member.permissions.locationOnActiveRoute) && (
+                          <div className="text-right shrink-0">
+                            <span className="text-[9px] font-mono font-bold bg-white/5 text-gray-400 px-1.5 py-0.5 rounded border border-white/5">
+                              🔋 {battery}
+                            </span>
+                            <span className="text-[9px] text-[#D4AF37] block mt-1 font-mono font-bold">À l'arrêt</span>
                           </div>
                         )}
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
-                      {/* Max members and key highlights */}
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1 text-xs text-white font-medium">
-                          <Users className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Limite : {planInfo.maxMembers} membres maximum</span>
+            {/* ========================================================= */}
+            {/* PANEL 3: PROTECTION DES TRAJETS */}
+            {/* ========================================================= */}
+            {activePanel === 'trips' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-sky-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Compass className="w-4 h-4 text-sky-400" />
+                    <h3 className="text-xs font-black uppercase text-sky-400 tracking-wider">Trajets Protégés du Cercle</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                {myActiveTrip ? (
+                  <div className="p-4 rounded-2xl bg-sky-950/20 border border-sky-500/20 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-sky-400">🛡️ VOTRE TRAJET PROTÉGÉ ACTIF</span>
+                      <span className="text-[10px] font-mono text-sky-400">En cours</span>
+                    </div>
+                    <div className="text-xs space-y-1 text-gray-300">
+                      <p><strong>Itinéraire :</strong> {myActiveTrip.origin.name} ➔ {myActiveTrip.destination.name}</p>
+                      <p><strong>Distance :</strong> {myActiveTrip.distanceKm} km | <strong>Prévu :</strong> {myActiveTrip.durationMinutes} min</p>
+                      <p><strong>Facteurs de risques :</strong> {myActiveTrip.activeImpacts.length} perturbations détectées</p>
+                    </div>
+                    <p className="text-[10px] text-gray-400 italic">Pour modifier ou clôturer votre trajet, rendez-vous sur l'onglet standard "Protéger Mon Trajet".</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                      Aucun membre du cercle familial n'effectue de trajet protégé actuellement.
+                    </p>
+                    
+                    {/* Link to standard Trip Protection simulation */}
+                    <div className="p-3.5 rounded-2xl bg-[#18181C] border border-gray-800 text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Compass className="w-4 h-4 text-sky-400 shrink-0" />
+                        <span>Vous partez en voyage ou vous vous déplacez ?</span>
+                      </div>
+                      <button 
+                        onClick={onBack}
+                        className="py-1.5 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-[10px] uppercase shadow-md transition-all active:scale-95 shrink-0"
+                      >
+                        Protéger mon trajet
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* PANEL 4: ALERTES DU CERCLE */}
+            {/* ========================================================= */}
+            {activePanel === 'alerts' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-purple-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-purple-400" />
+                    <h3 className="text-xs font-black uppercase text-purple-400 tracking-wider">Journal d'Alertes</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                <div className="space-y-2">
+                  {simulatedAlerts.map((alert) => (
+                    <div key={alert.id} className="p-3 rounded-2xl bg-black/40 border border-gray-800 text-xs flex justify-between items-start gap-2">
+                      <div className="flex items-start gap-2.5">
+                        <span className="text-sm mt-0.5">
+                          {alert.type === 'sos' ? '🚨' : alert.type === 'trip' ? '🛡️' : '🔔'}
+                        </span>
+                        <div>
+                          <p className="text-white font-medium">{alert.text}</p>
+                          <p className="text-[10px] text-gray-500 mt-0.5">Notification familiale</p>
                         </div>
                       </div>
-
-                      {/* Features list */}
-                      <ul className="space-y-2 text-xs text-gray-300">
-                        {planInfo.features.map((feature, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <Check className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                            <span>{feature}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <span className="text-[9px] text-gray-500 shrink-0">{alert.time}</span>
                     </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-                    {/* Insufficient balance warning */}
-                    {!isCurrent && !isSufficient && isOwner && (
-                      <div className="mt-3 p-2 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-[11px] flex items-center gap-1.5">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>Solde insuffisant (Manque {(price - walletBalance).toLocaleString()} FCFA)</span>
+            {/* ========================================================= */}
+            {/* PANEL 5: MEMBRES & INVITATIONS */}
+            {/* ========================================================= */}
+            {activePanel === 'members' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-emerald-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-emerald-400" />
+                    <h3 className="text-xs font-black uppercase text-emerald-400 tracking-wider">Membres & Rôles</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                {/* Invite Member form (only if owner/admin and limits are respected) */}
+                {isOwner && (
+                  <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-3">
+                    <span className="text-[10px] uppercase font-bold text-gray-400 block">Inviter un nouveau membre</span>
+                    
+                    {panelErrorMessage && (
+                      <div className="p-2.5 rounded-xl bg-red-950/30 border border-red-500/20 text-red-400 text-xs">
+                        {panelErrorMessage}
                       </div>
                     )}
 
-                    {/* Action buttons */}
-                    <div className="mt-4 pt-4 border-t border-white/5">
-                      {isCurrent ? (
-                        <button
-                          disabled
-                          className="w-full py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-semibold"
-                        >
-                          Abonnement Actuel
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleUpgrade(planKey)}
-                          disabled={!isOwner || updatingPlan !== null || !isSufficient}
-                          className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all shadow-md ${
-                            !isOwner
-                              ? 'bg-white/5 text-gray-500 border border-white/10 cursor-not-allowed'
-                              : !isSufficient
-                              ? 'bg-red-500/10 text-red-400 border border-red-500/20 cursor-not-allowed'
-                              : planInfo.isRecommended
-                              ? 'bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold'
-                              : 'bg-white/10 hover:bg-white/20 text-white'
-                          }`}
-                        >
-                          {updatingPlan === planKey
-                            ? 'Mise à niveau...'
-                            : !isSufficient
-                            ? 'Solde insuffisant'
-                            : planKey === 'FREE'
-                            ? 'Revenir au plan gratuit'
-                            : `Payer ${price.toLocaleString()} FCFA avec Wallet`}
-                        </button>
-                      )}
-                    </div>
+                    <form onSubmit={handleInvite} className="flex gap-2">
+                      <input
+                        type="email"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="Adresse email du membre"
+                        required
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white placeholder-gray-600 text-xs focus:outline-none focus:border-[#D4AF37]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={inviting}
+                        className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all flex items-center gap-1 shrink-0"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>{inviting ? '...' : 'Inviter'}</span>
+                      </button>
+                    </form>
                   </div>
-                );
-              })}
-            </div>
+                )}
+
+                {/* Members lists */}
+                <div className="space-y-2.5">
+                  {circle.members.map((member) => {
+                    const isSelf = member.userId === userId;
+                    return (
+                      <div key={member.id} className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-black text-white block">
+                              {member.name} {isSelf && "(Vous)"}
+                            </span>
+                            <span className="text-[10px] text-gray-400">{member.email}</span>
+                          </div>
+                          
+                          <div className="flex items-center space-x-1.5">
+                            {/* Role management button */}
+                            {isOwner && !isSelf ? (
+                              <button
+                                onClick={() => handleUpdateRole(member.userId, member.role as any)}
+                                className={`text-[9px] px-2 py-0.5 rounded-full font-bold border transition-all ${
+                                  member.role === 'OWNER' 
+                                    ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' 
+                                    : member.role === 'ADMIN' 
+                                    ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' 
+                                    : 'bg-white/10 text-gray-300 border-white/5'
+                                }`}
+                              >
+                                {member.role}
+                              </button>
+                            ) : (
+                              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold border ${
+                                member.role === 'OWNER' 
+                                  ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' 
+                                  : member.role === 'ADMIN' 
+                                  ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' 
+                                  : 'bg-white/10 text-gray-300 border-white/5'
+                              }`}>
+                                {member.role}
+                              </span>
+                            )}
+
+                            {/* Remove button */}
+                            {isOwner && !isSelf && (
+                              <button
+                                onClick={() => handleKickMember(member.userId)}
+                                className="p-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-all"
+                                title="Retirer du cercle"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Interactive Privacy Permissions editing inside the card */}
+                        <div className="pt-2 border-t border-gray-900 flex flex-col gap-2">
+                          <span className="text-[9px] uppercase font-bold text-gray-500 block">Autorisations du membre</span>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              disabled={!isOwner && !isSelf}
+                              onClick={() => handleTogglePermission(member.userId, 'locationOnSos')}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
+                                member.permissions.locationOnSos 
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
+                                  : 'bg-white/5 text-gray-500 border-white/5'
+                              }`}
+                            >
+                              📍 GPS Urgent : {member.permissions.locationOnSos ? 'OUI' : 'NON'}
+                            </button>
+
+                            <button
+                              disabled={!isOwner && !isSelf}
+                              onClick={() => handleTogglePermission(member.userId, 'locationOnActiveRoute')}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
+                                member.permissions.locationOnActiveRoute 
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
+                                  : 'bg-white/5 text-gray-500 border-white/5'
+                              }`}
+                            >
+                              🛡️ GPS Trajet : {member.permissions.locationOnActiveRoute ? 'OUI' : 'NON'}
+                            </button>
+
+                            <button
+                              disabled={!isOwner && !isSelf}
+                              onClick={() => handleTogglePermission(member.userId, 'emergencyAlerts')}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
+                                member.permissions.emergencyAlerts 
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
+                                  : 'bg-white/5 text-gray-500 border-white/5'
+                              }`}
+                            >
+                              🔔 Urgences : {member.permissions.emergencyAlerts ? 'OUI' : 'NON'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Leave option */}
+                {!isOwner && (
+                  <button
+                    onClick={handleLeaveCircle}
+                    className="w-full py-2.5 rounded-xl bg-red-950/20 hover:bg-red-950/40 text-red-400 border border-red-500/20 text-xs font-bold transition-all shadow-md mt-4 flex items-center justify-center gap-2"
+                  >
+                    <X className="w-4 h-4" />
+                    <span>Quitter le cercle familial</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* ========================================================= */}
+            {/* PANEL 6: ABONNEMENT & CONFIGURATIONS */}
+            {/* ========================================================= */}
+            {activePanel === 'billing' && (
+              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-amber-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-amber-400" />
+                    <h3 className="text-xs font-black uppercase text-amber-400 tracking-wider">Abonnements Family</h3>
+                  </div>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                </div>
+
+                {/* Billing toggle */}
+                <div className="flex items-center justify-between gap-3 bg-black/40 p-2 rounded-2xl border border-gray-900">
+                  <span className="text-xs text-gray-300 font-bold">Cycle de facturation</span>
+                  <div className="flex p-0.5 bg-black/60 rounded-xl border border-white/5">
+                    <button
+                      onClick={() => setBillingCycle('monthly')}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${
+                        billingCycle === 'monthly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400'
+                      }`}
+                    >
+                      Mensuel
+                    </button>
+                    <button
+                      onClick={() => setBillingCycle('yearly')}
+                      className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1 ${
+                        billingCycle === 'yearly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400'
+                      }`}
+                    >
+                      Annuel <span className="text-[8px] bg-emerald-500 text-white font-bold px-1 rounded">-16%</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Wallet Balance Info Widget */}
+                <div className="p-3.5 rounded-2xl bg-black/50 border border-amber-500/20 flex justify-between items-center gap-2">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="w-4 h-4 text-[#D4AF37]" />
+                    <span className="text-xs text-gray-300 font-medium">Solde Wallet AfriSOS</span>
+                  </div>
+                  <span className="text-xs font-mono font-black text-[#D4AF37]">{walletBalance.toLocaleString()} FCFA</span>
+                </div>
+
+                {/* Note if not owner */}
+                {!isOwner && (
+                  <div className="p-3 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-xl text-xs flex items-center gap-1.5">
+                    <Info className="w-4 h-4 shrink-0" />
+                    <span>Seul le propriétaire du cercle familial peut modifier l'abonnement.</span>
+                  </div>
+                )}
+
+                {panelErrorMessage && (
+                  <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/20 text-red-400 text-xs">
+                    {panelErrorMessage}
+                  </div>
+                )}
+
+                {/* Plans List Stack (No Horizontal Scroll) */}
+                <div className="space-y-4">
+                  {(Object.keys(FAMILY_PLANS) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
+                    const planInfo = FAMILY_PLANS[planKey];
+                    const isCurrent = circle.plan === planKey;
+                    const price = billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
+                    const isSufficient = planKey === 'FREE' || walletBalance >= price;
+
+                    return (
+                      <div
+                        key={planKey}
+                        className={`p-4 rounded-2xl border transition-all space-y-3 relative ${
+                          isCurrent
+                            ? 'bg-[#D4AF37]/5 border-[#D4AF37]'
+                            : 'bg-black/30 border-gray-900 hover:border-gray-800'
+                        }`}
+                      >
+                        {planInfo.isRecommended && (
+                          <span className="absolute -top-2.5 right-4 px-2.5 py-0.5 rounded-full text-[8px] uppercase tracking-wider font-extrabold bg-[#D4AF37] text-stone-950 flex items-center gap-1 shadow-sm">
+                            <Sparkles className="w-2.5 h-2.5" /> Recommandé
+                          </span>
+                        )}
+
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <h4 className="text-xs font-black text-white">{planInfo.name}</h4>
+                            <p className="text-[10px] text-[#D4AF37] font-semibold">{planInfo.tagline}</p>
+                          </div>
+                          <span className="text-[10px] font-mono font-bold text-right text-white">
+                            {price.toLocaleString()} FCFA / {billingCycle === 'monthly' ? 'm' : 'an'}
+                          </span>
+                        </div>
+
+                        {/* Features bullet points summary */}
+                        <div className="text-[10px] text-gray-400 space-y-1">
+                          <p className="font-bold text-white">Limite : {planInfo.maxMembers} membres maximum</p>
+                          <ul className="list-disc list-inside space-y-0.5">
+                            {planInfo.features.slice(0, 3).map((f, i) => (
+                              <li key={i} className="truncate">{f}</li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* Actions inside the panel card */}
+                        <div className="pt-2.5 border-t border-gray-900 flex justify-between items-center gap-3">
+                          {!isCurrent && !isSufficient && isOwner && (
+                            <span className="text-[9px] text-red-400 font-bold">Solde insuffisant</span>
+                          )}
+                          
+                          {isCurrent ? (
+                            <button
+                              disabled
+                              className="w-full py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10px] font-black uppercase tracking-wider"
+                            >
+                              Abonnement Actuel
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleUpgrade(planKey)}
+                              disabled={!isOwner || updatingPlan !== null || !isSufficient}
+                              className={`w-full py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                                !isOwner
+                                  ? 'bg-white/5 text-gray-600 border border-white/5 cursor-not-allowed'
+                                  : !isSufficient
+                                  ? 'bg-red-500/5 text-red-400 border border-red-500/15 cursor-not-allowed'
+                                  : 'bg-[#D4AF37] text-stone-900 hover:bg-amber-400'
+                              }`}
+                            >
+                              {updatingPlan === planKey
+                                ? 'En cours...'
+                                : !isSufficient
+                                ? 'Solde insuffisant'
+                                : `Payer ${price.toLocaleString()} FCFA`}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <FamilySettingsModal
         isOpen={isSettingsOpen}
@@ -451,3 +1247,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     </div>
   );
 };
+
+// Simple utility to calculate relative time
+function formatTimeAgo(isoString: string): string {
+  try {
+    const diffMs = Date.now() - new Date(isoString).getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin <= 0) return "À l'instant";
+    return `Il y a ${diffMin} min`;
+  } catch {
+    return "Récemment";
+  }
+}

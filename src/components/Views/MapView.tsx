@@ -746,13 +746,6 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       )}
 
-      {/* Floating Fast Report FAB */}
-      <button
-        onClick={onOpenReport}
-        className="absolute bottom-4 right-4 z-[400] flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black font-extrabold text-xs shadow-2xl hover:scale-105 active:scale-95 transition-all"
-      >
-        <span>🚨 Signaler un incident</span>
-      </button>
 
     </div>
   );

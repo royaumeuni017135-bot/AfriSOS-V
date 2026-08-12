@@ -46,6 +46,7 @@ export interface AuthContextType {
   showOnboarding: boolean;
   closeOnboarding: () => void;
   authError: string | null;
+  updateUserProfile: (updatedData: Partial<SentinelleUser>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -304,6 +305,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setShowOnboarding(false);
   };
 
+  const updateUserProfile = async (updatedData: Partial<SentinelleUser>) => {
+    setUser((prev) => {
+      const updated = { ...prev, ...updatedData };
+      UserRepository.save(updated);
+      
+      // Also sync to Firestore users/{uid} safely in background if authenticated
+      if (firebaseUser && isFirestore(db)) {
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        setDoc(userRef, {
+          displayName: updated.name,
+          photoURL: updated.avatar,
+          level: updated.level,
+          points: updated.points,
+          trustScore: updated.trustScore,
+          contributions: updated.totalReports,
+          status: updated.badgeTitle,
+          city: updated.city,
+          district: updated.district,
+          sentinelStatus: updated.sentinelStatus,
+          role: updated.role,
+          sentinelRankTitle: updated.sentinelRankTitle,
+          updatedAt: new Date().toISOString()
+        }, { merge: true }).catch((err) => {
+          console.warn('[Firestore] Profile update sync warning (non-blocking):', err);
+        });
+      }
+      return updated;
+    });
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -321,7 +352,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         closeAuthRequiredModal,
         showOnboarding,
         closeOnboarding,
-        authError
+        authError,
+        updateUserProfile
       }}
     >
       {children}

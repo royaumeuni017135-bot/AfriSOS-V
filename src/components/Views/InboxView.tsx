@@ -27,20 +27,22 @@ import {
   AlertTriangle,
   ArrowLeft
 } from 'lucide-react';
-import { NotificationItem } from '../../types';
+import { NotificationItem, CityPreset } from '../../types';
+import { AlertsView } from './AlertsView';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
 import { NotificationService, NotificationPreferences, DeliveryLog } from '../../services/NotificationService';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface InboxViewProps {
+  selectedCity: CityPreset;
   onBack: () => void;
 }
 
-export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
+export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) => {
   // Notification states
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
-  const [activeTab, setActiveTab] = useState<'inbox' | 'preferences' | 'diagnostics'>('inbox');
-  const [activeFilter, setActiveFilter] = useState<'all' | 'alert' | 'mission' | 'sentinel' | 'wallet' | 'security' | 'system' | 'support'>('all');
+  const [activeTab, setActiveTab] = useState<'inbox' | 'alerts' | 'preferences' | 'diagnostics'>('inbox');
+  const [activeFilter, setActiveFilter] = useState<'all' | 'security' | 'messages'>('all');
   
   // Preferences states
   const [prefs, setPrefs] = useState<NotificationPreferences>(NotificationService.getPreferences());
@@ -72,10 +74,23 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
   // Filter logic
   const filteredNotifs = notifications.filter(n => {
     if (activeFilter === 'all') return true;
-    if (activeFilter === 'alert') {
-      return n.type === 'alert' || n.type === 'alert_update' || n.type === 'alert_resolved';
+    if (activeFilter === 'security') {
+      return (
+        n.type === 'alert' || 
+        n.type === 'alert_update' || 
+        n.type === 'alert_resolved' || 
+        n.type === 'security'
+      );
     }
-    return n.type === activeFilter;
+    if (activeFilter === 'messages') {
+      return (
+        n.type !== 'alert' && 
+        n.type !== 'alert_update' && 
+        n.type !== 'alert_resolved' && 
+        n.type !== 'security'
+      );
+    }
+    return true;
   });
 
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -160,7 +175,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
   };
 
   // Tab buttons styling helper
-  const getTabStyle = (tab: 'inbox' | 'preferences' | 'diagnostics') => {
+  const getTabStyle = (tab: 'inbox' | 'alerts' | 'preferences' | 'diagnostics') => {
     return activeTab === tab
       ? 'bg-[#D4AF37] text-black font-extrabold shadow-md'
       : 'bg-[#10141D] text-gray-400 hover:text-white border border-gray-800';
@@ -217,20 +232,29 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
       </header>
 
       {/* 2. Primary Navigation Controls */}
-      <div className="px-4 pt-3 pb-2 bg-[#0C101B]/50 flex gap-2 shrink-0">
+      <div className="px-3 pt-3 pb-2 bg-[#0C101B]/50 grid grid-cols-4 gap-1.5 shrink-0">
         <button
           id="tab_inbox"
           onClick={() => setActiveTab('inbox')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${getTabStyle('inbox')}`}
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${getTabStyle('inbox')}`}
         >
           <Bell className="w-3.5 h-3.5" />
           <span>Boîte ({unreadCount})</span>
         </button>
 
         <button
+          id="tab_alerts"
+          onClick={() => setActiveTab('alerts')}
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${getTabStyle('alerts')}`}
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <span>Alertes</span>
+        </button>
+
+        <button
           id="tab_preferences"
           onClick={() => setActiveTab('preferences')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${getTabStyle('preferences')}`}
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${getTabStyle('preferences')}`}
         >
           <Settings className="w-3.5 h-3.5" />
           <span>Paramètres</span>
@@ -239,7 +263,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
         <button
           id="tab_diagnostics"
           onClick={() => setActiveTab('diagnostics')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${getTabStyle('diagnostics')}`}
+          className={`py-2 px-1 rounded-xl text-[10px] font-bold transition-all flex flex-col sm:flex-row items-center justify-center gap-1 ${getTabStyle('diagnostics')}`}
         >
           <Terminal className="w-3.5 h-3.5" />
           <span>Diagnostic</span>
@@ -247,8 +271,15 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
       </div>
 
       {/* 3. Core Content Areas (Scrollable) */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className={`flex-1 overflow-y-auto ${activeTab === 'alerts' ? 'overflow-hidden p-0' : 'p-4 space-y-4'}`}>
         
+        {/* ==================== TAB ALERTS: REALTIME INCIDENTS ==================== */}
+        {activeTab === 'alerts' && (
+          <div className="h-full w-full overflow-y-auto p-1 animate-in fade-in duration-150">
+            <AlertsView selectedCity={selectedCity} />
+          </div>
+        )}
+
         {/* ==================== TAB A: INBOX FEED ==================== */}
         {activeTab === 'inbox' && (
           <div className="space-y-4 animate-in fade-in duration-150">
@@ -280,13 +311,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ onBack }) => {
             {/* Filter Pills */}
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
               {[
-                { id: 'all', label: 'Toutes' },
-                { id: 'alert', label: '🚨 Alertes' },
-                { id: 'mission', label: '🗺️ Missions' },
-                { id: 'sentinel', label: '🛡️ Sentinel' },
-                { id: 'wallet', label: '🪙 Portefeuille' },
-                { id: 'security', label: '🔒 Sécurité' },
-                { id: 'system', label: '⚙️ Système' }
+                { id: 'all', label: '🌐 Tout' },
+                { id: 'security', label: '🛡️ Sécurité' },
+                { id: 'messages', label: '📥 Messages' }
               ].map((pill) => (
                 <button
                   key={pill.id}

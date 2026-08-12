@@ -10,7 +10,8 @@ import {
   Sparkles,
   Crown,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  Bell
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -137,14 +138,14 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Inbox Link */}
+          {/* Centre de Notifications Link */}
           <button
             onClick={onOpenInbox}
             className="p-2 rounded-xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-colors relative active:scale-95 shrink-0"
-            title="Boîte de réception & Décrets"
-            aria-label="Boîte de réception"
+            title="Centre de Notifications"
+            aria-label="Centre de notifications"
           >
-            <Inbox className="w-4.5 h-4.5 text-gray-300 light:text-gray-700 hover:text-[#D4AF37]" />
+            <Bell className="w-4.5 h-4.5 text-gray-300 light:text-gray-700 hover:text-[#D4AF37]" />
             {unreadNotifsCount > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm">
                 {unreadNotifsCount}
