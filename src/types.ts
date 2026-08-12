@@ -527,7 +527,7 @@ export interface Fleet {
 
 export type WalletCurrency = 'XOF';
 export type PaymentMethodType = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'CARD';
-export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL' | 'PURCHASE' | 'REFUND' | 'ADJUSTMENT';
+export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL' | 'PURCHASE' | 'REFUND' | 'ADJUSTMENT' | 'FAMILY_SUBSCRIPTION';
 export type FinancialStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
 
 export interface Wallet {
@@ -834,5 +834,65 @@ export interface ProtectedTrip {
   mode: 'NORMAL' | 'DRIVE_MODE';
   offlineSyncedAt?: string;
 }
+
+
+export type FamilyRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'DEPENDENT';
+export type FamilyMemberStatus = 'ACTIVE' | 'PENDING' | 'REFUSED' | 'SUSPENDED';
+
+export interface FamilyPermissions {
+  locationOnSos: boolean;
+  locationOnActiveRoute: boolean;
+  emergencyAlerts: boolean;
+  routeAlerts: boolean;
+}
+
+export interface FamilyMember {
+  id: string;
+  userId: string;
+  circleId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: FamilyRole;
+  status: FamilyMemberStatus;
+  permissions: FamilyPermissions;
+  joinedAt: string;
+  avatarUrl?: string;
+  lastKnownLocation?: {
+    lat: number;
+    lng: number;
+    addressName?: string;
+    updatedAt: string;
+  };
+}
+
+export interface FamilyInvitation {
+  id: string;
+  circleId: string;
+  circleName: string;
+  invitedEmail: string;
+  invitedBy: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REFUSED' | 'EXPIRED';
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface FamilyCircle {
+  id: string;
+  ownerId: string;
+  name: string;
+  plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
+  createdAt: string;
+  updatedAt: string;
+  members: FamilyMember[];
+  invitations: FamilyInvitation[];
+  memberIds: string[]; // For Firestore querying and rules
+  active?: boolean;
+  startDate?: string;
+  expiryDate?: string;
+  billingPeriod?: 'monthly' | 'yearly';
+  transactionId?: string;
+}
+
 
 
