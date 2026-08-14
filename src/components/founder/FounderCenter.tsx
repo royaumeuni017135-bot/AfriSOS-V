@@ -42,7 +42,8 @@ import { FounderAlertsCenter } from './FounderAlertsCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { BroadcastCenter } from './BroadcastCenter';
 import { MobilityCenter } from './MobilityCenter';
-import { Compass } from 'lucide-react';
+import { SupportCenter } from './SupportCenter';
+import { Compass, MessageSquare } from 'lucide-react';
 
 const SUPER_FOUNDER_EMAILS = ['jhs.kmj7@gmail.com'];
 
@@ -70,7 +71,8 @@ export type FounderTab =
   | 'alerts' 
   | 'broadcast'
   | 'finance'
-  | 'mobility';
+  | 'mobility'
+  | 'support';
 
 export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const { user, firebaseUser, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
@@ -378,14 +380,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   // ==========================================
   // AUTHORIZED FOUNDER COMMAND CENTER WORKSPACE
   // ==========================================
+  const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
+  const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
+  const pendingSentinelsCount = sentinelsList.filter(s => !s.badgeGranted).length;
+
   return (
-    <div className="w-screen h-screen bg-[#050505] light:bg-[#FFFFFF] text-white light:text-black flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
+    <div className="w-screen h-screen bg-[#050505] light:bg-[#FAF7F0] text-white light:text-[#171513] flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
 
       {/* Top Regal Header Bar */}
-      <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-gray-300 px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] z-30">
+      <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] light:shadow-sm z-30">
         <div className="flex items-center gap-2.5">
           <AfriSOSLogo variant="symbol" size="sm" />
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
@@ -394,16 +400,16 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white uppercase flex items-center gap-1.5">
+              <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white light:text-[#171513] uppercase flex items-center gap-1.5">
                 THE THRONE
               </h1>
               <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase">
-                FOUNDER
+                FOUNDER CENTER
               </span>
             </div>
             <p className="text-[9px] sm:text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-              <span>🟢 SYSTÈME OPÉRATIONNEL</span>
+              <span>🟢 SYSTÈME OPÉRATIONNEL (8/8 NŒUDS)</span>
             </p>
           </div>
         </div>
@@ -414,13 +420,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             className={`p-2 rounded-xl border text-xs flex items-center gap-1 transition-all relative ${
               activeTab === 'alerts'
                 ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                : 'bg-gray-900/80 text-gray-300 border-gray-700/60 hover:text-white'
+                : 'bg-gray-900/80 light:bg-[#FFFFFF] text-gray-300 light:text-[#171513] border-gray-700/60 light:border-[#E5E0D5] hover:text-white'
             }`}
             title="Alertes Fondateur"
           >
             <Bell className="w-3.5 h-3.5" />
             <span className="hidden sm:inline font-bold text-[11px]">Alertes</span>
-            {incidents.filter(i => i.severity === 'critique').length > 0 && (
+            {criticalIncidentsCount > 0 && (
               <span className="w-2 h-2 rounded-full bg-red-500 absolute -top-0.5 -right-0.5 animate-ping" />
             )}
           </button>
@@ -430,7 +436,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono font-extrabold text-xs transition-all ${
               globalCrisisMode 
                 ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.6)] animate-pulse' 
-                : 'bg-red-500/10 text-red-400 border-red-500/30 hover:bg-red-500/20'
+                : 'bg-red-500/10 text-red-500 border-red-500/30 hover:bg-red-500/20'
             }`}
           >
             <AlertOctagon className="w-3.5 h-3.5" />
@@ -442,7 +448,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
               await signOutUser();
               onBack();
             }}
-            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 font-bold text-xs flex items-center gap-1.5 transition-all"
+            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 hover:bg-red-500/20 font-bold text-xs flex items-center gap-1.5 transition-all"
             title="Déconnexion"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -468,22 +474,23 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         </div>
       )}
 
-      {/* DESKTOP / TABLET HORIZONTAL NAVIGATION BAR (>= md) */}
-      <div className="hidden md:flex w-full bg-[#080B12] border-b border-gray-800 px-3 py-2 shrink-0 overflow-x-auto no-scrollbar items-center justify-center gap-1.5">
+      {/* DESKTOP / TABLET CATEGORIZED NAVIGATION BAR (>= md) */}
+      <div className="hidden md:flex w-full bg-[#080B12] light:bg-[#FFFFFF] border-b border-gray-800 light:border-[#E5E0D5] px-3 py-2 shrink-0 overflow-x-auto no-scrollbar items-center justify-center gap-2">
         {[
-          { id: 'overview', label: '👑 Vue', icon: BarChart3 },
-          { id: 'emergency', label: '🚨 Incidents', icon: AlertOctagon },
-          { id: 'sentinels', label: '🛰️ Sentinelles', icon: ShieldCheck },
-          { id: 'mobility', label: '🧭 Mobilité & Trajet', icon: Compass },
+          { id: 'overview', label: '👑 Vue Souveraine', icon: BarChart3 },
+          { id: 'emergency', label: '🚨 Incidents & SOS', icon: AlertOctagon, badge: criticalIncidentsCount },
+          { id: 'sentinels', label: '🛰️ Sentinelles', icon: ShieldCheck, badge: pendingSentinelsCount },
           { id: 'users', label: '👥 Utilisateurs', icon: Users },
-          { id: 'moderation', label: '🛡️ Modération', icon: ShieldAlert },
-          { id: 'intelligence', label: '✨ Analytics', icon: Sparkles },
-          { id: 'map', label: '🗺️ Carte', icon: Globe },
+          { id: 'moderation', label: '🛡️ Modération', icon: ShieldAlert, badge: pendingModerationCount },
+          { id: 'support', label: '💬 Support 24/7', icon: MessageSquare },
+          { id: 'finance', label: '💰 Finances & Wallet', icon: WalletIcon },
+          { id: 'mobility', label: '🧭 Mobilité', icon: Compass },
+          { id: 'map', label: '🗺️ Carte Directe', icon: Globe },
           { id: 'business', label: '💼 Business', icon: Briefcase },
-          { id: 'system', label: '⚡ Système & Audit', icon: Server },
-          { id: 'alerts', label: '🔔 Alertes', icon: Bell },
+          { id: 'intelligence', label: '✨ Analytics IA', icon: Sparkles },
           { id: 'broadcast', label: '📢 Décrets', icon: Radio },
-          { id: 'finance', label: '💰 Finances & Wallet', icon: WalletIcon }
+          { id: 'alerts', label: '🔔 Alertes', icon: Bell },
+          { id: 'system', label: '⚡ Système & Audit', icon: Server }
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -491,14 +498,21 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`py-1.5 px-3 rounded-xl font-mono text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              className={`py-1.5 px-3 rounded-xl font-mono text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 relative ${
                 isActive 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
-                  : 'text-gray-400 hover:text-white hover:bg-gray-800/60'
+                  : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black hover:bg-gray-800/60 light:hover:bg-[#FAF7F0]'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : 'text-[#D4AF37]'}`} />
               <span>{tab.label}</span>
+              {Boolean(tab.badge && tab.badge > 0) && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono ${
+                  isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white'
+                }`}>
+                  {tab.badge}
+                </span>
+              )}
             </button>
           );
         })}
@@ -613,6 +627,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           <MobilityCenter incidents={incidents} />
         )}
 
+        {activeTab === 'support' && (
+          <SupportCenter 
+            currentUser={user} 
+            triggerQuickAction={triggerQuickAction} 
+          />
+        )}
+
       </main>
 
       {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
@@ -659,36 +680,36 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
             activeTab === 'sentinels' && !isPlusMenuOpen
               ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
           }`}
         >
           <ShieldCheck className="w-5 h-5" />
           <span className="text-[10px] font-mono">Sentinelles</span>
         </button>
 
-        {/* 4. Utilisateurs */}
+        {/* 4. Support */}
         <button
           onClick={() => {
-            setActiveTab('users');
+            setActiveTab('support');
             setIsPlusMenuOpen(false);
           }}
           className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'users' && !isPlusMenuOpen
+            activeTab === 'support' && !isPlusMenuOpen
               ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
           }`}
         >
-          <Users className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Utilisateurs</span>
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Support</span>
         </button>
 
         {/* 5. Plus */}
         <button
           onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
           className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'users'].includes(activeTab)
+            isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
               ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
           }`}
         >
           <MoreHorizontal className="w-5 h-5" />
@@ -705,17 +726,17 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             className="flex-1" 
           />
           
-          <div className="bg-[#0C0F17] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
               <div className="flex items-center gap-2">
                 <Crown className="w-5 h-5 text-[#D4AF37]" />
-                <h3 className="text-sm font-black font-serif text-white uppercase">
+                <h3 className="text-sm font-black font-serif text-white light:text-[#171513] uppercase">
                   THE THRONE — Modules Complémentaires
                 </h3>
               </div>
               <button
                 onClick={() => setIsPlusMenuOpen(false)}
-                className="p-1.5 rounded-xl bg-gray-900 border border-gray-800 text-gray-400 hover:text-white"
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-400 light:text-[#171513] hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -723,9 +744,11 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
             <div className="grid grid-cols-2 gap-2.5">
               {[
+                { id: 'users', label: 'Utilisateurs', icon: Users, desc: 'Comptes & rôles' },
+                { id: 'finance', label: 'Finances & Wallet', icon: WalletIcon, desc: 'Recharges & Retraits' },
+                { id: 'moderation', label: 'Modération', icon: ShieldAlert, desc: 'Signalements litigieux' },
                 { id: 'mobility', label: 'Mobilité & Trajets', icon: Compass, desc: 'Corridors B6 & Décisions' },
                 { id: 'intelligence', label: 'Analytics & IA', icon: Sparkles, desc: 'Intelligence prédictive' },
-                { id: 'moderation', label: 'Modération', icon: ShieldAlert, desc: 'Signalements litigieux' },
                 { id: 'system', label: 'Santé & Audit', icon: Server, desc: 'Nœuds DB & Logs' },
                 { id: 'business', label: 'Business (FCFA)', icon: Briefcase, desc: 'Pro & Partenaires' },
                 { id: 'map', label: 'Carte en Direct', icon: Globe, desc: 'Géolocalisation' },
@@ -742,15 +765,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
                     }}
                     className={`p-3 rounded-2xl border text-left space-y-1 transition-all ${
                       activeTab === item.id 
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white' 
-                        : 'bg-gray-900/80 border-gray-800 text-gray-300 hover:text-white'
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]' 
+                        : 'bg-gray-900/80 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-white'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <Icon className="w-4 h-4 text-[#D4AF37]" />
                       <span className="font-extrabold text-xs">{item.label}</span>
                     </div>
-                    <span className="text-[10px] text-gray-400 block font-mono">{item.desc}</span>
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block font-mono">{item.desc}</span>
                   </button>
                 );
               })}

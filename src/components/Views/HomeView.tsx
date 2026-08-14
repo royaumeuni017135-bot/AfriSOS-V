@@ -85,44 +85,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="w-full pb-24 space-y-5 animate-in fade-in duration-200">
       
-      {/* 1. HEADER FIXE (AFRISOS v1.0, Inbox, Gear) */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-gray-800/80 light:border-[#E5E0D5]">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-1.5">
-            <span className="text-lg font-serif font-black tracking-widest text-[#D4AF37] light:text-[#A98720] uppercase">
-              AFRISOS
-            </span>
-            <span className="text-[10px] bg-black/40 light:bg-[#FAF7F0] px-1.5 py-0.5 rounded-md text-gray-400 light:text-[#6B6661] font-bold border border-gray-800 light:border-[#E5E0D5]">
-              v1.0
-            </span>
-          </div>
-          <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-extrabold flex items-center gap-1 mt-0.5">
-            📍 🇨🇮 {selectedCity.name}
-          </span>
-        </div>
-        
-        <div className="flex items-center gap-2">
-          {onOpenInbox && (
-            <button 
-              onClick={onOpenInbox}
-              className="p-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37] transition-all relative"
-              title="Boîte de réception"
-            >
-              <Inbox className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#D4AF37] rounded-full animate-ping" />
-            </button>
-          )}
-          <button 
-            onClick={() => onNavigateTab('profile')}
-            className="p-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37] transition-all"
-            title="Paramètres & Profil"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-
-      {/* 2. CARTE UTILISATEUR COMPACTE */}
+      {/* 1. CARTE UTILISATEUR COMPACTE */}
       <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <img 

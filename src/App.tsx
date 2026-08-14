@@ -19,10 +19,14 @@ import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { ServicesView } from './components/Views/ServicesView';
 import { TripProtectionView } from './components/Views/TripProtectionView';
 import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
+import { SettingsView } from './components/Views/SettingsView';
+import { HelpSupportView } from './components/Views/HelpSupportView';
+import { SupportChatView } from './components/Views/SupportChatView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
+import { LeftDrawer } from './components/Navigation/LeftDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -72,7 +76,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -80,7 +84,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat';
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -91,6 +95,12 @@ function MainAppContent() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  const openDrawer = () => {
+    window.history.pushState({ modal: 'drawer' }, '');
+    setIsDrawerOpen(true);
+  };
 
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -120,6 +130,10 @@ function MainAppContent() {
 
   // Logical Back Navigation Handler
   const navigateBack = () => {
+    if (isDrawerOpen) {
+      setIsDrawerOpen(false);
+      return;
+    }
     if (isSettingsOpen) {
       setIsSettingsOpen(false);
       return;
@@ -187,7 +201,7 @@ function MainAppContent() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [navStack, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, secondaryView, activeTab]);
+  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, secondaryView, activeTab]);
 
   const openFounderDashboard = () => {
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -379,6 +393,7 @@ function MainAppContent() {
               window.history.pushState({ modal: 'settings' }, '');
               setIsSettingsOpen(true);
             }}
+            onOpenDrawer={openDrawer}
             theme={theme}
             onToggleTheme={handleToggleTheme}
             deferredPrompt={deferredPrompt}
@@ -503,6 +518,49 @@ function MainAppContent() {
           </div>
         )}
 
+        {/* Secondary View: Paramètres (Full Page) */}
+        {secondaryView === 'settings' && (
+          <div className="h-full w-full overflow-y-auto px-3 py-3 animate-in fade-in">
+            <SettingsView
+              user={user}
+              selectedCity={selectedCity}
+              theme={theme}
+              onSelectTheme={setTheme}
+              onBack={navigateBack}
+              isSuperFounder={isSuperFounder}
+              onOpenFounderDashboard={() => changeView('founder')}
+              deferredPrompt={deferredPrompt}
+              onInstallPwa={() => {
+                if (deferredPrompt) {
+                  deferredPrompt.prompt();
+                  deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
+                }
+              }}
+            />
+          </div>
+        )}
+
+        {/* Secondary View: Aide & Assistance */}
+        {secondaryView === 'help' && (
+          <div className="h-full w-full overflow-y-auto px-3 py-3 animate-in fade-in">
+            <HelpSupportView
+              user={user}
+              onBack={navigateBack}
+              onOpenSupportChat={() => changeView('support-chat')}
+            />
+          </div>
+        )}
+
+        {/* Secondary View: Messagerie Assistance (Utilisateur <-> Assistance AfriSOS) */}
+        {secondaryView === 'support-chat' && (
+          <div className="h-full w-full overflow-hidden p-2 sm:p-4 flex flex-col items-center justify-center animate-in fade-in">
+            <SupportChatView
+              user={user}
+              onBack={navigateBack}
+            />
+          </div>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
           <HomeView
@@ -602,6 +660,32 @@ function MainAppContent() {
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
         onClose={() => setIsMonetizationOpen(false)}
+      />
+
+      <LeftDrawer
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+        user={user}
+        selectedCity={selectedCity}
+        theme={theme}
+        onOpenProfile={() => changeTab('profile')}
+        onOpenWallet={() => changeView('wallet')}
+        onOpenMonetization={() => {
+          window.history.pushState({ modal: 'monetization' }, '');
+          setIsMonetizationOpen(true);
+        }}
+        onOpenPro={() => changeView('pro')}
+        onOpenSentinelHub={() => changeView('sentinel')}
+        onOpenIntelligence={() => changeView('intelligence')}
+        onOpenInbox={() => changeView('inbox')}
+        onOpenSettings={() => changeView('settings')}
+        onOpenHelp={() => changeView('help')}
+        onOpenSupportChat={() => changeView('support-chat')}
+        onOpenPwaDiagnostic={() => {
+          window.location.href = '/pwa-diagnostic';
+        }}
+        onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+        isSuperFounder={isSuperFounder}
       />
 
     </div>

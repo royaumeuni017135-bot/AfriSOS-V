@@ -11,7 +11,8 @@ import {
   Crown,
   Settings,
   ShieldCheck,
-  Bell
+  Bell,
+  Menu
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -29,6 +30,7 @@ interface HeaderProps {
   onOpenIntelligence?: () => void;
   onOpenFounderDashboard?: () => void;
   onOpenSettings?: () => void;
+  onOpenDrawer?: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   deferredPrompt: any;
@@ -45,6 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenIntelligence,
   onOpenFounderDashboard,
   onOpenSettings,
+  onOpenDrawer,
   theme,
   onToggleTheme,
   deferredPrompt,
@@ -57,34 +60,53 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center justify-between w-full max-w-lg mx-auto gap-2">
         
         {/* Brand Logo & City Selector */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <AfriSOSLogo 
-            variant="symbol" 
-            theme={theme === 'light' ? 'light' : 'dark'} 
-            size="sm" 
-            animated={false} 
-          />
+        <div className="flex items-center gap-2 min-w-0">
+          {/* Menu Drawer Toggle Button */}
+          {onOpenDrawer && (
+            <button
+              onClick={onOpenDrawer}
+              className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/50 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center"
+              title="Ouvrir le menu principal"
+              aria-label="Ouvrir le menu principal"
+            >
+              <Menu className="w-4.5 h-4.5" />
+            </button>
+          )}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-black text-base tracking-wider text-white light:text-[#171513] font-serif">
-                AFRI<span className="text-[#D4AF37]">SOS</span>
-              </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-[#6B6661] font-semibold border border-white/10 light:border-[#E5E0D5] shrink-0">
-                v1.0
-              </span>
+          <button 
+            onClick={onOpenDrawer} 
+            className="flex items-center gap-2 min-w-0 text-left hover:opacity-90 transition-opacity"
+            title="Ouvrir le menu principal"
+          >
+            <AfriSOSLogo 
+              variant="symbol" 
+              theme={theme === 'light' ? 'light' : 'dark'} 
+              size="sm" 
+              animated={false} 
+            />
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-base tracking-wider text-white light:text-[#171513] font-serif">
+                  AFRI<span className="text-[#D4AF37]">SOS</span>
+                </span>
+                <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-[#6B6661] font-semibold border border-white/10 light:border-[#E5E0D5] shrink-0">
+                  v1.0
+                </span>
+              </div>
             </div>
-            
-            {/* City Selector trigger */}
-            <div className="relative">
-              <button
-                onClick={() => setShowCityMenu(!showCityMenu)}
-                className="flex items-center gap-1 text-[11px] font-medium text-gray-300 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] transition-colors truncate"
-              >
-                <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                <span className="truncate">{selectedCity.flag} {selectedCity.name}</span>
-                <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
-              </button>
+          </button>
+
+          {/* City Selector trigger */}
+          <div className="relative shrink-0">
+            <button
+              onClick={() => setShowCityMenu(!showCityMenu)}
+              className="flex items-center gap-1 text-[11px] font-medium text-gray-300 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] transition-colors truncate px-1.5 py-1 rounded-lg hover:bg-white/5 light:hover:bg-black/5"
+            >
+              <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+              <span className="truncate max-w-[80px] sm:max-w-none">{selectedCity.flag} {selectedCity.name}</span>
+              <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
+            </button>
 
               {/* City Dropdown Menu */}
               {showCityMenu && (
@@ -121,7 +143,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </>
               )}
             </div>
-          </div>
         </div>
 
         {/* Clean, Android-First Right Actions (Inbox & Settings) */}
