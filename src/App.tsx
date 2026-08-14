@@ -308,7 +308,7 @@ function MainAppContent() {
   // Initial Auth Loading state check to avoid flashing interface
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-[#000000] flex flex-col items-center justify-center p-4 text-center text-[#F5F1E6] space-y-4 font-sans">
+      <div className="min-h-screen w-full bg-[#050505] flex flex-col items-center justify-center p-4 text-center text-[#F5F1E6] space-y-4 font-sans">
         <div className="w-12 h-12 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
         <div className="space-y-1">
           <h2 className="text-base font-bold font-serif text-[#D4AF37]">AfriSOS</h2>
@@ -320,7 +320,7 @@ function MainAppContent() {
 
   return (
     <div className={`min-h-screen w-full transition-colors font-sans ${
-      theme === 'dark' ? 'bg-[#000000] text-[#F5F1E6]' : 'bg-[#F5F1E6] text-[#000000]'
+      theme === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#FBF9F4] text-[#171513]'
     }`}>
       
       {/* App Launch Splash Screen */}
@@ -358,7 +358,7 @@ function MainAppContent() {
 
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
       {(isFounderRoute || secondaryView === 'founder') && (
-        <div className="fixed inset-0 z-50 bg-[#000000] text-white light:bg-[#F5F1E6] light:text-[#000000] overflow-hidden animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-50 bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden animate-in fade-in duration-300">
           <SuperFounderDashboardView onBack={closeFounderDashboard} />
         </div>
       )}
@@ -421,6 +421,9 @@ function MainAppContent() {
               incidents={incidents}
               selectedCity={selectedCity}
               onBack={navigateBack}
+              onNavigateToTab={changeTab}
+              onOpenSOS={() => setIsSOSOpen(true)}
+              onOpenSecondaryView={changeView}
             />
           </div>
         )}

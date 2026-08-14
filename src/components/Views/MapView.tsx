@@ -29,6 +29,7 @@ import { calculateIncidentTrust } from '../../services/IncidentTrustService';
 import { formatTimeAgo } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
+import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 
 
 interface MapViewProps {
@@ -435,6 +436,58 @@ export const MapView: React.FC<MapViewProps> = ({
         });
       });
     }).catch((err) => console.warn('[MapView] SOS overlay error:', err));
+    // Draw active protected trip if available
+    const activeTrip = ProtectedTripRepository.getActiveTrip();
+    if (activeTrip && activeTrip.origin && activeTrip.destination) {
+      const routeColor = activeTrip.decisionState === 'CRITIQUE' ? '#DC2626' : (
+        activeTrip.decisionState === 'FORTEMENT_PERTURBE' || activeTrip.decisionState === 'PERTURBE' ? '#F59E0B' : '#D4AF37'
+      );
+
+      // 1. Draw route polyline
+      const latlngs: [number, number][] = activeTrip.analysis?.routeGeometry || [
+        [activeTrip.origin.lat, activeTrip.origin.lng],
+        [activeTrip.destination.lat, activeTrip.destination.lng]
+      ];
+
+      const polyline = L.polyline(latlngs, {
+        color: routeColor,
+        weight: 5,
+        opacity: 0.85,
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(group);
+
+      // 2. Draw corridor buffer
+      const corridorKm = activeTrip.corridorRadiusKm || 1.5;
+      latlngs.forEach(pt => {
+        L.circle(pt, {
+          radius: corridorKm * 1000,
+          color: routeColor,
+          fillColor: routeColor,
+          fillOpacity: 0.04,
+          weight: 1,
+          dashArray: '4, 8'
+        }).addTo(group);
+      });
+
+      // 3. Origin Marker
+      const originIcon = L.divIcon({
+        html: `<div style="background:#10B981; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(16,185,129,0.8); font-size:12px;">🟢</div>`,
+        className: 'custom-trip-origin',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      L.marker([activeTrip.origin.lat, activeTrip.origin.lng], { icon: originIcon }).addTo(group);
+
+      // 4. Destination Marker
+      const destIcon = L.divIcon({
+        html: `<div style="background:#EF4444; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(239,68,68,0.8); font-size:12px;">🏁</div>`,
+        className: 'custom-trip-dest',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon }).addTo(group);
+    }
   }, [incidents, situations, activeFilter, viewMode, displayMode]);
 
   const handleRecenter = () => {

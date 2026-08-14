@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   Navigation, 
   MapPin, 
@@ -14,25 +14,43 @@ import {
   CheckCircle2, 
   X, 
   History, 
-  Volume2, 
-  VolumeX, 
   WifiOff, 
   RefreshCw,
   Search,
-  ExternalLink
+  Bookmark,
+  Home,
+  Briefcase,
+  GraduationCap,
+  ArrowUpDown,
+  SlidersHorizontal,
+  Info,
+  Play,
+  Square,
+  Trash2,
+  Plus,
+  AlertOctagon,
+  Share2
 } from 'lucide-react';
 import { 
   CityPreset, 
   Incident, 
   ProtectedTrip, 
   GeographicPoint, 
-  RouteImpact 
+  TripDecisionAnalysis,
+  TripDecisionState,
+  RouteSituationImpact,
+  RouteAlternative,
+  FavoritePlace,
+  SavedRoute
 } from '../../types';
 import { GeographicSearchService } from '../../services/GeographicSearchService';
+import { TripDecisionService } from '../../services/TripDecisionService';
 import { TripProtectionService } from '../../services/TripProtectionService';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
-import { PageContainer } from '../Navigation/PageContainer';
-import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { useAuth } from '../../context/AuthContext';
+import { LocationService } from '../../services/LocationService';
+import { formatTimeAgo } from '../../utils/storage';
+import { NotificationService } from '../../services/NotificationService';
 
 interface TripProtectionViewProps {
   selectedCity: CityPreset;
@@ -51,9 +69,13 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   onBack,
   onTripChange
 }) => {
-  const [activeTab, setActiveTab] = useState<'protect' | 'history'>('protect');
+  const { user, firebaseUser, isAuthenticated, signInWithGoogle } = useAuth();
+
+  const [activeTab, setActiveTab] = useState<'plan' | 'favorites' | 'history'>('plan');
   const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
   const [historyTrips, setHistoryTrips] = useState<ProtectedTrip[]>(() => ProtectedTripRepository.getTripHistory());
+  const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>(() => ProtectedTripRepository.getSavedRoutes());
+  const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>(() => ProtectedTripRepository.getFavoritePlaces());
 
   // Search Inputs
   const [originQuery, setOriginQuery] = useState('');
@@ -65,10 +87,23 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const [showOriginDropdown, setShowOriginDropdown] = useState(false);
   const [showDestDropdown, setShowDestDropdown] = useState(false);
   
+  // Corridor & Analysis Parameters
+  const [corridorRadiusKm, setCorridorRadiusKm] = useState<number>(1.5);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisResult, setAnalysisResult] = useState<TripDecisionAnalysis | null>(null);
+  const [selectedAlternativeId, setSelectedAlternativeId] = useState<string | null>(null);
+
+  // Live Tracking Mode State
   const [isLocatingGps, setIsLocatingGps] = useState(false);
-  const [isDriveMode, setIsDriveMode] = useState(false);
-  const [isAudioEnabled, setIsAudioEnabled] = useState(true);
+  const [isLiveTracking, setIsLiveTracking] = useState(false);
+  const [currentGpsPoint, setCurrentGpsPoint] = useState<GeographicPoint | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+
+  // New Favorite Modal State
+  const [isAddFavModalOpen, setIsAddFavModalOpen] = useState(false);
+  const [newFavLabel, setNewFavLabel] = useState('');
+  const [newFavType, setNewFavType] = useState<'HOME' | 'WORK' | 'SCHOOL' | 'OTHER'>('HOME');
+  const [newFavAddress, setNewFavAddress] = useState('');
 
   // Search Results
   const originResults = useMemo(() => {
@@ -93,14 +128,78 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, []);
 
-  // Sync trip with incidents periodically
+  // Periodic Live Follower GPS tracking
   useEffect(() => {
-    if (activeTrip) {
-      const updated = TripProtectionService.syncActiveTripWithIncidents(incidents);
-      if (updated) {
-        setActiveTrip(updated);
-        if (onTripChange) onTripChange(updated);
-      }
+    let watchId: number | null = null;
+    let intervalId: any = null;
+
+    if (isLiveTracking && navigator.geolocation) {
+      const updateLocation = () => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const pt: GeographicPoint = {
+              name: '📍 Position actuelle en mouvement',
+              city: selectedCity.name,
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              isGpsPosition: true
+            };
+            setCurrentGpsPoint(pt);
+
+            // Re-evaluate active trip against current position
+            if (activeTrip && selectedDest) {
+              TripProtectionService.syncActiveTripWithIncidents(incidents).then(updated => {
+                if (updated) {
+                  setActiveTrip(updated);
+                  if (updated.analysis) setAnalysisResult(updated.analysis);
+                }
+              });
+            }
+          },
+          (err) => console.warn('[TripFollower] Geolocation warning:', err),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+        );
+      };
+
+      updateLocation();
+      intervalId = setInterval(updateLocation, 12000); // 12 seconds refresh
+    }
+
+    return () => {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [isLiveTracking, selectedCity, activeTrip, selectedDest, incidents]);
+
+  // Run Decision Analysis whenever origin, destination or corridor changes
+  const runAnalysis = useCallback(async (
+    orig: GeographicPoint,
+    dest: GeographicPoint,
+    radius: number
+  ) => {
+    setIsAnalyzing(true);
+    try {
+      const res = await TripDecisionService.analyzeTrip(orig, dest, incidents, radius);
+      setAnalysisResult(res);
+      setSelectedAlternativeId(null);
+    } catch (err) {
+      console.error('[TripProtection] Error running analysis:', err);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }, [incidents]);
+
+  // Trigger analysis when origin and destination are both selected
+  useEffect(() => {
+    if (selectedOrigin && selectedDest) {
+      runAnalysis(selectedOrigin, selectedDest, corridorRadiusKm);
+    }
+  }, [selectedOrigin, selectedDest, corridorRadiusKm, runAnalysis]);
+
+  // Re-sync with incidents when they update
+  useEffect(() => {
+    if (selectedOrigin && selectedDest && !isAnalyzing) {
+      runAnalysis(selectedOrigin, selectedDest, corridorRadiusKm);
     }
   }, [incidents]);
 
@@ -119,558 +218,1072 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     }
   };
 
-  // Start Protection
-  const handleStartTrip = () => {
-    const origin = selectedOrigin || {
-      name: originQuery || `Position (${selectedCity.name})`,
+  // Swap Origin and Destination
+  const handleSwapPoints = () => {
+    const tempOrigin = selectedOrigin;
+    const tempQuery = originQuery;
+
+    setSelectedOrigin(selectedDest);
+    setOriginQuery(destQuery);
+
+    setSelectedDest(tempOrigin);
+    setDestQuery(tempQuery);
+  };
+
+  // Start "Suivre mon trajet" (Active live protection session)
+  const handleStartLiveTracking = async () => {
+    if (!selectedOrigin || !selectedDest) return;
+
+    const trip = await TripProtectionService.startProtectedTrip(
+      selectedOrigin,
+      selectedDest,
+      incidents,
+      corridorRadiusKm
+    );
+    
+    setActiveTrip(trip);
+    if (trip.analysis) setAnalysisResult(trip.analysis);
+    setIsLiveTracking(true);
+    if (onTripChange) onTripChange(trip);
+    setHistoryTrips(ProtectedTripRepository.getTripHistory());
+  };
+
+  // Stop Live Tracking
+  const handleStopLiveTracking = (status: 'ARRIVED' | 'CANCELLED' = 'ARRIVED') => {
+    ProtectedTripRepository.finishActiveTrip(status);
+    setActiveTrip(null);
+    setIsLiveTracking(false);
+    if (onTripChange) onTripChange(null);
+    setHistoryTrips(ProtectedTripRepository.getTripHistory());
+
+    NotificationService.dispatchNotification({
+      type: 'alert',
+      title: status === 'ARRIVED' ? '🏁 TRAJET TERMINÉ' : '🛑 SUIVI DE TRAJET ARRÊTÉ',
+      message: status === 'ARRIVED' ? 'Vous êtes bien arrivé à destination.' : 'La session de surveillance est terminée.',
+      severity: 'faible'
+    });
+  };
+
+  // Save current route to user saved routes
+  const handleSaveCurrentRoute = async () => {
+    if (!selectedOrigin || !selectedDest || !analysisResult) return;
+
+    const newSaved: SavedRoute = {
+      id: `route_${Date.now()}`,
+      userId: firebaseUser?.uid,
+      name: `${selectedOrigin.name.split('(')[0].trim()} → ${selectedDest.name.split('(')[0].trim()}`,
+      origin: selectedOrigin,
+      destination: selectedDest,
+      lastAnalyzedAt: new Date().toISOString(),
+      lastRouteIndex: analysisResult.routeIndex,
+      lastState: analysisResult.state,
+      distanceKm: analysisResult.distanceKm,
+      estimatedMinutes: analysisResult.estimatedMinutes,
+      createdAt: new Date().toISOString()
+    };
+
+    const updated = await ProtectedTripRepository.saveRoute(newSaved, firebaseUser?.uid);
+    setSavedRoutes(updated);
+
+    NotificationService.dispatchNotification({
+      type: 'alert',
+      title: '⭐ TRAJET ENREGISTRÉ',
+      message: `L'itinéraire "${newSaved.name}" a été ajouté à vos favoris.`,
+      severity: 'faible'
+    });
+  };
+
+  // Select a preset / favorite location for origin or destination
+  const handleSelectPreset = (point: GeographicPoint, isDestination: boolean) => {
+    if (isDestination) {
+      setSelectedDest(point);
+      setDestQuery(point.name);
+      setShowDestDropdown(false);
+    } else {
+      setSelectedOrigin(point);
+      setOriginQuery(point.name);
+      setShowOriginDropdown(false);
+    }
+  };
+
+  // Add Favorite Place
+  const handleAddFavoritePlace = async () => {
+    if (!newFavAddress.trim()) return;
+
+    const matches = GeographicSearchService.searchPlaces(newFavAddress, selectedCity);
+    const point = matches[0] || {
+      name: newFavAddress.trim(),
       city: selectedCity.name,
       district: selectedCity.districts[0] || 'Centre',
       lat: selectedCity.lat,
       lng: selectedCity.lng
     };
 
-    const dest = selectedDest || {
-      name: destQuery || `Destination (${selectedCity.name})`,
-      city: selectedCity.name,
-      district: selectedCity.districts[1] || 'Sud',
-      lat: selectedCity.lat + 0.025,
-      lng: selectedCity.lng + 0.025
-    };
-
-    const trip = TripProtectionService.startProtectedTrip(origin, dest, incidents);
-    setActiveTrip(trip);
-    if (onTripChange) onTripChange(trip);
-    setHistoryTrips(ProtectedTripRepository.getTripHistory());
-  };
-
-  // Switch to Alternative Route
-  const handleSelectAlternativeRoute = () => {
-    if (!activeTrip || !activeTrip.alternativeRoute) return;
-
-    const alt = activeTrip.alternativeRoute;
-    const updatedTrip: ProtectedTrip = {
-      ...activeTrip,
-      status: 'PROTECTED',
-      distanceKm: alt.distanceKm,
-      estimatedMinutes: alt.estimatedMinutes,
-      activeImpacts: [], // Bypassed
-      waypoints: alt.waypoints,
+    const newFav: FavoritePlace = {
+      id: `fav_${Date.now()}`,
+      userId: firebaseUser?.uid,
+      type: newFavType,
+      label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : 'École')),
+      point,
+      createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
-    ProtectedTripRepository.saveActiveTrip(updatedTrip);
-    setActiveTrip(updatedTrip);
-    if (onTripChange) onTripChange(updatedTrip);
+    const updated = await ProtectedTripRepository.saveFavoritePlace(newFav, firebaseUser?.uid);
+    setFavoritePlaces(updated);
+    setIsAddFavModalOpen(false);
+    setNewFavLabel('');
+    setNewFavAddress('');
   };
 
-  // Finish or Cancel Trip
-  const handleEndTrip = (status: 'ARRIVED' | 'CANCELLED') => {
-    ProtectedTripRepository.finishActiveTrip(status);
-    setActiveTrip(null);
-    if (onTripChange) onTripChange(null);
-    setHistoryTrips(ProtectedTripRepository.getTripHistory());
+  const handleDeleteFavorite = async (id: string) => {
+    const updated = await ProtectedTripRepository.deleteFavoritePlace(id, firebaseUser?.uid);
+    setFavoritePlaces(updated);
+  };
+
+  const handleDeleteSavedRoute = async (id: string) => {
+    const updated = await ProtectedTripRepository.deleteSavedRoute(id, firebaseUser?.uid);
+    setSavedRoutes(updated);
+  };
+
+  // State color mapping
+  const getStateBadge = (state: TripDecisionState) => {
+    switch (state) {
+      case 'CALME':
+        return {
+          icon: '🟢',
+          badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+          title: 'CALME',
+          desc: 'Aucune situation importante récemment signalée sur votre trajet.'
+        };
+      case 'PERTURBE':
+        return {
+          icon: '🟠',
+          badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+          title: 'PERTURBÉ',
+          desc: '1 ou plusieurs situations actives détectées à proximité de votre itinéraire.'
+        };
+      case 'FORTEMENT_PERTURBE':
+        return {
+          icon: '🔴',
+          badgeClass: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+          title: 'FORTEMENT PERTURBÉ',
+          desc: 'Plusieurs situations importantes détectées sur ce trajet.'
+        };
+      case 'CRITIQUE':
+        return {
+          icon: '🔴',
+          badgeClass: 'bg-red-600/20 text-red-400 border-red-500/40 animate-pulse',
+          title: 'CRITIQUE',
+          desc: 'Danger immédiat ou perturbation majeure sur cet axe.'
+        };
+      case 'INFORMATION_INSUFFISANTE':
+      default:
+        return {
+          icon: '⚪',
+          badgeClass: 'bg-zinc-800/80 text-zinc-300 border-zinc-700',
+          title: 'INFORMATIONS INSUFFISANTES',
+          desc: "Nous n'avons actuellement pas assez de données récentes pour évaluer cette zone."
+        };
+    }
   };
 
   return (
-    <PageContainer>
-      <div className="space-y-4 pb-20 max-w-2xl mx-auto px-1 sm:px-2">
-        <AndroidBackButton onBack={onBack} defaultTab="home" />
-
-        {/* HEADER TITLE */}
-        <div className="flex items-center justify-between bg-[#121215] light:bg-white p-3.5 rounded-2xl border border-gray-800 light:border-gray-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30">
-              <Compass className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-base font-black text-white light:text-gray-900 tracking-tight flex items-center gap-2">
-                Protection du Trajet
-                <span className="text-[9px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-mono font-bold">
-                  v2.0
-                </span>
-              </h1>
-              <p className="text-xs text-gray-400 light:text-gray-600">
-                Surveillance géofencée & alertes en temps réel
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {isOffline ? (
-              <span className="text-[10px] px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1 font-mono">
-                <WifiOff className="w-3 h-3" />
-                HORS LIGNE
+    <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] overflow-y-auto pb-24 safe-pb animate-in fade-in">
+      
+      {/* 1. ANDROID-FIRST TOP BAR */}
+      <div className="sticky top-0 z-30 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          {onBack && (
+            <button 
+              onClick={onBack}
+              className="p-2 -ml-1 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] active:scale-95 transition-all"
+              title="Retour"
+            >
+              <ChevronRight className="w-5 h-5 rotate-180" />
+            </button>
+          )}
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-base font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720] uppercase">
+                AFRISOS TRAJET
               </span>
-            ) : (
-              <span className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 font-mono">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                TEMPS RÉEL
+              <span className="text-[10px] bg-[#D4AF37]/15 text-[#D4AF37] font-bold px-1.5 py-0.5 rounded border border-[#D4AF37]/30">
+                B6 DÉCISION
               </span>
-            )}
+            </div>
+            <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-medium block">
+              📍 {selectedCity.name} • Aide au déplacement sécurisé
+            </span>
           </div>
         </div>
 
-        {/* SUB NAVIGATION TABS */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-200">
+        {/* Offline Badge */}
+        {isOffline && (
+          <div className="flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-500/20">
+            <WifiOff className="w-3.5 h-3.5" />
+            <span>Hors-ligne</span>
+          </div>
+        )}
+      </div>
+
+      {/* 2. NAVIGATION TABS (Android Touch Segment Control) */}
+      <div className="px-4 pt-3 pb-1">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-gray-800/80 light:border-[#E5E0D5]">
           <button
-            onClick={() => setActiveTab('protect')}
-            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-              activeTab === 'protect'
-                ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-gray-400 hover:text-white light:text-gray-600'
+            onClick={() => setActiveTab('plan')}
+            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+              activeTab === 'plan'
+                ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
             }`}
           >
-            <Route className="w-3.5 h-3.5" />
-            Trajet Actif {activeTrip && <span className="w-2 h-2 rounded-full bg-sky-400" />}
+            <Compass className="w-4 h-4" />
+            <span>Planifier</span>
           </button>
-
+          <button
+            onClick={() => setActiveTab('favorites')}
+            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+              activeTab === 'favorites'
+                ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
+            }`}
+          >
+            <Bookmark className="w-4 h-4" />
+            <span>Favoris</span>
+          </button>
           <button
             onClick={() => setActiveTab('history')}
-            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
               activeTab === 'history'
-                ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-gray-400 hover:text-white light:text-gray-600'
+                ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
             }`}
           >
-            <History className="w-3.5 h-3.5" />
-            Mes Trajets ({historyTrips.length})
+            <History className="w-4 h-4" />
+            <span>Historique</span>
           </button>
         </div>
+      </div>
 
-        {/* TAB 1: ACTIVE TRIP / CREATE TRIP */}
-        {activeTab === 'protect' && (
-          <div className="space-y-4">
-            {/* IF NO TRIP ACTIVE -> CREATE FORM */}
-            {!activeTrip ? (
-              <div className="p-4 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 space-y-4 shadow-md">
-                <div className="flex items-center justify-between border-b border-gray-800/80 light:border-gray-200 pb-3">
-                  <span className="text-xs font-extrabold uppercase text-gray-300 light:text-gray-800 flex items-center gap-2 font-mono">
-                    <Navigation className="w-4 h-4 text-[#D4AF37]" />
-                    Définir votre itinéraire
+      {/* TAB 1: PLANIFIER UN TRAJET */}
+      {activeTab === 'plan' && (
+        <div className="px-4 py-3 space-y-4">
+          
+          {/* Active Live Tracking Banner if trip in progress */}
+          {activeTrip && isLiveTracking && (
+            <div className="p-4 rounded-3xl bg-gradient-to-r from-[#D4AF37]/20 via-[#0A0A0A] to-[#0A0A0A] border-2 border-[#D4AF37] shadow-xl space-y-3 animate-in fade-in">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">
+                    🛰️ SUIVI EN TEMPS RÉEL ACTIF
                   </span>
-                  <span className="text-[10px] text-gray-400 font-mono">
-                    {selectedCity.flag} {selectedCity.name}
-                  </span>
                 </div>
-
-                {/* DEPARTURE INPUT */}
-                <div className="relative space-y-1">
-                  <label className="text-[11px] font-bold text-gray-400 light:text-gray-600 flex items-center justify-between">
-                    <span>📍 Point de Départ</span>
-                    <button
-                      type="button"
-                      onClick={handleUseGpsOrigin}
-                      disabled={isLocatingGps}
-                      className="text-[10px] text-sky-400 hover:text-sky-300 font-extrabold flex items-center gap-1 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/30 active:scale-95 transition-transform"
-                    >
-                      <MapPin className="w-3 h-3" />
-                      {isLocatingGps ? 'GPS en cours...' : 'Ma position GPS'}
-                    </button>
-                  </label>
-
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={originQuery}
-                      onChange={(e) => {
-                        setOriginQuery(e.target.value);
-                        setSelectedOrigin(null);
-                        setShowOriginDropdown(true);
-                      }}
-                      onFocus={() => setShowOriginDropdown(true)}
-                      placeholder="Ex: Yopougon, Abidjan, Bouaké..."
-                      className="w-full bg-black/60 light:bg-gray-50 border border-gray-700 light:border-gray-300 rounded-xl px-3.5 py-2.5 text-xs text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                    />
-                    <Search className="w-3.5 h-3.5 text-gray-400 absolute right-3 top-3" />
-                  </div>
-
-                  {/* ORIGIN DROPDOWN */}
-                  {showOriginDropdown && originResults.length > 0 && (
-                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-[#1A1A1E] light:bg-white border border-gray-700 light:border-gray-300 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-gray-800 light:divide-gray-100">
-                      {originResults.map((pt, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            setSelectedOrigin(pt);
-                            setOriginQuery(pt.name);
-                            setShowOriginDropdown(false);
-                          }}
-                          className="w-full p-2.5 text-left hover:bg-white/5 light:hover:bg-gray-100 transition-colors flex items-center gap-2 text-xs"
-                        >
-                          <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <div className="min-w-0">
-                            <span className="font-bold text-white light:text-gray-900 block truncate">
-                              {pt.name}
-                            </span>
-                            <span className="text-[10px] text-gray-400 block">
-                              {pt.district ? `${pt.district}, ` : ''}{pt.city}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* DESTINATION INPUT */}
-                <div className="relative space-y-1">
-                  <label className="text-[11px] font-bold text-gray-400 light:text-gray-600">
-                    🏁 Destination
-                  </label>
-
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={destQuery}
-                      onChange={(e) => {
-                        setDestQuery(e.target.value);
-                        setSelectedDest(null);
-                        setShowDestDropdown(true);
-                      }}
-                      onFocus={() => setShowDestDropdown(true)}
-                      placeholder="Ex: Cocody Riviera, Bingerville, Yamoussoukro..."
-                      className="w-full bg-black/60 light:bg-gray-50 border border-gray-700 light:border-gray-300 rounded-xl px-3.5 py-2.5 text-xs text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                    />
-                    <Flag className="w-3.5 h-3.5 text-gray-400 absolute right-3 top-3" />
-                  </div>
-
-                  {/* DESTINATION DROPDOWN */}
-                  {showDestDropdown && destResults.length > 0 && (
-                    <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-[#1A1A1E] light:bg-white border border-gray-700 light:border-gray-300 rounded-xl shadow-2xl max-h-48 overflow-y-auto divide-y divide-gray-800 light:divide-gray-100">
-                      {destResults.map((pt, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            setSelectedDest(pt);
-                            setDestQuery(pt.name);
-                            setShowDestDropdown(false);
-                          }}
-                          className="w-full p-2.5 text-left hover:bg-white/5 light:hover:bg-gray-100 transition-colors flex items-center gap-2 text-xs"
-                        >
-                          <Flag className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                          <div className="min-w-0">
-                            <span className="font-bold text-white light:text-gray-900 block truncate">
-                              {pt.name}
-                            </span>
-                            <span className="text-[10px] text-gray-400 block">
-                              {pt.district ? `${pt.district}, ` : ''}{pt.city}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* ACTIVATE PROTECTION BUTTON */}
                 <button
-                  type="button"
-                  onClick={handleStartTrip}
-                  disabled={!originQuery.trim() || !destQuery.trim()}
-                  className={`w-full py-3 px-4 rounded-xl font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-lg active:scale-95 ${
-                    originQuery.trim() && destQuery.trim()
-                      ? 'bg-gradient-to-r from-[#D4AF37] to-[#B89028] text-black hover:brightness-110'
-                      : 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                  }`}
+                  onClick={() => handleStopLiveTracking('ARRIVED')}
+                  className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 shadow"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  ACTIVER LA PROTECTION DU TRAJET
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Arrivé</span>
                 </button>
               </div>
-            ) : (
-              /* ACTIVE PROTECTED TRIP DISPLAY */
-              <div className="space-y-4">
-                {/* ACTIVE STATUS BAR */}
-                <div className={`p-4 rounded-2xl border shadow-lg space-y-3 transition-all ${
-                  activeTrip.status === 'ALERT'
-                    ? 'bg-red-950/40 border-red-500/60 text-red-100'
-                    : activeTrip.status === 'WARNING'
-                    ? 'bg-amber-950/40 border-amber-500/60 text-amber-100'
-                    : 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100'
-                }`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-3 h-3 rounded-full ${
-                        activeTrip.status === 'ALERT' ? 'bg-red-500 animate-ping' :
-                        activeTrip.status === 'WARNING' ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'
-                      }`} />
-                      <span className="text-xs font-black uppercase tracking-wider font-mono">
-                        {activeTrip.status === 'ALERT' ? '🚨 IMPACT MAJEUR DÉTECTÉ' :
-                         activeTrip.status === 'WARNING' ? '⚠️ PERTURBATION DÉTECTÉE' : '🟢 TRAJET PROTÉGÉ'}
+
+              <div className="text-xs text-gray-200 light:text-[#171513]">
+                <div className="font-bold truncate">{activeTrip.origin.name} → {activeTrip.destination.name}</div>
+                <div className="text-[11px] text-gray-400 mt-0.5">
+                  Surveillance continue du corridor ({activeTrip.corridorRadiusKm || 1.5} km) • Indice: {activeTrip.routeIndex || 85}/100
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  onClick={onOpenMap}
+                  className="flex-1 py-2 rounded-xl bg-black/50 light:bg-[#FAF7F0] border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Route className="w-4 h-4" />
+                  <span>Voir sur la carte</span>
+                </button>
+                <button
+                  onClick={() => handleStopLiveTracking('CANCELLED')}
+                  className="px-3 py-2 rounded-xl bg-red-600/20 text-red-400 hover:bg-red-600/30 border border-red-500/30 font-bold text-xs flex items-center justify-center gap-1"
+                >
+                  <Square className="w-3.5 h-3.5" />
+                  <span>Arrêter</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* INPUTS DE TRAJET (Départ & Destination) */}
+          <div className="p-4.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-md space-y-3 relative">
+            
+            {/* Swap Button */}
+            <button
+              onClick={handleSwapPoints}
+              className="absolute right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] text-[#D4AF37] hover:scale-105 active:scale-95 flex items-center justify-center shadow-lg transition-all"
+              title="Inverser départ et destination"
+            >
+              <ArrowUpDown className="w-4 h-4" />
+            </button>
+
+            {/* 1. DÉPART */}
+            <div className="relative pr-10">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Point de départ</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleUseGpsOrigin}
+                  disabled={isLocatingGps}
+                  className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold hover:underline flex items-center gap-0.5"
+                >
+                  <Navigation className="w-3 h-3" />
+                  <span>{isLocatingGps ? 'Localisation...' : 'Ma position GPS'}</span>
+                </button>
+              </div>
+
+              <div className="relative">
+                <input
+                  type="text"
+                  value={originQuery}
+                  onChange={(e) => {
+                    setOriginQuery(e.target.value);
+                    setShowOriginDropdown(true);
+                    setSelectedOrigin(null);
+                  }}
+                  onFocus={() => setShowOriginDropdown(true)}
+                  placeholder="Ex: Cocody, Yopougon, Riviera..."
+                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
+                />
+                {originQuery && (
+                  <button 
+                    onClick={() => { setOriginQuery(''); setSelectedOrigin(null); }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Origin Dropdown */}
+              {showOriginDropdown && originResults.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#121212] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
+                  {originResults.map((pt, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        setSelectedOrigin(pt);
+                        setOriginQuery(pt.name);
+                        setShowOriginDropdown(false);
+                      }}
+                      className="px-3 py-2.5 text-xs text-gray-200 light:text-[#171513] hover:bg-[#D4AF37]/15 cursor-pointer border-b border-gray-800/40 last:border-0 flex items-center justify-between"
+                    >
+                      <div className="truncate">
+                        <span className="font-bold">{pt.name}</span>
+                        {pt.district && <span className="text-[10px] text-gray-400 block">{pt.district}, {pt.city}</span>}
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-gray-500" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="w-full border-t border-gray-800/60 light:border-[#E5E0D5]" />
+
+            {/* 2. DESTINATION */}
+            <div className="relative pr-10">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1">
+                  <Flag className="w-3.5 h-3.5 text-red-400" />
+                  <span>Destination</span>
+                </label>
+              </div>
+
+              <div className="relative">
+                <input
+                  type="text"
+                  value={destQuery}
+                  onChange={(e) => {
+                    setDestQuery(e.target.value);
+                    setShowDestDropdown(true);
+                    setSelectedDest(null);
+                  }}
+                  onFocus={() => setShowDestDropdown(true)}
+                  placeholder="Ex: Plateau, Aéroport, Zone 4..."
+                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
+                />
+                {destQuery && (
+                  <button 
+                    onClick={() => { setDestQuery(''); setSelectedDest(null); }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Destination Dropdown */}
+              {showDestDropdown && destResults.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#121212] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
+                  {destResults.map((pt, idx) => (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        setSelectedDest(pt);
+                        setDestQuery(pt.name);
+                        setShowDestDropdown(false);
+                      }}
+                      className="px-3 py-2.5 text-xs text-gray-200 light:text-[#171513] hover:bg-[#D4AF37]/15 cursor-pointer border-b border-gray-800/40 last:border-0 flex items-center justify-between"
+                    >
+                      <div className="truncate">
+                        <span className="font-bold">{pt.name}</span>
+                        {pt.district && <span className="text-[10px] text-gray-400 block">{pt.district}, {pt.city}</span>}
+                      </div>
+                      <ChevronRight className="w-3.5 h-3.5 text-gray-500" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* QUICK FAVORITE CHIPS */}
+            {favoritePlaces.length > 0 && (
+              <div className="pt-1 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <span className="text-[10px] text-gray-400 font-bold uppercase shrink-0">Favoris :</span>
+                {favoritePlaces.map(fav => (
+                  <button
+                    key={fav.id}
+                    onClick={() => handleSelectPreset(fav.point, true)}
+                    className="px-2.5 py-1 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[10px] font-bold text-gray-300 light:text-[#171513] hover:border-[#D4AF37] shrink-0 flex items-center gap-1 active:scale-95"
+                  >
+                    <span>{fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : '🎓')}</span>
+                    <span>{fav.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+          </div>
+
+          {/* 3. CORRIDOR DE SÉCURITÉ (PARAMÉTRABLE) */}
+          <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
+                  Corridor de sécurité virtuel
+                </span>
+              </div>
+              <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] bg-[#D4AF37]/10 px-2 py-0.5 rounded-md border border-[#D4AF37]/20">
+                ± {corridorRadiusKm} km
+              </span>
+            </div>
+            
+            <div className="grid grid-cols-4 gap-1.5 pt-1">
+              {[0.5, 1.0, 1.5, 3.0].map(r => (
+                <button
+                  key={r}
+                  onClick={() => setCorridorRadiusKm(r)}
+                  className={`py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                    corridorRadiusKm === r
+                      ? 'bg-[#D4AF37] text-black font-black shadow-sm'
+                      : 'bg-black/30 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border border-gray-800/80 light:border-[#E5E0D5] hover:text-white'
+                  }`}
+                >
+                  {r} km {r === 1.5 && '(Conseillé)'}
+                </button>
+              ))}
+            </div>
+
+            <p className="text-[10px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+              Rayon virtuel calculé autour du tracé. Tous les incidents et situations dans cette zone sont analysés pour votre décision.
+            </p>
+          </div>
+
+          {/* 4. RÉSULTATS DE L'ANALYSE DÉCISIONNELLE */}
+          {isAnalyzing ? (
+            <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 text-center space-y-3">
+              <RefreshCw className="w-8 h-8 text-[#D4AF37] animate-spin mx-auto" />
+              <h4 className="text-xs font-black uppercase tracking-wider text-gray-200">
+                Analyse du corridor en cours...
+              </h4>
+              <p className="text-[11px] text-gray-400">
+                Croisement du trajet avec les situations B4 et alertes B5 actives.
+              </p>
+            </div>
+          ) : analysisResult ? (
+            <div className="space-y-4 animate-in fade-in">
+              
+              {/* CARTE SCORE D'INDICE & ÉTAT DU TRAJET */}
+              <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#111111] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-xl space-y-4">
+                
+                {/* Header Score */}
+                <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-3">
+                  <div>
+                    <span className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-widest block font-mono">
+                      INDICE AFRISOS DU TRAJET
+                    </span>
+                    <div className="flex items-baseline gap-2 mt-1">
+                      <span className="text-3xl font-serif font-black text-[#D4AF37] light:text-[#A98720] leading-none">
+                        {analysisResult.hasInsufficientData ? '—' : `${analysisResult.routeIndex}/100`}
+                      </span>
+                      <span className="text-[10px] text-gray-400 font-bold">
+                        {analysisResult.distanceKm} km • ~{analysisResult.estimatedMinutes} min
                       </span>
                     </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setIsDriveMode(!isDriveMode)}
-                        className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition-all flex items-center gap-1 ${
-                          isDriveMode ? 'bg-sky-500 text-black border-sky-400 font-extrabold' : 'bg-black/40 text-gray-300 border-gray-700'
-                        }`}
-                      >
-                        <Car className="w-3 h-3" />
-                        Mode Conduite
-                      </button>
-
-                      <button
-                        onClick={onOpenMap}
-                        className="text-[10px] font-bold px-2 py-1 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1 active:scale-95"
-                      >
-                        <Route className="w-3 h-3" />
-                        Carte
-                      </button>
-                    </div>
                   </div>
 
-                  {/* ORIGIN -> DESTINATION BADGE */}
-                  <div className="p-3 rounded-xl bg-black/60 border border-gray-800 flex items-center justify-between text-xs font-mono">
-                    <div className="min-w-0 pr-2">
-                      <span className="text-gray-400 text-[10px] block">Départ</span>
-                      <span className="font-extrabold text-white truncate block">{activeTrip.origin.name}</span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                    <div className="min-w-0 pl-2 text-right">
-                      <span className="text-gray-400 text-[10px] block">Destination</span>
-                      <span className="font-extrabold text-white truncate block">{activeTrip.destination.name}</span>
-                    </div>
+                  {/* Separate Confidence Gauge */}
+                  <div className="text-right">
+                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">
+                      CONFIANCE INFOS
+                    </span>
+                    <span className="text-sm font-mono font-black text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20 inline-block mt-1">
+                      {analysisResult.confidenceScore}/100
+                    </span>
                   </div>
+                </div>
 
-                  {/* METRICS ROW */}
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                    <div className="p-2 rounded-xl bg-black/40 border border-gray-800">
-                      <span className="text-[9px] text-gray-400 block uppercase">Distance</span>
-                      <span className="font-extrabold text-white">{activeTrip.distanceKm} km</span>
+                {/* État du Trajet Badge */}
+                {(() => {
+                  const badge = getStateBadge(analysisResult.state);
+                  return (
+                    <div className="space-y-2">
+                      <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl border text-xs font-black uppercase tracking-wide ${badge.badgeClass}`}>
+                        <span>{badge.icon}</span>
+                        <span>{badge.title}</span>
+                      </div>
+                      <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
+                        {badge.desc}
+                      </p>
                     </div>
+                  );
+                })()}
 
-                    <div className="p-2 rounded-xl bg-black/40 border border-gray-800">
-                      <span className="text-[9px] text-gray-400 block uppercase">Temps Estimé</span>
-                      <span className="font-extrabold text-sky-300">~{activeTrip.estimatedMinutes} min</span>
-                    </div>
-
-                    <div className="p-2 rounded-xl bg-black/40 border border-gray-800">
-                      <span className="text-[9px] text-gray-400 block uppercase">Incidents</span>
-                      <span className={`font-extrabold ${activeTrip.activeImpacts.length > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
-                        {activeTrip.activeImpacts.length}
-                      </span>
-                    </div>
+                {/* Recommandation Prudente AfriSOS */}
+                <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] space-y-1">
+                  <div className="flex items-center gap-1.5 font-black text-[#D4AF37] light:text-[#A98720]">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Recommandation AfriSOS</span>
                   </div>
-
-                  {/* STATUS TEXT */}
-                  <p className="text-xs text-gray-300 leading-relaxed font-sans">
-                    {activeTrip.activeImpacts.length === 0
-                      ? "AfriSOS surveille votre itinéraire en continu. Aucune perturbation majeure détectée sur votre axe direct."
-                      : `AfriSOS a identifié ${activeTrip.activeImpacts.length} événement(s) pertinent(s) pouvant perturber votre trajet.`}
+                  <p className="leading-relaxed text-[11px]">
+                    {analysisResult.recommendation}
                   </p>
                 </div>
 
-                {/* DRIVE MODE CARRIER DISPLAY */}
-                {isDriveMode && (
-                  <div className="p-4 rounded-2xl bg-black border-2 border-sky-500/80 space-y-3 text-white shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-                      <div className="flex items-center gap-2 text-sky-400 font-mono font-extrabold text-xs">
-                        <Car className="w-4 h-4 animate-bounce" />
-                        MODE CONDUITE (SÉCURITÉ OPTIMISÉE)
-                      </div>
+                {/* Routing Engine Indicator */}
+                <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661] pt-1">
+                  <span>Moteur de routage :</span>
+                  <span className="font-mono font-bold text-gray-300 light:text-[#171513]">
+                    {analysisResult.routingServiceStatus === 'REAL_ROUTING' 
+                      ? '✓ Réseau routier OpenStreetMap' 
+                      : 'ℹ️ Corridor de sécurité direct'}
+                  </span>
+                </div>
 
-                      <button
-                        onClick={() => setIsAudioEnabled(!isAudioEnabled)}
-                        className="p-1.5 rounded-lg bg-white/10 text-gray-300"
-                      >
-                        {isAudioEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-gray-500" />}
-                      </button>
-                    </div>
+                {/* DISCLAIMER OBLIGATOIRE (No absolute safety claim) */}
+                <div className="text-[9px] text-gray-500 light:text-[#8C867E] italic border-t border-gray-800/60 light:border-[#E5E0D5] pt-2">
+                  * Indice basé sur les informations AfriSOS disponibles en temps réel. AfriSOS n'assume aucune sécurité absolue et ne remplace pas votre vigilance.
+                </div>
 
-                    <div className="text-center py-2 space-y-1">
-                      <span className="text-[10px] uppercase text-gray-400 font-mono">Prochaine Étape / Direction</span>
-                      <h2 className="text-lg font-black text-[#D4AF37]">{activeTrip.destination.name}</h2>
-                      <p className="text-xs text-gray-300 font-mono">Axe Principal • Restez sur la voie de droite</p>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-gray-900 border border-gray-800 flex items-center justify-around text-center font-mono">
-                      <div>
-                        <span className="text-[9px] text-gray-400 block">RESTA</span>
-                        <span className="text-base font-extrabold text-white">{activeTrip.distanceKm} KM</span>
-                      </div>
-                      <div className="h-6 w-px bg-gray-800" />
-                      <div>
-                        <span className="text-[9px] text-gray-400 block">DURÉE</span>
-                        <span className="text-base font-extrabold text-sky-300">~{activeTrip.estimatedMinutes} MIN</span>
-                      </div>
-                      <div className="h-6 w-px bg-gray-800" />
-                      <div>
-                        <span className="text-[9px] text-gray-400 block">ÉTAT</span>
-                        <span className={`text-base font-extrabold ${activeTrip.status === 'PROTECTED' ? 'text-emerald-400' : 'text-amber-400'}`}>
-                          {activeTrip.status === 'PROTECTED' ? 'DÉGAGÉ' : 'ATTENTION'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* DETECTED IMPACTS LIST */}
-                {activeTrip.activeImpacts.length > 0 && (
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-black uppercase text-gray-300 light:text-gray-800 tracking-wider font-mono flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-400" />
-                      Impacts Détectés sur l'Itinéraire ({activeTrip.activeImpacts.length})
-                    </h3>
-
-                    <div className="space-y-2">
-                      {activeTrip.activeImpacts.map((impact, idx) => (
-                        <div 
-                          key={idx}
-                          className="p-3.5 rounded-2xl bg-[#18181C] light:bg-white border border-amber-500/40 space-y-2 shadow-md"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
-                                🚨 IMPACT ESTIMÉ : +{impact.estimatedDelayMinutes} MIN
-                              </span>
-                              <h4 className="text-xs font-extrabold text-white light:text-gray-900 mt-1">
-                                {impact.title}
-                              </h4>
-                              <p className="text-[11px] text-gray-400 light:text-gray-600">
-                                📍 Localisation : {impact.locationName}
-                              </p>
-                            </div>
-
-                            <span className="text-xs font-bold px-2 py-1 rounded bg-black/40 text-[#D4AF37] border border-gray-800 shrink-0 font-mono">
-                              {impact.level.toUpperCase()}
-                            </span>
-                          </div>
-
-                          <p className="text-[11px] text-gray-300 light:text-gray-700 bg-black/30 p-2 rounded-lg border border-gray-800/80">
-                            💡 {impact.recommendation}
-                          </p>
-
-                          <div className="flex items-center gap-2 pt-1">
-                            <button
-                              onClick={onOpenMap}
-                              className="text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1 active:scale-95"
-                            >
-                              <MapPin className="w-3 h-3" />
-                              Voir sur la carte
-                            </button>
-
-                            {onOpenIntelligence && (
-                              <button
-                                onClick={onOpenIntelligence}
-                                className="text-[10px] font-bold px-2.5 py-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1 active:scale-95"
-                              >
-                                <Sparkles className="w-3 h-3" />
-                                Analyser avec Intelligence
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* ALTERNATIVE ROUTE PROPOSAL */}
-                {activeTrip.alternativeRoute && (
-                  <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/40 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-emerald-300 text-xs font-black uppercase font-mono">
-                        <CheckCircle2 className="w-4 h-4" />
-                        Itinéraire Alternatif Disponible
-                      </div>
-                      <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                        +{activeTrip.alternativeRoute.delayDifferenceMinutes} min
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-emerald-100">
-                      {activeTrip.alternativeRoute.name} : Permet d'éviter la zone d'incident majeure.
-                    </p>
-
-                    <button
-                      onClick={handleSelectAlternativeRoute}
-                      className="w-full py-2 px-3 rounded-xl bg-emerald-500 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md hover:bg-emerald-400 active:scale-95"
-                    >
-                      <Route className="w-3.5 h-3.5" />
-                      CHOISIR CET ITINÉRAIRE B
-                    </button>
-                  </div>
-                )}
-
-                {/* ACTIONS BUTTONS */}
+                {/* ACTIONS BOUTONS */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
-                    onClick={() => handleEndTrip('ARRIVED')}
-                    className="py-2.5 px-3 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold text-xs flex items-center justify-center gap-2 active:scale-95"
+                    onClick={handleStartLiveTracking}
+                    className="py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-serif font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Arrivé à Destination
+                    <Play className="w-4 h-4 fill-black" />
+                    <span>Suivre mon trajet</span>
                   </button>
 
                   <button
-                    onClick={() => handleEndTrip('CANCELLED')}
-                    className="py-2.5 px-3 rounded-xl bg-red-500/20 text-red-300 border border-red-500/40 font-bold text-xs flex items-center justify-center gap-2 active:scale-95"
+                    onClick={onOpenMap}
+                    className="py-3.5 rounded-2xl bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                   >
-                    <X className="w-4 h-4" />
-                    Terminer le Trajet
+                    <Route className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Voir sur la carte</span>
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
 
-        {/* TAB 2: TRIP HISTORY */}
-        {activeTab === 'history' && (
-          <div className="space-y-3">
-            <h2 className="text-xs font-black uppercase text-gray-300 light:text-gray-800 tracking-wider font-mono">
-              Historique des Trajets Protégés ({historyTrips.length})
-            </h2>
+                {/* Save Route Button */}
+                <button
+                  onClick={handleSaveCurrentRoute}
+                  className="w-full py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-300 light:text-[#6B6661] font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Enregistrer cet itinéraire</span>
+                </button>
 
-            {historyTrips.length === 0 ? (
-              <div className="p-8 text-center rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 text-gray-400">
-                <History className="w-8 h-8 text-gray-600 mx-auto mb-2" />
-                <p className="text-xs font-bold">Aucun trajet enregistré</p>
-                <p className="text-[10px] text-gray-500">
-                  Vos trajets récents s'afficheront ici avec le bilan des incidents.
-                </p>
               </div>
-            ) : (
-              <div className="space-y-2">
-                {historyTrips.map((t, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3.5 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 space-y-2 shadow-sm"
-                  >
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <div className="min-w-0 pr-2">
-                        <span className="font-bold text-white light:text-gray-900 block truncate">
-                          {t.origin.name} ➔ {t.destination.name}
-                        </span>
-                        <span className="text-[10px] text-gray-400 block">
-                          {new Date(t.startedAt).toLocaleDateString('fr-FR')} • {t.distanceKm} km
+
+              {/* 5. SITUATIONS SUR LE TRAJET (Détails B4 / B5) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Situations détectées ({analysisResult.situationsOnRoute.length + analysisResult.situationsInCorridor.length})</span>
+                  </span>
+                </div>
+
+                {analysisResult.situationsOnRoute.length === 0 && analysisResult.situationsInCorridor.length === 0 ? (
+                  <div className="p-4 rounded-3xl bg-black/30 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto" />
+                    <h5 className="text-xs font-bold text-gray-200 light:text-[#171513]">Aucune perturbation majeure signalée</h5>
+                    <p className="text-[10px] text-gray-400">Le corridor ne présente aucun incident actif répertorié.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {[...analysisResult.situationsOnRoute, ...analysisResult.situationsInCorridor].map((sit) => (
+                      <div
+                        key={sit.id}
+                        className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                                sit.severity === 'critique' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
+                                sit.severity === 'eleve' ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' :
+                                'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                              }`}>
+                                {sit.type.toUpperCase()} • {sit.severity.toUpperCase()}
+                              </span>
+                              <span className="text-[10px] font-mono text-gray-400">
+                                {formatTimeAgo(sit.detectedAt)}
+                              </span>
+                            </div>
+                            <h4 className="text-xs font-black text-white light:text-[#171513] mt-1 truncate">
+                              {sit.title}
+                            </h4>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <span className="text-[10px] font-mono font-bold text-[#D4AF37] block">
+                              Confiance {sit.confidenceScore}%
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 text-[11px] font-bold text-gray-300 light:text-[#6B6661]">
+                          <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                          <span>{sit.distanceFormatted}</span>
+                        </div>
+
+                        <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+                          {sit.recommendation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 6. ZONES À SURVEILLER */}
+              {analysisResult.watchZones.length > 0 && (
+                <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <AlertOctagon className="w-3.5 h-3.5 text-orange-400" />
+                    <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
+                      Zones & Carrefours à surveiller
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    {analysisResult.watchZones.map((zone, idx) => (
+                      <div key={idx} className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs">
+                        <div>
+                          <span className="font-bold text-white light:text-[#171513] block">{zone.name}</span>
+                          <span className="text-[10px] text-gray-400">{zone.issue}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                          ~{zone.distanceKmFromOrigin} km
                         </span>
                       </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        t.status === 'ARRIVED' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-gray-800 text-gray-400'
-                      }`}>
-                        {t.status === 'ARRIVED' ? 'Terminé (Arrivé)' : 'Annulé'}
-                      </span>
+              {/* 7. COMPARAISON D'ALTERNATIVES SI DISPONIBLES */}
+              {analysisResult.alternatives.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
+                      <Route className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Alternatives de trajet</span>
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {/* Primary Route Card */}
+                    <div className={`p-4 rounded-3xl border transition-all ${
+                      selectedAlternativeId === null 
+                        ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md' 
+                        : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5]'
+                    }`}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="text-xs font-black text-white light:text-[#171513]">
+                            Trajet A (Itinéraire Initial)
+                          </span>
+                          <span className="text-[10px] text-gray-400 block mt-0.5">
+                            {analysisResult.distanceKm} km • {analysisResult.estimatedMinutes} min
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-sm font-serif font-black text-[#D4AF37]">
+                            {analysisResult.routeIndex}/100
+                          </span>
+                          <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="text-[11px] text-gray-400 flex items-center justify-between">
-                      <span>Perturbations rencontrées : {t.activeImpacts.length}</span>
-                      <span className="text-[10px] font-mono text-gray-500">
-                        {t.endedAt ? new Date(t.endedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
-                      </span>
+                    {/* Secondary Alternatives */}
+                    {analysisResult.alternatives.map(alt => (
+                      <div
+                        key={alt.id}
+                        onClick={() => setSelectedAlternativeId(alt.id)}
+                        className={`p-4 rounded-3xl border cursor-pointer transition-all ${
+                          selectedAlternativeId === alt.id
+                            ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md'
+                            : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <span className="text-xs font-black text-white light:text-[#171513]">
+                              {alt.name}
+                            </span>
+                            <span className="text-[10px] text-gray-400 block mt-0.5">
+                              {alt.distanceKm} km • {alt.estimatedMinutes} min (+{alt.delayDifferenceMinutes} min)
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-sm font-serif font-black text-emerald-400">
+                              {alt.routeIndex}/100
+                            </span>
+                            <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">
+                          {alt.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic px-1">
+                    💡 AfriSOS présente les options avec leur indice calculé. Le choix de l'itinéraire vous appartient toujours.
+                  </p>
+                </div>
+              )}
+
+            </div>
+          ) : (
+            <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-3">
+              <Compass className="w-10 h-10 text-[#D4AF37] mx-auto opacity-70" />
+              <h4 className="text-sm font-black text-white light:text-[#171513]">
+                Planifiez votre prochain trajet
+              </h4>
+              <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
+                Indiquez votre départ et votre destination pour recevoir l'analyse de corridor et l'indice AfriSOS en temps réel.
+              </p>
+            </div>
+          )}
+
+          {/* GUEST SIGN-IN BANNER (If not authenticated) */}
+          {!isAuthenticated && (
+            <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-[#171513] block">
+                  Mode Invité Actif
+                </span>
+                <span className="text-[10px] text-gray-400 block mt-0.5">
+                  Connectez-vous pour enregistrer vos trajets et sauvegarder vos lieux favoris.
+                </span>
+              </div>
+              <button
+                onClick={signInWithGoogle}
+                className="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-black font-bold text-xs shrink-0 active:scale-95"
+              >
+                Connexion
+              </button>
+            </div>
+          )}
+
+        </div>
+      )}
+
+      {/* TAB 2: FAVORIS (Maison, Travail, École, etc.) */}
+      {activeTab === 'favorites' && (
+        <div className="px-4 py-3 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-black text-white light:text-[#171513]">Lieux Favoris</h3>
+              <p className="text-[11px] text-gray-400">Raccourcis pour planifier vos déplacements quotidiens.</p>
+            </div>
+            <button
+              onClick={() => setIsAddFavModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-bold text-xs flex items-center gap-1 shadow active:scale-95"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Ajouter</span>
+            </button>
+          </div>
+
+          {/* Favorites List */}
+          {favoritePlaces.length === 0 ? (
+            <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 text-center space-y-3">
+              <Bookmark className="w-8 h-8 text-gray-600 mx-auto" />
+              <h4 className="text-xs font-bold text-gray-300">Aucun lieu favori enregistré</h4>
+              <p className="text-[11px] text-gray-500">Ajoutez votre domicile, bureau ou école pour un accès rapide.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {favoritePlaces.map(fav => (
+                <div
+                  key={fav.id}
+                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
+                >
+                  <div 
+                    onClick={() => {
+                      setSelectedDest(fav.point);
+                      setDestQuery(fav.point.name);
+                      setActiveTab('plan');
+                    }}
+                    className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-700 flex items-center justify-center text-lg shrink-0">
+                      {fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : (fav.type === 'SCHOOL' ? '🎓' : '📍'))}
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black text-white light:text-[#171513] truncate">{fav.label}</h4>
+                      <p className="text-[10px] text-gray-400 truncate">{fav.point.name}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => {
+                        setSelectedDest(fav.point);
+                        setDestQuery(fav.point.name);
+                        setActiveTab('plan');
+                      }}
+                      className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] hover:bg-[#D4AF37]/25 font-bold text-xs"
+                      title="Utiliser comme destination"
+                    >
+                      <Navigation className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteFavorite(fav.id)}
+                      className="p-2 rounded-xl text-gray-500 hover:text-red-400"
+                      title="Supprimer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Saved Routes List */}
+          <div className="pt-3 space-y-3">
+            <h3 className="text-xs font-black uppercase tracking-wider text-gray-300 light:text-[#171513]">
+              Trajets Enregistrés ({savedRoutes.length})
+            </h3>
+
+            {savedRoutes.length === 0 ? (
+              <p className="text-[11px] text-gray-500">Aucun itinéraire enregistré pour le moment.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {savedRoutes.map(route => (
+                  <div
+                    key={route.id}
+                    className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
+                  >
+                    <div
+                      onClick={() => {
+                        setSelectedOrigin(route.origin);
+                        setOriginQuery(route.origin.name);
+                        setSelectedDest(route.destination);
+                        setDestQuery(route.destination.name);
+                        setActiveTab('plan');
+                      }}
+                      className="min-w-0 cursor-pointer flex-1 pr-2"
+                    >
+                      <h4 className="text-xs font-black text-white light:text-[#171513] truncate">{route.name}</h4>
+                      <p className="text-[10px] text-gray-400 mt-0.5">
+                        {route.distanceKm} km • {route.estimatedMinutes} min • Enregistré le {new Date(route.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => {
+                          setSelectedOrigin(route.origin);
+                          setOriginQuery(route.origin.name);
+                          setSelectedDest(route.destination);
+                          setDestQuery(route.destination.name);
+                          setActiveTab('plan');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-bold text-[11px]"
+                      >
+                        Calculer
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSavedRoute(route.id)}
+                        className="p-1.5 text-gray-500 hover:text-red-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
-        )}
-      </div>
-    </PageContainer>
+
+        </div>
+      )}
+
+      {/* TAB 3: HISTORIQUE DES TRAJETS */}
+      {activeTab === 'history' && (
+        <div className="px-4 py-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-black text-white light:text-[#171513]">Historique des Trajets</h3>
+              <p className="text-[11px] text-gray-400">Derniers trajets analysés ou effectués.</p>
+            </div>
+          </div>
+
+          {historyTrips.length === 0 ? (
+            <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 text-center space-y-2">
+              <History className="w-8 h-8 text-gray-600 mx-auto" />
+              <h4 className="text-xs font-bold text-gray-300">Aucun historique disponible</h4>
+              <p className="text-[11px] text-gray-500">Vos déplacements surveillés apparaîtront ici.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {historyTrips.map(trip => (
+                <div
+                  key={trip.id}
+                  onClick={() => {
+                    setSelectedOrigin(trip.origin);
+                    setOriginQuery(trip.origin.name);
+                    setSelectedDest(trip.destination);
+                    setDestQuery(trip.destination.name);
+                    setActiveTab('plan');
+                  }}
+                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] cursor-pointer hover:border-[#D4AF37]/40 transition-all space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-white light:text-[#171513] truncate">
+                      {trip.origin.name.split('(')[0]} → {trip.destination.name.split('(')[0]}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                      trip.status === 'ARRIVED' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                      trip.status === 'CANCELLED' ? 'bg-zinc-800 text-zinc-400 border-zinc-700' :
+                      'bg-[#D4AF37]/10 text-[#D4AF37] border-[#D4AF37]/30'
+                    }`}>
+                      {trip.status === 'ARRIVED' ? 'Arrivé' : (trip.status === 'CANCELLED' ? 'Annulé' : 'Actif')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] text-gray-400">
+                    <span>{trip.distanceKm} km • ~{trip.estimatedMinutes} min</span>
+                    <span>{formatTimeAgo(trip.startedAt)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL: AJOUTER UN LIEU FAVORIS */}
+      {isAddFavModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#121212] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+              <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">
+                Nouveau Lieu Favori
+              </h3>
+              <button onClick={() => setIsAddFavModalOpen(false)} className="text-gray-400 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Type selector */}
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'HOME', label: 'Maison', icon: '🏠' },
+                { id: 'WORK', label: 'Travail', icon: '💼' },
+                { id: 'SCHOOL', label: 'École', icon: '🎓' }
+              ].map(t => (
+                <button
+                  key={t.id}
+                  onClick={() => setNewFavType(t.id as any)}
+                  className={`py-2 rounded-2xl text-xs font-bold flex flex-col items-center gap-1 border transition-all ${
+                    newFavType === t.id 
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black' 
+                      : 'bg-black/40 text-gray-300 border-gray-800'
+                  }`}
+                >
+                  <span className="text-base">{t.icon}</span>
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Label input */}
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-gray-400 uppercase">Nom du lieu</label>
+              <input
+                type="text"
+                value={newFavLabel}
+                onChange={e => setNewFavLabel(e.target.value)}
+                placeholder="Ex: Mon Domicile, Bureau Plateau..."
+                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-xs text-white focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+
+            {/* Address input */}
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-gray-400 uppercase">Quartier ou Adresse</label>
+              <input
+                type="text"
+                value={newFavAddress}
+                onChange={e => setNewFavAddress(e.target.value)}
+                placeholder="Ex: Cocody Angré 8ème Tranche..."
+                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-xs text-white focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+
+            <div className="pt-2 flex gap-2">
+              <button
+                onClick={() => setIsAddFavModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 text-xs font-bold"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={handleAddFavoritePlace}
+                disabled={!newFavAddress.trim()}
+                className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] disabled:opacity-50 text-black text-xs font-bold"
+              >
+                Enregistrer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
   );
 };

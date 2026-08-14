@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { 
   Sparkles, 
   TrendingUp, 
@@ -43,10 +43,18 @@ import {
   evaluateAlert
 } from '../../services/IntelligenceService';
 import { Situation, Incident } from '../../types';
+import { SituationRepository } from '../../repositories/SituationRepository';
 
 export const IntelligenceCenter: React.FC = () => {
   const incidents = useMemo(() => getStoredIncidents(), []);
-  const situations = useMemo(() => correlateIncidentsIntoSituations(incidents), [incidents]);
+  
+  // Instant calculated situations
+  const computedSituations = useMemo(() => correlateIncidentsIntoSituations(incidents), [incidents]);
+
+  // Firestore Real situations state
+  const [realSituations, setRealSituations] = useState<Situation[]>([]);
+  const [isLoadingReal, setIsLoadingReal] = useState(false);
+  const [visionMode, setVisionMode] = useState<'real' | 'diagnostic'>('real');
 
   const [selectedSituationId, setSelectedSituationId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'critical' | 'active' | 'confirming'>('all');
@@ -65,6 +73,31 @@ export const IntelligenceCenter: React.FC = () => {
   const activeScenario = useMemo(() => {
     return simulationScenarios.find(s => s.id === selectedScenarioId) || simulationScenarios[0];
   }, [selectedScenarioId, simulationScenarios]);
+
+  // Sync and load situations from Firestore on mount
+  useEffect(() => {
+    async function loadAndSync() {
+      setIsLoadingReal(true);
+      try {
+        // Sync calculated ones to Firestore database (handles creation/update securely)
+        await SituationRepository.syncWithFirestore(computedSituations);
+        
+        // Fetch the fresh real records
+        const fresh = await SituationRepository.getFromFirestore();
+        if (fresh && fresh.length > 0) {
+          setRealSituations(fresh);
+        } else {
+          setRealSituations(computedSituations);
+        }
+      } catch (err) {
+        console.warn("Could not sync situations with Firestore, utilizing computed as fallback", err);
+        setRealSituations(computedSituations);
+      } finally {
+        setIsLoadingReal(false);
+      }
+    }
+    loadAndSync();
+  }, [incidents, computedSituations]);
 
   const handleRunSimulation = () => {
     const simIncidents = activeScenario.incidents;
@@ -122,11 +155,16 @@ export const IntelligenceCenter: React.FC = () => {
     }).sort((a, b) => b.trustScore - a.trustScore);
   }, [uniqueAuthors, incidents]);
 
-  const criticalSituations = situations.filter(s => s.severity === 'critique' || s.severity === 'eleve');
-  const confirmingSituations = situations.filter(s => s.status === 'CONFIRMING' || s.status === 'DETECTED');
-  const mergedCount = situations.filter(s => s.reportCount > 1).length;
+  // Double Vision selection
+  const activeSituationsList = useMemo(() => {
+    return visionMode === 'real' ? realSituations : computedSituations;
+  }, [visionMode, realSituations, computedSituations]);
 
-  const filteredSituations = situations.filter(s => {
+  const criticalSituations = activeSituationsList.filter(s => s.severity === 'critique' || s.severity === 'eleve');
+  const confirmingSituations = activeSituationsList.filter(s => s.status === 'CONFIRMING' || s.status === 'DETECTED');
+  const mergedCount = activeSituationsList.filter(s => s.reportCount > 1).length;
+
+  const filteredSituations = activeSituationsList.filter(s => {
     if (filter === 'critical') return s.severity === 'critique' || s.severity === 'eleve';
     if (filter === 'active') return s.status === 'ACTIVE';
     if (filter === 'confirming') return s.status === 'CONFIRMING' || s.status === 'DETECTED';
@@ -134,15 +172,51 @@ export const IntelligenceCenter: React.FC = () => {
   });
 
   const districtsToMonitor = ['Cocody', 'Plateau', 'Yopougon', 'Treichville', 'Abobo'];
-  const districtIndices = districtsToMonitor.map(d => calculateZoneIndex(d, 'Abidjan', situations));
+  const districtIndices = districtsToMonitor.map(d => calculateZoneIndex(d, 'Abidjan', activeSituationsList));
 
-  const selectedSituation = situations.find(s => s.id === selectedSituationId) || situations[0];
+  // Handle fallback or selected situation matching
+  const selectedSituation = useMemo(() => {
+    return activeSituationsList.find(s => s.id === selectedSituationId) || activeSituationsList[0];
+  }, [selectedSituationId, activeSituationsList]);
 
   // Engine trend & anomaly diagnostics
   const globalTrend = useMemo(() => calculateTrend(incidents), [incidents]);
   const globalAnomaly = useMemo(() => detectAnomalies(incidents), [incidents]);
   const globalSuspicious = useMemo(() => detectSuspiciousCoordinatedActivity(incidents), [incidents]);
-  const riskZones = useMemo(() => deriveRiskZones(situations), [situations]);
+  const riskZones = useMemo(() => deriveRiskZones(activeSituationsList), [activeSituationsList]);
+
+  // Gap Audit Analysis (Mode Diagnostic)
+  const gapsAnalysis = useMemo(() => {
+    const list: string[] = [];
+    const computedMap = new Map<string, Situation>(computedSituations.map(s => [s.id, s]));
+    const realMap = new Map<string, Situation>(realSituations.map(s => [s.id, s]));
+
+    computedSituations.forEach(comp => {
+      const stored = realMap.get(comp.id);
+      if (!stored) {
+        list.push(`⚡ Situation [${comp.id.split('_').pop()}] "${comp.title}" : Présente uniquement localement. En attente de persistance.`);
+      } else {
+        if (stored.confidenceScore !== comp.confidenceScore) {
+          list.push(`⚖️ Écart Confiance [${comp.id.split('_').pop()}] : Firestore = ${stored.confidenceScore}%, Instantané = ${comp.confidenceScore}%`);
+        }
+        if (stored.status !== comp.status) {
+          list.push(`🔄 Écart Statut [${comp.id.split('_').pop()}] : Firestore = ${stored.status}, Instantané = ${comp.status}`);
+        }
+      }
+    });
+
+    realSituations.forEach(stored => {
+      if (!computedMap.has(stored.id)) {
+        list.push(`📁 Archive Firestore [${stored.id.split('_').pop()}] "${stored.title}" : Stockée sur le Cloud, absente des incidents actifs actuels.`);
+      }
+    });
+
+    if (list.length === 0) {
+      list.push("✅ Alignement Parfait : Aucune déviation détectée entre Firestore et le moteur local.");
+    }
+
+    return list;
+  }, [computedSituations, realSituations]);
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200 text-white font-sans pb-20">
@@ -181,7 +255,7 @@ export const IntelligenceCenter: React.FC = () => {
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Situations Réelles ({situations.length})</span>
+              <span>Situations ({activeSituationsList.length})</span>
             </button>
 
             <button
@@ -225,6 +299,58 @@ export const IntelligenceCenter: React.FC = () => {
 
       {activeSubTab === 'situations' && (
         <>
+          {/* Double Vision Mode Switcher */}
+          <div className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#D4AF37] animate-pulse" />
+              <span className="text-xs font-black uppercase text-white font-serif tracking-wide">
+                Double Vision Opérationnelle du Fondateur
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 bg-black p-1 rounded-xl border border-gray-800 self-end sm:self-auto">
+              <button
+                onClick={() => setVisionMode('real')}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
+                  visionMode === 'real'
+                    ? 'bg-[#D4AF37] text-black font-extrabold'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Vision Réelle (Firestore)
+              </button>
+              <button
+                onClick={() => setVisionMode('diagnostic')}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
+                  visionMode === 'diagnostic'
+                    ? 'bg-amber-500 text-black font-extrabold'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Vision Diagnostic (Audit d'Écart)
+              </button>
+            </div>
+          </div>
+
+          {/* Gap Analysis Log (Mode Diagnostic) */}
+          {visionMode === 'diagnostic' && (
+            <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-2 animate-in slide-in-from-top-2 duration-150 shadow-md">
+              <div className="flex items-center justify-between border-b border-amber-500/10 pb-1.5">
+                <span className="text-[10px] font-mono font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                  <Activity className="w-3.5 h-3.5 animate-pulse" />
+                  Rapport de Rapprochement d'Écart de l'Audit Moteur
+                </span>
+                <span className="text-[9px] text-gray-400 font-mono">Dernière vérification : temps réel</span>
+              </div>
+              <div className="space-y-1 max-h-[140px] overflow-y-auto font-mono text-[10px] text-gray-300 no-scrollbar">
+                {gapsAnalysis.map((gap, i) => (
+                  <div key={i} className="py-1 border-b border-gray-800/40 last:border-0 leading-tight">
+                    {gap}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* District Zone Index Surveillance */}
           <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
             <div className="flex items-center justify-between">
@@ -271,8 +397,13 @@ export const IntelligenceCenter: React.FC = () => {
                 ))}
               </div>
 
-              <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                {filteredSituations.length === 0 ? (
+              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+                {isLoadingReal ? (
+                  <div className="p-12 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400 space-y-2">
+                    <Cpu className="w-6 h-6 text-[#D4AF37] animate-spin mx-auto" />
+                    <p>Chargement et synchronisation avec Firestore...</p>
+                  </div>
+                ) : filteredSituations.length === 0 ? (
                   <div className="p-6 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400">
                     Aucune situation ne correspond à ce filtre.
                   </div>
@@ -406,6 +537,58 @@ export const IntelligenceCenter: React.FC = () => {
                       <p className="text-[11px] leading-relaxed text-gray-200">{selectedSituation.recommendation}</p>
                     </div>
 
+                    {/* Interactive Evolution Timeline & Audit Trail */}
+                    <div className="p-3.5 rounded-xl bg-black/40 border border-gray-800/80 space-y-3 mt-3">
+                      <div className="text-[10px] font-mono text-gray-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-gray-800/60 pb-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>HISTORIQUE D'ÉVOLUTION & TRACES D'AUDIT SOUVERAIN</span>
+                      </div>
+                      
+                      <div className="relative pl-4 border-l border-gray-800 space-y-4">
+                        {/* Step 1: Detection */}
+                        <div className="relative">
+                          <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] border-2 border-black" />
+                          <div className="text-[11px] font-bold text-white">Détection Spatio-temporelle Initiale</div>
+                          <div className="text-[9px] text-gray-400 font-mono mt-0.5">
+                            {new Date(selectedSituation.firstSeenAt).toLocaleString('fr-FR')}
+                          </div>
+                          <p className="text-[10px] text-gray-400 mt-1 leading-snug">
+                            Corrélation automatique de {selectedSituation.reportCount} signalements bruts d'incidents de type <strong className="text-white">{selectedSituation.type.toUpperCase()}</strong>.
+                          </p>
+                        </div>
+
+                        {/* Step 2: Source Consolidation */}
+                        <div className="relative">
+                          <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-black" />
+                          <div className="text-[11px] font-bold text-white">Consolidation des Sources Indépendantes</div>
+                          <div className="text-[10px] text-gray-300 mt-1 leading-snug">
+                            Identifié <span className="text-emerald-400 font-bold">{selectedSituation.independentSourcesCount}</span> source(s) d'information indépendante(s).
+                          </div>
+                        </div>
+
+                        {/* Step 3: Community Voting */}
+                        <div className="relative">
+                          <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-blue-400 border-2 border-black" />
+                          <div className="text-[11px] font-bold text-white">Audit des Confirmations & Contestations</div>
+                          <div className="text-[10px] text-gray-300 mt-1 leading-snug">
+                            Prise en compte de <span className="text-emerald-400 font-bold">{selectedSituation.confirmationCount}</span> vote(s) de validation et <span className="text-rose-400 font-bold">{selectedSituation.rejectionCount}</span> contestation(s) terrain.
+                          </div>
+                        </div>
+
+                        {/* Step 4: Stabilisation */}
+                        <div className="relative">
+                          <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] animate-pulse border-2 border-black" />
+                          <div className="text-[11px] font-bold text-[#D4AF37]">État de Stabilisation Courant</div>
+                          <div className="text-[9px] text-gray-400 font-mono mt-0.5">
+                            Mise à jour : {new Date(selectedSituation.updatedAt).toLocaleString('fr-FR')}
+                          </div>
+                          <div className="text-[10px] text-gray-300 mt-1 leading-snug">
+                            Situation verrouillée sur le statut <strong className="text-[#D4AF37]">{selectedSituation.status}</strong> avec une évolution évaluée à <strong className="text-white">{selectedSituation.evolution}</strong>.
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="pt-2 text-[10px] text-gray-500 font-mono flex items-center justify-between">
                       <span>ID : {selectedSituation.id}</span>
                       <span>v{ENGINE_VERSION}</span>
@@ -414,7 +597,7 @@ export const IntelligenceCenter: React.FC = () => {
                 </div>
               ) : (
                 <div className="p-8 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400">
-                  Sélectionnez une situation pour inspecter son score de confiance.
+                  Sélectionnez une situation pour inspecter son score de confiance et sa traçabilité.
                 </div>
               )}
             </div>
@@ -436,7 +619,7 @@ export const IntelligenceCenter: React.FC = () => {
             <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">
               <Layers className="w-5 h-5 text-emerald-400 mx-auto" />
               <div className="text-xs font-mono uppercase text-gray-400">Situations Corrélées</div>
-              <div className="text-2xl font-black text-emerald-400 font-mono">{situations.length}</div>
+              <div className="text-2xl font-black text-emerald-400 font-mono">{activeSituationsList.length}</div>
             </div>
 
             <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">

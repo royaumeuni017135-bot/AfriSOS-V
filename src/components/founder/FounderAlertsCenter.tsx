@@ -37,6 +37,7 @@ import {
 import { Incident, Alert, AlertStatus, AlertAudit, SentinelRole, IncidentType } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
+import { useAuth } from '../../context/AuthContext';
 import { 
   SmartAlertDistributionEngine, 
   SimUser, 
@@ -55,6 +56,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
   incidents,
   globalCrisisMode
 }) => {
+  const { user } = useAuth();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [audits, setAudits] = useState<AlertAudit[]>([]);
   const [activeSubTab, setActiveSubTab] = useState<'all' | 'pending' | 'active' | 'resolved' | 'expired'>('active');
@@ -131,7 +133,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     e.preventDefault();
     if (!selectedAlert) return;
 
-    const actorId = 'founder_account_1';
+    const actorId = user?.email || user?.id || 'jhs.kmj7@gmail.com';
     const actorRole: SentinelRole = 'FOUNDER';
 
     let result: { success: boolean; message: string; alert?: Alert } = { success: false, message: '' };
@@ -177,7 +179,8 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
   };
 
   const triggerAcknowledge = (alertId: string) => {
-    const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, 'founder_account_1');
+    const actorId = user?.email || user?.id || 'jhs.kmj7@gmail.com';
+    const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, actorId);
     if (success) {
       refreshAllData();
       setSelectedAlert(prev => prev ? { ...prev, acknowledgedCount: count } : null);

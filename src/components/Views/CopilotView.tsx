@@ -1,159 +1,540 @@
-import React, { useState } from 'react';
-import { Bot, Send, Sparkles, MapPin, ShieldAlert, ArrowLeft, RefreshCw } from 'lucide-react';
-import { Incident, CityPreset, CopilotMessage } from '../../types';
-import { calculateGeneralRisk } from '../../utils/storage';
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Bot, 
+  Send, 
+  Sparkles, 
+  ArrowLeft, 
+  RefreshCw, 
+  Trash2, 
+  ShieldCheck, 
+  AlertTriangle, 
+  Wifi, 
+  WifiOff, 
+  MapPin, 
+  Radio, 
+  Info,
+  ExternalLink,
+  PhoneCall,
+  CheckCircle2
+} from 'lucide-react';
+import { 
+  Incident, 
+  CityPreset, 
+  CopilotMessage, 
+  CopilotSourceType, 
+  CopilotConfidenceLevel, 
+  CopilotAction,
+  MainTab 
+} from '../../types';
+import { CopilotService } from '../../services/CopilotService';
+import { LocationService, PositionResult } from '../../services/LocationService';
+import { calculateGeneralRisk } from '../../services/IntelligenceService';
+import { useAuth } from '../../context/AuthContext';
 
 interface CopilotViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   onBack: () => void;
+  onNavigateToTab?: (tab: MainTab) => void;
+  onOpenSOS?: () => void;
+  onOpenSecondaryView?: (view: any) => void;
 }
+
+const COPILOT_STORAGE_KEY = 'afrisos_copilot_messages_v2';
 
 export const CopilotView: React.FC<CopilotViewProps> = ({
   incidents,
   selectedCity,
-  onBack
+  onBack,
+  onNavigateToTab,
+  onOpenSOS,
+  onOpenSecondaryView
 }) => {
-  const risk = calculateGeneralRisk(incidents);
+  const { user } = useAuth();
+  const [gpsPosition, setGpsPosition] = useState<PositionResult | undefined>(undefined);
+  const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [inputQuery, setInputQuery] = useState<string>('');
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [lastSyncTime, setLastSyncTime] = useState<string>(
+    new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+  );
 
-  // Initial Copilot Messages based on real incidents
-  const initialBotSummary = `Bonjour ! Je suis AfriSOS Copilot, votre assistant d'intelligence territoriale pour ${selectedCity.name}.\n\n📊 **Synthèse Actuelle :**\n- ${incidents.length} incident(s) actif(s) signalé(s) dans votre ville.\n- Niveau de risque global : **${risk.label}**.\n- ${risk.interruptedRoutes} route(s) actuellement perturbée(s).\n\n💡 **Conseil :** ${risk.advice}`;
+  // Scroll management
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isAutoScrollEnabled = useRef<boolean>(true);
 
-  const [messages, setMessages] = useState<CopilotMessage[]>([
-    {
-      id: 'm1',
-      sender: 'copilot',
-      text: initialBotSummary,
-      timestamp: 'À l\'instant',
-      suggestions: [
-        `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`,
-        'Quelles sont les routes bloquées ?',
-        'Y a-t-il des inondations signalées ?',
-        'Est-ce prudent de sortir maintenant ?'
-      ]
+  // Initialize or restore conversation history
+  const [messages, setMessages] = useState<CopilotMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
     }
-  ]);
 
-  const [inputQuery, setInputQuery] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
+    // Default welcome message based on actual incidents
+    const cityIncs = incidents.filter(i => i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
+    const risk = calculateGeneralRisk(cityIncs);
 
-  const handleSendMessage = (textToSend?: string) => {
-    const query = (textToSend || inputQuery).trim();
-    if (!query) return;
+    return [
+      {
+        id: 'welcome_1',
+        sender: 'copilot',
+        text: `Bonjour ! Je suis **AfriSOS Copilot 2.0**, votre assistant intelligent de sécurité territoriale pour **${selectedCity.name}**.\n\n📊 **Synthèse en direct :**\n- **${cityIncs.length} incident(s)** actif(s) enregistré(s).\n- Niveau de risque global : **${risk.label}** (${risk.score}/100).\n- **${risk.interruptedRoutes}** route(s) perturbée(s).\n\n💡 **Recommandation :** ${risk.advice}\n\n*Posez-moi une question précise sur un quartier, un itinéraire, ou une situation d'urgence.*`,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        sourceType: 'SYSTEM_ANALYSIS',
+        confidenceLevel: 'HIGH',
+        confidenceScore: risk.score,
+        suggestions: [
+          'Que se passe-t-il autour de moi ?',
+          `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`,
+          'Quelles sont les routes bloquées ?',
+          'Est-ce prudent de sortir maintenant ?'
+        ],
+        actions: [
+          { label: '🗺️ Explorer la Carte', actionType: 'NAVIGATE_MAP' },
+          { label: '🚨 Voir les Alertes', actionType: 'NAVIGATE_ALERTS' }
+        ]
+      }
+    ];
+  });
 
-    // Add user message
-    const userMsg: CopilotMessage = {
-      id: `msg_${Date.now()}`,
+  // Save conversation state
+  useEffect(() => {
+    try {
+      localStorage.setItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`, JSON.stringify(messages));
+    } catch {
+      // ignore
+    }
+  }, [messages, selectedCity.id]);
+
+  // Online / Offline listener
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Fetch real GPS on mount
+  useEffect(() => {
+    let mounted = true;
+    LocationService.getCurrentPosition(selectedCity).then(pos => {
+      if (mounted) {
+        setGpsPosition(pos);
+        setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, [selectedCity]);
+
+  // Handle Scroll to detect if user manually scrolled up
+  const handleScroll = () => {
+    if (!scrollContainerRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+    // If user is within 80px from bottom, auto-scroll is allowed
+    isAutoScrollEnabled.current = scrollHeight - (scrollTop + clientHeight) < 80;
+  };
+
+  const scrollToBottom = (force = false) => {
+    if (force || isAutoScrollEnabled.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, isTyping]);
+
+  // Handle sending query
+  const handleSend = async (queryToSend?: string) => {
+    const query = (queryToSend || inputQuery).trim();
+    if (!query || isTyping) return;
+
+    setLastError(null);
+
+    // 1. Append user message
+    const userMessage: CopilotMessage = {
+      id: `user_${Date.now()}`,
       sender: 'user',
       text: query,
-      timestamp: 'À l\'instant'
+      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     };
 
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages(prev => [...prev, userMessage]);
     setInputQuery('');
     setIsTyping(true);
+    scrollToBottom(true);
 
-    // Generate intelligent AI response based on real local incidents
-    setTimeout(() => {
-      let botAnswer = '';
-      const lowerQ = query.toLowerCase();
+    try {
+      const response = await CopilotService.query({
+        prompt: query,
+        selectedCity,
+        conversationHistory: [...messages, userMessage],
+        currentGps: gpsPosition,
+        userTrustScore: user?.trustScore,
+        userRole: user?.role
+      });
 
-      if (lowerQ.includes('route') || lowerQ.includes('bloqu') || lowerQ.includes('trafic') || lowerQ.includes('embouteillage')) {
-        const trafficIncs = incidents.filter(i => i.type === 'route_bloquee' || i.type === 'trafic' || i.type === 'accident');
-        if (trafficIncs.length > 0) {
-          botAnswer = `🚦 **Analyse de la circulation :**\nPlusieurs perturbations ont été rapportées :\n${trafficIncs.map(i => `• **${i.title}** (${i.location.addressName}) — Status 🟢 Confirmé`).join('\n')}\n\nPrivilégiez les déviations par les voies secondaires.`;
-        } else {
-          botAnswer = `🟢 La circulation semble fluide sur les axes majeurs de ${selectedCity.name}. Aucun ralentissement critique n'a été signalé durant la dernière heure.`;
-        }
-      } else if (lowerQ.includes('inondation') || lowerQ.includes('pluie') || lowerQ.includes('eau')) {
-        const floods = incidents.filter(i => i.type === 'inondation');
-        if (floods.length > 0) {
-          botAnswer = `🌧️ **Alerte Inondation :**\n${floods.map(i => `• **${i.title}** à ${i.location.addressName}. Attention aux petites citadines.`).join('\n')}`;
-        } else {
-          botAnswer = `🌤️ Aucune zone inondée n'est signalée actuellement à ${selectedCity.name}. L'écoulement des eaux est normal sur le réseau.`;
-        }
-      } else if (lowerQ.includes('prudent') || lowerQ.includes('sortir') || lowerQ.includes('sécurité')) {
-        botAnswer = `🛡️ **Évaluation de sécurité :**\nLe niveau de risque général est **${risk.label}**.\n${risk.advice}\n\nGardez AfriSOS actif pour recevoir toute alerte instantanée dans votre rayon de 2km.`;
-      } else {
-        botAnswer = `🤖 J'ai analysé la situation territoriale autour de vous à **${selectedCity.name}**.\n\nSur les ${incidents.length} incidents récents, les zones principales sous vigilance sont : ${selectedCity.districts.slice(0, 3).join(', ')}.\n\nN'hésitez pas à me demander des précisions sur un quartier spécifique !`;
-      }
-
-      const copilotMsg: CopilotMessage = {
-        id: `msg_${Date.now() + 1}`,
+      setMessages(prev => [...prev, response.message]);
+      setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+    } catch (err: any) {
+      console.error('[CopilotView] Error in query handler:', err);
+      setLastError('Le Copilot est momentanément indisponible. Veuillez réessayer.');
+      
+      const errorMsg: CopilotMessage = {
+        id: `err_${Date.now()}`,
         sender: 'copilot',
-        text: botAnswer,
-        timestamp: 'À l\'instant',
-        suggestions: [
-          'Afficher la carte en direct',
-          'Comment faire un signalement ?',
-          'Vérifier mon score de confiance'
-        ]
+        text: '⚠️ **Service momentanément indisponible.**\nUne erreur est survenue lors de l\'analyse territoriale. Veuillez vérifier votre connexion ou cliquer sur Réessayer.',
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        sourceType: 'SYSTEM_ANALYSIS',
+        confidenceLevel: 'INSUFFICIENT_DATA',
+        isError: true,
+        actions: [{ label: '🔄 Réessayer', actionType: 'RETRY', payload: query }]
       };
-
-      setMessages((prev) => [...prev, copilotMsg]);
+      setMessages(prev => [...prev, errorMsg]);
+    } finally {
       setIsTyping(false);
-    }, 700);
+    }
+  };
+
+  // Reset conversation
+  const handleResetConversation = () => {
+    const cityIncs = incidents.filter(i => i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
+    const risk = calculateGeneralRisk(cityIncs);
+
+    const freshWelcome: CopilotMessage = {
+      id: `welcome_${Date.now()}`,
+      sender: 'copilot',
+      text: `Conversation réinitialisée pour **${selectedCity.name}**.\n\n📊 **Statut en direct :**\n- ${cityIncs.length} incident(s) répertorié(s).\n- Niveau de risque : **${risk.label}** (${risk.score}/100).\n\nEn quoi puis-je vous orienter ?`,
+      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      sourceType: 'SYSTEM_ANALYSIS',
+      confidenceLevel: 'HIGH',
+      confidenceScore: risk.score,
+      suggestions: [
+        'Que se passe-t-il autour de moi ?',
+        `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`,
+        'Quelles sont les routes bloquées ?',
+        'Est-ce prudent de sortir maintenant ?'
+      ],
+      actions: [
+        { label: '🗺️ Voir la Carte', actionType: 'NAVIGATE_MAP' },
+        { label: '🚨 Voir les Alertes', actionType: 'NAVIGATE_ALERTS' }
+      ]
+    };
+
+    setMessages([freshWelcome]);
+    try {
+      localStorage.removeItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`);
+    } catch {
+      // ignore
+    }
+  };
+
+  // Handle Smart Action clicks
+  const handleExecuteAction = (action: CopilotAction) => {
+    switch (action.actionType) {
+      case 'NAVIGATE_MAP':
+        if (onNavigateToTab) onNavigateToTab('map');
+        break;
+      case 'NAVIGATE_ALERTS':
+        if (onNavigateToTab) onNavigateToTab('alerts');
+        break;
+      case 'NAVIGATE_REPORT':
+        if (onNavigateToTab) onNavigateToTab('report');
+        break;
+      case 'NAVIGATE_PROFILE':
+        if (onNavigateToTab) onNavigateToTab('profile');
+        break;
+      case 'NAVIGATE_INTELLIGENCE':
+        if (onOpenSecondaryView) onOpenSecondaryView('intelligence');
+        break;
+      case 'TRIGGER_SOS':
+        if (onOpenSOS) onOpenSOS();
+        break;
+      case 'CALL_EMERGENCY':
+        if (action.payload) {
+          window.location.href = action.payload;
+        }
+        break;
+      case 'RETRY':
+        if (action.payload) {
+          handleSend(action.payload);
+        }
+        break;
+    }
+  };
+
+  // Helper badge renderers
+  const renderSourcePill = (sourceType?: CopilotSourceType) => {
+    if (!sourceType) return null;
+    switch (sourceType) {
+      case 'REAL_DATA':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <ShieldCheck className="w-3 h-3" /> Donnée Réelle AfriSOS
+          </span>
+        );
+      case 'COMMUNITY_REPORT':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <Radio className="w-3 h-3" /> Signalement Communautaire
+          </span>
+        );
+      case 'SYSTEM_ANALYSIS':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30">
+            <Sparkles className="w-3 h-3 text-[#F3C649]" /> Analyse Système
+          </span>
+        );
+      case 'GENERAL_ADVICE':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+            <Info className="w-3 h-3" /> Information Générale
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const renderConfidenceBadge = (level?: CopilotConfidenceLevel) => {
+    if (!level) return null;
+    switch (level) {
+      case 'HIGH':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-950/40 text-emerald-300 border border-emerald-800/40">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Confiance élevée
+          </span>
+        );
+      case 'MODERATE':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-950/40 text-amber-300 border border-amber-800/40">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Confiance modérée
+          </span>
+        );
+      case 'UNVERIFIED':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-950/40 text-orange-300 border border-orange-800/40">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-400"></span> Donnée non vérifiée
+          </span>
+        );
+      case 'INSUFFICIENT_DATA':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-800 text-gray-300 border border-gray-700">
+            <span className="w-1.5 h-1.5 rounded-full bg-gray-400"></span> Donnée insuffisante
+          </span>
+        );
+    }
+  };
+
+  // Helper text formatter for clean rendering
+  const renderFormattedText = (rawText: string) => {
+    const lines = rawText.split('\n');
+    return (
+      <div className="space-y-1.5 text-[13px] leading-relaxed">
+        {lines.map((line, idx) => {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            return <div key={idx} className="h-1" />;
+          }
+
+          // Format bold text **text**
+          const parts = line.split(/(\*\*.*?\*\*)/g);
+          const formattedParts = parts.map((part, pIdx) => {
+            if (part.startsWith('**') && part.endsWith('**')) {
+              return <strong key={pIdx} className="font-bold text-[#F3C649] light:text-[#8C7322]">{part.slice(2, -2)}</strong>;
+            }
+            if (part.startsWith('*') && part.endsWith('*')) {
+              return <em key={pIdx} className="italic opacity-90">{part.slice(1, -1)}</em>;
+            }
+            return part;
+          });
+
+          if (trimmed.startsWith('•') || trimmed.startsWith('-')) {
+            return (
+              <div key={idx} className="flex items-start gap-2 pl-2">
+                <span className="text-[#D4AF37] font-bold mt-0.5">•</span>
+                <span className="flex-1">{formattedParts}</span>
+              </div>
+            );
+          }
+
+          return <p key={idx}>{formattedParts}</p>;
+        })}
+      </div>
+    );
   };
 
   return (
-    <div className="w-full pb-24 space-y-3 animate-in fade-in duration-200 flex flex-col h-[calc(100vh-140px)]">
+    <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
       
-      {/* Top Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-gray-800 shrink-0">
-        <div className="flex items-center gap-2">
-          <button onClick={onBack} className="text-xs text-[#D4AF37] font-bold">
-            ← Retour
+      {/* 1. FIXED HEADER */}
+      <header className="shrink-0 px-4 py-3 border-b border-[#2A2A2A] light:border-[#E5DFD5] bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md z-20 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={onBack} 
+            className="flex items-center gap-1 text-xs text-[#D4AF37] hover:text-[#F3C649] font-bold py-1.5 px-2.5 rounded-xl hover:bg-[#D4AF37]/10 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Retour</span>
           </button>
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
+
+          <div className="flex items-center gap-2.5">
+            <div className="relative p-2 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.15)]">
               <Bot className="w-5 h-5" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             </div>
+
             <div>
-              <h1 className="text-sm font-extrabold text-white font-serif flex items-center gap-1.5">
-                AfriSOS Copilot <Sparkles className="w-3.5 h-3.5 text-[#F3C649]" />
-              </h1>
-              <p className="text-[10px] text-gray-400">Intelligence Territoriale IA • {selectedCity.name}</p>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-sm font-extrabold font-serif tracking-tight text-white light:text-[#171513]">
+                  AfriSOS Copilot
+                </h1>
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
+                  2.0 IA
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-400 light:text-gray-600 flex items-center gap-1.5">
+                <span>Intelligence Territoriale</span>
+                <span>•</span>
+                <span className="font-semibold text-gray-300 light:text-gray-800">{selectedCity.name}</span>
+              </p>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+        {/* Right Status Badges & Reset Button */}
+        <div className="flex items-center gap-2">
+          {/* Connection status badge */}
+          <div className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-medium border ${
+            isOnline 
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+              : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+          }`}>
+            {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+            <span>{isOnline ? 'En direct' : 'Hors-ligne'}</span>
+          </div>
+
+          {/* Reset chat button */}
+          <button
+            onClick={handleResetConversation}
+            title="Réinitialiser la discussion"
+            className="p-2 rounded-xl text-gray-400 hover:text-[#D4AF37] hover:bg-[#1A1A1A] light:hover:bg-[#F0EBE1] transition-colors border border-transparent hover:border-[#D4AF37]/30"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* OFFLINE / LIVE SYNC BANNER */}
+      {!isOnline && (
+        <div className="shrink-0 px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-xs text-amber-300">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 text-amber-400" />
+            <span>Mode hors-ligne : Données locales activées. Les alertes en direct ne sont pas actualisées.</span>
+          </div>
+          <span className="text-[10px] opacity-75 font-mono">Cache local</span>
+        </div>
+      )}
+
+      {/* 2. CONVERSATION SCROLL AREA (OCCUPIES FULL AVAILABLE HEIGHT) */}
+      <div 
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
+      >
         {messages.map((msg) => {
-          const isCopilot = msg.sender === 'copilot';
+          const isUser = msg.sender === 'user';
+
           return (
             <div
               key={msg.id}
-              className={`flex flex-col ${isCopilot ? 'items-start' : 'items-end'}`}
+              className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
             >
+              {/* Message Bubble */}
               <div
-                className={`max-w-[90%] p-3.5 rounded-2xl text-xs leading-relaxed space-y-2 ${
-                  isCopilot
-                    ? 'bg-[#121212] border border-[#D4AF37]/40 text-gray-200 shadow-md'
-                    : 'bg-[#D4AF37] text-black font-semibold'
+                className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
+                  isUser
+                    ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
+                    : 'bg-[#121212] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
                 }`}
               >
-                {/* Formatted Markdown-like Text lines */}
-                <div className="whitespace-pre-line">
-                  {msg.text}
-                </div>
+                {/* Meta Header for Copilot Message */}
+                {!isUser && (msg.sourceType || msg.confidenceLevel) && (
+                  <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
+                    {renderSourcePill(msg.sourceType)}
+                    {renderConfidenceBadge(msg.confidenceLevel)}
+                  </div>
+                )}
 
-                <span className={`text-[9px] block text-right font-mono opacity-60 ${isCopilot ? 'text-gray-400' : 'text-gray-900'}`}>
-                  {msg.timestamp}
-                </span>
+                {/* Formatted Text Content */}
+                {isUser ? (
+                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                ) : (
+                  renderFormattedText(msg.text)
+                )}
+
+                {/* Interactive Action Buttons */}
+                {!isUser && msg.actions && msg.actions.length > 0 && (
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    {msg.actions.map((act, actIdx) => (
+                      <button
+                        key={actIdx}
+                        onClick={() => handleExecuteAction(act)}
+                        className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
+                          act.actionType === 'TRIGGER_SOS'
+                            ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
+                            : act.actionType === 'CALL_EMERGENCY'
+                            ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                            : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
+                        }`}
+                      >
+                        {act.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Timestamp & Freshness footer */}
+                <div className="flex items-center justify-between text-[10px] font-mono opacity-60 pt-1">
+                  {!isUser && msg.territorialContext?.dataTimestamp ? (
+                    <span>Synchro : {msg.territorialContext.dataTimestamp}</span>
+                  ) : <span />}
+                  <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
+                    {msg.timestamp}
+                  </span>
+                </div>
               </div>
 
-              {/* Quick Chip Suggestions */}
-              {isCopilot && msg.suggestions && (
-                <div className="flex flex-wrap gap-1.5 mt-2 max-w-[90%]">
-                  {msg.suggestions.map((sug, idx) => (
+              {/* Suggestions chips below Copilot Message */}
+              {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
+                  {msg.suggestions.map((sug, sIdx) => (
                     <button
-                      key={idx}
-                      onClick={() => handleSendMessage(sug)}
-                      className="text-[10px] px-2.5 py-1 rounded-xl bg-gray-800/90 hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-300 border border-gray-700 transition-colors"
+                      key={sIdx}
+                      onClick={() => handleSend(sug)}
+                      disabled={isTyping}
+                      className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
                     >
-                      💡 {sug}
+                      <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                      <span>{sug}</span>
                     </button>
                   ))}
                 </div>
@@ -162,38 +543,59 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           );
         })}
 
+        {/* Typing / Analyzing Indicator */}
         {isTyping && (
-          <div className="flex items-center gap-2 p-3 rounded-2xl bg-[#1A1A1A] text-xs text-[#D4AF37] w-fit border border-gray-800">
-            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-            <span>Copilot analyse les données de {selectedCity.name}...</span>
+          <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
+            <div className="space-y-0.5">
+              <p className="font-semibold">Analyse territoriale en cours...</p>
+              <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
+            </div>
           </div>
         )}
+
+        <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Field */}
-      <div className="shrink-0 pt-2 border-t border-gray-800">
+      {/* 3. FIXED BOTTOM COMPOSER (HANDLES ANDROID VIRTUAL KEYBOARD) */}
+      <footer className="shrink-0 p-3 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20">
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleSendMessage();
+            handleSend();
           }}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 max-w-4xl mx-auto"
         >
-          <input
-            type="text"
-            placeholder="Posez une question sur la sécurité..."
-            value={inputQuery}
-            onChange={(e) => setInputQuery(e.target.value)}
-            className="flex-1 p-3 rounded-2xl bg-[#121212] border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
-          />
+          <div className="relative flex-1">
+            <input
+              type="text"
+              placeholder="Posez une question sur la sécurité..."
+              value={inputQuery}
+              onChange={(e) => setInputQuery(e.target.value)}
+              disabled={isTyping}
+              className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
+            />
+            {inputQuery.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setInputQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
           <button
             type="submit"
-            className="p-3 rounded-2xl bg-[#D4AF37] text-black hover:bg-[#F3C649] transition-all font-bold"
+            disabled={!inputQuery.trim() || isTyping}
+            className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
+            title="Envoyer le message"
           >
             <Send className="w-4 h-4" />
           </button>
         </form>
-      </div>
+      </footer>
 
     </div>
   );

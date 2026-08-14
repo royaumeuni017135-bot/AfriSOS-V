@@ -77,7 +77,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       case 'accident': return <Car className="w-4 h-4 text-amber-500" />;
       case 'inondation': return <Droplets className="w-4 h-4 text-blue-500" />;
       case 'incendie': return <Flame className="w-4 h-4 text-red-500" />;
-      case 'coupure': return <Zap className="w-4 h-4 text-[#C6A15B]" />;
+      case 'coupure': return <Zap className="w-4 h-4 text-[#D4AF37]" />;
       default: return <AlertTriangle className="w-4 h-4 text-orange-500" />;
     }
   };
@@ -86,17 +86,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div className="w-full pb-24 space-y-5 animate-in fade-in duration-200">
       
       {/* 1. HEADER FIXE (AFRISOS v1.0, Inbox, Gear) */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-gray-150 dark:border-[#8F7040]/20">
+      <div className="flex items-center justify-between pb-3.5 border-b border-gray-800/80 light:border-[#E5E0D5]">
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5">
-            <span className="text-lg font-serif font-black tracking-widest text-[#C6A15B] uppercase">
+            <span className="text-lg font-serif font-black tracking-widest text-[#D4AF37] light:text-[#A98720] uppercase">
               AFRISOS
             </span>
-            <span className="text-[10px] bg-gray-100 dark:bg-[#1A1A1A] px-1.5 py-0.5 rounded-md text-gray-500 dark:text-[#D8BC7A]/80 font-bold border border-gray-200 dark:border-[#8F7040]/10">
+            <span className="text-[10px] bg-black/40 light:bg-[#FAF7F0] px-1.5 py-0.5 rounded-md text-gray-400 light:text-[#6B6661] font-bold border border-gray-800 light:border-[#E5E0D5]">
               v1.0
             </span>
           </div>
-          <span className="text-[11px] text-gray-500 dark:text-gray-400 font-extrabold flex items-center gap-1 mt-0.5">
+          <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-extrabold flex items-center gap-1 mt-0.5">
             📍 🇨🇮 {selectedCity.name}
           </span>
         </div>
@@ -105,16 +105,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {onOpenInbox && (
             <button 
               onClick={onOpenInbox}
-              className="p-2.5 rounded-xl bg-gray-100 dark:bg-black/30 border border-gray-200 dark:border-[#8F7040]/30 text-gray-700 dark:text-[#D8BC7A] hover:border-[#C6A15B] transition-all relative"
+              className="p-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37] transition-all relative"
               title="Boîte de réception"
             >
               <Inbox className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#C6A15B] rounded-full animate-ping" />
+              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-[#D4AF37] rounded-full animate-ping" />
             </button>
           )}
           <button 
             onClick={() => onNavigateTab('profile')}
-            className="p-2.5 rounded-xl bg-gray-100 dark:bg-black/30 border border-gray-200 dark:border-[#8F7040]/30 text-gray-700 dark:text-[#D8BC7A] hover:border-[#C6A15B] transition-all"
+            className="p-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37] transition-all"
             title="Paramètres & Profil"
           >
             <Settings className="w-4 h-4" />
@@ -123,22 +123,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* 2. CARTE UTILISATEUR COMPACTE */}
-      <div className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm flex items-center justify-between gap-4">
+      <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <img 
             src={user.avatar} 
             alt={user.name} 
-            className="w-11 h-11 rounded-full object-cover border-2 border-[#C6A15B] shrink-0"
+            className="w-11 h-11 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
           />
           <div className="min-w-0">
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Bonjour,</span>
-            <h2 className="text-xs font-black text-gray-900 dark:text-white truncate leading-tight">
+            <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-bold uppercase tracking-wider block">Bonjour,</span>
+            <h2 className="text-xs font-black text-white light:text-[#171513] truncate leading-tight">
               {user.name} 👋
             </h2>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="text-[10px] font-extrabold text-[#C6A15B]">{user.level}</span>
-              <span className="text-[10px] text-gray-300">•</span>
-              <span className="text-[10px] font-mono font-bold text-emerald-500 dark:text-emerald-400 bg-emerald-500/5 px-2 py-0.5 rounded-full border border-emerald-500/10">
+              <span className="text-[10px] font-extrabold text-[#D4AF37] light:text-[#A98720]">{user.level}</span>
+              <span className="text-[10px] text-gray-500 light:text-[#8C867E]">•</span>
+              <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                 {user.trustScore}/100 Confiance
               </span>
             </div>
@@ -155,29 +155,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* 3. QUESTION CENTRALE AFRISOS */}
       <div className="space-y-1 py-1">
-        <h2 className="text-xl font-serif font-black tracking-wide text-gray-900 dark:text-white leading-tight">
+        <h2 className="text-xl font-serif font-black tracking-wide text-white light:text-[#171513] leading-tight">
           Que se passe-t-il <br />
           autour de vous ?
         </h2>
         
-        <div className="flex items-center gap-1 text-[#C6A15B] font-bold text-xs">
+        <div className="flex items-center gap-1 text-[#D4AF37] light:text-[#A98720] font-bold text-xs">
           <span>📍 {selectedCity.name}</span>
         </div>
 
-        <p className="text-xs text-gray-400 dark:text-gray-400 leading-normal pt-1">
+        <p className="text-xs text-gray-400 light:text-[#6B6661] leading-normal pt-1">
           Intelligence territoriale mise à jour en temps réel par les sentinelles.
         </p>
       </div>
 
       {/* 4. 🧠 CARTE PRINCIPALE — AVANT DE SORTIR (INTELLIGENCE) */}
-      <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/30 shadow-sm space-y-4 relative overflow-hidden">
+      <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-4 relative overflow-hidden">
         
         {/* Card Header */}
         <div className="flex items-center justify-between text-[10px] font-bold">
-          <span className="text-gray-400 uppercase tracking-widest font-mono">AVANT DE SORTIR</span>
+          <span className="text-gray-400 light:text-[#6B6661] uppercase tracking-widest font-mono">AVANT DE SORTIR</span>
           <button
             onClick={() => onNavigateTab('map')}
-            className="text-[#C6A15B] flex items-center gap-1 hover:underline"
+            className="text-[#D4AF37] light:text-[#A98720] flex items-center gap-1 hover:underline"
           >
             <span>Voir</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -185,11 +185,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
         
         <div className="text-center py-2 space-y-2">
-          <span className="text-[10px] text-gray-400 uppercase font-extrabold tracking-wider block">RISQUE GÉNÉRAL</span>
+          <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-extrabold tracking-wider block">RISQUE GÉNÉRAL</span>
           
           {hasInsufficientData ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-500 dark:text-gray-400 font-extrabold text-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-gray-400 dark:bg-gray-600" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] font-extrabold text-xs">
+              <span className="w-2.5 h-2.5 rounded-full bg-gray-600 light:bg-gray-400" />
               <span>Données insuffisantes</span>
             </div>
           ) : (
@@ -202,31 +202,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         {/* Stats Grid */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 text-center space-y-1">
-            <span className="text-lg font-black font-mono text-gray-950 dark:text-white block leading-none">
+          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
               {hasInsufficientData ? 0 : generalRisk.countNear}
             </span>
-            <span className="text-[9px] text-gray-400 leading-tight block">Incidents proches</span>
+            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Incidents proches</span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 text-center space-y-1">
-            <span className="text-lg font-black font-mono text-gray-950 dark:text-white block leading-none">
+          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
               {hasInsufficientData ? 0 : generalRisk.interruptedRoutes}
             </span>
-            <span className="text-[9px] text-gray-400 leading-tight block">Routes perturbées</span>
+            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Routes perturbées</span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 text-center space-y-1">
-            <span className="text-lg font-black font-mono text-gray-950 dark:text-white block leading-none">
+          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
               {hasInsufficientData ? 0 : generalRisk.criticalCount}
             </span>
-            <span className="text-[9px] text-gray-400 leading-tight block">Météo risques</span>
+            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Météo risques</span>
           </div>
         </div>
 
         {/* Explanations Factors */}
-        <div className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
-          <span className="font-extrabold text-gray-700 dark:text-gray-300">Facteurs : </span>
+        <div className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+          <span className="font-extrabold text-gray-300 light:text-[#171513]">Facteurs : </span>
           <span>
             {hasInsufficientData 
               ? "Pas de signalements d'incident récents enregistrés pour cette zone." 
@@ -236,8 +236,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Conseil block */}
-        <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/35 border border-gray-150 dark:border-gray-850 text-xs text-gray-700 dark:text-gray-300 space-y-1">
-          <span className="font-black text-[#C6A15B] flex items-center gap-1">
+        <div className="p-3.5 rounded-2xl bg-black/35 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] space-y-1">
+          <span className="font-black text-[#D4AF37] light:text-[#A98720] flex items-center gap-1">
             💡 Conseil
           </span>
           <p className="leading-relaxed">
@@ -252,7 +252,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* 5. ACTIONS RAPIDES / ACTIONS IMMÉDIATES */}
       <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-800 dark:text-[#C6A15B] tracking-wider block">
+        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
           Actions rapides
         </span>
 
@@ -269,7 +269,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Voir la carte */}
           <button
             onClick={() => onNavigateTab('map')}
-            className="w-full py-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-gray-850 hover:border-[#C6A15B]/30 text-gray-800 dark:text-gray-300 font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]"
+            className="w-full py-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-200 light:text-[#171513] font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]"
           >
             <span>🗺 Voir la carte</span>
           </button>
@@ -279,12 +279,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* 6. 🚨 ALERTES / INCIDENTS À PROXIMITÉ */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase text-gray-800 dark:text-[#C6A15B] tracking-wider">
+          <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
             Incidents à proximité
           </span>
           <button
             onClick={() => onNavigateTab('map')}
-            className="text-xs font-bold text-[#C6A15B] flex items-center gap-0.5 hover:underline"
+            className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-0.5 hover:underline"
           >
             <span>Tout voir</span>
             <ChevronRight className="w-4 h-4" />
@@ -296,7 +296,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/10 text-center space-y-1">
               <span className="text-lg">✓</span>
               <h4 className="text-xs font-black text-emerald-500">Aucun incident majeur à proximité</h4>
-              <p className="text-[10px] text-gray-400">La situation semble calme actuellement.</p>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661]">La situation semble calme actuellement.</p>
             </div>
           ) : (
             incidents.slice(0, 2).map((inc) => {
@@ -322,18 +322,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <div
                   key={inc.id}
                   onClick={() => onNavigateTab('map')}
-                  className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-150 dark:border-gray-850 shadow-sm flex items-center justify-between cursor-pointer hover:border-[#C6A15B]/30 transition-all group"
+                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 font-black text-xs text-gray-900 dark:text-white">
+                    <div className="flex items-center gap-1.5 font-black text-xs text-white light:text-[#171513]">
                       <span>{indicatorColor}</span>
                       <span className="truncate">{statusText}</span>
                     </div>
-                    <p className="text-[10px] text-gray-400 mt-1 leading-normal">
+                    <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-1 leading-normal">
                       {inc.location.addressName} • {formatTimeAgo(inc.createdAt)}
                     </p>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#C6A15B] group-hover:translate-x-1 transition-transform" />
+                  <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
                 </div>
               );
             })
@@ -343,17 +343,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* 7. 🧠 RÉSUMÉ DU MOTEUR AFRISOS */}
       <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-800 dark:text-[#C6A15B] tracking-wider block">
+        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
           🧠 Résumé du moteur AfriSOS
         </span>
 
         <div 
           onClick={() => onOpenIntelligence && onOpenIntelligence()}
-          className="p-5 rounded-3xl bg-gradient-to-br from-[#121212] to-[#1F1F1F] border border-[#C6A15B]/25 shadow-xl text-xs space-y-3 cursor-pointer hover:border-[#C6A15B]/45 transition-all group"
+          className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#101010] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/25 light:border-[#D4AF37]/30 shadow-xl text-xs space-y-3 cursor-pointer hover:border-[#D4AF37]/45 transition-all group"
         >
-          <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-            <span className="font-serif font-black tracking-wider text-[#C6A15B]">AFRISOS INTELLIGENCE</span>
-            <span className="text-[9px] font-mono text-gray-400">ENGINE v2.2</span>
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+            <span className="font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720]">AFRISOS INTELLIGENCE</span>
+            <span className="text-[9px] font-mono text-gray-400 light:text-[#6B6661]">ENGINE v2.2</span>
           </div>
 
           {hasActiveDanger ? (
@@ -362,26 +362,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <span className="text-lg">🔴</span>
                 <span className="font-extrabold text-red-500 uppercase tracking-wide">ACTIVITÉ INHABITUELLE</span>
               </div>
-              <p className="text-gray-300 leading-relaxed text-[11px]">
+              <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
                 Plusieurs signalements convergent dans votre secteur géographique. Le moteur d'analyse recommande une vigilance accrue.
               </p>
-              <span className="text-[11px] font-bold text-[#C6A15B] group-hover:underline flex items-center gap-1">
+              <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
                 <span>Consulter l'analyse</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
           ) : (
             <div className="space-y-3 animate-in fade-in duration-200">
-              <span className="text-gray-400 block font-bold text-[10px] uppercase">Situation actuelle</span>
+              <span className="text-gray-400 light:text-[#6B6661] block font-bold text-[10px] uppercase">Situation actuelle</span>
               
               <div className="flex items-center gap-2">
                 <span className="text-lg">🟢</span>
-                <span className="font-extrabold text-emerald-400 uppercase tracking-wide">Aucun signal critique détecté</span>
+                <span className="font-extrabold text-emerald-400 light:text-emerald-600 uppercase tracking-wide">Aucun signal critique détecté</span>
               </div>
-              <p className="text-gray-300 leading-relaxed text-[11px]">
+              <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
                 Les données disponibles indiquent une situation globalement calme autour de votre zone.
               </p>
-              <span className="text-[11px] font-bold text-[#C6A15B] group-hover:underline flex items-center gap-1">
+              <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
                 <span>Voir l'analyse complète</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </span>
@@ -392,24 +392,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* 8. 🛰️ SENTINELLES */}
       <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-800 dark:text-[#C6A15B] tracking-wider block">
+        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
           Communauté AfriSOS
         </span>
 
         <div 
           onClick={() => onOpenSentinelHub && onOpenSentinelHub()}
-          className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3 cursor-pointer hover:border-[#C6A15B]/30 transition-all group"
+          className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 cursor-pointer hover:border-[#D4AF37]/30 transition-all group"
         >
-          <div className="flex items-center gap-2 text-gray-900 dark:text-white">
+          <div className="flex items-center gap-2 text-white light:text-[#171513]">
             <span className="text-xl">🛰️</span>
             <h4 className="text-xs font-black uppercase tracking-wider font-serif">Sentinelles actives</h4>
           </div>
           
-          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
             <strong>12 sentinelles</strong> participent actuellement à la surveillance active et à la validation des alertes de votre région.
           </p>
 
-          <div className="pt-1 flex items-center gap-1 text-xs font-bold text-[#C6A15B] group-hover:underline">
+          <div className="pt-1 flex items-center gap-1 text-xs font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline">
             <span>Voir les activités</span>
             <ChevronRight className="w-4 h-4" />
           </div>
@@ -419,13 +419,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* 9. SERVICES — VERSION COMPACTE */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase text-gray-800 dark:text-[#C6A15B] tracking-wider">
+          <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
             Services AfriSOS
           </span>
           {onOpenServices && (
             <button
               onClick={onOpenServices}
-              className="text-xs font-bold text-[#C6A15B] hover:underline flex items-center gap-0.5"
+              className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
             >
               <span>Voir tout</span>
               <ChevronRight className="w-4 h-4" />
@@ -437,10 +437,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Mon Trajet (Trip Protection) */}
           <button
             onClick={onOpenTripProtection}
-            className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-gray-850 hover:border-[#C6A15B]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
+            className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
           >
             <span className="text-xl group-hover:scale-105 transition-transform">🧭</span>
-            <span className="text-xs font-bold text-gray-900 dark:text-white">
+            <span className="text-xs font-bold text-white light:text-[#171513]">
               Mon trajet
             </span>
           </button>
@@ -451,10 +451,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               if (onOpenServices) onOpenServices();
               else onNavigateTab('profile'); // Fail-safe to profile where Pro Space is
             }}
-            className="p-4 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-gray-850 hover:border-[#C6A15B]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
+            className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
           >
             <span className="text-xl group-hover:scale-105 transition-transform">💼</span>
-            <span className="text-xs font-bold text-gray-900 dark:text-white">
+            <span className="text-xs font-bold text-white light:text-[#171513]">
               Services Pro
             </span>
           </button>
@@ -462,7 +462,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* 10. IDENTITÉ AFRISOS */}
-      <div className="py-8 flex flex-col items-center text-center space-y-4 border-t border-gray-150 dark:border-gray-850 relative overflow-hidden">
+      <div className="py-8 flex flex-col items-center text-center space-y-4 border-t border-gray-800/80 light:border-[#E5E0D5] relative overflow-hidden">
         {/* Discret Map-of-Africa background vector trace / decorative emblem */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-5 pointer-events-none text-gray-400">
           <svg className="w-40 h-40" fill="currentColor" viewBox="0 0 24 24">
@@ -470,17 +470,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </svg>
         </div>
 
-        <div className="w-12 h-12 rounded-full bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] flex items-center justify-center text-black font-serif font-black text-xl shadow-lg relative z-10">
+        <div className="w-12 h-12 rounded-full bg-[#D4AF37] flex items-center justify-center text-black font-serif font-black text-xl shadow-lg relative z-10">
           A
         </div>
 
         <div className="space-y-1 relative z-10">
-          <h3 className="text-sm font-serif font-black tracking-widest text-gray-900 dark:text-white">AFRISOS</h3>
-          <p className="text-[10px] font-black uppercase tracking-widest text-[#C6A15B]">VOTRE SÉCURITÉ, NOTRE COMMUNAUTÉ.</p>
+          <h3 className="text-sm font-serif font-black tracking-widest text-white light:text-[#171513]">AFRISOS</h3>
+          <p className="text-[10px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#A98720]">VOTRE SÉCURITÉ, NOTRE COMMUNAUTÉ.</p>
         </div>
 
         <div className="space-y-1 relative z-10">
-          <p className="text-[11px] text-gray-400">Intelligence territoriale pour l'Afrique</p>
+          <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Intelligence territoriale pour l'Afrique</p>
           <span className="text-lg block">🇨🇮</span>
         </div>
       </div>

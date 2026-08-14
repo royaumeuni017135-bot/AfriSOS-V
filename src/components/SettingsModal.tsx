@@ -71,21 +71,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#121215] light:bg-white text-white light:text-gray-900 border border-gray-800 light:border-gray-200 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Header */}
-        <div className="p-4 bg-[#18181C] light:bg-gray-100 border-b border-gray-800 light:border-gray-200 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-[#101010] light:bg-[#FAF7F0] border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-white/5 light:bg-gray-200 border border-white/10 text-[#D4AF37]">
+            <div className="p-2 rounded-xl bg-white/5 light:bg-[#EFECE3] border border-white/10 light:border-[#E5E0D5] text-[#D4AF37]">
               <Settings className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black font-serif tracking-wide text-white light:text-gray-900">
+              <h2 className="text-base font-black font-serif tracking-wide text-white light:text-[#171513]">
                 Paramètres & Configuration
               </h2>
-              <p className="text-[11px] text-gray-400 light:text-gray-600">
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
                 AfriSOS v1.0 • Préférences & Connexions
               </p>
             </div>
@@ -93,7 +93,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-gray-800/80 light:bg-gray-200 text-gray-400 hover:text-white light:hover:text-black transition-colors"
+            className="p-2 rounded-full bg-gray-800/80 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] hover:text-white light:hover:text-black transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -103,14 +103,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
 
           {/* 1. Apparence & Thème */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFDF7] border border-gray-800 light:border-[#B8941F]/30 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#101010] light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#B8941F] flex items-center gap-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
                 <Sliders className="w-4 h-4" />
                 <span>APPARENCE</span>
               </span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600 font-mono">
-                {theme === 'dark' ? '● Sombre — Officiel' : theme === 'light' ? '○ Blanc ivoire' : '⚙️ Système'}
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-mono">
+                {theme === 'dark' ? '● Noir Premium' : theme === 'light' ? '○ Ivoire Premium' : '⚙️ Système'}
               </span>
             </div>
 
@@ -119,13 +119,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onSelectTheme('dark')}
                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'dark' 
-                    ? 'bg-[#1A1A1A] border-[#D4AF37] text-white shadow-md font-bold' 
-                    : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
+                    ? 'bg-[#151515] border-[#D4AF37] text-white shadow-md font-bold' 
+                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
                 }`}
               >
                 <div className="flex items-center gap-1">
                   <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span className="text-[11px] font-bold">Sombre — Officiel</span>
+                  <span className="text-[11px] font-bold">Noir Premium</span>
                 </div>
                 {theme === 'dark' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
               </button>
@@ -134,23 +134,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onClick={() => onSelectTheme('light')}
                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'light' 
-                    ? 'bg-[#F5F1E8] border-[#B8941F] text-gray-900 shadow-md font-bold' 
-                    : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
+                    ? 'bg-white border-[#D4AF37] text-[#171513] shadow-md font-bold' 
+                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
                 }`}
               >
                 <div className="flex items-center gap-1">
-                  <Sun className="w-3.5 h-3.5 text-[#B8941F]" />
-                  <span className="text-[11px] font-bold">Blanc ivoire</span>
+                  <Sun className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span className="text-[11px] font-bold">Ivoire Premium</span>
                 </div>
-                {theme === 'light' && <Check className="w-3.5 h-3.5 text-[#B8941F]" />}
+                {theme === 'light' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
               </button>
 
               <button
                 onClick={() => onSelectTheme('system')}
                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
                   theme === 'system' 
-                    ? 'bg-[#1A1A1A] border-[#D4AF37] text-white shadow-md font-bold' 
-                    : 'bg-black/20 border-gray-800 text-gray-400 hover:text-white'
+                    ? 'bg-[#151515] light:bg-[#FFFFFF] border-[#D4AF37] text-white light:text-[#171513] shadow-md font-bold' 
+                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
                 }`}
               >
                 <div className="flex items-center gap-1">

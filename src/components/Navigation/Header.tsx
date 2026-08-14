@@ -53,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [showCityMenu, setShowCityMenu] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#08080A]/95 light:bg-[#F7F4EC]/95 border-b border-gray-800/80 light:border-gray-200 px-3 py-2.5 transition-colors">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 border-b border-gray-800/80 light:border-[#E5E0D5] px-3 py-2.5 transition-colors">
       <div className="flex items-center justify-between w-full max-w-lg mx-auto gap-2">
         
         {/* Brand Logo & City Selector */}
@@ -67,10 +67,10 @@ export const Header: React.FC<HeaderProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-black text-base tracking-wider text-white light:text-gray-900 font-serif">
+              <span className="font-black text-base tracking-wider text-white light:text-[#171513] font-serif">
                 AFRI<span className="text-[#D4AF37]">SOS</span>
               </span>
-              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-gray-700 font-semibold border border-white/10 light:border-gray-300 shrink-0">
+              <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-[#6B6661] font-semibold border border-white/10 light:border-[#E5E0D5] shrink-0">
                 v1.0
               </span>
             </div>
@@ -79,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="relative">
               <button
                 onClick={() => setShowCityMenu(!showCityMenu)}
-                className="flex items-center gap-1 text-[11px] font-medium text-gray-300 light:text-gray-700 hover:text-white light:hover:text-black transition-colors truncate"
+                className="flex items-center gap-1 text-[11px] font-medium text-gray-300 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] transition-colors truncate"
               >
                 <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
                 <span className="truncate">{selectedCity.flag} {selectedCity.name}</span>
@@ -93,8 +93,8 @@ export const Header: React.FC<HeaderProps> = ({
                     className="fixed inset-0 z-40" 
                     onClick={() => setShowCityMenu(false)} 
                   />
-                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#121215] light:bg-white border border-gray-800 light:border-gray-200 shadow-2xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
-                    <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-gray-400 light:text-gray-500 border-b border-gray-800 light:border-gray-100">
+                  <div className="absolute left-0 mt-1.5 w-48 z-50 rounded-2xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-2xl py-1.5 overflow-hidden animate-in fade-in slide-in-from-top-2">
+                    <div className="px-3 py-1.5 text-[10px] uppercase font-bold tracking-wider text-gray-400 light:text-[#8C867E] border-b border-gray-800 light:border-[#E5E0D5]">
                       Changer de ville
                     </div>
                     {CITY_PRESETS.map((city) => (
@@ -107,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({
                         className={`w-full flex items-center justify-between px-3 py-2 text-xs text-left transition-colors ${
                           selectedCity.id === city.id
                             ? 'bg-[#D4AF37]/15 text-[#D4AF37] font-bold'
-                            : 'text-gray-200 light:text-gray-800 hover:bg-white/5 light:hover:bg-gray-100'
+                            : 'text-gray-200 light:text-[#171513] hover:bg-white/5 light:hover:bg-[#F5F2EB]'
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -130,7 +130,7 @@ export const Header: React.FC<HeaderProps> = ({
           {deferredPrompt && (
             <button
               onClick={onInstallPwa}
-              className="flex items-center gap-1 text-[10px] font-bold px-2 py-1.5 rounded-xl bg-gray-800 light:bg-gray-200 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm active:scale-95 shrink-0 border border-gray-700 light:border-gray-300"
+              className="flex items-center gap-1 text-[10px] font-bold px-2 py-1.5 rounded-xl bg-gray-800 light:bg-[#EFECE3] text-[#D4AF37] light:text-[#A98720] hover:bg-[#D4AF37] hover:text-black transition-all shadow-sm active:scale-95 shrink-0 border border-gray-700 light:border-[#E5E0D5]"
               title="Installer l'application PWA"
             >
               <Download className="w-3.5 h-3.5" />
@@ -141,11 +141,11 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Centre de Notifications Link */}
           <button
             onClick={onOpenInbox}
-            className="p-2 rounded-xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-colors relative active:scale-95 shrink-0"
+            className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-colors relative active:scale-95 shrink-0 shadow-sm"
             title="Centre de Notifications"
             aria-label="Centre de notifications"
           >
-            <Bell className="w-4.5 h-4.5 text-gray-300 light:text-gray-700 hover:text-[#D4AF37]" />
+            <Bell className="w-4.5 h-4.5 text-gray-300 light:text-[#171513] hover:text-[#D4AF37]" />
             {unreadNotifsCount > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm">
                 {unreadNotifsCount}
@@ -156,7 +156,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Settings Button */}
           <button
             onClick={onOpenSettings}
-            className="p-2 rounded-xl bg-[#121215] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] hover:border-[#D4AF37]/50 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center"
+            className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/50 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center"
             title="Paramètres & Configuration"
             aria-label="Paramètres"
           >

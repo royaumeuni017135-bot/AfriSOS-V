@@ -144,7 +144,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
       )}
       
       {/* Header */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F1E6] light:to-white border border-[#D4AF37]/50 shadow-xl flex items-center justify-between">
+      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-xl flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
             <Building2 className="w-6 h-6" />

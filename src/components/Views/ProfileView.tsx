@@ -438,40 +438,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <div className="w-full pb-24 space-y-5 animate-in fade-in duration-200">
       
       {/* 1. Main Profile Banner Card (QUI JE SUIS & MON NIVEAU DE CONFIANCE) */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#121212] via-[#1A1A1A] to-[#080808] border border-[#C6A15B]/35 shadow-xl space-y-4 relative overflow-hidden">
+      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#101010] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/30 shadow-xl space-y-4 relative overflow-hidden">
         
         {/* Background Decorative Shield */}
-        <ShieldCheck className="absolute -right-6 -bottom-6 w-32 h-32 text-[#C6A15B]/5 pointer-events-none" />
+        <ShieldCheck className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
 
         <div className="flex items-center gap-4">
           <div className="relative shrink-0">
             <img 
               src={user.avatar} 
               alt={user.name} 
-              className="w-16 h-16 rounded-full object-cover border-2 border-[#C6A15B] shadow-lg"
+              className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shadow-lg"
             />
-            <span className="absolute -bottom-1 -right-1 bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow">
+            <span className="absolute -bottom-1 -right-1 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow">
               {user.level}
             </span>
           </div>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-base font-black text-white font-serif truncate">
+              <h1 className="text-base font-black text-white light:text-[#171513] font-serif truncate">
                 {user.name}
               </h1>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#C6A15B]/15 text-[#D8BC7A] border border-[#C6A15B]/25 shrink-0">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/25 shrink-0">
                 {isGuest ? 'Mode Invité' : `${user.points} XP`}
               </span>
             </div>
 
-            <p className="text-xs text-[#D8BC7A] font-bold mt-0.5 flex items-center gap-1">
-              <ShieldIcon className="w-3.5 h-3.5 text-[#C6A15B]" />
+            <p className="text-xs text-[#D4AF37] light:text-[#A98720] font-bold mt-0.5 flex items-center gap-1">
+              <ShieldIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span className="truncate">{isGuest ? 'Utilisateur non connecté' : `${user.level} — ${user.badgeTitle}`}</span>
             </p>
 
-            <p className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
-              <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1 mt-0.5">
+              <MapPin className="w-3.5 h-3.5 text-gray-400 light:text-[#8C867E] shrink-0" />
               <span className="truncate">{user.district}, {user.city}</span>
             </p>
           </div>
@@ -479,8 +479,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Guest Mode Sign In Banner or Trust Score Gauge */}
         {isGuest ? (
-          <div className="p-4 rounded-2xl bg-[#080808]/80 border border-[#C6A15B]/25 space-y-3">
-            <p className="text-xs text-gray-300 leading-relaxed">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A]/80 light:bg-[#FAF7F0] border border-[#D4AF37]/25 space-y-3">
+            <p className="text-xs text-gray-300 light:text-[#6B6661] leading-relaxed">
               Connectez-vous avec votre compte Google pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
             </p>
             <button
@@ -497,24 +497,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="p-4 rounded-2xl bg-black/40 border border-gray-800/80 space-y-2">
+          <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-gray-300 flex items-center gap-1">
+              <span className="font-bold text-gray-300 light:text-[#171513] flex items-center gap-1">
                 Score de Confiance Communautaire
               </span>
-              <span className="font-black text-emerald-400 font-mono text-sm">{user.trustScore} / 100</span>
+              <span className="font-black text-emerald-400 light:text-emerald-600 font-mono text-sm">{user.trustScore} / 100</span>
             </div>
 
             {/* Progress bar */}
-            <div className="w-full h-3 rounded-full bg-gray-800/50 overflow-hidden p-0.5 border border-gray-700/30">
+            <div className="w-full h-3 rounded-full bg-gray-800/50 light:bg-gray-200 overflow-hidden p-0.5 border border-gray-700/30 light:border-gray-300">
               <div 
-                className="h-full rounded-full bg-gradient-to-r from-[#8F7040] via-[#C6A15B] to-emerald-400 transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400 transition-all duration-500"
                 style={{ width: `${user.trustScore}%` }}
               />
             </div>
 
-            <p className="text-[10px] text-gray-400 flex items-center gap-1.5 pt-0.5 leading-normal">
-              <Info className="w-3.5 h-3.5 text-[#C6A15B] shrink-0" />
+            <p className="text-[10px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5 pt-0.5 leading-normal">
+              <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span>Vos votes et signalements de terrain consolident votre réputation de confiance.</span>
             </p>
           </div>
@@ -525,7 +525,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={() => setViewingEditProfile(true)}
-            className="w-full py-2 px-3 rounded-xl border border-[#C6A15B]/30 hover:border-[#C6A15B] hover:bg-[#C6A15B]/5 text-xs text-[#D8BC7A] font-bold transition-all flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 rounded-xl border border-[#D4AF37]/30 light:border-[#D4AF37]/40 hover:border-[#D4AF37] hover:bg-[#D4AF37]/5 text-xs text-[#D4AF37] light:text-[#A98720] font-bold transition-all flex items-center justify-center gap-1.5"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Modifier mes informations de profil</span>
@@ -542,34 +542,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {/* 1. Wallet Card */}
           <button
             onClick={() => onOpenWallet && onOpenWallet()}
-            className="p-3 rounded-2xl bg-[#0B0B0B] light:bg-[#EFE9DC] border border-gray-800/85 light:border-gray-300 hover:border-[#C6A15B]/50 transition-all flex flex-col items-center justify-between text-center h-28"
+            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
           >
-            <div className="p-1.5 rounded-xl bg-[#C6A15B]/10 border border-[#C6A15B]/25 text-[#C6A15B]">
-              <WalletIcon className="w-4 h-4 text-[#C6A15B]" />
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
+              <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-gray-700 tracking-wider truncate">Wallet</span>
-              <span className="block text-xs font-black font-mono text-white light:text-black mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Wallet</span>
+              <span className="block text-xs font-black font-mono text-white light:text-[#171513] mt-0.5 truncate">
                 {walletObj.balance.toLocaleString('fr-FR')}
               </span>
-              <span className="block text-[9px] text-[#C6A15B] font-bold">FCFA</span>
+              <span className="block text-[9px] text-[#D4AF37] light:text-[#A98720] font-bold">FCFA</span>
             </div>
           </button>
 
           {/* 2. Abonnement Card */}
           <button
             onClick={() => setShowSubModal(true)}
-            className="p-3 rounded-2xl bg-[#0B0B0B] light:bg-[#EFE9DC] border border-gray-800/85 light:border-gray-300 hover:border-[#C6A15B]/50 transition-all flex flex-col items-center justify-between text-center h-28"
+            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
           >
-            <div className="p-1.5 rounded-xl bg-[#C6A15B]/10 border border-[#C6A15B]/25 text-[#C6A15B]">
-              <Crown className="w-4 h-4 text-[#C6A15B]" />
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
+              <Crown className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-gray-700 tracking-wider truncate">Abonnement</span>
-              <span className="block text-xs font-bold text-white light:text-black mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Abonnement</span>
+              <span className="block text-xs font-bold text-white light:text-[#171513] mt-0.5 truncate">
                 {BUSINESS_PLANS[currentPlan.planId]?.name || 'Standard'}
               </span>
-              <span className="block text-[9px] text-gray-400 light:text-gray-500 truncate">Gérer</span>
+              <span className="block text-[9px] text-gray-400 light:text-[#8C867E] truncate">Gérer</span>
             </div>
           </button>
 
@@ -578,17 +578,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={() => {
               if (onOpenProDashboard) onOpenProDashboard();
             }}
-            className="p-3 rounded-2xl bg-[#0B0B0B] light:bg-[#EFE9DC] border border-gray-800/85 light:border-gray-300 hover:border-[#C6A15B]/50 transition-all flex flex-col items-center justify-between text-center h-28"
+            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
           >
-            <div className="p-1.5 rounded-xl bg-[#C6A15B]/10 border border-[#C6A15B]/25 text-[#C6A15B]">
-              <Building2 className="w-4 h-4 text-[#C6A15B]" />
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
+              <Building2 className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-gray-700 tracking-wider truncate">Espace Pro</span>
-              <span className="block text-xs font-bold text-white light:text-black mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Espace Pro</span>
+              <span className="block text-xs font-bold text-white light:text-[#171513] mt-0.5 truncate">
                 Entreprise
               </span>
-              <span className="block text-[9px] text-gray-400 light:text-gray-500 truncate">Gérer</span>
+              <span className="block text-[9px] text-gray-400 light:text-[#8C867E] truncate">Gérer</span>
             </div>
           </button>
         </div>
@@ -598,29 +598,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClick={() => {
             if (onOpenFamily) onOpenFamily();
           }}
-          className="p-4 rounded-3xl bg-[#0B0B0B] light:bg-[#EFE9DC] border border-gray-800/85 light:border-gray-300 shadow-xl flex items-center justify-between cursor-pointer hover:border-[#C6A15B]/50 transition-all group"
+          className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-md flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group"
         >
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-[#C6A15B]/10 border border-[#C6A15B]/20 text-[#C6A15B] group-hover:scale-105 transition-transform">
-              <Users className="w-5 h-5 text-[#C6A15B]" />
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/20 text-[#D4AF37] group-hover:scale-105 transition-transform">
+              <Users className="w-5 h-5 text-[#D4AF37]" />
             </div>
             <div className="text-left">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-black uppercase text-gray-800 dark:text-white tracking-wider font-serif">AfriSOS Family</h2>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#C6A15B]/15 text-[#C6A15B] border border-[#C6A15B]/25">
+                <h2 className="text-xs font-black uppercase text-gray-800 dark:text-white light:text-[#171513] tracking-wider font-serif">AfriSOS Family</h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/25">
                   Cercle Sécurisé
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">Gérer mon cercle de confiance, membres & alertes de sécurité</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 light:text-[#6B6661]">Gérer mon cercle de confiance, membres & alertes de sécurité</p>
             </div>
           </div>
-          <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#C6A15B] group-hover:translate-x-1 transition-transform" />
+          <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
         </div>
 
       </div>
 
       {/* 3. Navigation Tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-xs overflow-x-auto no-scrollbar shadow-sm">
+      <div className="flex p-1 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs overflow-x-auto no-scrollbar shadow-sm">
         {[
           { id: 'overview', label: 'Aperçu' },
           { id: 'badges', label: 'Badges' },
@@ -633,8 +633,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={() => setActiveTab(tab.id as any)}
             className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black transition-all text-center whitespace-nowrap text-[11px] ${
               activeTab === tab.id 
-                ? 'bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black shadow-md' 
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                ? 'bg-[#D4AF37] text-black shadow-md' 
+                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
             }`}
           >
             {tab.label}

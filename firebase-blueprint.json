@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "situation": {
+      "title": "Situation",
+      "description": "Structured situation correlated by AfriSOS Intelligence Engine from several raw incidents",
+      "type": "object",
+      "properties": {
+        "situationId": {
+          "type": "string",
+          "description": "Unique identifier of the situation"
+        },
+        "type": {
+          "type": "string",
+          "description": "Type of disaster/incident grouping"
+        },
+        "title": {
+          "type": "string",
+          "description": "Descriptive title of the grouped situation"
+        },
+        "description": {
+          "type": "string",
+          "description": "Description / recommendation details of the situation"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude of the center of the situation"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude of the center of the situation"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Radius of the situation zone in meters"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DETECTED", "CONFIRMING", "ACTIVE", "RESOLVED", "UNKNOWN"],
+          "description": "Administrative and validation status"
+        },
+        "confidenceScore": {
+          "type": "number",
+          "description": "Normalized confidence score from 0 to 100"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["faible", "modere", "eleve", "critique"],
+          "description": "Max severity of correlated incidents"
+        },
+        "sourceCount": {
+          "type": "number",
+          "description": "Number of independent sources reporting"
+        },
+        "confirmationCount": {
+          "type": "number",
+          "description": "Total confirmations count from community"
+        },
+        "rejectionCount": {
+          "type": "number",
+          "description": "Total rejections count from community"
+        },
+        "incidentIds": {
+          "type": "array",
+          "description": "List of raw incident IDs correlated into this situation"
+        },
+        "firstDetectedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when first incident in the situation was detected"
+        },
+        "lastUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the last incident or vote update"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when situation was resolved"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of situation document creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last situation document update"
+        }
+      },
+      "required": ["situationId", "type", "title", "latitude", "longitude", "status", "confidenceScore", "severity"]
+    },
+    "alert": {
+      "title": "Alert",
+      "description": "Official intelligent emergency & crisis alert for AfriSOS users",
+      "type": "object",
+      "properties": {
+        "alertId": {
+          "type": "string",
+          "description": "Unique identifier of the alert"
+        },
+        "type": {
+          "type": "string",
+          "description": "Incident type categorization"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["faible", "modere", "eleve", "critique"],
+          "description": "Severity level"
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["INFO", "ATTENTION", "URGENT", "CRITIQUE"],
+          "description": "Operational priority level"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "PENDING_REVIEW", "ACTIVE", "ACKNOWLEDGED", "UPDATED", "RESOLVED", "EXPIRED", "CANCELLED"],
+          "description": "Alert status"
+        },
+        "title": {
+          "type": "string",
+          "description": "Alert headline"
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed alert body and instructions"
+        },
+        "situationId": {
+          "type": "string",
+          "description": "Correlated situation ID if generated from Intelligence B4"
+        },
+        "riskScore": {
+          "type": "number",
+          "description": "Risk score from 0 to 100"
+        },
+        "confidenceScore": {
+          "type": "number",
+          "description": "Confidence score from 0 to 100"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude coordinate"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude coordinate"
+        },
+        "city": {
+          "type": "string",
+          "description": "City name"
+        },
+        "district": {
+          "type": "string",
+          "description": "District or neighborhood name"
+        },
+        "addressName": {
+          "type": "string",
+          "description": "Human-readable address or landmark"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Impact zone radius in meters"
+        },
+        "isFounderBroadcast": {
+          "type": "boolean",
+          "description": "Whether this alert is an official broadcast from the Founder"
+        },
+        "broadcastNote": {
+          "type": "string",
+          "description": "Special sovereign authority broadcast note"
+        },
+        "sourceEventIds": {
+          "type": "array",
+          "description": "List of raw incident IDs correlated"
+        },
+        "sourceClusterIds": {
+          "type": "array",
+          "description": "List of situation IDs correlated"
+        },
+        "acknowledgedCount": {
+          "type": "number",
+          "description": "Count of user acknowledgements"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration timestamp"
+        },
+        "resolvedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Resolution timestamp"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Author UID, system, or founder email"
+        },
+        "validatedBy": {
+          "type": "string",
+          "description": "Validator UID or email"
+        },
+        "resolvedBy": {
+          "type": "string",
+          "description": "Resolver UID or email"
+        },
+        "engineVersion": {
+          "type": "string",
+          "description": "AfriSOS engine version"
+        }
+      },
+      "required": ["alertId", "type", "severity", "status", "title", "description", "createdAt", "updatedAt"]
+    },
+    "alertAudit": {
+      "title": "AlertAudit",
+      "description": "Cryptographic audit trail of all alert actions",
+      "type": "object",
+      "properties": {
+        "auditId": {
+          "type": "string",
+          "description": "Unique audit log ID"
+        },
+        "alertId": {
+          "type": "string",
+          "description": "Target alert ID"
+        },
+        "actorId": {
+          "type": "string",
+          "description": "Actor UID, system, or email"
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["FOUNDER", "SENTINEL", "SYSTEM", "USER"],
+          "description": "Role of the actor"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["CREATE", "VALIDATE", "REJECT", "UPDATE", "DISPATCH", "ACKNOWLEDGE", "RESOLVE", "CANCEL", "EXPIRE", "FOUNDER_BROADCAST"],
+          "description": "Action performed"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Audit timestamp"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Justification or automatic engine reason"
+        },
+        "details": {
+          "type": "string",
+          "description": "Supplementary audit payload"
+        }
+      },
+      "required": ["auditId", "alertId", "actorId", "actorRole", "action", "timestamp", "reason"]
+    }
+  },
+  "firestore": {
+    "/situations/{situationId}": {
+      "schema": "#/entities/situation",
+      "description": "Situations collection storing aggregated crisis data managed by AfriSOS Intelligence"
+    },
+    "/alerts/{alertId}": {
+      "schema": "#/entities/alert",
+      "description": "Official intelligent real-time alerts distributed to users and monitored by Founder"
+    },
+    "/alertAudits/{auditId}": {
+      "schema": "#/entities/alertAudit",
+      "description": "Immutable security and governance audit trail for alert lifecycle actions"
+    }
+  }
+}

@@ -1,7 +1,55 @@
-import { Alert, AlertAudit, IncidentType, LocationCoordinates } from '../types';
+import { db, isFirebaseConfigured, auth } from '../config/firebase';
+import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } from '../types';
 
 const ALERTS_STORAGE_KEY = 'afrisos_alerts_v1';
 const AUDITS_STORAGE_KEY = 'afrisos_audits_v1';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth?.currentUser?.uid || null,
+      email: auth?.currentUser?.email || null,
+      emailVerified: auth?.currentUser?.emailVerified || null,
+      isAnonymous: auth?.currentUser?.isAnonymous || null,
+      tenantId: auth?.currentUser?.tenantId || null,
+      providerInfo: auth?.currentUser?.providerData?.map(provider => ({
+        providerId: provider.providerId,
+        email: provider.email,
+      })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Alert Error: ', JSON.stringify(errInfo));
+}
 
 const INITIAL_ALERTS: Alert[] = [
   {
@@ -23,7 +71,7 @@ const INITIAL_ALERTS: Alert[] = [
       addressName: 'Carrefour de la Vie'
     },
     radius: 350,
-    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(), // 30 mins ago
+    createdAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
     updatedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
     expiresAt: new Date(Date.now() + 3.5 * 60 * 60 * 1000).toISOString(),
     createdBy: 'system',
@@ -36,7 +84,7 @@ const INITIAL_ALERTS: Alert[] = [
     type: 'incendie',
     severity: 'eleve',
     status: 'PENDING_REVIEW',
-    title: '⚠️ EN ATTENTE : Incendie de détritus à proximité des tours administrative',
+    title: '⚠️ EN ATTENTE : Incendie de détritus à proximité des tours administratives',
     description: 'Forte fumée signalée près de la Tour C. Les sapeurs-pompiers sont alertés. Attente de confirmation officielle ou validation du Fondateur.',
     sourceEventIds: ['inc_incendie_demo_1'],
     sourceClusterIds: ['sit_plateau_1'],
@@ -50,7 +98,7 @@ const INITIAL_ALERTS: Alert[] = [
       addressName: 'Avenue des Ministères'
     },
     radius: 200,
-    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(), // 15 mins ago
+    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
     updatedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
     expiresAt: new Date(Date.now() + 3.75 * 60 * 60 * 1000).toISOString(),
     createdBy: 'user_sentinel_12',
@@ -77,11 +125,11 @@ const INITIAL_ALERTS: Alert[] = [
       addressName: 'Siporex, Boulevard Principal'
     },
     radius: 250,
-    createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), // 3h ago
+    createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
     updatedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
     expiresAt: new Date(Date.now() + 1 * 60 * 60 * 1000).toISOString(),
     createdBy: 'system',
-    resolvedBy: 'founder_account_1',
+    resolvedBy: 'jhs.kmj7@gmail.com',
     engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
     simulation: false,
     acknowledgedCount: 22
@@ -105,7 +153,7 @@ const INITIAL_ALERTS: Alert[] = [
       addressName: 'Abobo Baoulé'
     },
     radius: 500,
-    createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(), // 6h ago
+    createdAt: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(),
     updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     expiresAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     createdBy: 'system',
@@ -136,7 +184,7 @@ const INITIAL_AUDITS: AlertAudit[] = [
   },
   {
     auditId: 'audit_3',
-    actorId: 'founder_account_1',
+    actorId: 'jhs.kmj7@gmail.com',
     actorRole: 'FOUNDER',
     action: 'RESOLVE',
     alertId: 'alert_accident_yop_1',
@@ -146,14 +194,25 @@ const INITIAL_AUDITS: AlertAudit[] = [
 ];
 
 export class AlertRepository {
+  private static readonly ALERTS_COLLECTION = 'alerts';
+  private static readonly AUDITS_COLLECTION = 'alertAudits';
+  private static cachedAlerts: Alert[] = [];
+  private static cachedAudits: AlertAudit[] = [];
+  private static isSubscribed = false;
+
   static getAll(): Alert[] {
     try {
+      if (this.cachedAlerts.length > 0) {
+        return this.cachedAlerts;
+      }
       const raw = localStorage.getItem(ALERTS_STORAGE_KEY);
       if (!raw) {
         this.saveAll(INITIAL_ALERTS);
+        this.cachedAlerts = INITIAL_ALERTS;
         return INITIAL_ALERTS;
       }
-      return JSON.parse(raw);
+      this.cachedAlerts = JSON.parse(raw);
+      return this.cachedAlerts;
     } catch {
       return INITIAL_ALERTS;
     }
@@ -163,8 +222,7 @@ export class AlertRepository {
     const all = this.getAll();
     const now = new Date().toISOString();
     return all.map(alert => {
-      // Auto expire checking
-      if (alert.status === 'ACTIVE' && alert.expiresAt < now) {
+      if (alert.status === 'ACTIVE' && alert.expiresAt && alert.expiresAt < now) {
         return { ...alert, status: 'EXPIRED' as const, updatedAt: now };
       }
       return alert;
@@ -173,6 +231,7 @@ export class AlertRepository {
 
   static saveAll(alerts: Alert[]): void {
     try {
+      this.cachedAlerts = alerts;
       localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(alerts));
     } catch (e) {
       console.error('Failed to save alerts repository', e);
@@ -181,12 +240,17 @@ export class AlertRepository {
 
   static getAudits(): AlertAudit[] {
     try {
+      if (this.cachedAudits.length > 0) {
+        return this.cachedAudits;
+      }
       const raw = localStorage.getItem(AUDITS_STORAGE_KEY);
       if (!raw) {
         this.saveAudits(INITIAL_AUDITS);
+        this.cachedAudits = INITIAL_AUDITS;
         return INITIAL_AUDITS;
       }
-      return JSON.parse(raw);
+      this.cachedAudits = JSON.parse(raw);
+      return this.cachedAudits;
     } catch {
       return INITIAL_AUDITS;
     }
@@ -194,6 +258,7 @@ export class AlertRepository {
 
   static saveAudits(audits: AlertAudit[]): void {
     try {
+      this.cachedAudits = audits;
       localStorage.setItem(AUDITS_STORAGE_KEY, JSON.stringify(audits));
     } catch (e) {
       console.error('Failed to save audits repository', e);
@@ -207,7 +272,16 @@ export class AlertRepository {
       auditId: `audit_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       timestamp: new Date().toISOString()
     };
-    this.saveAudits([newAudit, ...audits]);
+    const updated = [newAudit, ...audits];
+    this.saveAudits(updated);
+
+    // Sync to Firestore in background
+    if (isFirebaseConfigured && db) {
+      const docPath = `${this.AUDITS_COLLECTION}/${newAudit.auditId}`;
+      setDoc(doc(db, this.AUDITS_COLLECTION, newAudit.auditId), newAudit)
+        .catch(err => handleFirestoreError(err, OperationType.WRITE, docPath));
+    }
+
     return newAudit;
   }
 
@@ -215,6 +289,39 @@ export class AlertRepository {
     const alerts = this.getAll();
     const updated = [alert, ...alerts];
     this.saveAll(updated);
+
+    // Sync to Firestore in background
+    if (isFirebaseConfigured && db) {
+      const docPath = `${this.ALERTS_COLLECTION}/${alert.alertId}`;
+      const payload = {
+        alertId: alert.alertId,
+        type: alert.type,
+        severity: alert.severity,
+        status: alert.status,
+        title: alert.title,
+        description: alert.description,
+        latitude: alert.location.lat,
+        longitude: alert.location.lng,
+        city: alert.location.city || '',
+        district: alert.location.district || '',
+        addressName: alert.location.addressName || '',
+        radius: alert.radius || 300,
+        riskScore: alert.riskScore || 0,
+        confidenceScore: alert.confidenceScore || 0,
+        sourceEventIds: alert.sourceEventIds || [],
+        sourceClusterIds: alert.sourceClusterIds || [],
+        acknowledgedCount: alert.acknowledgedCount || 0,
+        createdAt: alert.createdAt,
+        updatedAt: alert.updatedAt,
+        expiresAt: alert.expiresAt || '',
+        createdBy: alert.createdBy || 'system',
+        engineVersion: alert.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
+        location: alert.location
+      };
+      setDoc(doc(db, this.ALERTS_COLLECTION, alert.alertId), payload)
+        .catch(err => handleFirestoreError(err, OperationType.WRITE, docPath));
+    }
+
     return updated;
   }
 
@@ -226,7 +333,90 @@ export class AlertRepository {
         : alert
     );
     this.saveAll(updated);
+
+    // Sync to Firestore in background
+    if (isFirebaseConfigured && db) {
+      const docPath = `${this.ALERTS_COLLECTION}/${alertId}`;
+      const target = updated.find(a => a.alertId === alertId);
+      if (target) {
+        setDoc(doc(db, this.ALERTS_COLLECTION, alertId), target, { merge: true })
+          .catch(err => handleFirestoreError(err, OperationType.UPDATE, docPath));
+      }
+    }
+
     return updated;
+  }
+
+  static deleteAlert(alertId: string): Alert[] {
+    const alerts = this.getAll();
+    const updated = alerts.filter(a => a.alertId !== alertId);
+    this.saveAll(updated);
+
+    if (isFirebaseConfigured && db) {
+      const docPath = `${this.ALERTS_COLLECTION}/${alertId}`;
+      deleteDoc(doc(db, this.ALERTS_COLLECTION, alertId))
+        .catch(err => handleFirestoreError(err, OperationType.DELETE, docPath));
+    }
+
+    return updated;
+  }
+
+  /**
+   * Realtime Firestore listener for live alerts synchronization
+   */
+  static subscribeToAlerts(onUpdate: (alerts: Alert[]) => void): Unsubscribe | null {
+    if (!isFirebaseConfigured || !db) {
+      return null;
+    }
+
+    try {
+      const colRef = collection(db, this.ALERTS_COLLECTION);
+      return onSnapshot(colRef, (snapshot) => {
+        const liveAlerts: Alert[] = [];
+        snapshot.forEach((d) => {
+          const data = d.data() as any;
+          liveAlerts.push({
+            alertId: data.alertId || d.id,
+            type: data.type || 'autre',
+            severity: data.severity || 'modere',
+            status: data.status || 'ACTIVE',
+            title: data.title || '',
+            description: data.description || '',
+            sourceEventIds: data.sourceEventIds || [],
+            sourceClusterIds: data.sourceClusterIds || [],
+            riskScore: data.riskScore ?? 50,
+            confidenceScore: data.confidenceScore ?? 50,
+            location: data.location || {
+              lat: data.latitude || 5.33,
+              lng: data.longitude || -4.02,
+              city: data.city || 'Abidjan',
+              district: data.district || '',
+              addressName: data.addressName || ''
+            },
+            radius: data.radius || 300,
+            createdAt: data.createdAt || new Date().toISOString(),
+            updatedAt: data.updatedAt || new Date().toISOString(),
+            expiresAt: data.expiresAt || new Date(Date.now() + 4 * 3600000).toISOString(),
+            createdBy: data.createdBy || 'system',
+            validatedBy: data.validatedBy,
+            resolvedBy: data.resolvedBy,
+            engineVersion: data.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
+            simulation: Boolean(data.simulation),
+            acknowledgedCount: data.acknowledgedCount || 0
+          });
+        });
+
+        if (liveAlerts.length > 0) {
+          this.saveAll(liveAlerts);
+          onUpdate(liveAlerts);
+        }
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, this.ALERTS_COLLECTION);
+      });
+    } catch (e) {
+      console.warn('[AlertRepository] Subscription failed, using local store:', e);
+      return null;
+    }
   }
 
   static resetDemoData(): { alerts: Alert[]; audits: AlertAudit[] } {

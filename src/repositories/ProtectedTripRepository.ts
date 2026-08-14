@@ -1,7 +1,28 @@
-import { ProtectedTrip, ProtectedTripStatus, RouteImpact } from '../types';
+import { 
+  ProtectedTrip, 
+  ProtectedTripStatus, 
+  RouteImpact, 
+  SavedRoute, 
+  FavoritePlace,
+  TripDecisionAnalysis
+} from '../types';
+import { db } from '../config/firebase';
+import { 
+  collection, 
+  doc, 
+  setDoc, 
+  getDocs, 
+  deleteDoc, 
+  query, 
+  orderBy, 
+  limit 
+} from 'firebase/firestore';
 
 const ACTIVE_TRIP_KEY = 'afrisos_protected_trip_active_v1';
 const HISTORY_TRIP_KEY = 'afrisos_protected_trip_history_v1';
+const SAVED_ROUTES_KEY = 'afrisos_saved_routes_v1';
+const FAVORITE_PLACES_KEY = 'afrisos_favorite_places_v1';
+const ANALYTICS_COUNTER_KEY = 'afrisos_mobility_analytics_v1';
 
 export class ProtectedTripRepository {
   /**
@@ -33,6 +54,7 @@ export class ProtectedTripRepository {
         offlineSyncedAt: new Date().toISOString()
       };
       localStorage.setItem(ACTIVE_TRIP_KEY, JSON.stringify(updated));
+      this.incrementMobilityAnalytics(trip);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error saving active trip:', e);
     }
@@ -40,7 +62,7 @@ export class ProtectedTripRepository {
 
   /**
    * Clears the active protected trip (e.g., when completed or cancelled)
-   * and optionally moves it to trip history.
+   * and moves it to trip history.
    */
   static finishActiveTrip(status: 'ARRIVED' | 'CANCELLED'): void {
     const active = this.getActiveTrip();
@@ -85,7 +107,7 @@ export class ProtectedTripRepository {
   }
 
   /**
-   * Gets full trip history.
+   * Gets full trip history (local storage).
    */
   static getTripHistory(): ProtectedTrip[] {
     try {
@@ -105,12 +127,174 @@ export class ProtectedTripRepository {
     try {
       const history = this.getTripHistory();
       const filtered = history.filter(t => t.id !== trip.id);
-      const newHistory = [trip, ...filtered].slice(0, 30); // Keep last 30 trips
+      const newHistory = [trip, ...filtered].slice(0, 30);
       localStorage.setItem(HISTORY_TRIP_KEY, JSON.stringify(newHistory));
       return newHistory;
     } catch (e) {
       console.error('[ProtectedTripRepository] Error adding trip to history:', e);
       return [];
+    }
+  }
+
+  // ==========================================
+  // SAVED ROUTES (FAVORIS DE TRAJET)
+  // ==========================================
+
+  static getSavedRoutes(): SavedRoute[] {
+    try {
+      const raw = localStorage.getItem(SAVED_ROUTES_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw) as SavedRoute[];
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error reading saved routes:', e);
+      return [];
+    }
+  }
+
+  static async saveRoute(route: SavedRoute, userId?: string): Promise<SavedRoute[]> {
+    try {
+      const routes = this.getSavedRoutes();
+      const filtered = routes.filter(r => r.id !== route.id);
+      const updated = [route, ...filtered];
+      localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
+
+      // Sync with Firestore if authenticated
+      if (userId && db) {
+        try {
+          const docRef = doc(db, `users/${userId}/savedRoutes/${route.id}`);
+          await setDoc(docRef, route);
+        } catch (err) {
+          console.warn('[ProtectedTripRepository] Firestore savedRoute sync failed (offline or guest):', err);
+        }
+      }
+
+      return updated;
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error saving route:', e);
+      return [];
+    }
+  }
+
+  static async deleteSavedRoute(routeId: string, userId?: string): Promise<SavedRoute[]> {
+    try {
+      const routes = this.getSavedRoutes();
+      const updated = routes.filter(r => r.id !== routeId);
+      localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
+
+      if (userId && db) {
+        try {
+          const docRef = doc(db, `users/${userId}/savedRoutes/${routeId}`);
+          await deleteDoc(docRef);
+        } catch (err) {
+          console.warn('[ProtectedTripRepository] Firestore savedRoute delete failed:', err);
+        }
+      }
+
+      return updated;
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error deleting saved route:', e);
+      return [];
+    }
+  }
+
+  // ==========================================
+  // FAVORITE PLACES (LIEUX FAVORIS : MAISON, TRAVAIL, ÉCOLE, AUTRE)
+  // ==========================================
+
+  static getFavoritePlaces(): FavoritePlace[] {
+    try {
+      const raw = localStorage.getItem(FAVORITE_PLACES_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw) as FavoritePlace[];
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error reading favorite places:', e);
+      return [];
+    }
+  }
+
+  static async saveFavoritePlace(fav: FavoritePlace, userId?: string): Promise<FavoritePlace[]> {
+    try {
+      const favorites = this.getFavoritePlaces();
+      const filtered = favorites.filter(f => f.id !== fav.id);
+      const updated = [fav, ...filtered];
+      localStorage.setItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
+
+      if (userId && db) {
+        try {
+          const docRef = doc(db, `users/${userId}/favoritePlaces/${fav.id}`);
+          await setDoc(docRef, fav);
+        } catch (err) {
+          console.warn('[ProtectedTripRepository] Firestore favoritePlace sync failed:', err);
+        }
+      }
+
+      return updated;
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error saving favorite place:', e);
+      return [];
+    }
+  }
+
+  static async deleteFavoritePlace(favId: string, userId?: string): Promise<FavoritePlace[]> {
+    try {
+      const favorites = this.getFavoritePlaces();
+      const updated = favorites.filter(f => f.id !== favId);
+      localStorage.setItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
+
+      if (userId && db) {
+        try {
+          const docRef = doc(db, `users/${userId}/favoritePlaces/${favId}`);
+          await deleteDoc(docRef);
+        } catch (err) {
+          console.warn('[ProtectedTripRepository] Firestore favoritePlace delete failed:', err);
+        }
+      }
+
+      return updated;
+    } catch (e) {
+      console.error('[ProtectedTripRepository] Error deleting favorite place:', e);
+      return [];
+    }
+  }
+
+  // ==========================================
+  // FOUNDER MOBILITY METRICS (ANONYMIZED AGGREGATE)
+  // ==========================================
+
+  private static incrementMobilityAnalytics(trip: ProtectedTrip) {
+    try {
+      const raw = localStorage.getItem(ANALYTICS_COUNTER_KEY);
+      let data = raw ? JSON.parse(raw) : {
+        totalAnalyzed: 0,
+        cityCounts: {} as Record<string, number>,
+        disruptedCount: 0,
+        calmCount: 0,
+        criticalCount: 0,
+        lastTripTime: new Date().toISOString()
+      };
+
+      data.totalAnalyzed += 1;
+      const city = trip.origin.city || 'Abidjan';
+      data.cityCounts[city] = (data.cityCounts[city] || 0) + 1;
+
+      if (trip.decisionState === 'CRITIQUE') data.criticalCount += 1;
+      else if (trip.decisionState === 'PERTURBE' || trip.decisionState === 'FORTEMENT_PERTURBE') data.disruptedCount += 1;
+      else data.calmCount += 1;
+
+      data.lastTripTime = new Date().toISOString();
+      localStorage.setItem(ANALYTICS_COUNTER_KEY, JSON.stringify(data));
+    } catch (e) {
+      // Non-blocking
+    }
+  }
+
+  static getMobilityAnalytics() {
+    try {
+      const raw = localStorage.getItem(ANALYTICS_COUNTER_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) {
+      return null;
     }
   }
 }

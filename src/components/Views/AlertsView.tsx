@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Bell, 
   MapPin, 
@@ -7,14 +7,13 @@ import {
   GraduationCap, 
   Heart, 
   Plus, 
-  Sliders, 
   AlertTriangle, 
   Check, 
   Trash2,
   ShieldAlert,
   Search,
   Activity,
-  CheckCircle,
+  CheckCircle2,
   X,
   History,
   TrendingUp,
@@ -22,30 +21,64 @@ import {
   ThumbsDown,
   Eye,
   Info,
-  Clock
+  Clock,
+  Navigation,
+  Share2,
+  SlidersHorizontal,
+  Flame,
+  Radio,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Smartphone,
+  ChevronRight,
+  ShieldCheck,
+  CheckCircle
 } from 'lucide-react';
-import { FavoritePlace, NotificationItem, CityPreset, Alert, AlertStatus, AlertAudit } from '../../types';
-import { getStoredFavorites, saveFavorites, getStoredNotifications, saveNotifications } from '../../utils/storage';
+import { FavoritePlace, CityPreset, Alert, AlertStatus, AlertAudit, IncidentType } from '../../types';
+import { getStoredFavorites, saveFavorites } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
+import { calculateDistanceMeters } from '../../services/IntelligenceService';
+import { useAuth } from '../../context/AuthContext';
 
 interface AlertsViewProps {
   selectedCity: CityPreset;
 }
 
 export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
+  const { user, isAuthenticated, signInWithGoogle } = useAuth();
+
   const [favorites, setFavorites] = useState<FavoritePlace[]>(getStoredFavorites());
-  const [notifications, setNotifications] = useState<NotificationItem[]>(getStoredNotifications());
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [audits, setAudits] = useState<AlertAudit[]>([]);
-  const [activeTab, setActiveTab] = useState<'alerts_feed' | 'favorites'>('alerts_feed');
+  
+  // Tabs: 'feed' (Toutes), 'nearby' (À Proximité), 'preferences' (Mes Lieux & Préférences)
+  const [activeTab, setActiveTab] = useState<'feed' | 'nearby' | 'preferences'>('feed');
   const [showAddFavModal, setShowAddFavModal] = useState(false);
   
   // Alert feed filters
   const [searchQuery, setSearchQuery] = useState('');
   const [severityFilter, setSeverityFilter] = useState<'all' | 'critique' | 'eleve' | 'modere' | 'faible'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'RESOLVED' | 'EXPIRED' | 'PENDING_REVIEW'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'ACTIVE' | 'RESOLVED' | 'EXPIRED'>('all');
   
+  // User live location state
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+
+  // User Alert Preferences
+  const [alertRadiusKm, setAlertRadiusKm] = useState<number>(3);
+  const [soundVibrationEnabled, setSoundVibrationEnabled] = useState<boolean>(true);
+  const [categoryPreferences, setCategoryPreferences] = useState<Record<string, boolean>>({
+    accident: true,
+    inondation: true,
+    incendie: true,
+    danger_routier: true,
+    route_bloquee: true,
+    coupure: true,
+    autre: true
+  });
+
   // Selected alert for detail view
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
 
@@ -55,12 +88,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
   const [newFavAddress, setNewFavAddress] = useState('');
   const [newFavRadius, setNewFavRadius] = useState(2);
 
-  // Feedback action state
+  // Action feedback message
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
-  // Load alerts and audits on mount and when changes occur
+  // Load alert data and subscribe to real-time updates
   const loadAlertData = () => {
-    // Only fetch alerts that are visible to normal users (e.g. not PENDING_REVIEW or CANCELLED, unless they were creator)
     const allAlerts = AlertRepository.getAll();
     const visibleAlerts = allAlerts.filter(a => a.status !== 'PENDING_REVIEW' && a.status !== 'CANCELLED');
     setAlerts(visibleAlerts);
@@ -69,9 +101,50 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
   useEffect(() => {
     loadAlertData();
+
+    // Subscribe to live Firestore stream
+    const unsubscribe = AlertRepository.subscribeToAlerts((liveAlerts) => {
+      const visible = liveAlerts.filter(a => a.status !== 'PENDING_REVIEW' && a.status !== 'CANCELLED');
+      setAlerts(visible);
+      setAudits(AlertRepository.getAudits());
+    });
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
-  // Back history popstate handling for closing detail views
+  // Request browser geolocation for proximity calculations
+  useEffect(() => {
+    if ('geolocation' in navigator) {
+      setIsLocating(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserLocation({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude
+          });
+          setIsLocating(false);
+        },
+        () => {
+          // Fallback to selected city coordinates
+          setUserLocation({
+            lat: selectedCity.lat,
+            lng: selectedCity.lng
+          });
+          setIsLocating(false);
+        },
+        { timeout: 8000, enableHighAccuracy: true }
+      );
+    } else {
+      setUserLocation({
+        lat: selectedCity.lat,
+        lng: selectedCity.lng
+      });
+    }
+  }, [selectedCity]);
+
+  // Back history handling for closing modal cleanly on Android back gesture
   useEffect(() => {
     const handlePop = () => {
       setSelectedAlert(null);
@@ -90,6 +163,24 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
     setSelectedAlert(null);
   };
 
+  // Distance computation helper
+  const getDistanceToAlert = (alert: Alert): { distanceMeters: number; text: string } => {
+    const currentLoc = userLocation || { lat: selectedCity.lat, lng: selectedCity.lng };
+    const meters = calculateDistanceMeters(
+      currentLoc.lat,
+      currentLoc.lng,
+      alert.location.lat,
+      alert.location.lng
+    );
+
+    if (meters < 1000) {
+      return { distanceMeters: meters, text: `À ${meters} m` };
+    }
+    const km = (meters / 1000).toFixed(1);
+    return { distanceMeters: meters, text: `À ${km} km` };
+  };
+
+  // Favorites management
   const toggleFavActive = (id: string) => {
     const updated = favorites.map(f => f.id === id ? { ...f, active: !f.active } : f);
     setFavorites(updated);
@@ -138,204 +229,302 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
     }
   };
 
-  // Feedback responses to alert
+  // Community feedback
   const handleAcknowledge = (alertId: string) => {
-    const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, 'user_guest_1');
+    const actorId = user?.id || 'guest_user';
+    const { success, count } = AlertLifecycle.acknowledgeAlert(alertId, actorId);
     if (success) {
       loadAlertData();
       if (selectedAlert?.alertId === alertId) {
         setSelectedAlert(prev => prev ? { ...prev, acknowledgedCount: count } : null);
       }
-      setActionSuccessMsg("Merci ! Votre confirmation a bien été prise en compte par l'Intelligence Engine.");
+      setActionSuccessMsg("Merci ! Votre confirmation directe renforce l'indice de confiance.");
       setTimeout(() => setActionSuccessMsg(null), 3000);
     }
   };
 
-  // Reject / No longer happening / False alarm feedback
   const handleRejectAlert = (alertId: string, flag: 'no_longer_exists' | 'incorrect') => {
-    // Adds an audit log and simulates updating confidence
     const alert = AlertRepository.getAll().find(a => a.alertId === alertId);
     if (alert) {
       const currentConf = alert.confidenceScore || 50;
-      // Drop confidence
-      const newConf = Math.max(10, currentConf - 12);
+      const newConf = Math.max(10, currentConf - 10);
       AlertRepository.updateAlert(alertId, { confidenceScore: newConf });
       AlertRepository.addAudit({
-        actorId: 'user_guest_1',
+        actorId: user?.id || 'guest_user',
         actorRole: 'USER',
         action: 'UPDATE',
         alertId,
-        reason: `Signalement utilisateur : ${flag === 'incorrect' ? 'Information Incorrecte' : 'Problème non constaté'}. Impact Confiance (-12%)`
+        reason: `Signalement communautaire : ${flag === 'incorrect' ? 'Information erronée' : 'Problème non constaté sur place'}.`
       });
       loadAlertData();
       if (selectedAlert?.alertId === alertId) {
         setSelectedAlert(prev => prev ? { ...prev, confidenceScore: newConf } : null);
       }
-      setActionSuccessMsg("Signalement envoyé. Nos analystes et Sentinelles Or vérifient l'information.");
+      setActionSuccessMsg("Signalement transmis. Les Sentinelles AfriSOS réévaluent la situation.");
       setTimeout(() => setActionSuccessMsg(null), 3000);
     }
   };
 
-  // Filtering alerts
-  const filteredAlerts = alerts.filter(alert => {
-    const matchesSearch = 
-      alert.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      alert.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (alert.location.district || '').toLowerCase().includes(searchQuery.toLowerCase());
-
-    const matchesSeverity = severityFilter === 'all' || alert.severity === severityFilter;
-    const matchesStatus = statusFilter === 'all' || alert.status === statusFilter;
-
-    return matchesSearch && matchesSeverity && matchesStatus;
-  });
-
-  const getSeverityStyle = (severity: string) => {
-    switch (severity) {
-      case 'critique':
-        return 'bg-red-500/10 text-red-400 border border-red-500/30';
-      case 'eleve':
-        return 'bg-orange-500/10 text-orange-400 border border-orange-500/30';
-      case 'modere':
-        return 'bg-yellow-500/10 text-[#D4AF37] border border-yellow-500/30';
-      default:
-        return 'bg-gray-500/10 text-gray-400 border border-gray-500/30';
+  const handleShareAlert = (alert: Alert) => {
+    const text = `🚨 ALERTE AFRISOS : ${alert.title}\n📍 ${alert.location.district || alert.location.city}\nℹ️ ${alert.description}`;
+    if (navigator.share) {
+      navigator.share({
+        title: alert.title,
+        text,
+        url: window.location.href
+      }).catch(() => {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+      setActionSuccessMsg("Lien et résumé de l'alerte copiés dans le presse-papier !");
+      setTimeout(() => setActionSuccessMsg(null), 3000);
     }
   };
 
-  const getStatusStyle = (status: AlertStatus) => {
+  // Filtered & Sorted alerts
+  const processedAlerts = useMemo(() => {
+    return alerts
+      .filter(alert => {
+        const matchesSearch = 
+          alert.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          alert.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (alert.location.district || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (alert.location.city || '').toLowerCase().includes(searchQuery.toLowerCase());
+
+        const matchesSeverity = severityFilter === 'all' || alert.severity === severityFilter;
+        
+        let matchesStatus = true;
+        if (statusFilter === 'ACTIVE') {
+          matchesStatus = alert.status === 'ACTIVE' || alert.status === 'ACKNOWLEDGED' || alert.status === 'UPDATED';
+        } else if (statusFilter === 'RESOLVED') {
+          matchesStatus = alert.status === 'RESOLVED';
+        } else if (statusFilter === 'EXPIRED') {
+          matchesStatus = alert.status === 'EXPIRED';
+        }
+
+        // Category filter from user preferences
+        const matchesCategory = categoryPreferences[alert.type] !== false;
+
+        // Nearby filter if in nearby tab
+        if (activeTab === 'nearby') {
+          const { distanceMeters } = getDistanceToAlert(alert);
+          const maxMeters = alertRadiusKm * 1000;
+          return matchesSearch && matchesSeverity && matchesStatus && matchesCategory && (distanceMeters <= maxMeters);
+        }
+
+        return matchesSearch && matchesSeverity && matchesStatus && matchesCategory;
+      })
+      .sort((a, b) => {
+        // Active and critical alerts first, then most recent
+        if (a.status === 'ACTIVE' && b.status !== 'ACTIVE') return -1;
+        if (b.status === 'ACTIVE' && a.status !== 'ACTIVE') return 1;
+        if (a.severity === 'critique' && b.severity !== 'critique') return -1;
+        if (b.severity === 'critique' && a.severity !== 'critique') return 1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+  }, [alerts, searchQuery, severityFilter, statusFilter, activeTab, alertRadiusKm, categoryPreferences, userLocation]);
+
+  const getSeverityBadge = (severity: string) => {
+    switch (severity) {
+      case 'critique':
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/40 flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping shrink-0" />
+            <span>CRITIQUE</span>
+          </span>
+        );
+      case 'eleve':
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-orange-500/20 text-orange-400 border border-orange-500/40">
+            URGENT
+          </span>
+        );
+      case 'modere':
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-amber-500/20 text-[#D4AF37] border border-[#D4AF37]/40">
+            ATTENTION
+          </span>
+        );
+      default:
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-sky-500/20 text-sky-400 border border-sky-500/40">
+            INFO
+          </span>
+        );
+    }
+  };
+
+  const getStatusBadge = (status: AlertStatus) => {
     switch (status) {
       case 'ACTIVE':
-        return 'bg-red-500 text-white animate-pulse';
+      case 'ACKNOWLEDGED':
+      case 'UPDATED':
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-red-600/90 text-white shadow-sm flex items-center gap-1">
+            <Radio className="w-2.5 h-2.5 animate-pulse" />
+            <span>EN COURS</span>
+          </span>
+        );
       case 'RESOLVED':
-        return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+            <CheckCircle2 className="w-2.5 h-2.5" />
+            <span>RÉSOLU</span>
+          </span>
+        );
       case 'EXPIRED':
-        return 'bg-gray-500/20 text-gray-400 border border-gray-500/20';
+        return (
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-gray-800 text-gray-400 border border-gray-700">
+            EXPIRÉ
+          </span>
+        );
       default:
-        return 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30';
+        return null;
     }
   };
 
   return (
-    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200 font-sans">
       
-      {/* Alert Detail View Overlay */}
+      {/* Alert Detail View Overlay (Modal / Fullsheet) */}
       {selectedAlert && (
-        <div className="fixed inset-0 z-50 bg-[#000000] overflow-y-auto px-4 py-6 flex flex-col font-sans text-[#F5F1E6]">
-          <div className="flex items-center justify-between border-b border-gray-800 pb-4 mb-4">
+        <div className="fixed inset-0 z-50 bg-[#070709] overflow-y-auto px-4 py-5 flex flex-col font-sans text-[#F5F1E6]">
+          
+          {/* Header Bar */}
+          <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4 max-w-lg mx-auto w-full">
             <button 
               onClick={closeAlertDetail}
-              className="flex items-center gap-1.5 text-xs font-bold text-gray-400 hover:text-white"
+              className="flex items-center gap-1.5 text-xs font-bold text-gray-300 hover:text-white px-2.5 py-1 rounded-xl bg-gray-900 border border-gray-800"
             >
-              <X className="w-4 h-4" />
-              <span>Retour au flux</span>
+              <X className="w-4 h-4 text-[#D4AF37]" />
+              <span>Fermer</span>
             </button>
-            <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-2.5 py-1 rounded-full border border-[#D4AF37]/30">
-              ID: {selectedAlert.alertId}
-            </span>
+            
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => handleShareAlert(selectedAlert)}
+                className="p-1.5 rounded-xl bg-gray-900 border border-gray-800 text-gray-300 hover:text-[#D4AF37]"
+                title="Partager l'alerte"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-2.5 py-1 rounded-full border border-[#D4AF37]/30">
+                {selectedAlert.alertId}
+              </span>
+            </div>
           </div>
 
-          <div className="space-y-5 max-w-lg mx-auto w-full flex-1">
+          <div className="space-y-4 max-w-lg mx-auto w-full flex-1">
             
-            {/* Severity and Status Pills */}
+            {/* Badges Bar */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider ${getSeverityStyle(selectedAlert.severity)}`}>
-                {selectedAlert.severity}
-              </span>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider ${getStatusStyle(selectedAlert.status)}`}>
-                {selectedAlert.status}
-              </span>
+              {getSeverityBadge(selectedAlert.severity)}
+              {getStatusBadge(selectedAlert.status)}
               <span className="text-[10px] text-gray-400 font-mono flex items-center gap-1 ml-auto">
-                <Clock className="w-3 h-3" />
-                {new Date(selectedAlert.createdAt).toLocaleDateString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                <Clock className="w-3 h-3 text-[#D4AF37]" />
+                {new Date(selectedAlert.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
 
-            {/* Title & Desc */}
-            <div className="space-y-2">
-              <h2 className="text-lg font-black font-serif text-white tracking-tight leading-snug">
+            {/* Alert Headline & Description */}
+            <div className="space-y-2 text-left">
+              <h2 className="text-base sm:text-lg font-black font-serif text-white tracking-tight leading-snug">
                 {selectedAlert.title}
               </h2>
-              <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap bg-[#121212] p-4 rounded-2xl border border-gray-800">
-                {selectedAlert.description}
-              </p>
+              <div className="text-xs text-gray-300 leading-relaxed bg-[#111114] p-4 rounded-2xl border border-gray-800/80 space-y-2">
+                <p>{selectedAlert.description}</p>
+                <div className="pt-2 border-t border-gray-800 text-[10px] text-gray-400 flex items-center gap-1.5 font-mono">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Consigne de sécurité : Évitez le périmètre et privilégiez les axes secondaires sécurisés.</span>
+                </div>
+              </div>
             </div>
 
-            {/* Location block */}
-            <div className="p-3.5 bg-[#121212] border border-gray-800 rounded-2xl flex items-start gap-3">
-              <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center shrink-0">
+            {/* Impact Zone & Geodetic Distance */}
+            <div className="p-3.5 bg-[#111114] border border-gray-800/80 rounded-2xl flex items-start gap-3 text-left">
+              <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center shrink-0 border border-[#D4AF37]/30">
                 <MapPin className="w-4 h-4 text-[#D4AF37]" />
               </div>
-              <div className="space-y-0.5">
-                <h4 className="text-xs font-bold text-white">Zone Impactée</h4>
-                <p className="text-[11px] text-gray-300">
-                  {selectedAlert.location.addressName || 'Secteur Indiqué'} • {selectedAlert.location.district}, {selectedAlert.location.city}
+              <div className="space-y-0.5 flex-1">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-white">Zone d'Impact & Localisation</h4>
+                  <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded-full border border-sky-800/50">
+                    {getDistanceToAlert(selectedAlert).text}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-300 font-medium">
+                  {selectedAlert.location.addressName || 'Secteur Local'} • {selectedAlert.location.district}, {selectedAlert.location.city}
                 </p>
                 <p className="text-[10px] font-mono text-gray-400">
-                  Coordonnées: {selectedAlert.location.lat.toFixed(4)}, {selectedAlert.location.lng.toFixed(4)} • Rayon d'impact: {selectedAlert.radius}m
+                  GPS: {selectedAlert.location.lat.toFixed(4)}, {selectedAlert.location.lng.toFixed(4)} • Rayon de danger: {selectedAlert.radius}m
                 </p>
               </div>
             </div>
 
-            {/* C5.1 & C5.2 INTELLIGENCE SCORES CARD */}
-            <div className="p-4 bg-gradient-to-b from-[#121212] to-[#0A0A0A] border border-gray-800 rounded-2xl space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
-                <Activity className="w-4 h-4 text-[#D4AF37]" />
-                <h3 className="text-xs font-black text-white uppercase tracking-wider font-serif">Facteurs de Décision (AfriSOS AI Engine)</h3>
+            {/* Intelligence Engine Evaluation Bar */}
+            <div className="p-4 bg-gradient-to-b from-[#141418] to-[#0D0D10] border border-gray-800 rounded-2xl space-y-3 text-left">
+              <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
+                <div className="flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-[#D4AF37]" />
+                  <h3 className="text-xs font-black text-white uppercase tracking-wider font-serif">Facteurs de Décision AfriSOS</h3>
+                </div>
+                <span className="text-[9px] font-mono text-gray-400">
+                  {selectedAlert.sourceEventIds.length} source(s)
+                </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1 bg-black/40 p-2.5 rounded-xl border border-gray-800/60">
                   <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-red-400">SCORE DE RISQUE</span>
+                    <span className="text-red-400 font-mono">SCORE DE RISQUE</span>
                     <span className="text-white font-mono font-black">{selectedAlert.riskScore}/100</span>
                   </div>
                   <div className="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
                     <div 
-                      className="bg-red-500 h-full rounded-full transition-all" 
-                      style={{ width: `${selectedAlert.riskScore}%` }}
+                      className="bg-gradient-to-r from-orange-500 to-red-500 h-full rounded-full transition-all" 
+                      style={{ width: `${Math.min(100, selectedAlert.riskScore)}%` }}
                     />
                   </div>
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 bg-black/40 p-2.5 rounded-xl border border-gray-800/60">
                   <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-sky-400">INDICE DE CONFIANCE</span>
+                    <span className="text-sky-400 font-mono">CONFIANCE INTELLIGENCE</span>
                     <span className="text-white font-mono font-black">{selectedAlert.confidenceScore}%</span>
                   </div>
                   <div className="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
                     <div 
-                      className="bg-sky-500 h-full rounded-full transition-all" 
-                      style={{ width: `${selectedAlert.confidenceScore}%` }}
+                      className="bg-gradient-to-r from-blue-500 to-sky-400 h-full rounded-full transition-all" 
+                      style={{ width: `${Math.min(100, selectedAlert.confidenceScore)}%` }}
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="p-3 bg-black/40 rounded-xl border border-gray-900 text-[11px] text-gray-400 leading-relaxed flex items-start gap-2">
-                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+              <div className="p-2.5 bg-black/30 rounded-xl border border-gray-800/50 text-[10px] text-gray-400 flex items-start gap-2">
+                <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
                 <span>
-                  <strong>Évaluation d'origine :</strong> {selectedAlert.engineVersion} • Cette alerte regroupe <strong>{selectedAlert.sourceEventIds.length} signalements</strong> de sources différentes à proximité.
+                  Cette alerte a été consolidée par l'algorithme déterministe Sentinel à partir des signalements corroborés du secteur.
                 </span>
               </div>
             </div>
 
-            {/* Audit Logs of the Alert */}
-            <div className="space-y-2">
+            {/* Audit & Timeline Events */}
+            <div className="space-y-2 text-left">
               <div className="flex items-center gap-1.5 px-1">
                 <History className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span className="text-[11px] font-bold text-white uppercase tracking-wider font-mono">Historique des Audits Souverains</span>
+                <span className="text-[10px] font-bold text-white uppercase tracking-wider font-mono">Chronologie des faits & Audits</span>
               </div>
               
-              <div className="bg-[#121212] border border-gray-800 rounded-2xl p-3 divide-y divide-gray-800/60 max-h-36 overflow-y-auto no-scrollbar">
+              <div className="bg-[#111114] border border-gray-800 rounded-2xl p-3 divide-y divide-gray-800/60 max-h-36 overflow-y-auto no-scrollbar font-mono text-[10px]">
                 {audits.filter(aud => aud.alertId === selectedAlert.alertId).length === 0 ? (
-                  <p className="text-[10px] text-gray-500 italic p-2 text-center">Aucune trace d'audit enregistrée.</p>
+                  <p className="text-[10px] text-gray-500 italic p-2 text-center">Aucun audit historique supplémentaire.</p>
                 ) : (
                   audits
                     .filter(aud => aud.alertId === selectedAlert.alertId)
                     .map(aud => (
-                      <div key={aud.auditId} className="py-2 first:pt-0 last:pb-0 text-[10px] space-y-0.5">
-                        <div className="flex justify-between text-gray-400 font-mono">
-                          <span className="font-bold text-white">[{aud.action}] - {aud.actorRole} ({aud.actorId.substring(0, 10)})</span>
+                      <div key={aud.auditId} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
+                        <div className="flex justify-between text-gray-400">
+                          <span className="font-bold text-[#D4AF37]">[{aud.action}] - {aud.actorRole}</span>
                           <span>{new Date(aud.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
                         <p className="text-gray-300">{aud.reason}</p>
@@ -345,13 +534,13 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
               </div>
             </div>
 
-            {/* Interactive Feedback Actions for Communities */}
+            {/* Community Live Feedback Actions */}
             {selectedAlert.status === 'ACTIVE' && (
-              <div className="pt-2 border-t border-gray-800 space-y-3">
-                <h3 className="text-xs font-bold text-center text-white font-serif">Aidez à calibrer l'Intelligence en direct :</h3>
+              <div className="pt-2 border-t border-gray-800 space-y-2.5">
+                <h3 className="text-xs font-bold text-center text-white font-serif">Êtes-vous sur place ? Contribuez à la vérification :</h3>
                 
                 {actionSuccessMsg && (
-                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl text-center">
+                  <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl text-center animate-in fade-in">
                     {actionSuccessMsg}
                   </div>
                 )}
@@ -359,7 +548,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => handleAcknowledge(selectedAlert.alertId)}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-white transition-all space-y-1"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-white transition-all space-y-1"
                   >
                     <ThumbsUp className="w-4 h-4 text-[#D4AF37]" />
                     <span className="text-[10px] font-bold">Je confirme</span>
@@ -376,7 +565,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
                   <button
                     onClick={() => handleRejectAlert(selectedAlert.alertId, 'incorrect')}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-red-950/10 hover:bg-red-950/20 border border-red-500/20 text-red-400 transition-all space-y-1 text-center"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-red-950/20 hover:bg-red-950/30 border border-red-500/30 text-red-400 transition-all space-y-1 text-center"
                   >
                     <ThumbsDown className="w-4 h-4 text-red-500" />
                     <span className="text-[10px] font-bold">Incorrect</span>
@@ -387,7 +576,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
             <button
               onClick={closeAlertDetail}
-              className="w-full py-3.5 rounded-2xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-white font-bold text-xs tracking-wide transition-all mt-6"
+              className="w-full py-3 rounded-2xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-white font-bold text-xs tracking-wide transition-all mt-4"
             >
               Fermer la fiche d'Alerte
             </button>
@@ -396,61 +585,99 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
         </div>
       )}
 
-      {/* Top Toggle Pills */}
-      <div className="flex p-1 rounded-2xl bg-[#121212] border border-gray-800">
+      {/* Guest Mode Proactive Banner */}
+      {!isAuthenticated && (
+        <div className="p-3.5 rounded-2xl bg-[#121216] border border-[#D4AF37]/30 text-left space-y-2 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37]">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+            <div>
+              <h4 className="text-xs font-black text-white font-serif">Mode Consultation Citoyenne</h4>
+              <p className="text-[10px] text-gray-400">Connectez-vous avec Google pour activer les alertes push instantanées et mémoriser vos zones personnalisées.</p>
+            </div>
+          </div>
+          <button
+            onClick={signInWithGoogle}
+            className="w-full py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-[11px] flex items-center justify-center gap-1.5"
+          >
+            <span>Connexion Google Sécurisée</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Top Main Navigation Tabs */}
+      <div className="flex p-1 rounded-2xl bg-[#111114] border border-gray-800 text-xs">
         <button
-          onClick={() => setActiveTab('alerts_feed')}
-          className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
-            activeTab === 'alerts_feed'
+          onClick={() => setActiveTab('feed')}
+          className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
+            activeTab === 'feed'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          🚨 Alertes Officielles ({filteredAlerts.length})
+          <Radio className="w-3.5 h-3.5" />
+          <span>Toutes ({alerts.length})</span>
         </button>
 
         <button
-          onClick={() => setActiveTab('favorites')}
-          className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${
-            activeTab === 'favorites'
+          onClick={() => setActiveTab('nearby')}
+          className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
+            activeTab === 'nearby'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
               : 'text-gray-400 hover:text-white'
           }`}
         >
-          📍 Mes Lieux ({favorites.length})
+          <Navigation className="w-3.5 h-3.5" />
+          <span>À Proximité ({processedAlerts.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('preferences')}
+          className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
+            activeTab === 'preferences'
+              ? 'bg-[#D4AF37] text-black shadow font-extrabold'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span>Mes Lieux</span>
         </button>
       </div>
 
-      {/* Tab 0: OFFICIAL ALERT FEED */}
-      {activeTab === 'alerts_feed' && (
-        <div className="space-y-4">
+      {/* TAB 1 & 2: ALERTS FEED / NEARBY */}
+      {(activeTab === 'feed' || activeTab === 'nearby') && (
+        <div className="space-y-3.5">
           
-          {/* Filters & Search Block */}
-          <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
+          {/* Search and Filters Drawer */}
+          <div className="p-3.5 rounded-3xl bg-[#111114] border border-gray-800/90 space-y-3 text-left">
             <div className="relative">
               <Search className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Filtrer les alertes d'Abidjan..."
+                placeholder={`Rechercher une alerte (${selectedCity.name}, quartier, incident)...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
+            {/* Severity Quick Filters */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {[
                 { id: 'all', label: 'Toutes' },
                 { id: 'critique', label: '🔥 Critiques' },
-                { id: 'eleve', label: '⚠️ Élevées' },
-                { id: 'modere', label: '⚡ Moyennes' }
+                { id: 'eleve', label: '⚠️ Urgentes' },
+                { id: 'modere', label: '⚡ Attention' },
+                { id: 'faible', label: 'ℹ️ Infos' }
               ].map((s) => (
                 <button
                   key={s.id}
                   onClick={() => setSeverityFilter(s.id as any)}
                   className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap border transition-all ${
                     severityFilter === s.id
-                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-sm'
                       : 'bg-gray-900 text-gray-400 border-gray-800 hover:text-white'
                   }`}
                 >
@@ -459,11 +686,12 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-gray-800/80 pt-2 text-[10px] text-gray-400 font-mono">
-              <span className="shrink-0 font-bold">Statut :</span>
+            {/* Status Quick Filters */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-gray-800/80 pt-2 text-[10px] text-gray-400 font-mono">
+              <span className="shrink-0 font-bold text-gray-500">Statut :</span>
               {[
-                { id: 'all', label: 'Tout' },
-                { id: 'ACTIVE', label: 'Actives' },
+                { id: 'all', label: 'Tous' },
+                { id: 'ACTIVE', label: 'En cours' },
                 { id: 'RESOLVED', label: 'Résolues' },
                 { id: 'EXPIRED', label: 'Expirées' }
               ].map((st) => (
@@ -482,225 +710,265 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
             </div>
           </div>
 
-          {/* Alerts Feed */}
-          {filteredAlerts.length === 0 ? (
-            <div className="p-10 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-500 space-y-2">
+          {/* Location Proximity Status Bar */}
+          {activeTab === 'nearby' && (
+            <div className="p-3 bg-[#111114] border border-[#D4AF37]/30 rounded-2xl flex items-center justify-between text-xs text-left">
+              <div className="flex items-center gap-2">
+                <Navigation className="w-3.5 h-3.5 text-[#D4AF37] animate-pulse" />
+                <span className="text-[11px] text-gray-300">
+                  Périmètre de veille : <strong>{alertRadiusKm} km</strong> autour de {userLocation ? 'votre position GPS' : selectedCity.name}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                {[1, 3, 5, 10].map(r => (
+                  <button
+                    key={r}
+                    onClick={() => setAlertRadiusKm(r)}
+                    className={`px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold border ${
+                      alertRadiusKm === r
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                        : 'bg-gray-900 text-gray-400 border-gray-800'
+                    }`}
+                  >
+                    {r}km
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Alerts List */}
+          {processedAlerts.length === 0 ? (
+            <div className="p-10 text-center bg-[#111114] rounded-3xl border border-gray-800 text-gray-500 space-y-2">
               <ShieldAlert className="w-8 h-8 text-[#D4AF37] mx-auto opacity-40 animate-pulse" />
               <div className="space-y-0.5">
-                <p className="text-xs font-black text-gray-400">Aucune alerte correspondante</p>
-                <p className="text-[10px]">Restez vigilant, la vigilance collective protège vos proches.</p>
+                <p className="text-xs font-black text-gray-300">Aucune alerte active dans ce périmètre</p>
+                <p className="text-[10px]">La situation est calme. Restez connecté pour recevoir les notifications intelligentes.</p>
               </div>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {filteredAlerts.map((alert) => (
-                <div
-                  key={alert.alertId}
-                  onClick={() => openAlertDetail(alert)}
-                  className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 cursor-pointer transition-all space-y-3 text-left animate-in fade-in duration-100"
-                >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="space-y-1 flex-1">
+            <div className="space-y-3">
+              {processedAlerts.map((alert) => {
+                const distInfo = getDistanceToAlert(alert);
+                const isCritical = alert.severity === 'critique' && alert.status === 'ACTIVE';
+
+                return (
+                  <div
+                    key={alert.alertId}
+                    onClick={() => openAlertDetail(alert)}
+                    className={`p-4 rounded-2xl bg-[#111114] border cursor-pointer transition-all space-y-2.5 text-left active:scale-[0.99] ${
+                      isCritical
+                        ? 'border-red-500/50 shadow-md shadow-red-950/30 ring-1 ring-red-500/30'
+                        : 'border-gray-800/90 hover:border-[#D4AF37]/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getSeverityStyle(alert.severity)}`}>
-                          {alert.severity}
-                        </span>
-                        <span className={`px-2 py-0.2 rounded font-mono text-[9px] font-black uppercase ${getStatusStyle(alert.status)}`}>
-                          {alert.status}
-                        </span>
-                        <span className="text-[10px] text-gray-400 ml-auto flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-[#D4AF37]" />
-                          {alert.location.district}
-                        </span>
+                        {getSeverityBadge(alert.severity)}
+                        {getStatusBadge(alert.status)}
                       </div>
-                      <h3 className="text-xs font-black text-white leading-snug">
+                      <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-950/30 px-2 py-0.5 rounded-full border border-sky-800/40 shrink-0">
+                        {distInfo.text}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <h3 className="text-xs sm:text-sm font-black text-white leading-snug">
                         {alert.title}
                       </h3>
+                      <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                        {alert.description}
+                      </p>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-800/80 flex items-center justify-between text-[10px] text-gray-400 font-mono">
+                      <span className="flex items-center gap-1 text-gray-300">
+                        <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                        {alert.location.district || alert.location.city}
+                      </span>
+                      <span className="flex items-center gap-1 text-[#D4AF37]">
+                        <TrendingUp className="w-3 h-3" />
+                        Confiance : {alert.confidenceScore}%
+                      </span>
                     </div>
                   </div>
-
-                  <p className="text-xs text-gray-300 line-clamp-2">
-                    {alert.description}
-                  </p>
-
-                  <div className="pt-2 border-t border-gray-800/80 flex items-center justify-between text-[10px] text-gray-400 font-mono">
-                    <span className="flex items-center gap-1 text-[#D4AF37]">
-                      <TrendingUp className="w-3 h-3" />
-                      Confiance : {alert.confidenceScore}%
-                    </span>
-                    <span>{new Date(alert.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
         </div>
       )}
 
-      {/* Tab 1: Notifications */}
-      {activeTab === 'notifs' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-extrabold text-white tracking-wide font-serif">
-              Notifications de Proximité ({selectedCity.name})
-            </h2>
-            <button
-              onClick={() => {
-                const cleared = notifications.map(n => ({ ...n, read: true }));
-                setNotifications(cleared);
-                saveNotifications(cleared);
-              }}
-              className="text-[11px] text-[#D4AF37] hover:underline"
-            >
-              Tout marquer comme lu
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            {notifications.length === 0 ? (
-              <div className="p-8 text-center bg-[#121212] rounded-2xl border border-gray-800 text-gray-500 text-xs">
-                Aucune notification reçue.
+      {/* TAB 3: PREFERENCES & MONITORED PLACES */}
+      {activeTab === 'preferences' && (
+        <div className="space-y-4 text-left">
+          
+          {/* Places Section */}
+          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 space-y-3">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-2.5">
+              <div>
+                <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
+                <p className="text-[10px] text-gray-400">Recevez des alertes ciblées dès qu'un danger touche vos adresses clés.</p>
               </div>
-            ) : (
-              notifications.map((notif) => (
-                <div
-                  key={notif.id}
-                  className={`p-3.5 rounded-2xl border transition-all text-left ${
-                    notif.read
-                      ? 'bg-[#121212]/60 border-gray-800/80'
-                      : 'bg-[#1A1A1A] border-[#D4AF37]/40 ring-1 ring-[#D4AF37]/20'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-gray-800 border border-gray-700 shrink-0 text-[#D4AF37]">
-                      <Bell className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-xs font-bold text-white leading-snug">
-                          {notif.title}
-                        </h3>
-                        <span className="text-[10px] text-gray-400 shrink-0">{notif.timeAgo || 'À l\'instant'}</span>
+              <button
+                onClick={() => setShowAddFavModal(true)}
+                className="flex items-center gap-1 text-xs font-extrabold px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black hover:bg-[#F3C649]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Ajouter</span>
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {favorites.length === 0 ? (
+                <div className="p-6 text-center bg-black/40 rounded-2xl border border-gray-800 text-gray-500 text-xs">
+                  Aucun lieu configuré. Ajoutez votre domicile ou lieu de travail pour une surveillance personnalisée.
+                </div>
+              ) : (
+                favorites.map((fav) => (
+                  <div
+                    key={fav.id}
+                    className="p-3.5 rounded-2xl bg-black/40 border border-gray-800/80 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 rounded-xl bg-gray-900 border border-gray-800">
+                          {getFavIcon(fav.label)}
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                            {fav.customName}
+                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-gray-800 text-gray-400">
+                              {fav.label}
+                            </span>
+                          </h4>
+                          <p className="text-[10px] text-gray-400 flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                            <span>{fav.address}</span>
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-xs text-gray-300 mt-1">
-                        {notif.message}
-                      </p>
+
+                      <button
+                        onClick={() => toggleFavActive(fav.id)}
+                        className={`w-10 h-5.5 rounded-full p-0.5 transition-colors ${
+                          fav.active ? 'bg-emerald-500' : 'bg-gray-800'
+                        }`}
+                      >
+                        <div className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
+                          fav.active ? 'translate-x-4.5' : 'translate-x-0'
+                        }`} />
+                      </button>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-800/60 flex items-center justify-between text-[10px] text-gray-400 font-mono">
+                      <span>Rayon : <strong className="text-white">{fav.alertRadiusKm} km</strong></span>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 5].map((r) => (
+                          <button
+                            key={r}
+                            onClick={() => updateFavRadius(fav.id, r)}
+                            className={`px-2 py-0.5 rounded-lg border ${
+                              fav.alertRadiusKm === r
+                                ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-bold'
+                                : 'bg-gray-900 text-gray-400 border-gray-800'
+                            }`}
+                          >
+                            {r}km
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => deleteFav(fav.id)}
+                          className="p-1 text-gray-500 hover:text-red-400 ml-1.5"
+                          title="Supprimer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
-            )}
+                ))
+              )}
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* Tab 2: Favorites & Radius Config */}
-      {activeTab === 'favorites' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <div>
-              <h2 className="text-sm font-extrabold text-white tracking-wide font-serif">
-                Lieux Surveillés
-              </h2>
-              <p className="text-[11px] text-gray-400">Recevez des alertes si un incident survient dans votre rayon.</p>
+          {/* Categories Filters Preferences */}
+          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 space-y-3">
+            <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider border-b border-gray-800 pb-2">
+              Types d'alertes autorisés
+            </h3>
+            
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {[
+                { id: 'accident', label: '🚗 Accidents de la route' },
+                { id: 'inondation', label: '🌊 Inondations & Crues' },
+                { id: 'incendie', label: '🔥 Incendies urbains' },
+                { id: 'danger_routier', label: '⚠️ Dangers & Voies bloquées' },
+                { id: 'coupure', label: '⚡ Coupures majeures CIE/SODECI' },
+                { id: 'autre', label: '📢 Alertes Communautaires' }
+              ].map((cat) => {
+                const isEnabled = categoryPreferences[cat.id] !== false;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => setCategoryPreferences(prev => ({ ...prev, [cat.id]: !isEnabled }))}
+                    className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
+                      isEnabled
+                        ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-white'
+                        : 'bg-black/40 border-gray-800 text-gray-500'
+                    }`}
+                  >
+                    <span className="text-[11px] font-medium leading-tight">{cat.label}</span>
+                    <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-[#D4AF37]' : 'bg-gray-700'}`} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sound & Physical Notification toggles */}
+          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-gray-900 border border-gray-800 text-[#D4AF37]">
+                {soundVibrationEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-gray-500" />}
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-white">Vibrations & Alertes Sonores</h4>
+                <p className="text-[10px] text-gray-400">Émettre une impulsion haptique pour les urgences critiques.</p>
+              </div>
             </div>
 
             <button
-              onClick={() => setShowAddFavModal(true)}
-              className="flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black hover:bg-[#F3C649]"
+              onClick={() => {
+                const next = !soundVibrationEnabled;
+                setSoundVibrationEnabled(next);
+                if (next && 'vibrate' in navigator) {
+                  navigator.vibrate([150, 50, 150]);
+                }
+              }}
+              className={`w-10 h-5.5 rounded-full p-0.5 transition-colors ${
+                soundVibrationEnabled ? 'bg-emerald-500' : 'bg-gray-800'
+              }`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Ajouter</span>
+              <div className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
+                soundVibrationEnabled ? 'translate-x-4.5' : 'translate-x-0'
+              }`} />
             </button>
           </div>
 
-          <div className="space-y-3">
-            {favorites.length === 0 ? (
-              <div className="p-8 text-center bg-[#121212] rounded-2xl border border-gray-800 text-gray-500 text-xs">
-                Aucun lieu favori configuré. Cliquez sur Ajouter pour surveiller un quartier.
-              </div>
-            ) : (
-              favorites.map((fav) => (
-                <div
-                  key={fav.id}
-                  className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3 text-left"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 rounded-xl bg-gray-800 border border-gray-700">
-                        {getFavIcon(fav.label)}
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                          {fav.customName}
-                          <span className="text-[10px] font-mono px-2 py-0.2 rounded-full bg-gray-800 text-gray-400">
-                            {fav.label}
-                          </span>
-                        </h3>
-                        <p className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
-                          <MapPin className="w-3 h-3 text-[#D4AF37]" />
-                          <span>{fav.address}</span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Active Toggle Switch */}
-                    <button
-                      onClick={() => toggleFavActive(fav.id)}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors ${
-                        fav.active ? 'bg-emerald-500' : 'bg-gray-800'
-                      }`}
-                    >
-                      <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
-                        fav.active ? 'translate-x-5' : 'translate-x-0'
-                      }`} />
-                    </button>
-                  </div>
-
-                  {/* Radius Slider */}
-                  <div className="pt-2 border-t border-gray-800 flex items-center justify-between text-xs text-gray-300">
-                    <span className="text-[11px]">Rayon d'alerte : <strong>{fav.alertRadiusKm} km</strong></span>
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 5].map((r) => (
-                        <button
-                          key={r}
-                          onClick={() => updateFavRadius(fav.id, r)}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
-                            fav.alertRadiusKm === r
-                              ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                              : 'bg-gray-800 text-gray-400 border-gray-700'
-                          }`}
-                        >
-                          {r}km
-                        </button>
-                      ))}
-                      <button
-                        onClick={() => deleteFav(fav.id)}
-                        className="p-1 text-gray-500 hover:text-red-400 ml-2"
-                        title="Supprimer lieu"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                </div>
-              ))
-            )}
-          </div>
         </div>
       )}
 
-      {/* Add Favorite Modal */}
+      {/* Add Favorite Place Modal */}
       {showAddFavModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-[#121212] border border-[#D4AF37]/50 rounded-3xl p-5 space-y-4">
-            <h3 className="text-base font-bold text-white font-serif text-left">Ajouter un Lieu Favori</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-sm bg-[#121216] border border-[#D4AF37]/50 rounded-3xl p-5 space-y-4 text-left">
+            <h3 className="text-sm font-black text-white font-serif">Ajouter un Lieu Surveillé</h3>
             
             <form onSubmit={handleAddFavorite} className="space-y-3">
-              <div className="text-left">
-                <label className="text-[11px] text-gray-400 block mb-1">Type de lieu</label>
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Catégorie</label>
                 <select
                   value={newFavLabel}
                   onChange={(e) => setNewFavLabel(e.target.value as any)}
@@ -708,32 +976,52 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 >
                   <option value="Maison">Maison</option>
                   <option value="Travail">Travail</option>
-                  <option value="École">École</option>
-                  <option value="Famille">Famille</option>
+                  <option value="École">École / Université</option>
+                  <option value="Famille">Famille / Proches</option>
                   <option value="Autre">Autre Lieu</option>
                 </select>
               </div>
 
-              <div className="text-left">
-                <label className="text-[11px] text-gray-400 block mb-1">Nom personnalisé</label>
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Nom du lieu</label>
                 <input
                   type="text"
-                  placeholder="Ex: Maison de Campagne..."
+                  placeholder="Ex: Domicile Cocody, Bureau Plateau..."
                   value={newFavName}
                   onChange={(e) => setNewFavName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500"
                 />
               </div>
 
-              <div className="text-left">
-                <label className="text-[11px] text-gray-400 block mb-1">Adresse / Quartier</label>
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Quartier ou Adresse</label>
                 <input
                   type="text"
-                  placeholder="Ex: Cocody Angré 8è Tranche..."
+                  placeholder="Ex: Riviera Palmeraie, Rue Ministre..."
                   value={newFavAddress}
                   onChange={(e) => setNewFavAddress(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500"
                 />
+              </div>
+
+              <div>
+                <label className="text-[11px] text-gray-400 block mb-1">Rayon de surveillance</label>
+                <div className="flex gap-2">
+                  {[1, 2, 3, 5].map(r => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setNewFavRadius(r)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-mono font-bold border ${
+                        newFavRadius === r
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                          : 'bg-gray-900 text-gray-400 border-gray-700'
+                      }`}
+                    >
+                      {r} km
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -746,7 +1034,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-bold hover:bg-[#F3C649]"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-extrabold"
                 >
                   Enregistrer
                 </button>

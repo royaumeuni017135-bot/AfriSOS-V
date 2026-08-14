@@ -41,6 +41,8 @@ import { FounderMapCenter } from './FounderMapCenter';
 import { FounderAlertsCenter } from './FounderAlertsCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { BroadcastCenter } from './BroadcastCenter';
+import { MobilityCenter } from './MobilityCenter';
+import { Compass } from 'lucide-react';
 
 const SUPER_FOUNDER_EMAILS = ['jhs.kmj7@gmail.com'];
 
@@ -67,7 +69,8 @@ export type FounderTab =
   | 'system' 
   | 'alerts' 
   | 'broadcast'
-  | 'finance';
+  | 'finance'
+  | 'mobility';
 
 export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const { user, firebaseUser, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
@@ -376,7 +379,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   // AUTHORIZED FOUNDER COMMAND CENTER WORKSPACE
   // ==========================================
   return (
-    <div className="w-screen h-screen bg-[#04060B] light:bg-[#F5F1E6] text-white light:text-black flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
+    <div className="w-screen h-screen bg-[#050505] light:bg-[#FFFFFF] text-white light:text-black flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
@@ -471,6 +474,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           { id: 'overview', label: '👑 Vue', icon: BarChart3 },
           { id: 'emergency', label: '🚨 Incidents', icon: AlertOctagon },
           { id: 'sentinels', label: '🛰️ Sentinelles', icon: ShieldCheck },
+          { id: 'mobility', label: '🧭 Mobilité & Trajet', icon: Compass },
           { id: 'users', label: '👥 Utilisateurs', icon: Users },
           { id: 'moderation', label: '🛡️ Modération', icon: ShieldAlert },
           { id: 'intelligence', label: '✨ Analytics', icon: Sparkles },
@@ -605,6 +609,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           <FinanceCenter onAddAuditLog={addAuditLog} />
         )}
 
+        {activeTab === 'mobility' && (
+          <MobilityCenter incidents={incidents} />
+        )}
+
       </main>
 
       {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
@@ -715,6 +723,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
             <div className="grid grid-cols-2 gap-2.5">
               {[
+                { id: 'mobility', label: 'Mobilité & Trajets', icon: Compass, desc: 'Corridors B6 & Décisions' },
                 { id: 'intelligence', label: 'Analytics & IA', icon: Sparkles, desc: 'Intelligence prédictive' },
                 { id: 'moderation', label: 'Modération', icon: ShieldAlert, desc: 'Signalements litigieux' },
                 { id: 'system', label: 'Santé & Audit', icon: Server, desc: 'Nœuds DB & Logs' },

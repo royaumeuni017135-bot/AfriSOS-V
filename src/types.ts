@@ -326,14 +326,19 @@ export interface SentinelAppeal {
 
 export interface FavoritePlace {
   id: string;
-  label: 'Maison' | 'Travail' | 'École' | 'Famille' | 'Autre';
+  userId?: string;
+  type?: 'HOME' | 'WORK' | 'SCHOOL' | 'OTHER' | string;
+  label: 'Maison' | 'Travail' | 'École' | 'Famille' | 'Autre' | string;
   customName?: string;
-  address: string;
-  lat: number;
-  lng: number;
-  city: string;
-  alertRadiusKm: number;
-  active: boolean;
+  address?: string;
+  lat?: number;
+  lng?: number;
+  city?: string;
+  alertRadiusKm?: number;
+  active?: boolean;
+  point?: GeographicPoint;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface NotificationItem {
@@ -372,13 +377,50 @@ export interface CityPreset {
   districts: string[];
 }
 
+export type MainTab = 'home' | 'map' | 'report' | 'alerts' | 'profile';
+
+export type CopilotSourceType = 
+  | 'REAL_DATA' 
+  | 'USER_DATA' 
+  | 'COMMUNITY_REPORT' 
+  | 'SYSTEM_ANALYSIS' 
+  | 'GENERAL_ADVICE';
+
+export type CopilotConfidenceLevel = 
+  | 'HIGH' 
+  | 'MODERATE' 
+  | 'UNVERIFIED' 
+  | 'INSUFFICIENT_DATA';
+
+export interface CopilotAction {
+  label: string;
+  actionType: 'NAVIGATE_MAP' | 'NAVIGATE_ALERTS' | 'NAVIGATE_REPORT' | 'NAVIGATE_PROFILE' | 'NAVIGATE_INTELLIGENCE' | 'CALL_EMERGENCY' | 'TRIGGER_SOS' | 'RETRY';
+  payload?: any;
+}
+
 export interface CopilotMessage {
   id: string;
-  sender: 'user' | 'copilot';
+  sender: 'user' | 'copilot' | 'system';
   text: string;
   timestamp: string;
   suggestions?: string[];
   relatedIncidentIds?: string[];
+  sourceType?: CopilotSourceType;
+  confidenceLevel?: CopilotConfidenceLevel;
+  confidenceScore?: number;
+  actions?: CopilotAction[];
+  isError?: boolean;
+  territorialContext?: {
+    city: string;
+    district?: string;
+    riskScore?: number;
+    riskLabel?: string;
+    incidentCount?: number;
+    activeAlertsCount?: number;
+    gpsAccuracy?: number | null;
+    isOffline?: boolean;
+    dataTimestamp?: string;
+  };
 }
 
 export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
@@ -780,7 +822,14 @@ export interface MatchingResult {
   explanation: string;
 }
 
-// --- Protected Trip ("PROTECTION DU TRAJET") Types ---
+// --- Protected Trip ("PROTECTION DU TRAJET & DÉCISION B6") Types ---
+export type TripDecisionState = 
+  | 'CALME' 
+  | 'PERTURBE' 
+  | 'FORTEMENT_PERTURBE' 
+  | 'CRITIQUE' 
+  | 'INFORMATION_INSUFFISANTE';
+
 export interface GeographicPoint {
   id?: string;
   name: string;
@@ -809,6 +858,87 @@ export interface RouteImpact {
   detectedAt: string;
 }
 
+export interface RouteSituationImpact {
+  id: string;
+  situationId?: string;
+  incidentId?: string;
+  type: IncidentType | string;
+  title: string;
+  locationName: string;
+  distanceMetersToRoute: number;
+  distanceFormatted: string; // e.g. "À environ 650 m du trajet"
+  severity: 'faible' | 'modere' | 'eleve' | 'critique';
+  status: 'DETECTED' | 'CONFIRMING' | 'ACTIVE' | 'RESOLVED' | 'UNKNOWN';
+  confidenceScore: number; // 0 - 100
+  estimatedDelayMinutes: number;
+  level: 'info' | 'attention' | 'important' | 'critique';
+  recommendation: string;
+  detectedAt: string;
+  lastUpdatedAt: string;
+  lat: number;
+  lng: number;
+  isOnDirectRoute: boolean;
+}
+
+export interface WatchZone {
+  name: string;
+  district?: string;
+  issue: string;
+  severity: 'faible' | 'modere' | 'eleve' | 'critique';
+  distanceKmFromOrigin: number;
+}
+
+export interface RouteAlternative {
+  id: string;
+  name: string;
+  distanceKm: number;
+  estimatedMinutes: number;
+  delayDifferenceMinutes: number;
+  routeIndex: number;
+  confidenceScore: number;
+  state: TripDecisionState;
+  impactsCount: number;
+  geometry?: [number, number][];
+  waypoints: GeographicPoint[];
+  description: string;
+}
+
+export interface TripDecisionAnalysis {
+  origin: GeographicPoint;
+  destination: GeographicPoint;
+  corridorRadiusKm: number;
+  distanceKm: number;
+  estimatedMinutes: number;
+  routeIndex: number; // 0 - 100
+  confidenceScore: number; // 0 - 100
+  state: TripDecisionState;
+  stateLabel: string;
+  stateDescription: string;
+  recommendation: string;
+  hasInsufficientData: boolean;
+  situationsOnRoute: RouteSituationImpact[];
+  situationsInCorridor: RouteSituationImpact[];
+  watchZones: WatchZone[];
+  routingServiceStatus: 'REAL_ROUTING' | 'CORRIDOR_FALLBACK' | 'UNAVAILABLE';
+  routeGeometry?: [number, number][];
+  alternatives: RouteAlternative[];
+  analyzedAt: string;
+}
+
+export interface SavedRoute {
+  id: string;
+  userId?: string;
+  name: string;
+  origin: GeographicPoint;
+  destination: GeographicPoint;
+  lastAnalyzedAt: string;
+  lastRouteIndex?: number;
+  lastState?: TripDecisionState;
+  distanceKm: number;
+  estimatedMinutes: number;
+  createdAt: string;
+}
+
 export interface ProtectedTrip {
   id: string;
   userId?: string;
@@ -833,6 +963,11 @@ export interface ProtectedTrip {
   } | null;
   mode: 'NORMAL' | 'DRIVE_MODE';
   offlineSyncedAt?: string;
+  corridorRadiusKm?: number;
+  routeIndex?: number;
+  confidenceScore?: number;
+  decisionState?: TripDecisionState;
+  analysis?: TripDecisionAnalysis;
 }
 
 

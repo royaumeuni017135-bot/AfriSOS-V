@@ -13,6 +13,27 @@ service cloud.firestore {
       );
     }
 
+    function isValidSituation(data) {
+      return data.keys().hasAll(['situationId', 'type', 'title', 'latitude', 'longitude', 'status', 'confidenceScore', 'severity']) &&
+             data.situationId is string && data.situationId.size() <= 128 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.title is string && data.title.size() <= 200 &&
+             data.status is string && (data.status == 'DETECTED' || data.status == 'CONFIRMING' || data.status == 'ACTIVE' || data.status == 'RESOLVED' || data.status == 'UNKNOWN') &&
+             data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100 &&
+             data.severity is string && (data.severity == 'faible' || data.severity == 'modere' || data.severity == 'eleve' || data.severity == 'critique') &&
+             data.latitude is number && data.longitude is number;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['alertId', 'type', 'severity', 'status', 'title', 'description', 'createdAt', 'updatedAt']) &&
+             data.alertId is string && data.alertId.size() <= 128 &&
+             data.type is string && data.type.size() <= 100 &&
+             data.title is string && data.title.size() <= 300 &&
+             data.description is string && data.description.size() <= 3000 &&
+             data.severity is string && (data.severity == 'faible' || data.severity == 'modere' || data.severity == 'eleve' || data.severity == 'critique') &&
+             data.status is string && (data.status == 'DRAFT' || data.status == 'PENDING_REVIEW' || data.status == 'ACTIVE' || data.status == 'ACKNOWLEDGED' || data.status == 'UPDATED' || data.status == 'RESOLVED' || data.status == 'EXPIRED' || data.status == 'CANCELLED');
+    }
+
     // Users collection
     match /users/{userId} {
       allow read: if true;
@@ -36,7 +57,27 @@ service cloud.firestore {
     // Situations / Clusters collection (AfriSOS Intelligence Engine)
     match /situations/{situationId} {
       allow read: if true;
-      allow create, update, delete: if isFounder();
+      allow create: if isFounder() && isValidSituation(request.resource.data);
+      allow update: if isFounder() && isValidSituation(request.resource.data);
+      allow delete: if isFounder();
+    }
+
+    // Official Alerts collection (AfriSOS Alerts Phase B5)
+    match /alerts/{alertId} {
+      allow read: if true;
+      allow create: if isFounder() && isValidAlert(request.resource.data);
+      allow update: if isFounder() || (
+        isAuthenticated() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acknowledgedCount', 'confidenceScore', 'updatedAt'])
+      );
+      allow delete: if isFounder();
+    }
+
+    // Alert Audits collection (AfriSOS Alert Governance Audit Trail)
+    match /alertAudits/{auditId} {
+      allow read: if isFounder() || isAuthenticated();
+      allow create: if isFounder() || isAuthenticated();
+      allow update, delete: if isFounder();
     }
 
     // System / Founder Audit & Broadcasts
@@ -83,13 +124,9 @@ service cloud.firestore {
       allow update, delete: if isFounder();
     }
 
-
     // Partners collection
     match /partners/{partnerId} {
-      // Anyone can read active/verified partners (handled by query in frontend, but here broadly allowed for reading)
-      allow read: if true; 
-      
-      // Only Founder can create or manage roles directly, but partners can update their own availability
+      allow read: if true;
       allow create: if isFounder();
       allow update: if isFounder() || (
         isAuthenticated() && 
@@ -139,5 +176,3 @@ service cloud.firestore {
     }
   }
 }
-
-

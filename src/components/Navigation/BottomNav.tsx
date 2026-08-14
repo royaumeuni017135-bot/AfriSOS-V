@@ -15,7 +15,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   unreadAlertsCount = 0
 }) => {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#08080A]/95 light:bg-[#F7F4EC]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-gray-200 safe-pb pt-1.5 px-3">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#E5E0D5] safe-pb pt-1.5 px-3">
       <div className="flex items-center justify-around w-full max-w-lg mx-auto relative h-14">
 
         {/* 1. Accueil */}
@@ -23,8 +23,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           onClick={() => onTabChange('home')}
           className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
             activeTab === 'home'
-              ? 'text-[#D4AF37] scale-105 font-bold'
-              : 'text-gray-400 light:text-gray-600 hover:text-gray-200'
+              ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
           }`}
         >
           <Home className={`w-5 h-5 ${activeTab === 'home' ? 'stroke-[2.5]' : 'stroke-2'}`} />
@@ -36,8 +36,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           onClick={() => onTabChange('map')}
           className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
             activeTab === 'map'
-              ? 'text-[#D4AF37] scale-105 font-bold'
-              : 'text-gray-400 light:text-gray-600 hover:text-gray-200'
+              ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
           }`}
         >
           <Map className={`w-5 h-5 ${activeTab === 'map' ? 'stroke-[2.5]' : 'stroke-2'}`} />
@@ -48,7 +48,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <div className="relative -top-5 flex flex-col items-center">
           <button
             onClick={() => onTabChange('report')}
-            className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#08080A] light:border-[#F7F4EC] transform transition-all active:scale-95 hover:bg-[#E6C75A] ${
+            className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${
               activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''
             }`}
             title="Publier un signalement"
@@ -56,7 +56,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             <PlusCircle className="w-8 h-8 stroke-[2.2]" />
           </button>
           <span className={`text-[10px] font-bold -mt-0.5 ${
-            activeTab === 'report' ? 'text-[#D4AF37]' : 'text-gray-300 light:text-gray-700'
+            activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'
           }`}>
             Signaler
           </span>
@@ -67,13 +67,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           onClick={() => onTabChange('alerts')}
           className={`flex flex-col items-center justify-center w-14 py-1 relative transition-all ${
             activeTab === 'alerts'
-              ? 'text-[#D4AF37] scale-105 font-bold'
-              : 'text-gray-400 light:text-gray-600 hover:text-gray-200'
+              ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
           }`}
         >
           <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
           {unreadAlertsCount > 0 && (
-            <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#08080A] light:ring-[#F7F4EC]" />
+            <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />
           )}
           <span className="text-[10px] mt-1 font-medium">Notifications</span>
         </button>
@@ -83,8 +83,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           onClick={() => onTabChange('profile')}
           className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
             activeTab === 'profile'
-              ? 'text-[#D4AF37] scale-105 font-bold'
-              : 'text-gray-400 light:text-gray-600 hover:text-gray-200'
+              ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
           }`}
         >
           <User className={`w-5 h-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : 'stroke-2'}`} />

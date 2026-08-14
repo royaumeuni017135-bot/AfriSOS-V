@@ -379,10 +379,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   );
 
   return (
-    <div className="h-full flex flex-col bg-[#000000] text-[#F5F1E6] light:bg-[#F5F1E6] light:text-[#2D2821] overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
       
       {/* ------------------- HEADER ------------------- */}
-      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#D8D0C2] shrink-0 bg-[#000000] light:bg-[#F5F1E6] z-10">
+      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#E5E5E5] shrink-0 bg-[#050505] light:bg-[#FFFFFF] z-10">
         <button 
           onClick={handleLogicalBack}
           className="p-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#F5F1E6] light:text-[#2D2821] active:scale-95 transition-transform shadow-sm min-w-[40px] min-h-[40px] flex items-center justify-center"

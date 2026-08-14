@@ -62,12 +62,12 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#121212] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37]/50 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-lg bg-[#0B0B0B] light:bg-white text-white light:text-gray-900 border border-[#D4AF37]/50 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F1E6] light:to-white border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
               <Crown className="w-5 h-5" />

@@ -3,60 +3,28 @@ import {
   GeographicPoint, 
   Incident, 
   RouteImpact, 
-  ProtectedTripStatus 
+  ProtectedTripStatus,
+  TripDecisionAnalysis 
 } from '../types';
-import { calculateDistanceMeters, correlateIncidentsIntoSituations } from './IntelligenceService';
+import { calculateDistanceMeters } from './IntelligenceService';
+import { TripDecisionService } from './TripDecisionService';
 import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
 import { NotificationService } from './NotificationService';
 
 export class TripProtectionService {
   /**
-   * Calculates perpendicular/geodetic distance in meters from a point (incident) 
-   * to a line segment connecting Origin and Destination.
+   * Calculates perpendicular distance from a point to a segment.
    */
   static getDistancePointToSegmentMeters(
     pLat: number, pLng: number,
     aLat: number, aLng: number,
     bLat: number, bLng: number
   ): number {
-    const dx = bLng - aLng;
-    const dy = bLat - aLat;
-
-    if (dx === 0 && dy === 0) {
-      return calculateDistanceMeters(pLat, pLng, aLat, aLng);
-    }
-
-    // Parametric value t
-    let t = ((pLng - aLng) * dx + (pLat - aLat) * dy) / (dx * dx + dy * dy);
-    t = Math.max(0, Math.min(1, t)); // Clamp to segment bounds
-
-    const closestLat = aLat + t * dy;
-    const closestLng = aLng + t * dx;
-
-    return calculateDistanceMeters(pLat, pLng, closestLat, closestLng);
+    return TripDecisionService.getDistancePointToSegmentMeters(pLat, pLng, aLat, aLng, bLat, bLng);
   }
 
   /**
-   * Calculates total route distance in km between origin and destination.
-   */
-  static calculateRouteDistanceKm(origin: GeographicPoint, destination: GeographicPoint): number {
-    const distMeters = calculateDistanceMeters(origin.lat, origin.lng, destination.lat, destination.lng);
-    // Multiply by 1.28 to simulate realistic city road curvature vs straight-line flight
-    const roadKm = Math.round((distMeters * 1.28) / 100) / 10;
-    return Math.max(1.0, roadKm);
-  }
-
-  /**
-   * Estimates travel duration in minutes based on distance and city traffic.
-   */
-  static calculateEstimatedMinutes(distanceKm: number): number {
-    // Average urban African speed ~30 km/h -> 2 mins per km
-    return Math.round(distanceKm * 2.2) + 5;
-  }
-
-  /**
-   * Evaluates active incidents against a route to discover relevant impacts.
-   * Employs strict distance corridor threshold (max 3.0 km) to prevent spamming!
+   * Evaluates route impacts for backward compatibility.
    */
   static evaluateRouteImpacts(
     origin: GeographicPoint, 
@@ -65,7 +33,6 @@ export class TripProtectionService {
   ): RouteImpact[] {
     const impacts: RouteImpact[] = [];
     const activeIncidents = incidents.filter(i => {
-      // Exclude expired incidents
       const hoursAgo = (Date.now() - new Date(i.createdAt).getTime()) / (1000 * 60 * 60);
       return hoursAgo < 6;
     });
@@ -79,8 +46,7 @@ export class TripProtectionService {
 
       const distKm = Math.round((distToSegmentMeters / 1000) * 10) / 10;
 
-      // RELEVANCE THRESHOLD: Must be within 3.0 km of the route segment corridor!
-      if (distKm <= 3.0) {
+      if (distKm <= 2.5) {
         let delayMin = 10;
         let level: 'info' | 'attention' | 'important' | 'critique' = 'info';
 
@@ -113,7 +79,6 @@ export class TripProtectionService {
       }
     }
 
-    // Sort impacts by severity / level
     return impacts.sort((a, b) => {
       const rank = { critique: 4, important: 3, attention: 2, info: 1 };
       return rank[b.level] - rank[a.level];
@@ -121,63 +86,21 @@ export class TripProtectionService {
   }
 
   /**
-   * Generates a real alternative route if there is an important impact on the primary route.
+   * Starts an active protected trip session with full B6 decision intelligence.
    */
-  static generateAlternativeRoute(
+  static async startProtectedTrip(
     origin: GeographicPoint,
     destination: GeographicPoint,
-    impacts: RouteImpact[]
-  ) {
-    if (impacts.length === 0) return null;
-
-    const hasImportantImpact = impacts.some(i => i.level === 'critique' || i.level === 'important');
-    if (!hasImportantImpact) return null;
-
-    // Calculate a real bypass waypoint perpendicular to the segment
-    const midLat = (origin.lat + destination.lat) / 2 + 0.012;
-    const midLng = (origin.lng + destination.lng) / 2 + 0.015;
-
-    const baseDist = this.calculateRouteDistanceKm(origin, destination);
-    const altDist = Math.round((baseDist + 2.4) * 10) / 10;
-    const altMins = this.calculateEstimatedMinutes(altDist);
-    const primaryMins = this.calculateEstimatedMinutes(baseDist);
-
-    return {
-      id: `alt_route_${Date.now()}`,
-      name: `Itinéraire B (Via Voie Secondaire & Contournement)`,
-      distanceKm: altDist,
-      estimatedMinutes: altMins,
-      delayDifferenceMinutes: Math.max(5, altMins - primaryMins),
-      waypoints: [
-        origin,
-        {
-          name: 'Point de Déviation / Boulevard Secondaire',
-          city: origin.city,
-          district: 'Zone de Contournement',
-          lat: midLat,
-          lng: midLng
-        },
-        destination
-      ],
-      description: `Bypasses the impacted section near ${impacts[0].locationName}. Estimated added distance: +2.4 km.`
-    };
-  }
-
-  /**
-   * Starts a new protected trip session.
-   */
-  static startProtectedTrip(
-    origin: GeographicPoint,
-    destination: GeographicPoint,
-    incidents: Incident[]
-  ): ProtectedTrip {
-    const distKm = this.calculateRouteDistanceKm(origin, destination);
-    const estMins = this.calculateEstimatedMinutes(distKm);
+    incidents: Incident[],
+    corridorRadiusKm: number = 1.5
+  ): Promise<ProtectedTrip> {
+    const analysis = await TripDecisionService.analyzeTrip(origin, destination, incidents, corridorRadiusKm);
+    
     const impacts = this.evaluateRouteImpacts(origin, destination, incidents);
-    const altRoute = this.generateAlternativeRoute(origin, destination, impacts);
 
-    const initialStatus: ProtectedTripStatus = impacts.some(i => i.level === 'critique') ? 'ALERT' :
-      impacts.some(i => i.level === 'important' || i.level === 'attention') ? 'WARNING' : 'PROTECTED';
+    const initialStatus: ProtectedTripStatus = 
+      analysis.state === 'CRITIQUE' ? 'ALERT' :
+      analysis.state === 'FORTEMENT_PERTURBE' || analysis.state === 'PERTURBE' ? 'WARNING' : 'PROTECTED';
 
     const trip: ProtectedTrip = {
       id: `trip_${Date.now()}`,
@@ -186,30 +109,43 @@ export class TripProtectionService {
       status: initialStatus,
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      distanceKm: distKm,
-      estimatedMinutes: estMins,
+      distanceKm: analysis.distanceKm,
+      estimatedMinutes: analysis.estimatedMinutes,
       activeImpacts: impacts,
-      alternativeRoute: altRoute,
+      corridorRadiusKm,
+      routeIndex: analysis.routeIndex,
+      confidenceScore: analysis.confidenceScore,
+      decisionState: analysis.state,
+      analysis,
+      alternativeRoute: analysis.alternatives.length > 0 ? {
+        id: analysis.alternatives[0].id,
+        name: analysis.alternatives[0].name,
+        distanceKm: analysis.alternatives[0].distanceKm,
+        estimatedMinutes: analysis.alternatives[0].estimatedMinutes,
+        delayDifferenceMinutes: analysis.alternatives[0].delayDifferenceMinutes,
+        waypoints: analysis.alternatives[0].waypoints,
+        description: analysis.alternatives[0].description
+      } : null,
       mode: 'NORMAL',
       waypoints: [origin, destination]
     };
 
     ProtectedTripRepository.saveActiveTrip(trip);
 
-    // Send intelligent notification if threats exist
-    if (impacts.length > 0) {
-      const top = impacts[0];
+    // Send intelligent notification using B5 Alerts
+    if (analysis.situationsOnRoute.length > 0 || analysis.situationsInCorridor.length > 0) {
+      const top = analysis.situationsOnRoute[0] || analysis.situationsInCorridor[0];
       NotificationService.dispatchNotification({
         type: 'alert',
-        title: `🚨 PROTECTION TRAJET : ${top.title}`,
-        message: `Événement détecté à ${top.distanceKmToRoute} km de votre itinéraire. Retard estimé: ~${top.estimatedDelayMinutes} min.`,
+        title: `🚨 ANALYSE TRAJET : ${top.title}`,
+        message: `${top.distanceFormatted}. Indice AfriSOS: ${analysis.routeIndex}/100. Restez prudent.`,
         severity: top.level === 'critique' ? 'critique' : 'eleve'
       });
     } else {
       NotificationService.dispatchNotification({
         type: 'alert',
-        title: `🟢 TRAJET PROTÉGÉ ACTIF`,
-        message: `AfriSOS surveille votre itinéraire de ${origin.name} vers ${destination.name}. Voie dégagée.`,
+        title: `🟢 TRAJET EN COURS`,
+        message: `AfriSOS surveille votre itinéraire (${origin.name} → ${destination.name}). Indice: ${analysis.routeIndex}/100.`,
         severity: 'faible'
       });
     }
@@ -218,28 +154,37 @@ export class TripProtectionService {
   }
 
   /**
-   * Re-evaluates an ongoing active trip against new or updated incidents.
+   * Re-evaluates an active ongoing trip when incidents change or as position moves.
    */
-  static syncActiveTripWithIncidents(incidents: Incident[]): ProtectedTrip | null {
+  static async syncActiveTripWithIncidents(incidents: Incident[]): Promise<ProtectedTrip | null> {
     const active = ProtectedTripRepository.getActiveTrip();
     if (!active) return null;
 
+    const analysis = await TripDecisionService.analyzeTrip(
+      active.origin, 
+      active.destination, 
+      incidents, 
+      active.corridorRadiusKm || 1.5
+    );
+
     const impacts = this.evaluateRouteImpacts(active.origin, active.destination, incidents);
-    const altRoute = this.generateAlternativeRoute(active.origin, active.destination, impacts);
 
-    const newStatus: ProtectedTripStatus = impacts.some(i => i.level === 'critique') ? 'ALERT' :
-      impacts.some(i => i.level === 'important' || i.level === 'attention') ? 'WARNING' : 'PROTECTED';
+    const newStatus: ProtectedTripStatus = 
+      analysis.state === 'CRITIQUE' ? 'ALERT' :
+      analysis.state === 'FORTEMENT_PERTURBE' || analysis.state === 'PERTURBE' ? 'WARNING' : 'PROTECTED';
 
-    // Check if new critical impact detected that was not in previous activeImpacts
+    // Detect new critical impact on the active route
     const previousIds = active.activeImpacts.map(i => i.incidentId);
-    const brandNewImpacts = impacts.filter(i => !previousIds.includes(i.incidentId) && (i.level === 'critique' || i.level === 'important'));
+    const newCriticals = analysis.situationsOnRoute.filter(s => 
+      s.incidentId && !previousIds.includes(s.incidentId) && (s.severity === 'critique' || s.severity === 'eleve')
+    );
 
-    if (brandNewImpacts.length > 0) {
-      const top = brandNewImpacts[0];
+    if (newCriticals.length > 0) {
+      const top = newCriticals[0];
       NotificationService.dispatchNotification({
         type: 'alert',
-        title: `⚠️ TRAJET PERTURBÉ : ${top.title}`,
-        message: `Nouvel incident signalé sur votre trajet ! Impact estimé: +${top.estimatedDelayMinutes} min.`,
+        title: `⚠️ NOUVELLE ALERTE SUR VOTRE TRAJET : ${top.title}`,
+        message: `Événement détecté à ${top.distanceFormatted}. Indice réévalué à ${analysis.routeIndex}/100.`,
         severity: top.level === 'critique' ? 'critique' : 'eleve'
       });
     }
@@ -247,7 +192,10 @@ export class TripProtectionService {
     const updated: ProtectedTrip = {
       ...active,
       activeImpacts: impacts,
-      alternativeRoute: altRoute,
+      routeIndex: analysis.routeIndex,
+      confidenceScore: analysis.confidenceScore,
+      decisionState: analysis.state,
+      analysis,
       status: newStatus,
       updatedAt: new Date().toISOString()
     };

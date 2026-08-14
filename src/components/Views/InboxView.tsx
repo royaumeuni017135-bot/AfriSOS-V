@@ -178,14 +178,14 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
   const getTabStyle = (tab: 'inbox' | 'alerts' | 'preferences' | 'diagnostics') => {
     return activeTab === tab
       ? 'bg-[#D4AF37] text-black font-extrabold shadow-md'
-      : 'bg-[#10141D] text-gray-400 hover:text-white border border-gray-800';
+      : 'bg-[var(--afri-surface)] text-gray-400 dark:hover:text-white border border-[var(--afri-border)]';
   };
 
   return (
-    <div id="notification_center_main" className="h-full w-full flex flex-col font-sans bg-[#05070C] text-[#F5F1E6] overflow-hidden">
+    <div id="notification_center_main" className="h-full w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden">
       
       {/* 1. Header Banner & Mode Indicators */}
-      <header className="px-4 py-3 bg-[#0C101B] border-b border-[#D4AF37]/35 flex flex-col gap-1.5 shrink-0">
+      <header className="px-4 py-3 bg-[var(--afri-surface)] border-b border-[var(--afri-border)] flex flex-col gap-1.5 shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <button 
@@ -232,7 +232,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
       </header>
 
       {/* 2. Primary Navigation Controls */}
-      <div className="px-3 pt-3 pb-2 bg-[#0C101B]/50 grid grid-cols-4 gap-1.5 shrink-0">
+      <div className="px-3 pt-3 pb-2 bg-[var(--afri-surface-elevated)] grid grid-cols-4 gap-1.5 shrink-0">
         <button
           id="tab_inbox"
           onClick={() => setActiveTab('inbox')}

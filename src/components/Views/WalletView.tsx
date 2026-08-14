@@ -143,7 +143,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
       )}
       
       {/* 1. Wallet Balance Hero Card */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#1F190B] via-[#121212] to-[#16140A] light:from-[#F5F1E6] light:to-white border border-[#D4AF37]/50 shadow-2xl relative overflow-hidden space-y-4">
+      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#1F190B] via-[#121212] to-[#16140A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-2xl relative overflow-hidden space-y-4">
         <div className="absolute top-0 right-0 w-32 h-32 bg-[#D4AF37]/10 rounded-full blur-2xl pointer-events-none" />
         
         <div className="flex items-center justify-between">
