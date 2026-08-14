@@ -67,10 +67,10 @@
 .dark {
   --afrisos-black: #050505;
   --afrisos-bg: #050505;
-  --afrisos-surface: #0A0A0A;
-  --afrisos-surface-secondary: #101010;
-  --afrisos-surface-elevated: #151515;
-  --afrisos-surface-card: #0A0A0A;
+  --afrisos-surface: #0E0E0E;
+  --afrisos-surface-secondary: #141414;
+  --afrisos-surface-elevated: #1A1A1A;
+  --afrisos-surface-card: #0E0E0E;
 
   --afrisos-gold: #D4AF37;
   --afrisos-gold-light: #E6C65A;
@@ -78,12 +78,12 @@
   --afrisos-gold-dark: #A98720;
   --afrisos-gold-champagne: #C6A15B;
   --afrisos-gold-soft: rgba(212, 175, 55, 0.12);
-  --afrisos-gold-glow: rgba(212, 175, 55, 0.25);
+  --afrisos-gold-glow: rgba(212, 175, 55, 0.22);
 
   --afrisos-text: #FFFFFF;
   --afrisos-text-secondary: #A1A1AA;
   --afrisos-text-muted: #71717A;
-  --afrisos-border: rgba(212, 175, 55, 0.18);
+  --afrisos-border: rgba(212, 175, 55, 0.22);
   --afrisos-border-subtle: rgba(255, 255, 255, 0.08);
 
   --bg: var(--afrisos-bg);
@@ -102,7 +102,7 @@
   --afrisos-black: #EAE5D9;
   --afrisos-bg: #FBF9F4;
   --afrisos-surface: #FFFFFF;
-  --afrisos-surface-secondary: #F5F2EB;
+  --afrisos-surface-secondary: #F7F4EC;
   --afrisos-surface-elevated: #EFECE3;
   --afrisos-surface-card: #FFFFFF;
 
@@ -112,11 +112,11 @@
   --afrisos-gold-dark: #A98720;
   --afrisos-gold-champagne: #C6A15B;
   --afrisos-gold-soft: rgba(212, 175, 55, 0.14);
-  --afrisos-gold-glow: rgba(212, 175, 55, 0.2);
+  --afrisos-gold-glow: rgba(212, 175, 55, 0.18);
 
   --afrisos-text: #171513;
-  --afrisos-text-secondary: #6B6661;
-  --afrisos-text-muted: #8C867E;
+  --afrisos-text-secondary: #57524D;
+  --afrisos-text-muted: #857F76;
   --afrisos-border: #E5E0D5;
   --afrisos-border-subtle: #EDE8DC;
 
@@ -265,24 +265,38 @@ body {
 }
 
 /* Glass & Luxury Glow Utilities */
-.luxury-card {
+.luxury-card,
+.afrisos-card {
   background: var(--card);
   border: 1px solid var(--card-border);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
-  border-radius: 20px;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
+  border-radius: 24px;
 }
 
-.light .luxury-card {
+.light .luxury-card,
+.light .afrisos-card {
   background: #FFFFFF;
   border: 1px solid #E5E0D5;
-  box-shadow: 0 4px 12px rgba(23, 21, 19, 0.04);
-  border-radius: 20px;
+  box-shadow: 0 4px 16px -2px rgba(23, 21, 19, 0.04);
+  border-radius: 24px;
+}
+
+.afrisos-card-sub {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+}
+
+.light .afrisos-card-sub {
+  background: #F7F4EC;
+  border: 1px solid #E5E0D5;
+  border-radius: 16px;
 }
 
 .luxury-glow-gold {
-  box-shadow: 0 0 18px rgba(212, 175, 55, 0.25);
+  box-shadow: 0 0 16px rgba(212, 175, 55, 0.2);
 }
 
 .luxury-glow-red {
-  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.25);
 }

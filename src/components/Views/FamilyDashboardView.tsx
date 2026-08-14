@@ -42,6 +42,7 @@ import { getOrCreateWallet } from '../../services/walletService';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface FamilyDashboardViewProps {
   currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string };
@@ -394,20 +395,14 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     <div className="w-full min-h-screen bg-[#070708] text-gray-100 flex flex-col pb-24 select-none">
       
       {/* 1. STICKY TOP ANDROID HEADER */}
-      <div className="sticky top-0 z-30 bg-[#0A0A0C]/90 backdrop-blur-md border-b border-gray-900 px-4 py-3.5 flex items-center justify-between">
-        <div className="flex items-center space-x-3.5">
-          <button 
-            onClick={onBack}
-            className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-all active:scale-95"
-            id="back-to-home-btn"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+      <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-900 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <AndroidBackButton onClick={onBack} label="Retour" />
           <div>
-            <h1 className="text-sm font-black tracking-wide text-white uppercase font-serif flex items-center gap-1.5">
+            <h1 className="text-sm font-black tracking-wide text-white light:text-[#171513] uppercase font-serif flex items-center gap-1.5">
               AfriSOS Family
             </h1>
-            <p className="text-[10px] text-[#D4AF37] font-bold uppercase tracking-wider leading-none">
+            <p className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold uppercase tracking-wider leading-none">
               {circle ? `${circle.name}` : "Aucun cercle actif"}
             </p>
           </div>

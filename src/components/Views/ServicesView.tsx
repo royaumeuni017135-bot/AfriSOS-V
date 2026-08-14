@@ -48,6 +48,7 @@ import {
 import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { getOrCreateWallet, purchaseWithWallet } from '../../services/walletService';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface ServicesViewProps {
   onBack: () => void;
@@ -382,14 +383,8 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
       
       {/* ------------------- HEADER ------------------- */}
-      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#E5E5E5] shrink-0 bg-[#050505] light:bg-[#FFFFFF] z-10">
-        <button 
-          onClick={handleLogicalBack}
-          className="p-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#F5F1E6] light:text-[#2D2821] active:scale-95 transition-transform shadow-sm min-w-[40px] min-h-[40px] flex items-center justify-center"
-          aria-label="Retour"
-        >
-          <ArrowLeft className="w-5 h-5 text-[#D4AF37]" />
-        </button>
+      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#E5DFD5] shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] z-10">
+        <AndroidBackButton onClick={handleLogicalBack} label="Retour" />
 
         <div className="flex-1 min-w-0">
           <h1 className="font-extrabold text-sm sm:text-base text-[#F5F1E6] light:text-[#2D2821] truncate leading-tight">

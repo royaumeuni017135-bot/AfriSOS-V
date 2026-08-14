@@ -32,6 +32,7 @@ import { AlertsView } from './AlertsView';
 import { NotificationRepository } from '../../repositories/NotificationRepository';
 import { NotificationService, NotificationPreferences, DeliveryLog } from '../../services/NotificationService';
 import { motion, AnimatePresence } from 'motion/react';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface InboxViewProps {
   selectedCity: CityPreset;
@@ -185,31 +186,25 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
     <div id="notification_center_main" className="h-full w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden">
       
       {/* 1. Header Banner & Mode Indicators */}
-      <header className="px-4 py-3 bg-[var(--afri-surface)] border-b border-[var(--afri-border)] flex flex-col gap-1.5 shrink-0">
+      <header className="px-4 py-3 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-gray-800/80 light:border-[#E5E0D5] flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button 
-              id="back_to_map_btn"
-              onClick={onBack} 
-              className="p-1 rounded-lg hover:bg-gray-800 transition-colors text-[#D4AF37]"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
+          <div className="flex items-center gap-2.5">
+            <AndroidBackButton onClick={onBack} label="Retour" />
             <div>
-              <h1 className="text-sm font-serif font-black uppercase text-white tracking-wider flex items-center gap-1.5">
-                <Bell className="w-4 h-4 text-[#D4AF37]" />
+              <h1 className="text-sm font-serif font-black uppercase text-white light:text-[#171513] tracking-wider flex items-center gap-1.5">
+                <Bell className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
                 <span>Centre de Notifications</span>
               </h1>
-              <p className="text-[10px] text-gray-400 font-mono">
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] font-mono">
                 Architecture de Sécurité AfriSOS
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1 bg-black/50 px-2 py-0.5 rounded-full border border-gray-800 text-[10px] font-mono text-gray-400">
-              <Wifi className="w-3 h-3 text-emerald-400" />
-              <span>Offline Sync</span>
+            <div className="flex items-center gap-1 bg-black/50 light:bg-[#FAF7F0] px-2 py-1 rounded-full border border-gray-800 light:border-[#E5E0D5] text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
+              <Wifi className="w-3 h-3 text-emerald-400 light:text-emerald-600" />
+              <span>Sync</span>
             </div>
           </div>
         </div>

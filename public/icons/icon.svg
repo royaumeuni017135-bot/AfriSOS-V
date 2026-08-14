@@ -1,46 +1,80 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <radialGradient id="afrisosBgGrad" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#121212" />
-      <stop offset="100%" stop-color="#000000" />
+    <radialGradient id="afrisosEmblemBgDark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#141414" />
+      <stop offset="60%" stop-color="#0A0A0A" />
+      <stop offset="100%" stop-color="#050505" />
     </radialGradient>
 
-    <linearGradient id="afrisosGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF2BF" />
-      <stop offset="30%" stop-color="#D4AF37" />
-      <stop offset="75%" stop-color="#A88219" />
-      <stop offset="100%" stop-color="#F5D061" />
+    <linearGradient id="afrisosGoldPrimary" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D0" />
+      <stop offset="22%" stop-color="#E6C65A" />
+      <stop offset="55%" stop-color="#D4AF37" />
+      <stop offset="82%" stop-color="#A98720" />
+      <stop offset="100%" stop-color="#F3D982" />
     </linearGradient>
 
-    <radialGradient id="afrisosBeaconGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#D4AF37" stop-opacity="1" />
-      <stop offset="50%" stop-color="#FF3B30" stop-opacity="0.8" />
+    <linearGradient id="afrisosGoldLight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF9E6" />
+      <stop offset="50%" stop-color="#F3D982" />
+      <stop offset="100%" stop-color="#C6A15B" />
+    </linearGradient>
+
+    <linearGradient id="afrisosGoldDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A98720" />
+      <stop offset="50%" stop-color="#7E6212" />
+      <stop offset="100%" stop-color="#54400A" />
+    </linearGradient>
+
+    <linearGradient id="afrisosRoadGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.15" />
+      <stop offset="50%" stop-color="#E6C65A" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#FFF5D0" stop-opacity="1" />
+    </linearGradient>
+
+    <radialGradient id="afrisosCrownGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.45" />
+      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.1" />
       <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
     </radialGradient>
   </defs>
 
   <!-- Container -->
-  <rect width="512" height="512" rx="128" fill="url(#afrisosBgGrad)" stroke="url(#afrisosGoldGrad)" stroke-width="8" />
+  <rect width="512" height="512" rx="128" fill="url(#afrisosEmblemBgDark)" stroke="url(#afrisosGoldPrimary)" stroke-width="8" />
+  <rect x="12" y="12" width="488" height="488" rx="116" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="1.5" stroke-dasharray="8 8" opacity="0.3" />
 
-  <!-- 1. SOS EMERGENCY SIGNAL ARCS -->
-  <path d="M 186 68 A 80 80 0 0 1 326 68" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="10" stroke-linecap="round" />
-  <path d="M 154 44 A 120 120 0 0 1 358 44" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="8" stroke-linecap="round" opacity="0.8" />
-  <path d="M 122 20 A 160 160 0 0 1 390 20" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="6" stroke-linecap="round" opacity="0.5" />
+  <!-- Radar Arcs -->
+  <path d="M 166 85 A 110 110 0 0 1 346 85" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="2" stroke-dasharray="6 6" opacity="0.6" />
+  <path d="M 136 60 A 150 150 0 0 1 376 60" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="1.5" opacity="0.4" />
 
-  <!-- 2. APEX BEACON DIAMOND -->
-  <circle cx="256" cy="98" r="24" fill="url(#afrisosBeaconGlow)" opacity="0.6" />
-  <path d="M 256 78 L 270 98 L 256 118 L 242 98 Z" fill="url(#afrisosGoldGrad)" />
+  <!-- Crown Beacon -->
+  <circle cx="256" cy="90" r="32" fill="url(#afrisosCrownGlow)" opacity="0.8" />
+  <path d="M 256 55 L 274 85 L 256 112 L 238 85 Z" fill="url(#afrisosGoldLight)" />
 
-  <!-- 3. ICONIC LETTER 'A' CHEVRON LEGS -->
-  <path d="M 256 110 L 118 425 L 180 425 L 256 250 L 332 425 L 394 425 Z" fill="url(#afrisosGoldGrad)" />
+  <!-- A Pillar Left -->
+  <path d="M 256 100 L 238 85 L 98 425 L 162 425 L 228 260 L 256 215 Z" fill="url(#afrisosGoldPrimary)" />
+  <path d="M 228 260 L 162 425 L 196 425 L 248 290 Z" fill="url(#afrisosGoldDark)" />
 
-  <!-- 4. EMERGENCY CROSSBAR & SHIELD BRIDGE -->
-  <path d="M 172 315 L 340 315 L 324 355 L 188 355 Z" fill="url(#afrisosGoldGrad)" />
+  <!-- A Pillar Right -->
+  <path d="M 256 100 L 274 85 L 414 425 L 350 425 L 284 260 L 256 215 Z" fill="url(#afrisosGoldPrimary)" />
+  <path d="M 284 260 L 350 425 L 316 425 L 264 290 Z" fill="url(#afrisosGoldDark)" />
 
-  <!-- 5. INNER PROTECTION SHIELD CORE -->
-  <path d="M 256 325 L 292 352 C 292 396 256 422 256 422 C 256 422 220 396 220 352 Z" fill="#121212" stroke="url(#afrisosGoldGrad)" stroke-width="4" stroke-linejoin="round" />
+  <!-- Center Diamond -->
+  <path d="M 222 195 L 256 165 L 290 195 L 256 212 Z" fill="url(#afrisosGoldLight)" opacity="0.9" />
 
-  <!-- 6. CENTRAL ALERT NODE IN SHIELD -->
-  <circle cx="256" cy="365" r="8" fill="#FF3B30" />
-  <circle cx="256" cy="365" r="4" fill="#FFFFFF" />
+  <!-- Road Corridor -->
+  <path d="M 196 425 L 244 275 L 268 275 L 316 425 Z" fill="#050505" opacity="0.95" />
+  <path d="M 205 425 L 245 275 L 249 275 L 211 425 Z" fill="url(#afrisosRoadGrad)" />
+  <path d="M 307 425 L 267 275 L 263 275 L 301 425 Z" fill="url(#afrisosRoadGrad)" />
+  <line x1="256" y1="425" x2="256" y2="280" stroke="url(#afrisosGoldLight)" stroke-width="4" stroke-dasharray="14 10" stroke-linecap="round" />
+
+  <!-- Navigation Vector Arrow -->
+  <path d="M 256 128 L 278 172 L 256 160 L 234 172 Z" fill="url(#afrisosGoldLight)" />
+
+  <!-- Shield Rim & Crossbar -->
+  <path d="M 170 282 L 342 282 L 330 306 L 182 306 Z" fill="url(#afrisosGoldPrimary)" />
+
+  <!-- Inner Sentinel Node -->
+  <circle cx="256" cy="355" r="6" fill="url(#afrisosGoldLight)" />
+  <circle cx="256" cy="355" r="3" fill="#050505" />
 </svg>

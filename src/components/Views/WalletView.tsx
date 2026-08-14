@@ -137,86 +137,86 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
   return (
     <PageContainer restoreScrollKey="wallet" safeAreaBottom={true}>
       {onBack && (
-        <div className="flex items-center gap-2 pb-2">
+        <div className="flex items-center gap-2 pb-3">
           <AndroidBackButton onClick={onBack} label="Quitter le Wallet" />
         </div>
       )}
       
       {/* 1. Wallet Balance Hero Card */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#1F190B] via-[#121212] to-[#16140A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-2xl relative overflow-hidden space-y-4">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-[#D4AF37]/10 rounded-full blur-2xl pointer-events-none" />
+      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#161208] via-[#0E0E0E] to-[#121008] light:from-[#FFFFFF] light:to-[#F7F4EC] border border-[#D4AF37]/45 light:border-[#E5E0D5] shadow-lg relative overflow-hidden space-y-4">
+        <div className="absolute top-0 right-0 w-36 h-36 bg-[#D4AF37]/8 rounded-full blur-3xl pointer-events-none" />
         
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#D4AF37] light:text-[#A98720]">
               <WalletIcon className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-mono text-[#D4AF37] uppercase tracking-wider block font-bold">Wallet AfriSOS Bêta</span>
-              <h2 className="text-xs font-serif font-black text-white light:text-gray-900">Portefeuille Sécurisé</h2>
+              <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block font-bold">Wallet AfriSOS</span>
+              <h2 className="text-xs font-serif font-black text-white light:text-[#171513]">Portefeuille Sécurisé</h2>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/25">
             Actif • XOF
           </span>
         </div>
 
         <div className="pt-1">
-          <span className="text-[11px] text-gray-400 light:text-gray-600 block">Solde disponible</span>
+          <span className="text-[11px] text-gray-400 light:text-[#6B6661] block font-medium">Solde disponible</span>
           <div className="flex items-baseline gap-2">
-            <h1 className="text-3xl font-serif font-black text-[#D4AF37] tracking-tight">
+            <h1 className="text-3xl font-serif font-black text-[#D4AF37] light:text-[#A98720] tracking-tight">
               {wallet.balance.toLocaleString()}
             </h1>
-            <span className="text-sm font-bold text-white light:text-gray-900">FCFA</span>
+            <span className="text-sm font-black text-white light:text-[#171513]">FCFA</span>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-2 gap-2 pt-2">
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
           <button
             onClick={() => setActiveTab('recharge')}
-            className="py-2.5 px-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow hover:bg-[#E6C75A] transition-all"
+            className="py-3 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
           >
-            <Plus className="w-4 h-4" /> Recharger
+            <Plus className="w-4 h-4" /> <span>Recharger</span>
           </button>
           <button
             onClick={() => setActiveTab('withdraw')}
-            className="py-2.5 px-3 rounded-2xl bg-black/60 light:bg-gray-100 border border-[#D4AF37]/40 text-white light:text-gray-900 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow hover:bg-black/80 transition-all"
+            className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-white light:text-[#171513] hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
           >
-            <ArrowUpRight className="w-4 h-4 text-[#D4AF37]" /> Retirer
+            <ArrowUpRight className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> <span>Retirer</span>
           </button>
         </div>
       </div>
 
       {/* Navigation Sub-tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#121212] light:bg-gray-100 border border-gray-800 light:border-gray-300 text-xs overflow-x-auto gap-0.5 scrollbar-none">
+      <div className="flex p-1 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-xs overflow-x-auto gap-1 scrollbar-none shadow-sm">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`flex-1 min-w-[75px] py-2 rounded-xl font-bold transition-all ${activeTab === 'overview' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
+          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'overview' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
         >
           Général
         </button>
         <button
           onClick={() => setActiveTab('catalog')}
-          className={`flex-1 min-w-[75px] py-2 rounded-xl font-bold transition-all ${activeTab === 'catalog' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
+          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'catalog' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
         >
           Boutique
         </button>
         <button
           onClick={() => setActiveTab('recharge')}
-          className={`flex-1 min-w-[75px] py-2 rounded-xl font-bold transition-all ${activeTab === 'recharge' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
+          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'recharge' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
         >
           Recharger
         </button>
         <button
           onClick={() => setActiveTab('withdraw')}
-          className={`flex-1 min-w-[75px] py-2 rounded-xl font-bold transition-all ${activeTab === 'withdraw' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
+          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'withdraw' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
         >
           Retirer
         </button>
         <button
           onClick={() => setActiveTab('history')}
-          className={`flex-1 min-w-[75px] py-2 rounded-xl font-bold transition-all ${activeTab === 'history' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
+          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'history' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
         >
           Historique
         </button>

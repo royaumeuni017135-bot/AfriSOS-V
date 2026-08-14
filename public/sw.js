@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-v2.0.0-brand';
+const CACHE_NAME = 'afrisos-v2.2.0-brand';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

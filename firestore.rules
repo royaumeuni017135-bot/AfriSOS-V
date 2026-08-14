@@ -42,7 +42,7 @@ service cloud.firestore {
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions'])
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder'])
         )
       );
     }

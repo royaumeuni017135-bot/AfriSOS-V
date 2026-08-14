@@ -1,13 +1,13 @@
 {
-  "name": "AFRISOS",
-  "short_name": "AFRISOS",
-  "description": "Votre sécurité. Notre communauté.",
+  "name": "AfriSOS",
+  "short_name": "AfriSOS",
+  "description": "Votre sécurité. Notre communauté. Infrastructure & Renseignement Territorial.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#050505",
+  "theme_color": "#D4AF37",
   "orientation": "portrait",
   "icons": [
     {

@@ -69,9 +69,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (existing && existing.id === fUser.uid) {
       memberProfile = { ...existing, email: fUser.email || existing.email };
     } else {
+      const generatedPseudo = (fUser.displayName || fUser.email?.split('@')[0] || 'citoyen')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '_')
+        .slice(0, 20);
+
       memberProfile = {
         id: fUser.uid,
         name: fUser.displayName || fUser.email?.split('@')[0] || 'Membre AfriSOS',
+        pseudo: generatedPseudo,
+        bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
         avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
         city: 'Abidjan',
@@ -104,7 +111,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userRef = doc(db, 'users', fUser.uid);
       setDoc(userRef, {
         displayName: memberProfile.name,
+        pseudo: memberProfile.pseudo || '',
+        bio: memberProfile.bio || '',
         photoURL: memberProfile.avatar,
+        city: memberProfile.city,
+        district: memberProfile.district,
         level: memberProfile.level,
         points: memberProfile.points,
         trustScore: memberProfile.trustScore,
@@ -315,6 +326,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userRef = doc(db, 'users', firebaseUser.uid);
         setDoc(userRef, {
           displayName: updated.name,
+          pseudo: updated.pseudo || '',
+          bio: updated.bio || '',
           photoURL: updated.avatar,
           level: updated.level,
           points: updated.points,

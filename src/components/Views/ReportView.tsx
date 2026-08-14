@@ -22,6 +22,7 @@ import {
 import { IncidentType, CityPreset } from '../../types';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -321,13 +322,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Elegant Header with Back Button */}
       {onBack && (
         <div className="flex items-center pb-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-white dark:text-gray-400 dark:hover:text-white transition-colors"
-          >
-            ← Retour à l'accueil
-          </button>
+          <AndroidBackButton onClick={onBack} label="Retour" />
         </div>
       )}
       

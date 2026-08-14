@@ -30,9 +30,15 @@ import {
   Globe,
   Mail,
   Phone,
-  Shield as ShieldIcon
+  Shield as ShieldIcon,
+  UserCheck,
+  Edit3,
+  Lock,
+  Eye,
+  AlertCircle
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
@@ -90,15 +96,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [favorites, setFavorites] = useState<FavoritePlace[]>(FavoriteRepository.getAll());
 
   // Edit Profile Form State
-  const [editName, setEditName] = useState(user.name);
+  const [editName, setEditName] = useState(user.name || '');
+  const [editPseudo, setEditPseudo] = useState(user.pseudo || '');
+  const [editBio, setEditBio] = useState(user.bio || '');
   const [editPhone, setEditPhone] = useState(user.emergencyContacts?.[0]?.phone || '');
-  const [editDistrict, setEditDistrict] = useState(user.district);
-  const [editCity, setEditCity] = useState(user.city);
-  const [editAvatar, setEditAvatar] = useState(user.avatar);
+  const [editDistrict, setEditDistrict] = useState(user.district || 'Cocody');
+  const [editCity, setEditCity] = useState(user.city || 'Abidjan');
+  const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
+  
+  // Validation and saving states
+  const [isSaving, setIsSaving] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<{ [key: string]: string }>({});
   const [showEditSuccess, setShowEditSuccess] = useState(false);
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
 
   // Sentinel Application States
   const [candidatureStep, setCandidatureStep] = useState<'none' | 'pitch' | 'form'>('none');
@@ -112,18 +125,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [currentPlan, setCurrentPlan] = useState(getStoredUserPlan());
   const myIncidents = getStoredIncidents().filter(i => i.authorName === user.name);
 
+  // Check if profile has minimal info
+  const isProfileIncomplete = isAuthenticated && (!user.bio || !user.pseudo);
+
   const handleAddFavorite = (e: React.FormEvent) => {
     e.preventDefault();
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous pour enregistrer des lieux favoris synchronisés.');
       return;
     }
-    if (!favAddress) return;
+    if (!favAddress.trim()) return;
 
     const updated = FavoriteRepository.add({
       label: favLabel,
-      customName: favCustomName || undefined,
-      address: favAddress,
+      customName: favCustomName.trim() || undefined,
+      address: favAddress.trim(),
       lat: 5.3489 + (Math.random() * 0.02 - 0.01),
       lng: -4.0271 + (Math.random() * 0.02 - 0.01),
       city: user.city || 'Abidjan',
@@ -149,23 +165,93 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     window.location.reload();
   };
 
+  // Open edit screen with clean user data
+  const handleOpenEditProfile = () => {
+    setEditName(user.name || '');
+    setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
+    setEditBio(user.bio || '');
+    setEditCity(user.city || 'Abidjan');
+    setEditDistrict(user.district || 'Cocody');
+    setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+    setValidationErrors({});
+    setSaveErrorMessage(null);
+    setViewingEditProfile(true);
+  };
+
+  // Field validation
+  const validateForm = (): boolean => {
+    const errors: { [key: string]: string } = {};
+
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      errors.name = 'Le nom affiché est obligatoire.';
+    } else if (trimmedName.length < 2) {
+      errors.name = 'Le nom doit contenir au moins 2 caractères.';
+    } else if (trimmedName.length > 50) {
+      errors.name = 'Le nom ne peut pas dépasser 50 caractères.';
+    }
+
+    const trimmedPseudo = editPseudo.trim();
+    if (trimmedPseudo && trimmedPseudo.length < 2) {
+      errors.pseudo = 'Le pseudonyme doit comporter au moins 2 caractères.';
+    } else if (trimmedPseudo && trimmedPseudo.length > 30) {
+      errors.pseudo = 'Le pseudonyme ne peut pas dépasser 30 caractères.';
+    }
+
+    const trimmedCity = editCity.trim();
+    if (!trimmedCity) {
+      errors.city = 'La ville est obligatoire.';
+    } else if (trimmedCity.length > 50) {
+      errors.city = 'La ville est trop longue (max 50 caractères).';
+    }
+
+    const trimmedDistrict = editDistrict.trim();
+    if (!trimmedDistrict) {
+      errors.district = 'Le quartier est obligatoire.';
+    } else if (trimmedDistrict.length > 50) {
+      errors.district = 'Le quartier est trop long (max 50 caractères).';
+    }
+
+    const trimmedBio = editBio.trim();
+    if (trimmedBio && trimmedBio.length > 160) {
+      errors.bio = 'La bio ne doit pas dépasser 160 caractères.';
+    }
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
   // Submit profile edit
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateUserProfile({
-      name: editName,
-      city: editCity,
-      district: editDistrict,
-      avatar: editAvatar
-    });
-    
-    setShowEditSuccess(true);
-    setTimeout(() => {
-      setShowEditSuccess(false);
-      setViewingEditProfile(false);
-    }, 1500);
+    if (!validateForm()) return;
 
-    if (onUserDataChanged) onUserDataChanged();
+    setIsSaving(true);
+    setSaveErrorMessage(null);
+
+    try {
+      await updateUserProfile({
+        name: editName.trim(),
+        pseudo: editPseudo.trim().replace(/^@/, '') || undefined,
+        bio: editBio.trim() || undefined,
+        city: editCity.trim(),
+        district: editDistrict.trim(),
+        avatar: editAvatar
+      });
+      
+      setShowEditSuccess(true);
+      setTimeout(() => {
+        setShowEditSuccess(false);
+        setViewingEditProfile(false);
+      }, 1200);
+
+      if (onUserDataChanged) onUserDataChanged();
+    } catch (err: any) {
+      console.error('[Profile] Error saving profile:', err);
+      setSaveErrorMessage('Erreur lors de la sauvegarde du profil. Veuillez réessayer.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Submit Sentinel application
@@ -202,8 +288,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Simulate Founder approving candidacy
   const handleSimulateFounderApproval = async () => {
-    const fakeAppId = `app_sim_${Date.now()}`;
-    
     // Promote profile in local/Firestore storage via SentinelService
     await SentinelService.createOrPromoteSentinelProfile(
       user.id,
@@ -227,20 +311,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Is current user a sentinel?
   const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER';
 
-  // EDIT PROFILE SCREEN
+  // EDIT PROFILE SCREEN (C7.5 Android-First Form)
   if (viewingEditProfile) {
     return (
-      <div className="w-full pb-24 space-y-6 animate-in slide-in-from-right duration-200">
+      <div className="w-full pb-24 space-y-5 animate-in slide-in-from-right duration-200">
         
         {/* Sticky Sub-Header */}
         <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#8F7040]/20">
-          <button 
-            onClick={() => setViewingEditProfile(false)}
-            className="flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-300 hover:text-[#C6A15B]"
-          >
-            <ChevronLeft className="w-4 h-4 text-[#C6A15B]" />
-            <span>Retour</span>
-          </button>
+          <AndroidBackButton onClick={() => setViewingEditProfile(false)} label="Retour" />
           <h1 className="text-sm font-serif font-black tracking-wide text-gray-900 dark:text-white uppercase">
             Modifier mon Profil
           </h1>
@@ -248,126 +326,261 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {showEditSuccess && (
-          <div className="p-3 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl text-center text-xs text-emerald-500 font-bold animate-bounce">
-            ✓ Modifications enregistrées avec succès !
+          <div className="p-3 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl text-center text-xs text-emerald-600 dark:text-emerald-400 font-bold animate-bounce">
+            ✓ Profil mis à jour avec succès !
           </div>
         )}
 
-        <form onSubmit={handleSaveProfile} className="space-y-5 text-xs">
+        {saveErrorMessage && (
+          <div className="p-3 bg-red-500/10 border border-red-500/40 rounded-2xl text-center text-xs text-red-600 dark:text-red-400 font-bold flex items-center justify-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{saveErrorMessage}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
           
-          {/* Avatar Selector */}
-          <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-md space-y-4">
-            <h3 className="text-xs font-bold text-gray-800 dark:text-[#C6A15B] uppercase tracking-wider">
-              Avatar de Sécurité
-            </h3>
+          {/* 1. Avatar Selector */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Photo / Avatar Citoyen</span>
+              </h3>
+              <span className="text-[10px] text-gray-400">Public</span>
+            </div>
             
-            <div className="flex flex-col items-center gap-4">
-              <img 
-                src={editAvatar} 
-                alt="Avatar choisi" 
-                className="w-20 h-20 rounded-full object-cover border-2 border-[#C6A15B] shadow-lg"
-              />
+            <div className="flex flex-col items-center gap-3">
+              <div className="relative">
+                <img 
+                  src={editAvatar} 
+                  alt="Avatar sélectionné" 
+                  className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AF37] shadow-md"
+                />
+                <span className="absolute bottom-0 right-0 p-1 bg-[#D4AF37] text-black rounded-full shadow">
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </span>
+              </div>
               
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                {PRESET_AVATARS.map((url, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setEditAvatar(url)}
-                    className={`relative w-12 h-12 rounded-full overflow-hidden border-2 transition-all ${
-                      editAvatar === url ? 'border-[#C6A15B] scale-110' : 'border-transparent opacity-60'
-                    }`}
-                  >
-                    <img src={url} alt={`Option ${i}`} className="w-full h-full object-cover" />
-                    {editAvatar === url && (
-                      <span className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                        <Check className="w-4 h-4 text-[#C6A15B]" />
-                      </span>
-                    )}
-                  </button>
-                ))}
+              <div className="w-full">
+                <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300 block mb-2 text-center">
+                  Avatars officiels suggérés
+                </span>
+                <div className="flex items-center justify-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                  {PRESET_AVATARS.map((url, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setEditAvatar(url)}
+                      className={`relative w-11 h-11 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] ${
+                        editAvatar === url 
+                          ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
+                          : 'border-transparent opacity-60 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={url} alt={`Option ${i + 1}`} className="w-full h-full object-cover" />
+                      {editAvatar === url && (
+                        <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                          <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="w-full space-y-1">
-                <span className="text-[10px] text-gray-400">Ou entrez l'URL d'une image</span>
+              <div className="w-full space-y-1 pt-1">
+                <span className="text-[10px] text-gray-500 dark:text-gray-400">Ou entrez l'URL personnalisée d'une photo</span>
                 <input
-                  type="text"
+                  type="url"
                   value={editAvatar}
                   onChange={(e) => setEditAvatar(e.target.value)}
-                  placeholder="https://example.com/avatar.jpg"
-                  className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white"
+                  placeholder="https://..."
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] outline-none"
                 />
               </div>
             </div>
           </div>
 
-          {/* Personal Info */}
-          <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-md space-y-4">
-            <h3 className="text-xs font-bold text-gray-800 dark:text-[#C6A15B] uppercase tracking-wider">
-              Informations Personnelles
-            </h3>
+          {/* 2. Public Identity */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Identité Publique</span>
+              </h3>
+              <span className="text-[10px] text-gray-400">Visible par la communauté</span>
+            </div>
 
             <div className="space-y-3">
+              {/* Display Name */}
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Nom Complet</label>
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                  Nom Complet Affiché *
+                </label>
                 <input
                   type="text"
                   required
+                  maxLength={50}
+                  placeholder="Ex: Koffi Diallo"
                   value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white"
+                  onChange={(e) => {
+                    setEditName(e.target.value);
+                    if (validationErrors.name) setValidationErrors(prev => ({ ...prev, name: '' }));
+                  }}
+                  className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
+                    validationErrors.name ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
+                  } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none`}
                 />
+                {validationErrors.name && (
+                  <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.name}</span>
+                )}
               </div>
 
+              {/* Pseudo / First Name */}
+              <div>
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                  Pseudonyme ou Prénom (Optionnel)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-3 text-gray-400 font-mono">@</span>
+                  <input
+                    type="text"
+                    maxLength={30}
+                    placeholder="koffi_protecteur"
+                    value={editPseudo.replace(/^@/, '')}
+                    onChange={(e) => {
+                      setEditPseudo(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+                      if (validationErrors.pseudo) setValidationErrors(prev => ({ ...prev, pseudo: '' }));
+                    }}
+                    className={`w-full p-3 pl-8 rounded-xl bg-gray-50 dark:bg-black/50 border ${
+                      validationErrors.pseudo ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
+                    } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none font-mono text-xs`}
+                  />
+                </div>
+                {validationErrors.pseudo && (
+                  <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.pseudo}</span>
+                )}
+              </div>
+
+              {/* District & City */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Ville</label>
+                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                    Ville *
+                  </label>
                   <input
                     type="text"
                     required
+                    maxLength={50}
+                    placeholder="Abidjan"
                     value={editCity}
-                    onChange={(e) => setEditCity(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white"
+                    onChange={(e) => {
+                      setEditCity(e.target.value);
+                      if (validationErrors.city) setValidationErrors(prev => ({ ...prev, city: '' }));
+                    }}
+                    className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
+                      validationErrors.city ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
+                    } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none`}
                   />
+                  {validationErrors.city && (
+                    <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.city}</span>
+                  )}
                 </div>
+
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Quartier / District</label>
+                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                    Quartier *
+                  </label>
                   <input
                     type="text"
                     required
+                    maxLength={50}
+                    placeholder="Riviera 3"
                     value={editDistrict}
-                    onChange={(e) => setEditDistrict(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white"
+                    onChange={(e) => {
+                      setEditDistrict(e.target.value);
+                      if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
+                    }}
+                    className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
+                      validationErrors.district ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
+                    } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none`}
                   />
+                  {validationErrors.district && (
+                    <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.district}</span>
+                  )}
                 </div>
               </div>
 
+              {/* Bio */}
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Téléphone d'urgence</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300">
+                    Courte Présentation / Bio
+                  </label>
+                  <span className={`text-[10px] font-mono ${editBio.length > 150 ? 'text-amber-500 font-bold' : 'text-gray-400'}`}>
+                    {editBio.length}/160
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={160}
+                  placeholder="Ex: Citoyen engagé pour la vigilance et la sécurité de mon quartier..."
+                  value={editBio}
+                  onChange={(e) => {
+                    setEditBio(e.target.value);
+                    if (validationErrors.bio) setValidationErrors(prev => ({ ...prev, bio: '' }));
+                  }}
+                  className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
+                    validationErrors.bio ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
+                  } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none resize-none leading-relaxed`}
+                />
+                {validationErrors.bio && (
+                  <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.bio}</span>
+                )}
+              </div>
+
+            </div>
+          </div>
+
+          {/* 3. Private Contact & Notifications */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Données Privées & Sécurité</span>
+              </h3>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" />
+                Confidentiel
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                  Téléphone d'Urgence (Privé)
+                </label>
                 <input
                   type="tel"
                   placeholder="+225 07 00 00 00 00"
                   value={editPhone}
                   onChange={(e) => setEditPhone(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white placeholder-gray-500"
+                  className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#D4AF37] outline-none"
                 />
+                <span className="text-[10px] text-gray-400 block mt-1">
+                  Utilisé exclusivement pour le relai d'urgence SOS et non exposé publiquement.
+                </span>
               </div>
-            </div>
-          </div>
 
-          {/* Preferences */}
-          <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-md space-y-4">
-            <h3 className="text-xs font-bold text-gray-800 dark:text-[#C6A15B] uppercase tracking-wider">
-              Préférences Système
-            </h3>
-
-            <div className="space-y-3">
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Langue de l'application</label>
+                <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                  Langue de l'Application
+                </label>
                 <select
                   value={editLanguage}
                   onChange={(e) => setEditLanguage(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-[#8F7040]/30 text-gray-900 dark:text-white"
+                  className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none"
                 >
                   <option value="Français">Français</option>
                   <option value="Anglais">English</option>
@@ -376,56 +589,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <option value="Wolof">Wolof</option>
                 </select>
               </div>
-
-              <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                <div className="flex items-center justify-between py-1">
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-[#C6A15B]" />
-                    <div>
-                      <span className="font-bold block text-gray-900 dark:text-white">Alertes Push</span>
-                      <span className="text-[10px] text-gray-400">Incident critique à proximité</span>
-                    </div>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={editPushNotif}
-                    onChange={(e) => setEditPushNotif(e.target.checked)}
-                    className="w-4 h-4 accent-[#C6A15B]"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between py-1">
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-[#C6A15B]" />
-                    <div>
-                      <span className="font-bold block text-gray-900 dark:text-white">Alertes SMS</span>
-                      <span className="text-[10px] text-gray-400">Notifications d'urgence critiques</span>
-                    </div>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={editSmsNotif}
-                    onChange={(e) => setEditSmsNotif(e.target.checked)}
-                    className="w-4 h-4 accent-[#C6A15B]"
-                  />
-                </div>
-              </div>
             </div>
           </div>
 
+          {/* Action Buttons */}
           <div className="flex gap-3 pt-2">
             <button
               type="button"
+              disabled={isSaving}
               onClick={() => setViewingEditProfile(false)}
-              className="flex-1 py-3.5 rounded-2xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold transition-all"
+              className="flex-1 py-3.5 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold transition-all min-h-[44px]"
             >
               Annuler
             </button>
             <button
               type="submit"
-              className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black font-extrabold shadow-lg hover:brightness-105 active:scale-98 transition-all"
+              disabled={isSaving}
+              className="flex-1 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50"
             >
-              Enregistrer
+              {isSaving ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                  <span>Enregistrement...</span>
+                </>
+              ) : (
+                <span>Enregistrer</span>
+              )}
             </button>
           </div>
 
@@ -435,18 +624,44 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   }
 
   return (
-    <div className="w-full pb-24 space-y-5 animate-in fade-in duration-200">
+    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
-      {/* 1. Main Profile Banner Card (QUI JE SUIS & MON NIVEAU DE CONFIANCE) */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#101010] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/30 shadow-xl space-y-4 relative overflow-hidden">
+      {/* 0. Progressive Profile Completion Banner (if bio or pseudo is empty) */}
+      {isProfileIncomplete && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
+              <Edit3 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider">
+                Complétez votre profil citoyen
+              </h4>
+              <p className="text-[10px] text-gray-600 dark:text-gray-300 truncate">
+                Ajoutez un pseudonyme et une bio pour personnaliser votre identité.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={handleOpenEditProfile}
+            className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs shrink-0 hover:bg-[#E6C65A] shadow-sm transition-all"
+          >
+            Compléter
+          </button>
+        </div>
+      )}
+
+      {/* 1. Main Profile Banner Card (QUI JE SUIS, BIO & MON SCORE DE CONFIANCE) */}
+      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden">
         
         {/* Background Decorative Shield */}
         <ShieldCheck className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
 
-        <div className="flex items-center gap-4">
+        {/* Identity Row */}
+        <div className="flex items-start gap-4">
           <div className="relative shrink-0">
             <img 
-              src={user.avatar} 
+              src={user.avatar || PRESET_AVATARS[0]} 
               alt={user.name} 
               className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shadow-lg"
             />
@@ -457,35 +672,62 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-base font-black text-white light:text-[#171513] font-serif truncate">
+              <h1 className="text-base font-black text-gray-900 dark:text-white font-serif truncate">
                 {user.name}
               </h1>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/25 shrink-0">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25 shrink-0">
                 {isGuest ? 'Mode Invité' : `${user.points} XP`}
               </span>
             </div>
 
-            <p className="text-xs text-[#D4AF37] light:text-[#A98720] font-bold mt-0.5 flex items-center gap-1">
+            {/* Pseudonym */}
+            {user.pseudo && (
+              <p className="text-[11px] font-mono font-bold text-gray-500 dark:text-gray-400 mt-0.5">
+                @{user.pseudo}
+              </p>
+            )}
+
+            {/* Status / Level */}
+            <p className="text-xs text-[#D4AF37] font-bold mt-0.5 flex items-center gap-1">
               <ShieldIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span className="truncate">{isGuest ? 'Utilisateur non connecté' : `${user.level} — ${user.badgeTitle}`}</span>
             </p>
 
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1 mt-0.5">
-              <MapPin className="w-3.5 h-3.5 text-gray-400 light:text-[#8C867E] shrink-0" />
+            {/* Location */}
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1 mt-0.5">
+              <MapPin className="w-3.5 h-3.5 text-gray-400 dark:text-[#8C867E] shrink-0" />
               <span className="truncate">{user.district}, {user.city}</span>
             </p>
           </div>
         </div>
 
-        {/* Guest Mode Sign In Banner or Trust Score Gauge */}
+        {/* Bio Quotation */}
+        {user.bio ? (
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#121212] border border-gray-200 dark:border-gray-850">
+            <p className="text-xs text-gray-700 dark:text-gray-300 italic leading-relaxed">
+              « {user.bio} »
+            </p>
+          </div>
+        ) : !isGuest && (
+          <div className="p-2.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-dashed border-gray-300 dark:border-gray-800 text-center">
+            <p className="text-[11px] text-gray-400">
+              Aucune bio renseignée.{' '}
+              <button onClick={handleOpenEditProfile} className="text-[#D4AF37] font-bold hover:underline">
+                Ajouter une bio
+              </button>
+            </p>
+          </div>
+        )}
+
+        {/* Trust Score & Reputational Gauge */}
         {isGuest ? (
-          <div className="p-4 rounded-2xl bg-[#0A0A0A]/80 light:bg-[#FAF7F0] border border-[#D4AF37]/25 space-y-3">
-            <p className="text-xs text-gray-300 light:text-[#6B6661] leading-relaxed">
+          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#121212] border border-[#D4AF37]/25 space-y-3">
+            <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
               Connectez-vous avec votre compte Google pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
             </p>
             <button
               onClick={signInWithGoogle}
-              className="w-full py-3 px-4 rounded-xl bg-white hover:bg-gray-100 text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98"
+              className="w-full py-3 px-4 rounded-xl bg-white hover:bg-gray-50 text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-gray-200"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -497,25 +739,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-gray-300 light:text-[#171513] flex items-center gap-1">
+              <span className="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1">
                 Score de Confiance Communautaire
               </span>
-              <span className="font-black text-emerald-400 light:text-emerald-600 font-mono text-sm">{user.trustScore} / 100</span>
+              <span className="font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
+                {user.trustScore || 50} / 100
+              </span>
             </div>
 
             {/* Progress bar */}
-            <div className="w-full h-3 rounded-full bg-gray-800/50 light:bg-gray-200 overflow-hidden p-0.5 border border-gray-700/30 light:border-gray-300">
+            <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden p-0.5 border border-gray-300 dark:border-gray-700/50">
               <div 
                 className="h-full rounded-full bg-gradient-to-r from-[#A98720] via-[#D4AF37] to-emerald-400 transition-all duration-500"
-                style={{ width: `${user.trustScore}%` }}
+                style={{ width: `${Math.min(100, Math.max(10, user.trustScore || 50))}%` }}
               />
             </div>
 
-            <p className="text-[10px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5 pt-0.5 leading-normal">
+            <p className="text-[10px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5 pt-0.5 leading-normal">
               <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-              <span>Vos votes et signalements de terrain consolident votre réputation de confiance.</span>
+              <span>Calculé automatiquement selon vos confirmations fiables et validations de terrain.</span>
             </p>
           </div>
         )}
@@ -524,8 +768,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {!isGuest && (
           <button
             type="button"
-            onClick={() => setViewingEditProfile(true)}
-            className="w-full py-2 px-3 rounded-xl border border-[#D4AF37]/30 light:border-[#D4AF37]/40 hover:border-[#D4AF37] hover:bg-[#D4AF37]/5 text-xs text-[#D4AF37] light:text-[#A98720] font-bold transition-all flex items-center justify-center gap-1.5"
+            onClick={handleOpenEditProfile}
+            className="w-full py-2.5 px-3 rounded-xl border border-[#D4AF37]/35 hover:border-[#D4AF37] hover:bg-[#D4AF37]/10 text-xs text-[#D4AF37] font-bold transition-all flex items-center justify-center gap-1.5 min-h-[44px]"
           >
             <Camera className="w-3.5 h-3.5" />
             <span>Modifier mes informations de profil</span>
@@ -534,42 +778,42 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       </div>
 
-      {/* 2. SERVICES IMPORTANTS & FINANCIAL CARDS */}
-      <div className="space-y-4">
+      {/* 2. SERVICES IMPORTANTS & 3 HORIZONTAL CARDS */}
+      <div className="space-y-3">
         
         {/* Compact 3-Card Row: Wallet, Abonnement, Espace Pro */}
         <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
           {/* 1. Wallet Card */}
           <button
             onClick={() => onOpenWallet && onOpenWallet()}
-            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
+            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
           >
             <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
               <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Wallet</span>
-              <span className="block text-xs font-black font-mono text-white light:text-[#171513] mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Wallet</span>
+              <span className="block text-xs font-black font-mono text-gray-900 dark:text-white mt-0.5 truncate">
                 {walletObj.balance.toLocaleString('fr-FR')}
               </span>
-              <span className="block text-[9px] text-[#D4AF37] light:text-[#A98720] font-bold">FCFA</span>
+              <span className="block text-[9px] text-[#D4AF37] font-bold">FCFA</span>
             </div>
           </button>
 
           {/* 2. Abonnement Card */}
           <button
             onClick={() => setShowSubModal(true)}
-            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
+            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
           >
             <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
               <Crown className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Abonnement</span>
-              <span className="block text-xs font-bold text-white light:text-[#171513] mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Abonnement</span>
+              <span className="block text-xs font-bold text-gray-900 dark:text-white mt-0.5 truncate">
                 {BUSINESS_PLANS[currentPlan.planId]?.name || 'Standard'}
               </span>
-              <span className="block text-[9px] text-gray-400 light:text-[#8C867E] truncate">Gérer</span>
+              <span className="block text-[9px] text-gray-400 dark:text-gray-500 truncate">Gérer</span>
             </div>
           </button>
 
@@ -578,17 +822,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             onClick={() => {
               if (onOpenProDashboard) onOpenProDashboard();
             }}
-            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md"
+            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
           >
             <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
               <Building2 className="w-4 h-4 text-[#D4AF37]" />
             </div>
             <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-400 light:text-[#6B6661] tracking-wider truncate">Espace Pro</span>
-              <span className="block text-xs font-bold text-white light:text-[#171513] mt-0.5 truncate">
+              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Espace Pro</span>
+              <span className="block text-xs font-bold text-gray-900 dark:text-white mt-0.5 truncate">
                 Entreprise
               </span>
-              <span className="block text-[9px] text-gray-400 light:text-[#8C867E] truncate">Gérer</span>
+              <span className="block text-[9px] text-gray-400 dark:text-gray-500 truncate">Gérer</span>
             </div>
           </button>
         </div>
@@ -598,7 +842,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           onClick={() => {
             if (onOpenFamily) onOpenFamily();
           }}
-          className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-md flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group"
+          className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group min-h-[44px]"
         >
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/20 text-[#D4AF37] group-hover:scale-105 transition-transform">
@@ -606,12 +850,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             <div className="text-left">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-black uppercase text-gray-800 dark:text-white light:text-[#171513] tracking-wider font-serif">AfriSOS Family</h2>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/25">
+                <h2 className="text-xs font-black uppercase text-gray-900 dark:text-white tracking-wider font-serif">AfriSOS Family</h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25">
                   Cercle Sécurisé
                 </span>
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 light:text-[#6B6661]">Gérer mon cercle de confiance, membres & alertes de sécurité</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">Gérer mon cercle de confiance, membres & alertes de sécurité</p>
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
@@ -620,7 +864,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* 3. Navigation Tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs overflow-x-auto no-scrollbar shadow-sm">
+      <div className="flex p-1 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-xs overflow-x-auto no-scrollbar shadow-sm">
         {[
           { id: 'overview', label: 'Aperçu' },
           { id: 'badges', label: 'Badges' },
@@ -631,10 +875,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black transition-all text-center whitespace-nowrap text-[11px] ${
+            className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black transition-all text-center whitespace-nowrap text-[11px] min-h-[44px] ${
               activeTab === tab.id 
                 ? 'bg-[#D4AF37] text-black shadow-md' 
-                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
             }`}
           >
             {tab.label}
@@ -647,27 +891,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="space-y-4 animate-in fade-in duration-150">
           
           {/* Stats Grid */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-100 dark:border-gray-800 text-center shadow-sm">
-              <span className="text-xl font-black text-gray-900 dark:text-white font-mono block leading-none mb-1">{user.totalReports}</span>
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold block">Signalements</span>
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+              <span className="text-xl font-black text-gray-900 dark:text-white font-mono block leading-none mb-1">{user.totalReports || 0}</span>
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Signalements</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-100 dark:border-gray-800 text-center shadow-sm">
-              <span className="text-xl font-black text-[#C6A15B] font-mono block leading-none mb-1">{user.totalConfirmations}</span>
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold block">Confirmations</span>
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+              <span className="text-xl font-black text-[#D4AF37] font-mono block leading-none mb-1">{user.totalConfirmations || 0}</span>
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Confirmations</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-100 dark:border-gray-800 text-center shadow-sm">
-              <span className="text-xl font-black text-emerald-500 dark:text-emerald-400 font-mono block leading-none mb-1">{user.usefulIncidentsCount}</span>
-              <span className="text-[10px] text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+              <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono block leading-none mb-1">{user.usefulIncidentsCount || 0}</span>
+              <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
             </div>
           </div>
 
           {/* Level Progression */}
-          <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-4 shadow-sm">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-4 shadow-sm">
             <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-[#C6A15B]" />
+              <Trophy className="w-4 h-4 text-[#D4AF37]" />
               <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
                 Niveaux de Sentinelle
               </h3>
@@ -689,8 +933,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     key={idx}
                     className={`p-2.5 rounded-xl flex items-center justify-between border transition-all ${
                       isCurrent 
-                        ? 'bg-[#C6A15B]/15 border-[#C6A15B] text-[#C6A15B] font-black'
-                        : 'bg-gray-50 dark:bg-black/25 border-gray-150 dark:border-gray-800/60 text-gray-400 dark:text-gray-500'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-gray-900 dark:text-[#D4AF37] font-black'
+                        : 'bg-gray-50 dark:bg-black/25 border-gray-200 dark:border-gray-800/60 text-gray-500 dark:text-gray-400'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -700,7 +944,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <span className="text-[10px] opacity-80 leading-tight block mt-0.5">{lvl.desc}</span>
                       </div>
                     </div>
-                    {isCurrent && <span className="text-[8px] bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black font-black px-2 py-0.5 rounded shadow">ACTUEL</span>}
+                    {isCurrent && <span className="text-[8px] bg-[#D4AF37] text-black font-black px-2 py-0.5 rounded shadow">ACTUEL</span>}
                   </div>
                 );
               })}
@@ -708,7 +952,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Settings & Auth Actions */}
-          <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-3 shadow-sm">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-3 shadow-sm">
             <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
               Administration & Session
             </h3>
@@ -716,13 +960,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {onOpenFounderDashboard && (
               <button
                 onClick={onOpenFounderDashboard}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#20190D] to-[#121212] border border-[#C6A15B] text-[#C6A15B] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#C6A15B] hover:text-black transition-all group"
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#20190D] to-[#121212] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group min-h-[44px]"
               >
                 <div className="flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-[#C6A15B] group-hover:text-black" />
+                  <Crown className="w-4 h-4 text-[#D4AF37] group-hover:text-black" />
                   <span className="font-serif tracking-wide font-black">👑 THE THRONE</span>
                 </div>
-                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded bg-[#C6A15B]/20 group-hover:bg-black/20 text-[#C6A15B] group-hover:text-black font-bold">
+                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded bg-[#D4AF37]/20 group-hover:bg-black/20 text-[#D4AF37] group-hover:text-black font-bold">
                   Accéder &gt;
                 </span>
               </button>
@@ -731,15 +975,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {isAuthenticated ? (
               <button
                 onClick={signOutUser}
-                className="w-full py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-all border border-gray-200 dark:border-transparent"
+                className="w-full py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-all border border-gray-200 dark:border-transparent min-h-[44px]"
               >
-                <LogOut className="w-4 h-4 text-[#C6A15B]" />
+                <LogOut className="w-4 h-4 text-[#D4AF37]" />
                 <span>Se déconnecter (Mode Invité)</span>
               </button>
             ) : (
               <button
                 onClick={signInWithGoogle}
-                className="w-full py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-50 border border-gray-200 transition-all"
+                className="w-full py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-50 border border-gray-200 transition-all min-h-[44px]"
               >
                 <LogIn className="w-4 h-4 text-gray-900" />
                 <span>Se connecter avec Google</span>
@@ -748,7 +992,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             <button
               onClick={() => setShowResetModal(true)}
-              className="w-full py-2.5 px-3 rounded-xl bg-red-500/5 border border-red-500/20 text-red-500 dark:text-red-400 font-bold text-[11px] flex items-center justify-center gap-2 hover:bg-red-500/10 transition-colors"
+              className="w-full py-2.5 px-3 rounded-xl bg-red-500/5 border border-red-500/20 text-red-600 dark:text-red-400 font-bold text-[11px] flex items-center justify-center gap-2 hover:bg-red-500/10 transition-colors min-h-[44px]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Réinitialiser les données de démonstration</span>
@@ -763,30 +1007,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Badges & Distinctions</h2>
-            <span className="text-xs text-[#C6A15B] font-mono font-bold">
-              {user.badges.filter(b => b.unlocked).length} / {user.badges.length} Débloqués
+            <span className="text-xs text-[#D4AF37] font-mono font-bold">
+              {user.badges?.filter(b => b.unlocked).length || 0} / {user.badges?.length || 0} Débloqués
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            {user.badges.map((badge) => (
+            {user.badges?.map((badge) => (
               <div
                 key={badge.id}
                 className={`p-4 rounded-3xl border flex flex-col items-center text-center gap-3 transition-all ${
                   badge.unlocked
-                    ? 'bg-[#FFFFFF] dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:to-[#121212] border-[#C6A15B]/30 shadow-md'
+                    ? 'bg-white dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:to-[#121212] border-[#D4AF37]/30 shadow-sm'
                     : 'bg-gray-100 dark:bg-[#121212] border-gray-200 dark:border-gray-850 opacity-40 grayscale'
                 }`}
               >
                 <span className="text-3xl p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">{badge.icon}</span>
                 <div>
                   <h3 className="text-xs font-black text-gray-900 dark:text-white leading-tight">{badge.name}</h3>
-                  <p className="text-[10px] text-gray-400 line-clamp-2 mt-1 leading-normal">{badge.description}</p>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-normal">{badge.description}</p>
                 </div>
                 <span className={`text-[9px] font-black px-2.5 py-0.5 rounded-full ${
-                  badge.unlocked ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
+                  badge.unlocked ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25' : 'bg-gray-200 dark:bg-gray-800 text-gray-500'
                 }`}>
-                  {badge.unlocked ? `Débloqué ${badge.unlockedAt}` : 'Verrouillé'}
+                  {badge.unlocked ? `Débloqué ${badge.unlockedAt || 'Récemment'}` : 'Verrouillé'}
                 </span>
               </div>
             ))}
@@ -807,7 +1051,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   setShowAddFavModal(true);
                 }
               }}
-              className="text-xs font-black px-3 py-1.5 rounded-xl bg-[#C6A15B] text-black flex items-center gap-1 hover:brightness-105 shadow-md active:scale-95 transition-all"
+              className="text-xs font-black px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black flex items-center gap-1 hover:bg-[#E6C65A] shadow-sm active:scale-95 transition-all min-h-[44px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Ajouter</span>
@@ -816,27 +1060,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="space-y-2.5">
             {favorites.length === 0 ? (
-              <div className="p-8 text-center bg-[#FFFFFF] dark:bg-[#121212] border border-gray-100 dark:border-gray-850 rounded-3xl text-xs text-gray-400">
+              <div className="p-8 text-center bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-850 rounded-3xl text-xs text-gray-500 dark:text-gray-400">
                 Aucun lieu favori enregistré. Ajoutez votre Maison ou Travail !
               </div>
             ) : (
               favorites.map((fav) => (
-                <div key={fav.id} className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-gray-800/80 flex items-center justify-between shadow-sm">
+                <div key={fav.id} className="p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800/80 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2 rounded-xl bg-[#C6A15B]/15 border border-[#C6A15B]/25 text-[#C6A15B] shrink-0">
+                    <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/25 text-[#D4AF37] shrink-0">
                       <Heart className="w-4 h-4 fill-current" />
                     </div>
                     <div className="min-w-0">
                       <h3 className="text-xs font-black text-gray-900 dark:text-white truncate">
                         {fav.customName || fav.label}
                       </h3>
-                      <p className="text-[10px] text-gray-400 truncate leading-normal mt-0.5">{fav.address} • Rayon {fav.alertRadiusKm} km</p>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate leading-normal mt-0.5">{fav.address} • Rayon {fav.alertRadiusKm || 2} km</p>
                     </div>
                   </div>
 
                   <button
                     onClick={() => handleDeleteFavorite(fav.id)}
-                    className="p-2 rounded-lg text-red-500 hover:bg-red-500/10 shrink-0 transition-colors"
+                    className="p-2.5 rounded-lg text-red-500 hover:bg-red-500/10 shrink-0 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
                     title="Supprimer"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -860,7 +1104,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   key={t}
                   onClick={() => setLeaderTimeframe(t)}
                   className={`px-2 py-1 rounded-lg capitalize transition-all ${
-                    leaderTimeframe === t ? 'bg-[#C6A15B] text-black font-black' : 'text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                    leaderTimeframe === t ? 'bg-[#D4AF37] text-black font-black' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                   }`}
                 >
                   {t === 'today' ? 'Jour' : t === 'week' ? 'Semaine' : t === 'month' ? 'Mois' : 'Global'}
@@ -875,30 +1119,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key={sent.id}
                 className={`p-3.5 rounded-3xl border flex items-center justify-between transition-all ${
                   sent.id === user.id
-                    ? 'bg-[#C6A15B]/10 border-[#C6A15B] ring-1 ring-[#C6A15B]/30'
-                    : 'bg-[#FFFFFF] dark:bg-[#121212] border-gray-200 dark:border-gray-850 shadow-sm'
+                    ? 'bg-[#D4AF37]/10 border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
+                    : 'bg-white dark:bg-[#121212] border-gray-200 dark:border-gray-850 shadow-sm'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black font-mono ${
-                    index === 0 ? 'bg-amber-400 text-black' : index === 1 ? 'bg-slate-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-400'
+                    index === 0 ? 'bg-amber-400 text-black' : index === 1 ? 'bg-slate-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
                   }`}>
                     #{index + 1}
                   </span>
 
-                  <img src={sent.avatar} alt={sent.name} className="w-10 h-10 rounded-full object-cover border border-[#C6A15B]" />
+                  <img src={sent.avatar} alt={sent.name} className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]" />
 
                   <div>
                     <h3 className="text-xs font-bold text-gray-950 dark:text-white flex items-center gap-1">
-                      {sent.name} {sent.id === user.id && <span className="text-[9px] text-[#C6A15B] font-black">(Vous)</span>}
+                      {sent.name} {sent.id === user.id && <span className="text-[9px] text-[#D4AF37] font-black">(Vous)</span>}
                     </h3>
-                    <p className="text-[10px] text-gray-400 leading-none mt-0.5">{sent.badgeTitle} • {sent.city}</p>
+                    <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-none mt-0.5">{sent.badgeTitle} • {sent.city}</p>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <span className="text-xs font-black text-[#C6A15B] font-mono block">{sent.points} Pts</span>
-                  <span className="text-[10px] text-emerald-500 dark:text-emerald-400 font-extrabold leading-none block mt-0.5">{sent.trustScore}/100</span>
+                  <span className="text-xs font-black text-[#D4AF37] font-mono block">{sent.points} Pts</span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold leading-none block mt-0.5">{sent.trustScore}/100</span>
                 </div>
               </div>
             ))}
@@ -912,37 +1156,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           
           {/* Approved Sentinel Active Profile view */}
           {isSentinelActive ? (
-            <div className="p-5 rounded-3xl bg-gradient-to-br from-[#121212] via-[#1F1F1F] to-[#080808] border border-[#C6A15B]/40 shadow-xl space-y-4 relative overflow-hidden text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#121212] dark:via-[#1F1F1F] dark:to-[#080808] border border-[#D4AF37]/40 shadow-xl space-y-4 relative overflow-hidden text-xs">
               
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[#C6A15B]">
+                <div className="flex items-center gap-2 text-[#D4AF37]">
                   <ShieldAlert className="w-5 h-5" />
                   <h3 className="text-xs font-black uppercase tracking-wider font-serif">
                     Profil Sentinelle Officielle
                   </h3>
                 </div>
-                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/35">
+                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/35">
                   Accréditation Active
                 </span>
               </div>
 
-              <div className="p-4 rounded-2xl bg-black/40 border border-gray-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3">
                 <div className="flex items-center gap-3">
-                  <img src={user.avatar} className="w-12 h-12 rounded-full object-cover border border-[#C6A15B]" alt="" />
+                  <img src={user.avatar || PRESET_AVATARS[0]} className="w-12 h-12 rounded-full object-cover border border-[#D4AF37]" alt="" />
                   <div>
-                    <span className="text-xs font-black text-white">{user.name}</span>
-                    <span className="block text-[10px] text-gray-400">ID Sentinelle: S-{user.id.substring(0, 5).toUpperCase()}</span>
+                    <span className="text-xs font-black text-gray-900 dark:text-white">{user.name}</span>
+                    <span className="block text-[10px] text-gray-500 dark:text-gray-400 font-mono">ID Sentinelle : S-{(user.id || 'AFRI').substring(0, 5).toUpperCase()}</span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[10px] border-t border-gray-850 pt-2.5">
+                <div className="grid grid-cols-2 gap-2 text-[10px] border-t border-gray-200 dark:border-gray-850 pt-2.5">
                   <div>
-                    <span className="text-gray-400 block">Secteur de garde :</span>
-                    <span className="font-bold text-[#D8BC7A]">{user.district}</span>
+                    <span className="text-gray-500 dark:text-gray-400 block">Secteur de garde :</span>
+                    <span className="font-bold text-[#D4AF37]">{user.district}</span>
                   </div>
                   <div>
-                    <span className="text-gray-400 block">Accréditation :</span>
-                    <span className="font-bold text-[#D8BC7A]">Fondateur AfriSOS</span>
+                    <span className="text-gray-500 dark:text-gray-400 block">Accréditation :</span>
+                    <span className="font-bold text-[#D4AF37]">Fondateur AfriSOS</span>
                   </div>
                 </div>
               </div>
@@ -950,57 +1194,57 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {onOpenSentinelHub && (
                 <button
                   onClick={onOpenSentinelHub}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black font-black text-xs shadow-lg hover:brightness-110 active:scale-98 transition-all flex items-center justify-center gap-2"
+                  className="w-full py-3 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 min-h-[44px]"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Ouvrir le Hub Officiel des Sentinelles</span>
                 </button>
               )}
 
-              <p className="text-[10px] text-gray-400 leading-relaxed text-center italic">
+              <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-relaxed text-center italic">
                 En tant que gardien officiel, vous disposez d'un canal de transmission prioritaire vers le Founder Center et les services d'urgence locaux.
               </p>
             </div>
           ) : user.sentinelStatus === 'PENDING' ? (
             
             // PENDING STATUS & FOUNDER SIMULATION
-            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-[#C6A15B]/35 shadow-xl space-y-5 text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-[#D4AF37]/35 shadow-xl space-y-5 text-xs">
               
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[#C6A15B]">
+                <div className="flex items-center gap-2 text-[#D4AF37]">
                   <Clock className="w-5 h-5" />
                   <h3 className="text-xs font-black uppercase tracking-wider font-serif text-gray-900 dark:text-white">
                     Candidature Sentinelle
                   </h3>
                 </div>
-                <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 animate-pulse">
+                <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-500 border border-amber-500/30 animate-pulse">
                   En cours de revue
                 </span>
               </div>
 
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 space-y-3 text-center">
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-3 text-center">
                 <span className="text-3xl">⏳</span>
                 <p className="font-bold text-gray-900 dark:text-white text-xs">Dossier en cours d'analyse</p>
-                <p className="text-[11px] text-gray-400 leading-normal">
-                  Votre demande pour le quartier <strong className="text-[#C6A15B]">{user.district}</strong> est actuellement en revue par le Conseil de Sécurité AfriSOS.
+                <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-normal">
+                  Votre demande pour le quartier <strong className="text-[#D4AF37]">{user.district}</strong> est actuellement en revue par le Conseil de Sécurité AfriSOS.
                 </p>
               </div>
 
               {/* Progress Stepper */}
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500 flex items-center justify-center text-xs font-bold shrink-0">✓</div>
+                  <div className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-500 border border-emerald-500 flex items-center justify-center text-xs font-bold shrink-0">✓</div>
                   <div>
                     <span className="font-bold text-gray-900 dark:text-white">Formulaire soumis</span>
-                    <span className="block text-[10px] text-gray-400">Motivation et expérience enregistrées</span>
+                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Motivation et expérience enregistrées</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-full bg-[#C6A15B]/15 text-[#C6A15B] border border-[#C6A15B] flex items-center justify-center text-xs font-bold shrink-0">⏳</div>
+                  <div className="w-6 h-6 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37] flex items-center justify-center text-xs font-bold shrink-0">⏳</div>
                   <div>
                     <span className="font-bold text-gray-900 dark:text-white">Validation du Fondateur</span>
-                    <span className="block text-[10px] text-gray-400">Contrôle d'honorabilité territoriale</span>
+                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Contrôle d'honorabilité territoriale</span>
                   </div>
                 </div>
 
@@ -1008,21 +1252,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 flex items-center justify-center text-xs font-bold shrink-0">3</div>
                   <div>
                     <span className="font-bold text-gray-900 dark:text-white">Intronisation & Accréditation</span>
-                    <span className="block text-[10px] text-gray-400">Attribution de l'ID officiel et du badge d'or</span>
+                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Attribution de l'ID officiel et du badge d'or</span>
                   </div>
                 </div>
               </div>
 
               {/* Founder Simulation Admin Button */}
-              <div className="p-4 rounded-2xl bg-[#C6A15B]/5 border border-[#C6A15B]/30 space-y-3">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#C6A15B] block text-center">🛡️ Simulateur Administrateur Founder</span>
-                <p className="text-[10px] text-gray-400 text-center leading-normal">
-                  Pour vous permettre de tester instantanément l'interface Sentinelle approuvée, cliquez ci-dessous pour approuver vous-même la candidature.
+              <div className="p-4 rounded-2xl bg-[#D4AF37]/5 border border-[#D4AF37]/30 space-y-3">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block text-center">🛡️ Simulateur Administrateur Founder</span>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400 text-center leading-normal">
+                  Pour tester l'interface Sentinelle approuvée, vous pouvez valider la candidature.
                 </p>
                 <button
                   type="button"
                   onClick={handleSimulateFounderApproval}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black font-black text-xs shadow hover:brightness-105 transition-all"
+                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow transition-all min-h-[44px]"
                 >
                   ✓ Valider & Approuver la Candidature
                 </button>
@@ -1032,13 +1276,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : candidatureStep === 'form' ? (
             
             // CANDIDACY APPLICATION FORM
-            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-xl space-y-4 text-xs animate-in slide-in-from-bottom duration-200">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-xl space-y-4 text-xs animate-in slide-in-from-bottom duration-200">
               <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-850">
                 <button 
                   onClick={() => setCandidatureStep('pitch')}
-                  className="p-1 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 mr-1"
+                  className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 mr-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
                 >
-                  <ChevronLeft className="w-4 h-4 text-[#C6A15B]" />
+                  <ChevronLeft className="w-4 h-4 text-[#D4AF37]" />
                 </button>
                 <h3 className="text-xs font-black uppercase text-gray-900 dark:text-white tracking-wider font-serif">
                   Formulaire d'Accréditation
@@ -1046,52 +1290,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               {successSubmit && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-center text-emerald-500 font-bold animate-bounce">
+                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-center text-emerald-600 dark:text-emerald-500 font-bold animate-bounce">
                   ✓ Candidature transmise au Founder Center !
                 </div>
               )}
 
               <form onSubmit={handleApplySentinel} className="space-y-4">
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Zone de Veille Principale</label>
+                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Zone de Veille Principale</label>
                   <input
                     type="text"
                     required
                     value={candZone}
                     onChange={(e) => setCandZone(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Quelles sont vos motivations pour sécuriser votre quartier ?</label>
+                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Quelles sont vos motivations pour sécuriser votre quartier ?</label>
                   <textarea
                     required
                     rows={3}
                     placeholder="Expliquez brièvement pourquoi vous souhaitez vous engager..."
                     value={candMotivation}
                     onChange={(e) => setCandMotivation(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-500"
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Avez-vous une expérience dans la sécurité civile ou secourisme ?</label>
+                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Avez-vous une expérience dans la sécurité civile ou secourisme ?</label>
                   <textarea
                     rows={2}
                     placeholder="Ex: Secouriste Croix-Rouge, pompier volontaire, syndic de quartier..."
                     value={candExperience}
                     onChange={(e) => setCandExperience(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-500"
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-gray-400 block mb-1">Langues de coordination</label>
+                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Langues de coordination</label>
                   <select
                     value={candLanguage}
                     onChange={(e) => setCandLanguage(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
                   >
                     <option value="Français">Français</option>
                     <option value="Français / Dioula">Français & Dioula</option>
@@ -1104,13 +1348,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setCandidatureStep('pitch')}
-                    className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-850 text-gray-800 dark:text-gray-300 font-bold"
+                    className="flex-1 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold min-h-[44px]"
                   >
                     Retour
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-xl bg-[#C6A15B] text-black font-extrabold shadow"
+                    className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black shadow min-h-[44px]"
                   >
                     Soumettre
                   </button>
@@ -1120,9 +1364,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : (
             
             // GENERAL PITCH / DEVENIR SENTINELLE
-            <div className="p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/25 shadow-xl space-y-4 text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/25 shadow-xl space-y-4 text-xs">
               
-              <div className="flex items-center gap-2.5 text-[#C6A15B]">
+              <div className="flex items-center gap-2.5 text-[#D4AF37]">
                 <ShieldAlert className="w-5 h-5" />
                 <h3 className="text-xs font-black uppercase tracking-wider font-serif text-gray-950 dark:text-white">
                   Devenez Sentinelle Officielle
@@ -1130,23 +1374,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <p className="text-gray-600 dark:text-gray-300 leading-relaxed text-[11px]">
-                Rejoignez le réseau d'élite d'AfriSOS. En tant que Sentinelle accréditée, vous devenez le garant de la vigilance et de la coordination de crise au sein de votre quartier (<span className="text-[#C6A15B] font-bold">{user.district}</span>).
+                Rejoignez le réseau d'élite d'AfriSOS. En tant que Sentinelle accréditée, vous devenez le garant de la vigilance et de la coordination de crise au sein de votre quartier (<span className="text-[#D4AF37] font-bold">{user.district}</span>).
               </p>
 
-              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 space-y-2 text-[11px]">
-                <span className="font-black text-[#C6A15B] uppercase tracking-wider block text-[10px]">Privilèges exclusifs :</span>
+              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-2 text-[11px]">
+                <span className="font-black text-[#D4AF37] uppercase tracking-wider block text-[10px]">Privilèges exclusifs :</span>
                 <ul className="space-y-1.5 text-gray-600 dark:text-gray-300 list-disc list-inside">
                   <li>Signalements prioritaires certifiés au Founder Center</li>
-                  <li>Insigne officiel sur la carte d'Abidjan</li>
+                  <li>Insigne officiel sur la carte territoriale</li>
                   <li>Accès complet au Hub de crise et décrets</li>
                   <li>Priorité pour les formations de protection civile</li>
                 </ul>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-150 dark:border-gray-850 space-y-1 text-[11px]">
-                <span className="font-black text-[#C6A15B] uppercase tracking-wider block text-[10px]">Critères d'admissibilité :</span>
+              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-1 text-[11px]">
+                <span className="font-black text-[#D4AF37] uppercase tracking-wider block text-[10px]">Critères d'admissibilité :</span>
                 <ul className="space-y-1 text-gray-500 dark:text-gray-400 list-disc list-inside">
-                  <li>Score de confiance &gt; 80% (Actuel : {user.trustScore}%)</li>
+                  <li>Score de confiance &gt; 80% (Actuel : {user.trustScore || 50}%)</li>
                   <li>Être localisable dans la zone d'intervention</li>
                   <li>Une contribution utile enregistrée</li>
                 </ul>
@@ -1155,7 +1399,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={() => setCandidatureStep('form')}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#C6A15B] to-[#D8BC7A] text-black font-black text-xs shadow-lg hover:brightness-105 active:scale-98 transition-all"
+                className="w-full py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-lg active:scale-98 transition-all min-h-[44px]"
               >
                 Postuler & Commencer ma Candidature
               </button>
@@ -1168,16 +1412,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Modal Add Favorite */}
       {showAddFavModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-[#FFFFFF] dark:bg-[#121212] border border-gray-300 dark:border-[#C6A15B]/50 rounded-3xl p-5 space-y-4 text-gray-900 dark:text-white">
+          <div className="w-full max-w-sm bg-white dark:bg-[#121212] border border-gray-300 dark:border-[#D4AF37]/50 rounded-3xl p-5 space-y-4 text-gray-900 dark:text-white">
             <h2 className="text-sm font-black font-serif uppercase tracking-wider text-center">Ajouter un Lieu Favori</h2>
 
             <form onSubmit={handleAddFavorite} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Type de lieu</label>
+                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Type de lieu</label>
                 <select
                   value={favLabel}
                   onChange={(e) => setFavLabel(e.target.value as any)}
-                  className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-bold"
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-bold outline-none"
                 >
                   <option value="Maison">🏠 Maison</option>
                   <option value="Travail">💼 Travail</option>
@@ -1188,25 +1432,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Nom personnalisé (Optionnel)</label>
+                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Nom personnalisé (Optionnel)</label>
                 <input
                   type="text"
                   placeholder="Ex: Bureau Plateau"
                   value={favCustomName}
                   onChange={(e) => setFavCustomName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400 outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] text-gray-400 block mb-1">Adresse ou Quartier *</label>
+                <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Adresse ou Quartier *</label>
                 <input
                   type="text"
                   required
                   placeholder="Ex: Boulevard Latrille, Cocody"
                   value={favAddress}
                   onChange={(e) => setFavAddress(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400 outline-none"
                 />
               </div>
 
@@ -1214,13 +1458,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddFavModal(false)}
-                  className="flex-1 py-3 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold"
+                  className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold min-h-[44px]"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-[#C6A15B] text-black font-extrabold"
+                  className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black min-h-[44px]"
                 >
                   Enregistrer
                 </button>
@@ -1233,23 +1477,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Reset Confirmation Modal */}
       {showResetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-[#FFFFFF] dark:bg-[#121212] border border-red-500/40 rounded-3xl p-5 space-y-4 text-center text-gray-900 dark:text-white">
+          <div className="w-full max-w-sm bg-white dark:bg-[#121212] border border-red-500/40 rounded-3xl p-5 space-y-4 text-center text-gray-900 dark:text-white">
             <AlertTriangle className="w-10 h-10 text-red-500 mx-auto animate-bounce" />
             <h2 className="text-sm font-black font-serif uppercase tracking-wider">Réinitialiser les Données ?</h2>
-            <p className="text-xs text-gray-500 dark:text-gray-300 leading-relaxed">
+            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
               Cette action rétablira l'ensemble des signalements, favoris et décrets de démonstration à leur état initial.
             </p>
 
             <div className="flex gap-2 pt-1">
               <button
                 onClick={() => setShowResetModal(false)}
-                className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-850 dark:text-gray-300 font-bold text-xs"
+                className="flex-1 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold text-xs min-h-[44px]"
               >
                 Annuler
               </button>
               <button
                 onClick={handleResetData}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-black text-xs hover:bg-red-700 transition-colors"
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-black text-xs hover:bg-red-700 transition-colors min-h-[44px]"
               >
                 Réinitialiser Tout
               </button>
@@ -1258,12 +1502,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
       )}
 
-      {/* AfriSOS Brand Identity Footer Card (CARTE AFRICAINE / IDENTITÉ AFRICAINE) */}
-      <div className="p-6 rounded-3xl bg-gradient-to-b from-[#1A1A1A]/5 to-[#121212]/5 dark:from-[#1A1A1A] dark:to-[#121212] border border-gray-200 dark:border-[#C6A15B]/20 shadow-sm flex flex-col items-center text-center space-y-3 relative overflow-hidden">
+      {/* AfriSOS Brand Identity Footer Card */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 shadow-sm flex flex-col items-center text-center space-y-3 relative overflow-hidden">
         
         {/* Subtle Map of Africa decorative background */}
         <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none flex items-center justify-center">
-          <svg viewBox="0 0 100 100" className="w-48 h-48 fill-current text-[#C6A15B]">
+          <svg viewBox="0 0 100 100" className="w-48 h-48 fill-current text-[#D4AF37]">
             <path d="M48,15 C45,15 42,18 41,20 C40,22 39,23 37,25 C35,27 34,28 34,31 C34,34 36,36 37,38 C38,40 37,42 37,44 C37,46 38,48 39,49 C40,50 41,51 41,52 C41,53 40,55 40,56 C40,57 42,59 43,59 C44,59 45,61 46,63 C47,65 48,67 48,69 C48,71 47,73 47,75 C47,77 48,79 49,80 C50,81 52,82 53,81 C54,80 55,78 55,76 C55,74 56,72 57,71 C58,70 60,69 61,67 C62,65 62,63 61,61 C60,59 59,57 59,55 C59,53 60,51 61,50 C62,49 63,48 64,47 C65,46 65,44 64,42 C63,40 62,38 62,36 C62,34 64,33 65,31 C66,29 67,28 66,26 C65,24 62,23 60,22 C58,21 55,19 53,17 C51,15 50,15 48,15 Z" />
           </svg>
         </div>
@@ -1277,7 +1521,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <span>•</span>
           <span>PWA Certified</span>
           <span>•</span>
-          <span className="text-[#C6A15B] font-black">Afrique Unie</span>
+          <span className="text-[#D4AF37] font-black">Afrique Unie</span>
         </div>
       </div>
 

@@ -51,6 +51,7 @@ import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { formatTimeAgo } from '../../utils/storage';
 import { NotificationService } from '../../services/NotificationService';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface TripProtectionViewProps {
   selectedCity: CityPreset;
@@ -392,17 +393,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] overflow-y-auto pb-24 safe-pb animate-in fade-in">
       
       {/* 1. ANDROID-FIRST TOP BAR */}
-      <div className="sticky top-0 z-30 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          {onBack && (
-            <button 
-              onClick={onBack}
-              className="p-2 -ml-1 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] active:scale-95 transition-all"
-              title="Retour"
-            >
-              <ChevronRight className="w-5 h-5 rotate-180" />
-            </button>
-          )}
+      <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          {onBack && <AndroidBackButton onClick={onBack} label="Retour" />}
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720] uppercase">

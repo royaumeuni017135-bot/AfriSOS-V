@@ -30,6 +30,7 @@ import { CopilotService } from '../../services/CopilotService';
 import { LocationService, PositionResult } from '../../services/LocationService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface CopilotViewProps {
   incidents: Incident[];
@@ -386,19 +387,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
       
       {/* 1. FIXED HEADER */}
-      <header className="shrink-0 px-4 py-3 border-b border-[#2A2A2A] light:border-[#E5DFD5] bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md z-20 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={onBack} 
-            className="flex items-center gap-1 text-xs text-[#D4AF37] hover:text-[#F3C649] font-bold py-1.5 px-2.5 rounded-xl hover:bg-[#D4AF37]/10 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Retour</span>
-          </button>
+      <header className="shrink-0 px-4 py-3 border-b border-[#2A2A2A] light:border-[#E5DFD5] bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md z-20 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <AndroidBackButton onClick={onBack} label="Retour" />
 
           <div className="flex items-center gap-2.5">
-            <div className="relative p-2 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.15)]">
-              <Bot className="w-5 h-5" />
+            <div className="relative p-2 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] shadow-sm">
+              <Bot className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             </div>
 
@@ -407,14 +402,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 <h1 className="text-sm font-extrabold font-serif tracking-tight text-white light:text-[#171513]">
                   AfriSOS Copilot
                 </h1>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
                   2.0 IA
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 light:text-gray-600 flex items-center gap-1.5">
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5">
                 <span>Intelligence Territoriale</span>
                 <span>•</span>
-                <span className="font-semibold text-gray-300 light:text-gray-800">{selectedCity.name}</span>
+                <span className="font-semibold text-gray-300 light:text-[#171513]">{selectedCity.name}</span>
               </p>
             </div>
           </div>

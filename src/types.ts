@@ -212,6 +212,9 @@ export interface SOSAlertData {
 export interface SentinelleUser {
   id: string;
   name: string;
+  firstName?: string;
+  pseudo?: string;
+  bio?: string;
   email?: string;
   avatar: string;
   city: string;
