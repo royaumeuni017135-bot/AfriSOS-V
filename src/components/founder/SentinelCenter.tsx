@@ -642,11 +642,12 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                     <option value="Abidjan - Cocody">Abidjan - Cocody</option>
                     <option value="Abidjan - Plateau">Abidjan - Plateau</option>
                     <option value="Abidjan - Yopougon">Abidjan - Yopougon</option>
-                    <option value="Dakar - Plateau">Dakar - Plateau</option>
-                    <option value="Dakar - Médina">Dakar - Médina</option>
-                    <option value="Cotonou - Littoral">Cotonou - Littoral</option>
-                    <option value="Lomé - Ville">Lomé - Ville</option>
-                    <option value="Douala - Akwa">Douala - Akwa</option>
+                    <option value="Abidjan - Abobo">Abidjan - Abobo</option>
+                    <option value="Abidjan - Marcory">Abidjan - Marcory</option>
+                    <option value="Abidjan - Treichville">Abidjan - Treichville</option>
+                    <option value="Abidjan - Koumassi">Abidjan - Koumassi</option>
+                    <option value="Abidjan - Port-Bouët">Abidjan - Port-Bouët</option>
+                    <option value="Abidjan - Bingerville">Abidjan - Bingerville</option>
                   </select>
                 </div>
 

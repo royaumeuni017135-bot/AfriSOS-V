@@ -4,17 +4,27 @@ import { useAuth } from '../context/AuthContext';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
 
 export const OnboardingScreen: React.FC = () => {
-  const { showOnboarding, signInWithGoogle, continueAsGuest, authError } = useAuth();
-  const [isSigningIn, setIsSigningIn] = useState(false);
+  const { showOnboarding, signInWithGoogle, signInWithApple, continueAsGuest, authError } = useAuth();
+  const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+  const [isSigningInApple, setIsSigningInApple] = useState(false);
 
   if (!showOnboarding) return null;
 
   const handleGoogleSignIn = async () => {
-    setIsSigningIn(true);
+    setIsSigningInGoogle(true);
     try {
       await signInWithGoogle();
     } finally {
-      setIsSigningIn(false);
+      setIsSigningInGoogle(false);
+    }
+  };
+
+  const handleAppleSignIn = async () => {
+    setIsSigningInApple(true);
+    try {
+      await signInWithApple();
+    } finally {
+      setIsSigningInApple(false);
     }
   };
 
@@ -69,10 +79,10 @@ export const OnboardingScreen: React.FC = () => {
           {/* Primary: Google Sign-In */}
           <button
             onClick={handleGoogleSignIn}
-            disabled={isSigningIn}
+            disabled={isSigningInGoogle}
             className="w-full py-3.5 px-4 rounded-2xl bg-white text-gray-900 font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-100 active:scale-98 transition-all disabled:opacity-60"
           >
-            {isSigningIn ? (
+            {isSigningInGoogle ? (
               <span className="flex items-center gap-2">
                 <span className="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin" />
                 Connexion Google...
@@ -98,6 +108,27 @@ export const OnboardingScreen: React.FC = () => {
                   />
                 </svg>
                 <span>Continuer avec Google</span>
+              </>
+            )}
+          </button>
+
+          {/* Apple Sign-In Button */}
+          <button
+            onClick={handleAppleSignIn}
+            disabled={isSigningInApple}
+            className="w-full py-3.5 px-4 rounded-2xl bg-black text-white border border-gray-700 font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-900 active:scale-98 transition-all disabled:opacity-60"
+          >
+            {isSigningInApple ? (
+              <span className="flex items-center gap-2">
+                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Connexion Apple...
+              </span>
+            ) : (
+              <>
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
+                </svg>
+                <span>Continuer avec Apple</span>
               </>
             )}
           </button>

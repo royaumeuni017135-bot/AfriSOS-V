@@ -71,6 +71,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Input states
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [newCircleName, setNewCircleName] = useState('');
+  const [newCircleDesc, setNewCircleDesc] = useState('');
   const [creating, setCreating] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
@@ -131,16 +132,22 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCircleName.trim()) return;
+    const cleanName = newCircleName.trim();
+    const cleanDesc = newCircleDesc.trim();
+    if (!cleanName || cleanName.length < 2) {
+      setPanelErrorMessage('Le nom de famille doit contenir au moins 2 caractères.');
+      return;
+    }
     setCreating(true);
     setPanelErrorMessage(null);
     try {
-      await createCircle(newCircleName.trim());
+      const newCircle = await createCircle(cleanName, cleanDesc);
       setNewCircleName('');
-      setSuccessMessage('Votre cercle familial a été créé avec succès !');
-      setTimeout(() => setSuccessMessage(null), 4000);
+      setNewCircleDesc('');
+      setSuccessMessage(`Votre cercle familial "${newCircle.name}" a été créé avec succès !`);
+      setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
-      setPanelErrorMessage(err.message || 'Erreur lors de la création');
+      setPanelErrorMessage(err.message || 'Erreur lors de la création de la famille');
     } finally {
       setCreating(false);
     }
@@ -502,11 +509,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             )}
 
             {/* Create Circle Form */}
-            <div className="p-5 rounded-3xl bg-[#0F0F12] border border-gray-900 space-y-4">
-              <h3 className="text-xs font-black uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <PlusCircle className="w-4 h-4 text-amber-500" />
-                Créer un nouveau cercle
-              </h3>
+            <div className="p-5 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-gray-900 light:border-[#E5E0D5] shadow-lg space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5 font-mono">
+                  <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Créer une famille</span>
+                </h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">
+                  Gratuit V1
+                </span>
+              </div>
 
               {panelErrorMessage && (
                 <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/20 text-red-400 text-xs">
@@ -514,26 +526,49 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
               )}
 
-              <form onSubmit={handleCreate} className="space-y-3">
+              <form onSubmit={handleCreate} className="space-y-3.5">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nom du Cercle Familial</label>
+                  <label className="text-[10px] uppercase font-bold text-gray-400 light:text-[#6B6661] block mb-1">
+                    Nom de la famille <span className="text-red-400">*</span>
+                  </label>
                   <input
                     type="text"
                     value={newCircleName}
                     onChange={(e) => setNewCircleName(e.target.value)}
                     placeholder="ex: Famille Kouassi"
                     required
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white placeholder-gray-600 text-xs focus:outline-none focus:border-[#D4AF37]"
+                    maxLength={50}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37]"
                   />
+                  <span className="text-[9px] text-gray-500 block mt-1">2 à 50 caractères max.</span>
+                </div>
+
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-gray-400 light:text-[#6B6661] block mb-1">
+                    Description / Note familiale (Facultatif)
+                  </label>
+                  <textarea
+                    value={newCircleDesc}
+                    onChange={(e) => setNewCircleDesc(e.target.value)}
+                    placeholder="ex: Cercle familial sécurisé - Cocody Riviera 3"
+                    rows={2}
+                    maxLength={200}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37] resize-none"
+                  />
+                </div>
+
+                <div className="p-3 rounded-2xl bg-[#141418] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[11px] text-gray-300 light:text-[#171513]">
+                  <span className="font-medium text-gray-400">Responsable du cercle :</span>
+                  <span className="font-bold text-[#D4AF37] font-mono">{currentUser.name}</span>
                 </div>
 
                 <button
                   type="submit"
-                  disabled={creating}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
+                  disabled={creating || !newCircleName.trim()}
+                  className="w-full py-3 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer"
                 >
                   <Users className="w-4 h-4" />
-                  <span>{creating ? 'Création...' : 'Créer mon cercle familial'}</span>
+                  <span>{creating ? 'Création de la famille...' : 'Créer la famille'}</span>
                 </button>
               </form>
             </div>
@@ -546,18 +581,39 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           <div className="space-y-4">
             
             {/* 1. MON CERCLE OVERVIEW CARD */}
-            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#121215] via-[#0E0E10] to-[#070708] border border-gray-800 shadow-xl space-y-3.5">
+            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#121215] via-[#0E0E10] to-[#070708] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] shadow-xl space-y-3.5">
               
               {/* Header Status Bar */}
-              <div className="flex items-center justify-between pb-2 border-b border-gray-900">
+              <div className="flex items-center justify-between pb-2 border-b border-gray-900 light:border-[#E5E0D5]">
                 <div className="flex items-center gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-black text-white uppercase tracking-wider">{circle.name}</span>
+                  <span className="text-sm font-black text-white light:text-[#171513] uppercase tracking-wider">{circle.name}</span>
                 </div>
-                <span className="text-[9px] font-mono text-gray-400 bg-white/5 border border-white/5 px-2 py-0.5 rounded-full">
-                  Id : {circle.id}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 border border-[#D4AF37]/30 px-2.5 py-0.5 rounded-full font-bold">
+                    {circle.code || circle.id}
+                  </span>
+                </div>
               </div>
+
+              {/* Description & Responsable info bar */}
+              <div className="px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661]">
+                <div>
+                  <span className="text-gray-500 font-medium">Responsable : </span>
+                  <span className="text-white light:text-[#171513] font-bold">
+                    {circle.members.find(m => m.role === 'OWNER')?.name || currentUser.name}
+                  </span>
+                </div>
+                <div className="font-mono text-[9px] text-gray-500">
+                  Créé le {new Date(circle.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </div>
+              </div>
+
+              {circle.description && (
+                <p className="text-xs text-gray-300 light:text-[#4A4642] px-1 italic">
+                  "{circle.description}"
+                </p>
+              )}
 
               {/* General Safety Status Widget */}
               <div className={`p-3 rounded-2xl flex items-center justify-between gap-3 ${

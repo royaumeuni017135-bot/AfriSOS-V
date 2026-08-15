@@ -437,22 +437,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* 7. SECTION 6: SUPER FOUNDER ACCESS (if authorized) */}
       {isSuperFounder && onOpenFounderDashboard && (
-        <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1C160B] to-[#0A0A0A] border border-[#D4AF37]/60 shadow-md flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-[#D4AF37] text-black font-bold">
+        <div className="p-4 rounded-3xl bg-gradient-to-r from-[#21170A] via-[#16130B] to-[#0D121B] border-2 border-[#D4AF37]/70 shadow-[0_0_20px_rgba(212,175,55,0.2)] flex items-center justify-between gap-3 relative overflow-hidden">
+          <div className="flex items-center gap-3 relative z-10">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#D4AF37] to-[#997819] text-black font-black flex items-center justify-center shadow-lg shrink-0">
               <Crown className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider">Le Trône du Fondateur</h4>
-              <p className="text-[10px] text-gray-300 font-mono">Dashboard de Contrôle Suprême</p>
+              <div className="flex items-center gap-1.5">
+                <h4 className="text-xs font-black font-serif text-[#D4AF37] uppercase tracking-wide">THE THRONE</h4>
+                <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
+                  SOUVERAIN
+                </span>
+              </div>
+              <p className="text-[10px] text-gray-300 font-mono">Centre de Commandement AfriSOS</p>
             </div>
           </div>
 
           <button
             onClick={onOpenFounderDashboard}
-            className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md shrink-0"
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md shrink-0 flex items-center gap-1.5"
           >
-            Ouvrir
+            <Crown className="w-3.5 h-3.5" />
+            <span>Accéder au Trône</span>
           </button>
         </div>
       )}

@@ -1,0 +1,199 @@
+import React, { useState } from 'react';
+import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X } from 'lucide-react';
+import { FOUNDER_MODULES } from './founderModules';
+import { FounderTab } from './founderTypes';
+
+interface FounderModulesProps {
+  activeTab: FounderTab;
+  setActiveTab: (tab: FounderTab) => void;
+  criticalIncidentsCount: number;
+  pendingModerationCount: number;
+  pendingSentinelsCount: number;
+}
+
+export const FounderModulesNav: React.FC<FounderModulesProps> = ({
+  activeTab,
+  setActiveTab,
+  criticalIncidentsCount,
+  pendingModerationCount,
+  pendingSentinelsCount
+}) => {
+  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+
+  const getBadgeCount = (key?: 'critical' | 'moderation' | 'sentinels'): number => {
+    if (key === 'critical') return criticalIncidentsCount;
+    if (key === 'moderation') return pendingModerationCount;
+    if (key === 'sentinels') return pendingSentinelsCount;
+    return 0;
+  };
+
+  return (
+    <>
+      {/* MOBILE & DESKTOP CATEGORIZED HORIZONTAL MODULE NAVIGATION BAR */}
+      <div className="w-full bg-[#080B12] light:bg-[#FFFFFF] border-b border-gray-800 light:border-[#E5E0D5] px-2 sm:px-3 py-2 shrink-0 overflow-x-auto scrollbar-none flex items-center gap-1.5 sm:gap-2">
+        {FOUNDER_MODULES.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          const badgeCount = getBadgeCount(tab.badgeKey);
+
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`py-1.5 px-2.5 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative ${
+                isActive 
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
+                  : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black hover:bg-gray-800/60 light:hover:bg-[#FAF7F0]'
+              }`}
+            >
+              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : 'text-[#D4AF37]'}`} />
+              <span>{tab.label}</span>
+              {Boolean(badgeCount > 0) && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono ${
+                  isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white'
+                }`}>
+                  {badgeCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080B12]/95 backdrop-blur-lg border-t border-[#D4AF37]/30 px-2 py-2 flex items-center justify-around shadow-[0_-5px_20px_rgba(0,0,0,0.8)]">
+        
+        {/* 1. Vue (Overview) */}
+        <button
+          onClick={() => {
+            setActiveTab('overview');
+            setIsPlusMenuOpen(false);
+          }}
+          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
+            activeTab === 'overview' && !isPlusMenuOpen
+              ? 'text-[#D4AF37] font-extrabold scale-105'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Crown className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Vue</span>
+        </button>
+
+        {/* 2. Incidents */}
+        <button
+          onClick={() => {
+            setActiveTab('emergency');
+            setIsPlusMenuOpen(false);
+          }}
+          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
+            activeTab === 'emergency' && !isPlusMenuOpen
+              ? 'text-[#D4AF37] font-extrabold scale-105'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <AlertOctagon className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Incidents</span>
+        </button>
+
+        {/* 3. Sentinelles */}
+        <button
+          onClick={() => {
+            setActiveTab('sentinels');
+            setIsPlusMenuOpen(false);
+          }}
+          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
+            activeTab === 'sentinels' && !isPlusMenuOpen
+              ? 'text-[#D4AF37] font-extrabold scale-105'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
+          }`}
+        >
+          <ShieldCheck className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Sentinelles</span>
+        </button>
+
+        {/* 4. Support */}
+        <button
+          onClick={() => {
+            setActiveTab('support');
+            setIsPlusMenuOpen(false);
+          }}
+          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
+            activeTab === 'support' && !isPlusMenuOpen
+              ? 'text-[#D4AF37] font-extrabold scale-105'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
+          }`}
+        >
+          <MessageSquare className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Support</span>
+        </button>
+
+        {/* 5. Plus */}
+        <button
+          onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
+          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
+            isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
+              ? 'text-[#D4AF37] font-extrabold scale-105'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
+          }`}
+        >
+          <MoreHorizontal className="w-5 h-5" />
+          <span className="text-[10px] font-mono">Plus</span>
+        </button>
+
+      </div>
+
+      {/* MOBILE "PLUS" BOTTOM SHEET DRAWER MODAL */}
+      {isPlusMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end animate-in fade-in">
+          <div 
+            onClick={() => setIsPlusMenuOpen(false)} 
+            className="flex-1" 
+          />
+          
+          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Crown className="w-5 h-5 text-[#D4AF37]" />
+                <h3 className="text-sm font-black font-serif text-white light:text-[#171513] uppercase">
+                  THE THRONE — Modules Complémentaires
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsPlusMenuOpen(false)}
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-400 light:text-[#171513] hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {FOUNDER_MODULES.filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id)).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setIsPlusMenuOpen(false);
+                    }}
+                    className={`p-3 rounded-2xl border text-left space-y-1 transition-all ${
+                      activeTab === item.id 
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]' 
+                        : 'bg-gray-900/80 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <Icon className="w-4 h-4 text-[#D4AF37]" />
+                      <span className="font-extrabold text-xs">{item.label}</span>
+                    </div>
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block font-mono">{item.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

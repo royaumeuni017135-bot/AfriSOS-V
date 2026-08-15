@@ -77,7 +77,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenWallet, 
   onOpenFamily 
 }) => {
-  const { isGuest, isAuthenticated, signInWithGoogle, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
+  const { isGuest, isAuthenticated, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
@@ -592,6 +592,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
+          {/* 4. Protected Fields (Read-only sovereign metrics) */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-amber-500/5 dark:bg-[#15120A] border border-amber-500/20 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold text-amber-700 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Champs Protégés (Sécurité Souveraine)</span>
+              </h3>
+              <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono flex items-center gap-1">
+                <Lock className="w-3 h-3" /> Verrouillé
+              </span>
+            </div>
+            <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-relaxed">
+              Le rôle, le score de confiance et les privilèges administrateur / fondateur ne peuvent pas être modifiés manuellement pour garantir l'intégrité de la plateforme.
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+              <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
+                <span className="text-[10px] text-gray-400 block">Rôle / Titre</span>
+                <span className="font-bold text-gray-800 dark:text-gray-200">{user.badgeTitle || 'Membre AfriSOS'}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
+                <span className="text-[10px] text-gray-400 block">Score de Confiance</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{user.trustScore ?? 50} / 100</span>
+              </div>
+            </div>
+          </div>
+
           {/* Action Buttons */}
           <div className="flex gap-3 pt-2">
             <button
@@ -723,20 +749,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {isGuest ? (
           <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#121212] border border-[#D4AF37]/25 space-y-3">
             <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
-              Connectez-vous avec votre compte Google pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
+              Connectez-vous avec votre compte Google ou Apple pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
             </p>
-            <button
-              onClick={signInWithGoogle}
-              className="w-full py-3 px-4 rounded-xl bg-white hover:bg-gray-50 text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-gray-200"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-              </svg>
-              <span>Se connecter avec Google</span>
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={signInWithGoogle}
+                className="w-full py-3 px-4 rounded-xl bg-white hover:bg-gray-50 text-gray-900 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-gray-200"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                </svg>
+                <span>Se connecter avec Google</span>
+              </button>
+
+              <button
+                onClick={signInWithApple}
+                className="w-full py-3 px-4 rounded-xl bg-black hover:bg-gray-900 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-gray-800"
+              >
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
+                </svg>
+                <span>Se connecter avec Apple</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 space-y-2">
@@ -778,89 +816,84 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       </div>
 
-      {/* 2. SERVICES IMPORTANTS & 3 HORIZONTAL CARDS */}
-      <div className="space-y-3">
-        
-        {/* Compact 3-Card Row: Wallet, Abonnement, Espace Pro */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-          {/* 1. Wallet Card */}
-          <button
-            onClick={() => onOpenWallet && onOpenWallet()}
-            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
-          >
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
-              <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
-            </div>
-            <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Wallet</span>
-              <span className="block text-xs font-black font-mono text-gray-900 dark:text-white mt-0.5 truncate">
-                {walletObj.balance.toLocaleString('fr-FR')}
-              </span>
-              <span className="block text-[9px] text-[#D4AF37] font-bold">FCFA</span>
-            </div>
-          </button>
-
-          {/* 2. Abonnement Card */}
-          <button
-            onClick={() => setShowSubModal(true)}
-            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
-          >
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
-              <Crown className="w-4 h-4 text-[#D4AF37]" />
-            </div>
-            <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Abonnement</span>
-              <span className="block text-xs font-bold text-gray-900 dark:text-white mt-0.5 truncate">
-                {BUSINESS_PLANS[currentPlan.planId]?.name || 'Standard'}
-              </span>
-              <span className="block text-[9px] text-gray-400 dark:text-gray-500 truncate">Gérer</span>
-            </div>
-          </button>
-
-          {/* 3. Espace Pro Card */}
-          <button
-            onClick={() => {
-              if (onOpenProDashboard) onOpenProDashboard();
-            }}
-            className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/50 transition-all flex flex-col items-center justify-between text-center h-28 shadow-sm hover:shadow-md min-h-[44px]"
-          >
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 text-[#D4AF37]">
-              <Building2 className="w-4 h-4 text-[#D4AF37]" />
-            </div>
-            <div className="w-full min-w-0">
-              <span className="block text-[10px] font-black uppercase text-gray-500 dark:text-gray-400 tracking-wider truncate">Espace Pro</span>
-              <span className="block text-xs font-bold text-gray-900 dark:text-white mt-0.5 truncate">
-                Entreprise
-              </span>
-              <span className="block text-[9px] text-gray-400 dark:text-gray-500 truncate">Gérer</span>
-            </div>
-          </button>
+      {/* 2. SÉCURITÉ DU COMPTE : INFORMATIONS PUBLIQUES VS PRIVÉES */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-850 pb-3">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#D4AF37]" />
+            <h2 className="text-xs font-black uppercase text-gray-900 dark:text-white tracking-wider font-serif">
+              Sécurité & Confidentialité Du Compte
+            </h2>
+          </div>
+          <span className="text-[10px] font-mono text-emerald-500 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+            PROTECTION ACTIVES
+          </span>
         </div>
 
-        {/* 4. AfriSOS Family Card */}
-        <div 
-          onClick={() => {
-            if (onOpenFamily) onOpenFamily();
-          }}
-          className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group min-h-[44px]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/20 text-[#D4AF37] group-hover:scale-105 transition-transform">
-              <Users className="w-5 h-5 text-[#D4AF37]" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          
+          {/* Public Info Box */}
+          <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase flex items-center gap-1">
+                <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>INFORMATIONS PUBLIQUES</span>
+              </span>
+              <span className="text-[9px] text-gray-400 font-mono">Visibles par la communauté</span>
             </div>
-            <div className="text-left">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xs font-black uppercase text-gray-900 dark:text-white tracking-wider font-serif">AfriSOS Family</h2>
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25">
-                  Cercle Sécurisé
-                </span>
+
+            <div className="space-y-1.5 pt-1 text-[11px]">
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400">Pseudonyme :</span>
+                <span className="font-mono font-bold text-gray-900 dark:text-white">@{user.pseudo || 'citoyen'}</span>
               </div>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">Gérer mon cercle de confiance, membres & alertes de sécurité</p>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400">Territoire :</span>
+                <span className="font-bold text-gray-900 dark:text-white">{user.district || 'Abidjan'}, {user.city || 'Côte d\'Ivoire'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400">Statut Réseau :</span>
+                <span className="font-bold text-emerald-500">{user.sentinelStatus === 'APPROVED' ? 'Sentinelle Officielle' : 'Citoyen Vigile'}</span>
+              </div>
             </div>
           </div>
-          <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
-        </div>
 
+          {/* Private Info Box */}
+          <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono font-bold text-emerald-500 uppercase flex items-center gap-1">
+                <Lock className="w-3.5 h-3.5 text-emerald-500" />
+                <span>INFORMATIONS PRIVÉES</span>
+              </span>
+              <span className="text-[9px] text-emerald-500/80 font-mono">Strictement confidentiel</span>
+            </div>
+
+            <div className="space-y-1.5 pt-1 text-[11px]">
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                  <Mail className="w-3 h-3 text-gray-400" />
+                  <span>Email :</span>
+                </span>
+                <span className="font-mono text-gray-900 dark:text-white truncate max-w-[150px]">{user.email || 'Protéger (Google Auth)'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                  <Phone className="w-3 h-3 text-gray-400" />
+                  <span>Téléphone :</span>
+                </span>
+                <span className="font-mono text-gray-900 dark:text-white">{user.phone || 'Non renseigné'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                  <UserCheck className="w-3 h-3 text-emerald-500" />
+                  <span>Vérification :</span>
+                </span>
+                <span className="font-bold text-emerald-500">Compte Sécurisé</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
       </div>
 
       {/* 3. Navigation Tabs */}
@@ -981,13 +1014,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span>Se déconnecter (Mode Invité)</span>
               </button>
             ) : (
-              <button
-                onClick={signInWithGoogle}
-                className="w-full py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-50 border border-gray-200 transition-all min-h-[44px]"
-              >
-                <LogIn className="w-4 h-4 text-gray-900" />
-                <span>Se connecter avec Google</span>
-              </button>
+              <div className="space-y-2">
+                <button
+                  onClick={signInWithGoogle}
+                  className="w-full py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-50 border border-gray-200 transition-all min-h-[44px]"
+                >
+                  <LogIn className="w-4 h-4 text-gray-900" />
+                  <span>Se connecter avec Google</span>
+                </button>
+                <button
+                  onClick={signInWithApple}
+                  className="w-full py-3 px-4 rounded-2xl bg-black text-white font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-900 border border-gray-800 transition-all min-h-[44px]"
+                >
+                  <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
+                  </svg>
+                  <span>Se connecter avec Apple</span>
+                </button>
+              </div>
             )}
 
             <button

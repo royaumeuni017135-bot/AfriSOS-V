@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
 import { FamilyService } from '../services/FamilyService';
+import { FamilyRepository } from '../repositories/FamilyRepository';
 
 export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string } | null) {
   const [circle, setCircle] = useState<FamilyCircle | null>(null);
@@ -15,13 +16,21 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const cached = FamilyRepository.getLocalCircleForUser(userId);
+    if (cached) {
+      setCircle(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await FamilyService.getUserCircle(userId);
       setCircle(data);
     } catch (e: any) {
-      setError(e.message || 'Erreur lors du chargement du cercle familial');
+      if (!cached) {
+        setError(e.message || 'Erreur lors du chargement du cercle familial');
+      }
     } finally {
       setLoading(false);
     }
@@ -31,11 +40,11 @@ export function useFamilyCircle(currentUser: { uid?: string; id?: string; name: 
     loadCircle();
   }, [loadCircle]);
 
-  const createCircle = async (name: string) => {
+  const createCircle = async (name: string, description: string = '') => {
     if (!userId) throw new Error('Utilisateur non connecté');
     try {
       setError(null);
-      const newCircle = await FamilyService.createCircle(userId, name, {
+      const newCircle = await FamilyService.createCircle(userId, name, description, {
         name: currentUser.name,
         email: currentUser.email,
         phone: currentUser.phone

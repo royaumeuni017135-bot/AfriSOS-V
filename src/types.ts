@@ -1017,8 +1017,10 @@ export interface FamilyInvitation {
 
 export interface FamilyCircle {
   id: string;
+  code?: string;
   ownerId: string;
   name: string;
+  description?: string;
   plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
   createdAt: string;
   updatedAt: string;

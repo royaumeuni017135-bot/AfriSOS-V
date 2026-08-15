@@ -1,0 +1,47 @@
+import { Incident } from '../../types';
+
+export type FounderTab = 
+  | 'overview' 
+  | 'emergency' 
+  | 'sentinels' 
+  | 'users' 
+  | 'administrators'
+  | 'moderation' 
+  | 'intelligence' 
+  | 'map' 
+  | 'business' 
+  | 'system' 
+  | 'alerts' 
+  | 'broadcast'
+  | 'finance'
+  | 'mobility'
+  | 'support';
+
+export interface AuditLog {
+  id: string;
+  timestamp: string;
+  action: string;
+  category: 'moderation' | 'broadcast' | 'system' | 'security';
+}
+
+export interface SentinelItem {
+  id: string;
+  name: string;
+  city: string;
+  points: number;
+  rank: string;
+  badgeGranted: boolean;
+  status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+}
+
+export type CityVigilanceStatus = 'normal' | 'vigilance' | 'crise';
+
+export type CityStatusMap = Record<string, CityVigilanceStatus>;
+
+export interface ModuleConfig {
+  id: FounderTab;
+  label: string;
+  iconName: string;
+  description: string;
+  badgeKey?: 'criticalIncidents' | 'pendingModeration' | 'pendingSentinels';
+}

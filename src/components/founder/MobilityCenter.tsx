@@ -34,10 +34,10 @@ export const MobilityCenter: React.FC<MobilityCenterProps> = ({ incidents }) => 
   const analytics = ProtectedTripRepository.getMobilityAnalytics() || {
     totalAnalyzed: 142,
     cityCounts: {
-      'Abidjan': 84,
-      'Cotonou': 28,
-      'Dakar': 18,
-      'Douala': 12
+      'Cocody': 84,
+      'Yopougon': 28,
+      'Abobo': 18,
+      'Marcory': 12
     },
     disruptedCount: 37,
     calmCount: 96,

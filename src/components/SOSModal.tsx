@@ -107,15 +107,11 @@ export const SOSModal: React.FC<SOSModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Emergency phone numbers mapping per country
+  // Emergency phone numbers mapping per country / city (Côte d'Ivoire)
   const emergencyNumbers = {
-    Abidjan: { ambulance: '185', police: '111 / 170', fire: '180' },
-    Dakar: { ambulance: '15', police: '17', fire: '18' },
-    Douala: { ambulance: '119', police: '117', fire: '118' },
-    Kinshasa: { ambulance: '112', police: '112', fire: '118' },
-    Yaoundé: { ambulance: '119', police: '117', fire: '118' },
-    Lagos: { ambulance: '112', police: '112', fire: '767' }
-  }[selectedCity.name] || { ambulance: '112', police: '112', fire: '112' };
+    Abidjan: { ambulance: '185', police: '170 / 111', fire: '180' },
+    Yamoussoukro: { ambulance: '185', police: '170', fire: '180' }
+  }[selectedCity.name] || { ambulance: '185', police: '170 / 111', fire: '180' };
 
   // Generate structured SOS message string
   const user = UserRepository.get();

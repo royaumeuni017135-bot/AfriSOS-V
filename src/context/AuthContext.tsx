@@ -6,7 +6,7 @@ import {
   User as FirebaseUser 
 } from 'firebase/auth';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { auth, db, googleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
+import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
 
@@ -37,6 +37,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isGuest: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   continueAsGuest: () => void;
   signOutUser: () => Promise<void>;
   showAuthModal: boolean;
@@ -276,6 +277,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       setAuthError(err.message || 'Impossible de se connecter avec Google pour le moment.');
+      return;
+    }
+  };
+
+  const signInWithApple = async () => {
+    setAuthError(null);
+    if (!isFirebaseConfigured || !auth) {
+      console.log('[Auth] Firebase config not set yet. Logging in with demo Apple user.');
+      const mockMember: SentinelleUser = {
+        id: `apple_${Date.now()}`,
+        name: 'Membre Apple',
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+        city: 'Abidjan',
+        district: 'Plateau',
+        level: 'Nouveau',
+        badgeTitle: 'Membre AfriSOS',
+        points: 0,
+        trustScore: 50,
+        totalReports: 0,
+        totalConfirmations: 0,
+        usefulIncidentsCount: 0,
+        isOfficialNeighborhoodSentinelle: false,
+        badges: [
+          {
+            id: 'welcome_apple',
+            name: 'Bienvenue AfriSOS Apple',
+            description: 'Compte Apple vérifié et sécurisé',
+            icon: '🍏',
+            unlocked: true,
+            unlockedAt: new Date().toLocaleDateString('fr-FR'),
+            category: 'special'
+          }
+        ]
+      };
+      UserRepository.save(mockMember);
+      setUser(mockMember);
+      setIsGuest(false);
+      setShowOnboarding(false);
+      setShowAuthModal(false);
+      localStorage.setItem(AUTH_MODE_KEY, 'apple');
+      return;
+    }
+
+    try {
+      if (auth) {
+        let res;
+        try {
+          res = await signInWithPopup(auth, appleProvider);
+        } catch (popupErr: any) {
+          const msg = (popupErr?.message || '').toLowerCase();
+          if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
+            const { setPersistence, browserSessionPersistence } = await import('firebase/auth');
+            await setPersistence(auth, browserSessionPersistence).catch(() => {});
+            res = await signInWithPopup(auth, appleProvider);
+          } else {
+            throw popupErr;
+          }
+        }
+
+        if (res && res.user) {
+          setFirebaseUser(res.user);
+          const memberProfile = createOrLoadMemberProfile(res.user);
+          setUser(memberProfile);
+          setIsGuest(false);
+          setShowOnboarding(false);
+          setShowAuthModal(false);
+          localStorage.setItem(AUTH_MODE_KEY, 'apple');
+        }
+        return;
+      }
+    } catch (err: any) {
+      console.error('[Auth] Apple sign in error:', err);
+      if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      setAuthError(err.message || 'Impossible de se connecter avec Apple (vérifiez que le fournisseur Apple est activé dans Firebase Auth).');
       return;
     }
   };

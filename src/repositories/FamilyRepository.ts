@@ -13,13 +13,18 @@ const DEFAULT_PERMISSIONS: FamilyPermissions = {
 };
 
 export class FamilyRepository {
-  private static getLocalCircle(): FamilyCircle | null {
+  public static getLocalCircle(): FamilyCircle | null {
     try {
       const raw = localStorage.getItem(FAMILY_STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
+  }
+
+  public static getLocalCircleForUser(userId: string): FamilyCircle | null {
+    const local = this.getLocalCircle();
+    return (local && local.memberIds?.includes(userId)) ? local : null;
   }
 
   private static saveLocalCircle(circle: FamilyCircle | null): void {
@@ -76,13 +81,14 @@ export class FamilyRepository {
     }
   }
 
-  static async createCircle(ownerId: string, name: string, ownerName: string, ownerEmail: string, ownerPhone: string = ''): Promise<FamilyCircle> {
+  static async createCircle(ownerId: string, name: string, description: string = '', ownerName: string = '', ownerEmail: string = '', ownerPhone: string = ''): Promise<FamilyCircle> {
+    const randomCode = `AFS-FAM-${Math.floor(100000 + Math.random() * 900000)}`;
     const circleId = `circle_${Date.now()}`;
     const ownerMember: FamilyMember = {
       id: `mem_${Date.now()}_owner`,
       userId: ownerId,
       circleId,
-      name: ownerName || 'Fondateur de Cercle',
+      name: ownerName || 'Responsable de Famille',
       email: ownerEmail,
       phone: ownerPhone,
       role: 'OWNER',
@@ -93,8 +99,10 @@ export class FamilyRepository {
 
     const newCircle: FamilyCircle = {
       id: circleId,
+      code: randomCode,
       ownerId,
-      name: name || "Cercle de Famille",
+      name: name.trim() || "Cercle de Famille",
+      description: description.trim(),
       plan: 'FREE',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

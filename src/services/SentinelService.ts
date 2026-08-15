@@ -407,8 +407,8 @@ export class SentinelService {
             confirmedReports: 11,
             reliabilityRate: 91,
             completedMissions: 8,
-            primaryZone: 'Dakar - Plateau',
-            assignedZones: ['Dakar - Plateau', 'Dakar - Médina'],
+            primaryZone: 'Abidjan - Yopougon',
+            assignedZones: ['Abidjan - Yopougon', 'Abidjan - Attécoubé'],
             priority: 'HIGH',
             status: 'ACTIVE',
             founderBadgeGranted: true,
@@ -418,8 +418,8 @@ export class SentinelService {
             verifiedBy: 'jhs.kmj7@gmail.com',
             lastActivityAt: new Date(Date.now() - 3600000).toISOString(),
             assignmentHistory: [
-              { zone: 'Dakar - Plateau', assignedAt: new Date(Date.now() - 29 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
-              { zone: 'Dakar - Médina', assignedAt: new Date(Date.now() - 15 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Yopougon', assignedAt: new Date(Date.now() - 29 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' },
+              { zone: 'Abidjan - Attécoubé', assignedAt: new Date(Date.now() - 15 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
             ]
           },
           {
@@ -465,8 +465,8 @@ export class SentinelService {
             confirmedReports: 7,
             reliabilityRate: 87,
             completedMissions: 4,
-            primaryZone: 'Lomé - Ville',
-            assignedZones: ['Lomé - Ville'],
+            primaryZone: 'Abidjan - Marcory',
+            assignedZones: ['Abidjan - Marcory'],
             priority: 'NORMAL',
             status: 'PAUSED',
             founderBadgeGranted: false,
@@ -476,7 +476,7 @@ export class SentinelService {
             verifiedBy: 'jhs.kmj7@gmail.com',
             lastActivityAt: new Date(Date.now() - 86400000).toISOString(),
             assignmentHistory: [
-              { zone: 'Lomé - Ville', assignedAt: new Date(Date.now() - 11 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Marcory', assignedAt: new Date(Date.now() - 11 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
             ]
           },
           {
@@ -493,8 +493,8 @@ export class SentinelService {
             confirmedReports: 18,
             reliabilityRate: 94,
             completedMissions: 11,
-            primaryZone: 'Cotonou - Littoral',
-            assignedZones: ['Cotonou - Littoral'],
+            primaryZone: 'Abidjan - Abobo',
+            assignedZones: ['Abidjan - Abobo'],
             priority: 'HIGH',
             status: 'ACTIVE',
             founderBadgeGranted: true,
@@ -504,7 +504,7 @@ export class SentinelService {
             verifiedBy: 'jhs.kmj7@gmail.com',
             lastActivityAt: new Date(Date.now() - 15 * 60000).toISOString(),
             assignmentHistory: [
-              { zone: 'Cotonou - Littoral', assignedAt: new Date(Date.now() - 24 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
+              { zone: 'Abidjan - Abobo', assignedAt: new Date(Date.now() - 24 * 86400000).toISOString(), action: 'ASSIGN', by: 'jhs.kmj7@gmail.com' }
             ]
           },
           {
@@ -521,8 +521,8 @@ export class SentinelService {
             confirmedReports: 2,
             reliabilityRate: 40,
             completedMissions: 0,
-            primaryZone: 'Douala - Akwa',
-            assignedZones: ['Douala - Akwa'],
+            primaryZone: 'Abidjan - Treichville',
+            assignedZones: ['Abidjan - Treichville'],
             priority: 'LOW',
             status: 'SUSPENDED',
             founderBadgeGranted: false,

@@ -9,9 +9,10 @@ export class FamilyService {
     return await FamilyRepository.getCircleByUser(userId);
   }
 
-  static async createCircle(userId: string, name: string, user: { name: string; email: string; phone?: string }): Promise<FamilyCircle> {
+  static async createCircle(userId: string, name: string, description: string = '', user: { name: string; email: string; phone?: string }): Promise<FamilyCircle> {
     if (!userId) throw new Error('Utilisateur non authentifié');
-    return await FamilyRepository.createCircle(userId, name, user.name, user.email, user.phone);
+    if (!name || name.trim().length < 2) throw new Error('Le nom de famille doit contenir au moins 2 caractères.');
+    return await FamilyRepository.createCircle(userId, name, description, user.name, user.email, user.phone);
   }
 
   static async inviteMember(circleId: string, email: string, currentUserId: string): Promise<FamilyCircle> {

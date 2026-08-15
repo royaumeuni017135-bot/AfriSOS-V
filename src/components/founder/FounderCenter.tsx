@@ -1,33 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Crown, 
-  ShieldCheck, 
-  ShieldAlert,
-  Users, 
-  BarChart3, 
-  Server, 
-  Radio, 
-  AlertOctagon, 
-  LogOut, 
-  Zap, 
-  Flame, 
-  Globe, 
-  Sparkles, 
-  Briefcase, 
-  ArrowLeft,
-  MoreHorizontal,
-  MapPin,
-  Bell,
-  X,
-  Settings,
-  Activity,
-  Wallet as WalletIcon
-} from 'lucide-react';
+import { Crown, ShieldAlert, Zap, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
-import { AfriSOSLogo } from '../branding/AfriSOSLogo';
+
+import { FounderTab, AuditLog, SentinelItem, CityStatusMap } from './founderTypes';
+import { isFounderSessionValid, clearFounderSession } from './founderSession';
+import { FounderGate } from './FounderGate';
+import { FounderEntryAnimation } from './FounderEntryAnimation';
+import { FounderHeader } from './FounderHeader';
+import { FounderModulesNav } from './FounderModules';
 
 import { FounderOverview } from './FounderOverview';
 import { SentinelCenter } from './SentinelCenter';
@@ -43,7 +26,7 @@ import { FinanceCenter } from './FinanceCenter';
 import { BroadcastCenter } from './BroadcastCenter';
 import { MobilityCenter } from './MobilityCenter';
 import { SupportCenter } from './SupportCenter';
-import { Compass, MessageSquare } from 'lucide-react';
+import { AdminManagementCenter } from './AdminManagementCenter';
 
 const SUPER_FOUNDER_EMAILS = ['jhs.kmj7@gmail.com'];
 
@@ -51,33 +34,10 @@ interface FounderCenterProps {
   onBack: () => void;
 }
 
-export interface AuditLog {
-  id: string;
-  timestamp: string;
-  action: string;
-  category: 'moderation' | 'broadcast' | 'system' | 'security';
-}
-
-export type FounderTab = 
-  | 'overview' 
-  | 'emergency' 
-  | 'sentinels' 
-  | 'users' 
-  | 'moderation' 
-  | 'intelligence' 
-  | 'map' 
-  | 'business' 
-  | 'system' 
-  | 'alerts' 
-  | 'broadcast'
-  | 'finance'
-  | 'mobility'
-  | 'support';
-
 export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const { user, firebaseUser, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
-  // Manual verification override state
+  // Manual email verification override state
   const [typedEmail, setTypedEmail] = useState('');
   const [manualVerified, setManualVerified] = useState(false);
   const [authErr, setAuthErr] = useState<string | null>(null);
@@ -85,14 +45,17 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   // Active Tab
   const [activeTab, setActiveTab] = useState<FounderTab>('overview');
   
-  // Mobile Plus Menu state
-  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  // Session verification state (Founder Gate PIN)
+  const [isSessionVerified, setIsSessionVerified] = useState(false);
+
+  // Activation sequence state (1000ms after PIN)
+  const [isEntering, setIsEntering] = useState(false);
 
   // Incidents state
   const [incidents, setIncidents] = useState<Incident[]>([]);
 
   // City Vigilance Status State
-  const [cityStatus, setCityStatus] = useState<Record<string, 'normal' | 'vigilance' | 'crise'>>({
+  const [cityStatus, setCityStatus] = useState<CityStatusMap>({
     'cotonou': 'normal',
     'abidjan': 'normal',
     'dakar': 'normal',
@@ -107,10 +70,6 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const [globalCrisisMode, setGlobalCrisisMode] = useState(false);
 
   // Broadcast Form State
-  const [broadcastTitle, setBroadcastTitle] = useState('');
-  const [broadcastMessage, setBroadcastMessage] = useState('');
-  const [broadcastTargetCity, setBroadcastTargetCity] = useState('all');
-  const [broadcastType, setBroadcastType] = useState<'alert' | 'system' | 'community'>('alert');
   const [broadcastSentSuccess, setBroadcastSentSuccess] = useState(false);
 
   // Quick Action Notification Banner
@@ -133,20 +92,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   ]);
 
   // Simulated Sentinels List
-  const [sentinelsList, setSentinelsList] = useState<Array<{
-    id: string;
-    name: string;
-    city: string;
-    points: number;
-    rank: string;
-    badgeGranted: boolean;
-    status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
-  }>>([
-    { id: 'usr-1', name: 'Moussa Diop', city: 'Dakar', points: 4200, rank: 'Sentinelle Or', badgeGranted: true, status: 'ACTIVE' },
-    { id: 'usr-2', name: 'Awa Koné', city: 'Abidjan', points: 3850, rank: 'Sentinelle Élite', badgeGranted: true, status: 'ACTIVE' },
-    { id: 'usr-3', name: 'Koffi Mensah', city: 'Lomé', points: 2900, rank: 'Sentinelle Vétéran', badgeGranted: false, status: 'ACTIVE' },
-    { id: 'usr-4', name: 'Fatou Bamba', city: 'Cotonou', points: 5100, rank: 'Sentinelle Suprême', badgeGranted: true, status: 'ACTIVE' },
-    { id: 'usr-5', name: 'Samuel Yeboah', city: 'Douala', points: 1950, rank: 'Sentinelle Active', badgeGranted: false, status: 'INACTIVE' }
+  const [sentinelsList, setSentinelsList] = useState<SentinelItem[]>([
+    { id: 'usr-1', name: 'Moussa Diop', city: 'Yopougon', points: 4200, rank: 'Sentinelle Or', badgeGranted: true, status: 'ACTIVE' },
+    { id: 'usr-2', name: 'Awa Koné', city: 'Cocody', points: 3850, rank: 'Sentinelle Élite', badgeGranted: true, status: 'ACTIVE' },
+    { id: 'usr-3', name: 'Koffi Mensah', city: 'Marcory', points: 2900, rank: 'Sentinelle Vétéran', badgeGranted: false, status: 'ACTIVE' },
+    { id: 'usr-4', name: 'Fatou Bamba', city: 'Abobo', points: 5100, rank: 'Sentinelle Suprême', badgeGranted: true, status: 'ACTIVE' },
+    { id: 'usr-5', name: 'Samuel Yeboah', city: 'Plateau', points: 1950, rank: 'Sentinelle Active', badgeGranted: false, status: 'INACTIVE' }
   ]);
 
   useEffect(() => {
@@ -159,6 +110,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
     SUPER_FOUNDER_EMAILS.includes(currentUserEmail) ||
     manualVerified
   );
+
+  // Check if temporary PIN session is valid
+  useEffect(() => {
+    if (isFounderAuthorized) {
+      if (isFounderSessionValid(currentUserEmail)) {
+        setIsSessionVerified(true);
+      }
+    } else {
+      setIsSessionVerified(false);
+      clearFounderSession();
+    }
+  }, [isFounderAuthorized, currentUserEmail]);
 
   const addAuditLog = (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => {
     const newLog: AuditLog = {
@@ -193,28 +156,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
     }
   };
 
-  const handleSendBroadcast = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!broadcastTitle || !broadcastMessage) return;
-
-    const targetLabel = broadcastTargetCity === 'all' 
-      ? 'TOUTES LES VILLES' 
-      : CITY_PRESETS.find(c => c.id === broadcastTargetCity)?.name.toUpperCase() || broadcastTargetCity;
-
-    addNotification({
-      title: `[DÉCRET DU FONDATEUR - ${targetLabel}] ${broadcastTitle}`,
-      message: broadcastMessage,
-      type: broadcastType,
-      iconName: 'Crown'
-    });
-
-    setBroadcastSentSuccess(true);
-    addAuditLog(`Décret promulgué à l'échelle (${targetLabel}) : "${broadcastTitle}"`, 'broadcast');
-    triggerQuickAction(`Décret promulgué avec succès à la communauté !`);
-
-    setBroadcastTitle('');
-    setBroadcastMessage('');
-    setTimeout(() => setBroadcastSentSuccess(false), 4000);
+  const handleGateSuccess = () => {
+    setIsSessionVerified(true);
+    setIsEntering(true);
+    setTimeout(() => {
+      setIsEntering(false);
+    }, 1000);
   };
 
   const toggleCityVigilance = (cityId: string) => {
@@ -274,7 +221,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   };
 
   // ==========================================
-  // UNAUTHORIZED / LOCK SCREEN
+  // 1. UNAUTHORIZED / LOCK SCREEN
   // ==========================================
   if (!isFounderAuthorized) {
     const isUserLoggedIn = Boolean(firebaseUser || user.email);
@@ -378,7 +325,28 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   }
 
   // ==========================================
-  // AUTHORIZED FOUNDER COMMAND CENTER WORKSPACE
+  // 2. FOUNDER GATE (SECURE PIN VERIFICATION)
+  // ==========================================
+  if (!isSessionVerified) {
+    return (
+      <FounderGate
+        founderEmail={currentUserEmail}
+        onSuccess={handleGateSuccess}
+        onBack={onBack}
+        onAddAuditLog={(msg, cat) => addAuditLog(msg, cat)}
+      />
+    );
+  }
+
+  // ==========================================
+  // 3. 1000ms ACTIVATION ENTRY ANIMATION
+  // ==========================================
+  if (isEntering) {
+    return <FounderEntryAnimation />;
+  }
+
+  // ==========================================
+  // 4. AUTHORIZED & UNLOCKED COMMAND CENTER
   // ==========================================
   const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
@@ -391,80 +359,19 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
 
       {/* Top Regal Header Bar */}
-      <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] light:shadow-sm z-30">
-        <div className="flex items-center gap-2.5">
-          <AfriSOSLogo variant="symbol" size="sm" />
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
-            <Crown className="w-4 h-4 text-[#D4AF37] animate-pulse" />
-          </div>
-
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white light:text-[#171513] uppercase flex items-center gap-1.5">
-                THE THRONE
-              </h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase">
-                FOUNDER CENTER
-              </span>
-            </div>
-            <p className="text-[9px] sm:text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-              <span>🟢 SYSTÈME OPÉRATIONNEL (8/8 NŒUDS)</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            onClick={() => setActiveTab('alerts')}
-            className={`p-2 rounded-xl border text-xs flex items-center gap-1 transition-all relative ${
-              activeTab === 'alerts'
-                ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                : 'bg-gray-900/80 light:bg-[#FFFFFF] text-gray-300 light:text-[#171513] border-gray-700/60 light:border-[#E5E0D5] hover:text-white'
-            }`}
-            title="Alertes Fondateur"
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline font-bold text-[11px]">Alertes</span>
-            {criticalIncidentsCount > 0 && (
-              <span className="w-2 h-2 rounded-full bg-red-500 absolute -top-0.5 -right-0.5 animate-ping" />
-            )}
-          </button>
-
-          <button
-            onClick={toggleGlobalCrisis}
-            className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono font-extrabold text-xs transition-all ${
-              globalCrisisMode 
-                ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(220,38,38,0.6)] animate-pulse' 
-                : 'bg-red-500/10 text-red-500 border-red-500/30 hover:bg-red-500/20'
-            }`}
-          >
-            <AlertOctagon className="w-3.5 h-3.5" />
-            <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
-          </button>
-
-          <button
-            onClick={async () => {
-              await signOutUser();
-              onBack();
-            }}
-            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 hover:bg-red-500/20 font-bold text-xs flex items-center gap-1.5 transition-all"
-            title="Déconnexion"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline font-bold">Déconnexion</span>
-          </button>
-
-          <button
-            onClick={onBack}
-            className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1 shadow-[0_0_15px_rgba(212,175,55,0.3)] transition-all active:scale-95 shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-black" />
-            <span className="hidden sm:inline font-black">← Retour à AfriSOS</span>
-            <span className="sm:hidden font-black">← Retour</span>
-          </button>
-        </div>
-      </header>
+      <FounderHeader
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        criticalIncidentsCount={criticalIncidentsCount}
+        globalCrisisMode={globalCrisisMode}
+        toggleGlobalCrisis={toggleGlobalCrisis}
+        onSignOut={async () => {
+          clearFounderSession();
+          await signOutUser();
+          onBack();
+        }}
+        onBack={onBack}
+      />
 
       {/* Quick Action Alert Banner */}
       {quickActionMsg && (
@@ -474,49 +381,14 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         </div>
       )}
 
-      {/* DESKTOP / TABLET CATEGORIZED NAVIGATION BAR (>= md) */}
-      <div className="hidden md:flex w-full bg-[#080B12] light:bg-[#FFFFFF] border-b border-gray-800 light:border-[#E5E0D5] px-3 py-2 shrink-0 overflow-x-auto no-scrollbar items-center justify-center gap-2">
-        {[
-          { id: 'overview', label: '👑 Vue Souveraine', icon: BarChart3 },
-          { id: 'emergency', label: '🚨 Incidents & SOS', icon: AlertOctagon, badge: criticalIncidentsCount },
-          { id: 'sentinels', label: '🛰️ Sentinelles', icon: ShieldCheck, badge: pendingSentinelsCount },
-          { id: 'users', label: '👥 Utilisateurs', icon: Users },
-          { id: 'moderation', label: '🛡️ Modération', icon: ShieldAlert, badge: pendingModerationCount },
-          { id: 'support', label: '💬 Support 24/7', icon: MessageSquare },
-          { id: 'finance', label: '💰 Finances & Wallet', icon: WalletIcon },
-          { id: 'mobility', label: '🧭 Mobilité', icon: Compass },
-          { id: 'map', label: '🗺️ Carte Directe', icon: Globe },
-          { id: 'business', label: '💼 Business', icon: Briefcase },
-          { id: 'intelligence', label: '✨ Analytics IA', icon: Sparkles },
-          { id: 'broadcast', label: '📢 Décrets', icon: Radio },
-          { id: 'alerts', label: '🔔 Alertes', icon: Bell },
-          { id: 'system', label: '⚡ Système & Audit', icon: Server }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`py-1.5 px-3 rounded-xl font-mono text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 relative ${
-                isActive 
-                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
-                  : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black hover:bg-gray-800/60 light:hover:bg-[#FAF7F0]'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : 'text-[#D4AF37]'}`} />
-              <span>{tab.label}</span>
-              {Boolean(tab.badge && tab.badge > 0) && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono ${
-                  isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white'
-                }`}>
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* CATEGORIZED MODULES NAVIGATION BAR */}
+      <FounderModulesNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        criticalIncidentsCount={criticalIncidentsCount}
+        pendingModerationCount={pendingModerationCount}
+        pendingSentinelsCount={pendingSentinelsCount}
+      />
 
       {/* MAIN WORKSPACE VIEW AREA */}
       <main className="flex-1 w-full overflow-y-auto p-3 sm:p-6 space-y-6 max-w-7xl mx-auto scroll-smooth pb-20 md:pb-6">
@@ -528,7 +400,8 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             toggleCityVigilance={toggleCityVigilance}
             toggleGlobalCrisis={toggleGlobalCrisis}
             globalCrisisMode={globalCrisisMode}
-            onNavigateTab={(tab) => setActiveTab(tab as any)}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            sentinelsList={sentinelsList}
           />
         )}
 
@@ -551,6 +424,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
         {activeTab === 'users' && (
           <UsersCenter triggerQuickAction={triggerQuickAction} />
+        )}
+
+        {activeTab === 'administrators' && (
+          <AdminManagementCenter 
+            currentUser={{ 
+              id: user.id || 'founder_primary', 
+              name: user.name || 'Fondateur', 
+              email: currentUserEmail, 
+              isFounder: true 
+            }} 
+            triggerQuickAction={triggerQuickAction} 
+          />
         )}
 
         {activeTab === 'moderation' && (
@@ -596,11 +481,6 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         {activeTab === 'broadcast' && (
           <BroadcastCenter
             onSendBroadcast={(title, message, targetCity, type) => {
-              setBroadcastTitle(title);
-              setBroadcastMessage(message);
-              setBroadcastTargetCity(targetCity);
-              setBroadcastType(type);
-              // Trigger broadcast handler
               addNotification({
                 title: `👑 DÉCRET SOUVERAIN : ${title}`,
                 message: message,
@@ -635,152 +515,6 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         )}
 
       </main>
-
-      {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080B12]/95 backdrop-blur-lg border-t border-[#D4AF37]/30 px-2 py-2 flex items-center justify-around shadow-[0_-5px_20px_rgba(0,0,0,0.8)]">
-        
-        {/* 1. Vue (Overview) */}
-        <button
-          onClick={() => {
-            setActiveTab('overview');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'overview' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          <Crown className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Vue</span>
-        </button>
-
-        {/* 2. Incidents */}
-        <button
-          onClick={() => {
-            setActiveTab('emergency');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'emergency' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          <AlertOctagon className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Incidents</span>
-        </button>
-
-        {/* 3. Sentinelles */}
-        <button
-          onClick={() => {
-            setActiveTab('sentinels');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'sentinels' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
-          }`}
-        >
-          <ShieldCheck className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Sentinelles</span>
-        </button>
-
-        {/* 4. Support */}
-        <button
-          onClick={() => {
-            setActiveTab('support');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            activeTab === 'support' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
-          }`}
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Support</span>
-        </button>
-
-        {/* 5. Plus */}
-        <button
-          onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
-          className={`flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition-all ${
-            isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black'
-          }`}
-        >
-          <MoreHorizontal className="w-5 h-5" />
-          <span className="text-[10px] font-mono">Plus</span>
-        </button>
-
-      </div>
-
-      {/* MOBILE "PLUS" BOTTOM SHEET DRAWER MODAL */}
-      {isPlusMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex flex-col justify-end animate-in fade-in">
-          <div 
-            onClick={() => setIsPlusMenuOpen(false)} 
-            className="flex-1" 
-          />
-          
-          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
-              <div className="flex items-center gap-2">
-                <Crown className="w-5 h-5 text-[#D4AF37]" />
-                <h3 className="text-sm font-black font-serif text-white light:text-[#171513] uppercase">
-                  THE THRONE — Modules Complémentaires
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsPlusMenuOpen(false)}
-                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-400 light:text-[#171513] hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { id: 'users', label: 'Utilisateurs', icon: Users, desc: 'Comptes & rôles' },
-                { id: 'finance', label: 'Finances & Wallet', icon: WalletIcon, desc: 'Recharges & Retraits' },
-                { id: 'moderation', label: 'Modération', icon: ShieldAlert, desc: 'Signalements litigieux' },
-                { id: 'mobility', label: 'Mobilité & Trajets', icon: Compass, desc: 'Corridors B6 & Décisions' },
-                { id: 'intelligence', label: 'Analytics & IA', icon: Sparkles, desc: 'Intelligence prédictive' },
-                { id: 'system', label: 'Santé & Audit', icon: Server, desc: 'Nœuds DB & Logs' },
-                { id: 'business', label: 'Business (FCFA)', icon: Briefcase, desc: 'Pro & Partenaires' },
-                { id: 'map', label: 'Carte en Direct', icon: Globe, desc: 'Géolocalisation' },
-                { id: 'broadcast', label: 'Décrets', icon: Radio, desc: 'Alertes globales' },
-                { id: 'alerts', label: 'Alertes', icon: Bell, desc: 'Événements critiques' }
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id as any);
-                      setIsPlusMenuOpen(false);
-                    }}
-                    className={`p-3 rounded-2xl border text-left space-y-1 transition-all ${
-                      activeTab === item.id 
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]' 
-                        : 'bg-gray-900/80 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Icon className="w-4 h-4 text-[#D4AF37]" />
-                      <span className="font-extrabold text-xs">{item.label}</span>
-                    </div>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block font-mono">{item.desc}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
 
     </div>
   );

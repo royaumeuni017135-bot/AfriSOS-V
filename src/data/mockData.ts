@@ -1,67 +1,7 @@
 import { Incident, SentinelleUser, CityPreset, Badge, FavoritePlace, NotificationItem } from '../types';
+import { CITY_PRESETS as LOCATIONS_CITY_PRESETS } from './locations';
 
-export const CITY_PRESETS: CityPreset[] = [
-  {
-    id: 'abidjan',
-    name: 'Abidjan',
-    country: 'Côte d\'Ivoire',
-    flag: '🇨🇮',
-    lat: 5.359952,
-    lng: -4.008256,
-    zoom: 13,
-    districts: ['Cocody', 'Riviera 3', 'Marcory', 'Yopougon', 'Plateau', 'Treichville', 'Adjame', 'Koumassi']
-  },
-  {
-    id: 'dakar',
-    name: 'Dakar',
-    country: 'Sénégal',
-    flag: '🇸🇳',
-    lat: 14.716677,
-    lng: -17.467686,
-    zoom: 13,
-    districts: ['Almadies', 'Plateau', 'Yoff', 'Mermoz', 'Médina', 'Grand Yoff', 'Ouakam']
-  },
-  {
-    id: 'douala',
-    name: 'Douala',
-    country: 'Cameroun',
-    flag: '🇨🇲',
-    lat: 4.051056,
-    lng: 9.767868,
-    zoom: 13,
-    districts: ['Akwa', 'Bonanjo', 'Bonapriso', 'Deido', 'Makepe', 'Bastos']
-  },
-  {
-    id: 'kinshasa',
-    name: 'Kinshasa',
-    country: 'RDC',
-    flag: '🇨🇩',
-    lat: -4.441931,
-    lng: 15.266293,
-    zoom: 12,
-    districts: ['Gombe', 'Ngaliema', 'Kintambo', 'Limete', 'Lingwala', 'Bandalungwa']
-  },
-  {
-    id: 'yaounde',
-    name: 'Yaoundé',
-    country: 'Cameroun',
-    flag: '🇨🇲',
-    lat: 3.8480325,
-    lng: 11.5020752,
-    zoom: 13,
-    districts: ['Bastos', 'Omnisports', 'Mvan', 'Biyem-Assi', 'Nsam', 'Emana']
-  },
-  {
-    id: 'lagos',
-    name: 'Lagos',
-    country: 'Nigeria',
-    flag: '🇳🇬',
-    lat: 6.524379,
-    lng: 3.379206,
-    zoom: 12,
-    districts: ['Victoria Island', 'Ikeja', 'Lekki', 'Yaba', 'Surulere']
-  }
-];
+export const CITY_PRESETS: CityPreset[] = LOCATIONS_CITY_PRESETS;
 
 export const INITIAL_BADGES: Badge[] = [
   {
@@ -420,10 +360,10 @@ export const LEADERBOARD_SENTINELLES: SentinelleUser[] = [
     id: 'sent_2',
     name: 'Mamadou Diop',
     avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200',
-    city: 'Dakar',
-    district: 'Almadies',
+    city: 'Abidjan',
+    district: 'Yopougon',
     level: 'Ambassadeur',
-    badgeTitle: 'Sentinelle Almadies',
+    badgeTitle: 'Sentinelle Yopougon',
     points: 3950,
     trustScore: 96,
     totalReports: 45,
@@ -441,10 +381,10 @@ export const LEADERBOARD_SENTINELLES: SentinelleUser[] = [
     id: 'sent_3',
     name: 'Ebenezer Ekotto',
     avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=200',
-    city: 'Douala',
-    district: 'Akwa',
+    city: 'Abidjan',
+    district: 'Marcory',
     level: 'Protecteur',
-    badgeTitle: 'Éclaireur Akwa',
+    badgeTitle: 'Éclaireur Marcory',
     points: 1180,
     trustScore: 89,
     totalReports: 12,

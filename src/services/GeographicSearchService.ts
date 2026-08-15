@@ -1,5 +1,5 @@
 import { GeographicPoint, CityPreset } from '../types';
-import { CITY_PRESETS } from '../data/mockData';
+import { CITY_PRESETS } from '../data/locations';
 import { LocationService } from './LocationService';
 
 export const IVORIAN_GEOGRAPHIC_DATABASE: GeographicPoint[] = [

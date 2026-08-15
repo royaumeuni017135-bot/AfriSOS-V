@@ -19,11 +19,11 @@ interface UsersCenterProps {
 export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) => {
   const [search, setSearch] = useState('');
   const [usersList, setUsersList] = useState<PlatformUser[]>([
-    { id: 'usr_01', name: 'Moussa Diop', email: 'moussa.diop@afrisos.org', city: 'Dakar', trustScore: 94, role: 'SENTINEL', status: 'ACTIVE', contributionsCount: 42 },
-    { id: 'usr_02', name: 'Awa Koné', email: 'awa.kone@afrisos.org', city: 'Abidjan', trustScore: 98, role: 'MODERATOR', status: 'ACTIVE', contributionsCount: 89 },
-    { id: 'usr_03', name: 'Koffi Mensah', email: 'koffi.mensah@gmail.com', city: 'Lomé', trustScore: 78, role: 'USER', status: 'ACTIVE', contributionsCount: 12 },
-    { id: 'usr_04', name: 'Fatou Bamba', email: 'fatou.bamba@afrisos.org', city: 'Cotonou', trustScore: 99, role: 'ADMIN', status: 'ACTIVE', contributionsCount: 156 },
-    { id: 'usr_05', name: 'Jean-Marc Kouassi', email: 'jm.kouassi@yahoo.fr', city: 'Abidjan', trustScore: 45, role: 'USER', status: 'SUSPENDED', contributionsCount: 3 }
+    { id: 'usr_01', name: 'Moussa Diop', email: 'moussa.diop@afrisos.org', city: 'Yopougon', trustScore: 94, role: 'SENTINEL', status: 'ACTIVE', contributionsCount: 42 },
+    { id: 'usr_02', name: 'Awa Koné', email: 'awa.kone@afrisos.org', city: 'Cocody', trustScore: 98, role: 'MODERATOR', status: 'ACTIVE', contributionsCount: 89 },
+    { id: 'usr_03', name: 'Koffi Mensah', email: 'koffi.mensah@gmail.com', city: 'Marcory', trustScore: 78, role: 'USER', status: 'ACTIVE', contributionsCount: 12 },
+    { id: 'usr_04', name: 'Fatou Bamba', email: 'fatou.bamba@afrisos.org', city: 'Abidjan', trustScore: 99, role: 'ADMIN', status: 'ACTIVE', contributionsCount: 156 },
+    { id: 'usr_05', name: 'Jean-Marc Kouassi', email: 'jm.kouassi@yahoo.fr', city: 'Plateau', trustScore: 45, role: 'USER', status: 'SUSPENDED', contributionsCount: 3 }
   ]);
   const [selectedUser, setSelectedUser] = useState<PlatformUser | null>(null);
 
