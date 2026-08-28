@@ -247,10 +247,64 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   );
 };
 
+// Default fallback if accessed outside provider
+const fallbackModulesRecord: Record<string, SystemModuleConfig> = CANONICAL_DEFAULT_MODULES.reduce((acc, mod) => {
+  acc[mod.id] = mod;
+  return acc;
+}, {} as Record<string, SystemModuleConfig>);
+
+const defaultFallbackContext: ModuleRegistryContextType = {
+  modules: fallbackModulesRecord,
+  modulesList: CANONICAL_DEFAULT_MODULES,
+  loading: false,
+  stats: {
+    total: CANONICAL_DEFAULT_MODULES.length,
+    active: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'ACTIVE').length,
+    inactive: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'INACTIVE').length,
+    maintenance: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'MAINTENANCE').length,
+    comingSoon: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'COMING_SOON').length,
+    hidden: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'HIDDEN').length
+  },
+  getModule: (id: string) => fallbackModulesRecord[id],
+  getModuleStatus: (id: string) => fallbackModulesRecord[id]?.status || 'ACTIVE',
+  isModuleActive: (id: string) => {
+    const mod = fallbackModulesRecord[id];
+    return !mod || mod.status === 'ACTIVE';
+  },
+  isModuleVisible: (id: string, surface?: AppSurface) => {
+    const mod = fallbackModulesRecord[id];
+    if (!mod) return true;
+    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') return false;
+    if (!surface) return true;
+    switch (surface) {
+      case 'nav': return Boolean(mod.showInNav);
+      case 'drawer': return Boolean(mod.showInDrawer);
+      case 'explore': return Boolean(mod.showInExplore);
+      case 'profile': return Boolean(mod.showInProfile);
+      case 'home': return Boolean(mod.showInHome);
+      default: return true;
+    }
+  },
+  canAccessModule: (id: string) => {
+    const mod = fallbackModulesRecord[id];
+    if (!mod) return { allowed: true, status: 'ACTIVE' };
+    return {
+      allowed: mod.status === 'ACTIVE',
+      status: mod.status,
+      reason: mod.status === 'MAINTENANCE' ? 'Module en maintenance' : undefined
+    };
+  },
+  updateModule: async () => false,
+  setModuleStatus: async () => false,
+  resetModule: async () => false,
+  resetAllModules: async () => false
+};
+
 export const useModuleRegistry = (): ModuleRegistryContextType => {
   const context = useContext(ModuleRegistryContext);
   if (!context) {
-    throw new Error('useModuleRegistry must be used within a ModuleRegistryProvider');
+    console.warn('useModuleRegistry was called outside of ModuleRegistryProvider. Using fallback default registry.');
+    return defaultFallbackContext;
   }
   return context;
 };
