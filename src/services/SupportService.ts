@@ -72,7 +72,7 @@ export class SupportService {
         senderId: 'afrisos_support_agent',
         senderName: 'AfriSOS Assistance',
         senderRole: 'support',
-        senderAvatar: '/logo.png',
+        senderAvatar: '/branding/afrisos-symbol.svg',
         content: 'Bonjour ! Bienvenue au centre d\'assistance officiel AfriSOS. Posez-nous votre question ou décrivez votre besoin, notre équipe vous répondra rapidement.',
         timestamp: new Date().toISOString(),
         read: false
@@ -159,7 +159,7 @@ export class SupportService {
       senderId: adminUser.id || 'afrisos_support_agent',
       senderName: 'AfriSOS Assistance',
       senderRole: 'support',
-      senderAvatar: '/logo.png',
+      senderAvatar: '/branding/afrisos-symbol.svg',
       content: trimmed,
       timestamp: new Date().toISOString(),
       read: false

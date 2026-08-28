@@ -102,8 +102,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               size="sm" 
               animated={false} 
             />
-            <span className="font-serif font-black tracking-wider text-sm text-white light:text-[#171513]">
-              AFRI<span className="text-[#D4AF37]">SOS</span>
+            <span className="font-serif font-black tracking-wider text-sm">
+              <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
             </span>
           </div>
 

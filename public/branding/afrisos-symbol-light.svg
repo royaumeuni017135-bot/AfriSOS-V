@@ -1,46 +1,106 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
   <defs>
-    <radialGradient id="afrisosBgGradLight" cx="50%" cy="50%" r="50%">
+    <radialGradient id="bgLightSym" cx="50%" cy="45%" r="55%">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#F5F1E6" />
+      <stop offset="60%" stop-color="#FAF7F0" />
+      <stop offset="100%" stop-color="#F2EDE0" />
     </radialGradient>
 
-    <linearGradient id="afrisosGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF2BF" />
-      <stop offset="30%" stop-color="#D4AF37" />
-      <stop offset="75%" stop-color="#A88219" />
-      <stop offset="100%" stop-color="#F5D061" />
+    <linearGradient id="gold3DSymLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D6" />
+      <stop offset="20%" stop-color="#F3DC87" />
+      <stop offset="45%" stop-color="#D4AF37" />
+      <stop offset="75%" stop-color="#99771E" />
+      <stop offset="90%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#FFF0B3" />
     </linearGradient>
 
-    <radialGradient id="afrisosBeaconGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#D4AF37" stop-opacity="1" />
-      <stop offset="50%" stop-color="#FF3B30" stop-opacity="0.8" />
-      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
+    <linearGradient id="goldHighlightSymLight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="35%" stop-color="#F5E4A8" />
+      <stop offset="70%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#806214" />
+    </linearGradient>
+
+    <linearGradient id="goldShadowSymLight" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B89328" />
+      <stop offset="50%" stop-color="#73550F" />
+      <stop offset="100%" stop-color="#402D05" />
+    </linearGradient>
+
+    <radialGradient id="alertRedGlowSymLight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF8A80" />
+      <stop offset="30%" stop-color="#FF1744" />
+      <stop offset="70%" stop-color="#D50000" />
+      <stop offset="100%" stop-color="#7F0000" />
     </radialGradient>
+
+    <linearGradient id="ringGoldSymLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0BA" />
+      <stop offset="25%" stop-color="#D4AF37" />
+      <stop offset="50%" stop-color="#6E500C" />
+      <stop offset="75%" stop-color="#E2BE4B" />
+      <stop offset="100%" stop-color="#FFF7D9" />
+    </linearGradient>
+
+    <filter id="shadow3DSymLight" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000000" flood-opacity="0.3" />
+    </filter>
   </defs>
 
-  <!-- Container -->
-  <rect width="512" height="512" rx="128" fill="url(#afrisosBgGradLight)" stroke="url(#afrisosGoldGrad)" stroke-width="8" />
+  <g transform="translate(200, 200)">
+    <circle cx="0" cy="0" r="180" fill="url(#bgLightSym)" stroke="url(#ringGoldSymLight)" stroke-width="13" filter="url(#shadow3DSymLight)" />
+    <circle cx="0" cy="0" r="172" fill="none" stroke="#E2BE4B" stroke-width="2" opacity="0.6" />
+    <circle cx="0" cy="0" r="170" fill="url(#bgLightSym)" />
 
-  <!-- 1. SOS EMERGENCY SIGNAL ARCS -->
-  <path d="M 186 68 A 80 80 0 0 1 326 68" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="10" stroke-linecap="round" />
-  <path d="M 154 44 A 120 120 0 0 1 358 44" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="8" stroke-linecap="round" opacity="0.8" />
-  <path d="M 122 20 A 160 160 0 0 1 390 20" fill="none" stroke="url(#afrisosGoldGrad)" stroke-width="6" stroke-linecap="round" opacity="0.5" />
+    <!-- 1. LEFT SHIELD -->
+    <g transform="translate(-88, -20) scale(0.74)" filter="url(#shadow3DSymLight)">
+      <path d="M 0 -130 C 45 -130 95 -155 125 -180 C 125 -50 85 70 0 120 C -85 70 -125 -50 -125 -180 C -95 -155 -45 -130 0 -130 Z" 
+            fill="#1E1A16" stroke="url(#gold3DSymLight)" stroke-width="10" stroke-linejoin="round" />
+      <path d="M 0 -115 C 38 -115 80 -138 106 -160 C 106 -45 72 58 0 102 C -72 58 -106 -45 -106 -160 C -80 -138 -38 -115 0 -115 Z" 
+            fill="#2A241E" stroke="url(#goldHighlightSymLight)" stroke-width="2.5" opacity="0.8" />
+      <path d="M 0 -115 L 0 102" stroke="#2E2412" stroke-width="2" />
 
-  <!-- 2. APEX BEACON DIAMOND -->
-  <circle cx="256" cy="98" r="24" fill="url(#afrisosBeaconGlow)" opacity="0.6" />
-  <path d="M 256 78 L 270 98 L 256 118 L 242 98 Z" fill="url(#afrisosGoldGrad)" />
+      <path d="M -9 -110 L 9 -110 L 6 -20 L -6 -20 Z" fill="url(#goldHighlightSymLight)" />
+      <path d="M 0 -110 L 9 -110 L 6 -20 L 0 -20 Z" fill="url(#goldShadowSymLight)" opacity="0.6" />
+      <circle cx="0" cy="8" r="10" fill="url(#goldHighlightSymLight)" />
+      <circle cx="2" cy="10" r="8" fill="url(#goldShadowSymLight)" opacity="0.4" />
+      <circle cx="-2" cy="6" r="3" fill="#FFFDF5" opacity="0.8" />
+    </g>
 
-  <!-- 3. ICONIC LETTER 'A' CHEVRON LEGS -->
-  <path d="M 256 110 L 118 425 L 180 425 L 256 250 L 332 425 L 394 425 Z" fill="url(#afrisosGoldGrad)" />
+    <!-- 2. RIGHT RADAR -->
+    <g transform="translate(78, -48)" filter="url(#shadow3DSymLight)">
+      <path d="M 12 18 A 32 32 0 0 1 12 -38" fill="none" stroke="url(#goldHighlightSymLight)" stroke-width="9.5" stroke-linecap="round" />
+      <path d="M 28 32 A 54 54 0 0 1 28 -52" fill="none" stroke="url(#gold3DSymLight)" stroke-width="9.5" stroke-linecap="round" />
+      <path d="M 46 48 A 78 78 0 0 1 46 -68" fill="none" stroke="url(#goldHighlightSymLight)" stroke-width="9.5" stroke-linecap="round" />
 
-  <!-- 4. EMERGENCY CROSSBAR & SHIELD BRIDGE -->
-  <path d="M 172 315 L 340 315 L 324 355 L 188 355 Z" fill="url(#afrisosGoldGrad)" />
+      <circle cx="-8" cy="-10" r="14.5" fill="url(#alertRedGlowSymLight)" filter="url(#shadow3DSymLight)" />
+      <circle cx="-12" cy="-14" r="4.5" fill="#FFFFFF" opacity="0.9" />
+    </g>
 
-  <!-- 5. INNER PROTECTION SHIELD CORE -->
-  <path d="M 256 325 L 292 352 C 292 396 256 422 256 422 C 256 422 220 396 220 352 Z" fill="#FFFFFF" stroke="url(#afrisosGoldGrad)" stroke-width="4" stroke-linejoin="round" />
+    <!-- 3. AFRICA -->
+    <g transform="translate(-10, 12) scale(0.49)" filter="url(#shadow3DSymLight)">
+      <path d="M -45 -125 C -30 -130 10 -135 30 -120 C 50 -105 55 -85 75 -70 C 95 -55 115 -45 120 -20 C 125 5 105 30 95 60 C 85 90 70 120 50 150 C 35 175 15 210 -10 215 C -25 218 -35 190 -45 160 C -55 130 -60 110 -70 80 C -80 50 -115 35 -125 10 C -135 -15 -110 -35 -100 -60 C -90 -85 -80 -100 -65 -115 Z" 
+            fill="url(#gold3DSymLight)" stroke="url(#goldHighlightSymLight)" stroke-width="2" />
+      <path d="M 90 120 C 98 110 105 130 102 155 C 98 175 88 170 86 150 Z" 
+            fill="url(#gold3DSymLight)" stroke="url(#goldHighlightSymLight)" stroke-width="1.5" />
+    </g>
 
-  <!-- 6. CENTRAL ALERT NODE IN SHIELD -->
-  <circle cx="256" cy="365" r="8" fill="#FF3B30" />
-  <circle cx="256" cy="365" r="4" fill="#000000" />
+    <!-- 4. GRAND 'A' -->
+    <g filter="url(#shadow3DSymLight)">
+      <polygon points="0,-168 -14,-128 0,-118 14,-128" fill="url(#goldHighlightSymLight)" />
+
+      <path d="M 0 -168 L -105 135 L -140 135 C -145 135 -150 140 -148 145 L -142 155 L -65 155 L -72 135 L -85 135 L -14 -70 L 0 -118 Z" 
+            fill="url(#goldHighlightSymLight)" stroke="#A68324" stroke-width="1" />
+
+      <path d="M 0 -168 L 105 135 L 140 135 C 145 135 150 140 148 145 L 142 155 L 65 155 L 72 135 L 85 135 L 14 -70 L 0 -118 Z" 
+            fill="url(#goldShadowSymLight)" stroke="#4A380A" stroke-width="1" />
+
+      <path d="M 0 -168 L 0 -118 L -14 -70 L -85 135 L -72 135 L -35 135 L 0 35 L 35 135 L 72 135 L 85 135 L 14 -70 Z" 
+            fill="url(#gold3DSymLight)" opacity="0.9" />
+
+      <polygon points="0,-168 0,-118 -14,-70 -52,40 -40,40" fill="#FFFDF0" opacity="0.6" />
+      <polygon points="0,-168 14,-128 105,135 90,135" fill="url(#gold3DSymLight)" opacity="0.8" />
+    </g>
+  </g>
 </svg>

@@ -1,80 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
   <defs>
-    <radialGradient id="afrisosEmblemBgDark" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#141414" />
-      <stop offset="60%" stop-color="#0A0A0A" />
-      <stop offset="100%" stop-color="#050505" />
+    <!-- Background Radial Gradient -->
+    <radialGradient id="bgDarkSym" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#1A1816" />
+      <stop offset="50%" stop-color="#0D0B0A" />
+      <stop offset="100%" stop-color="#040303" />
     </radialGradient>
 
-    <linearGradient id="afrisosGoldPrimary" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF5D0" />
-      <stop offset="22%" stop-color="#E6C65A" />
-      <stop offset="55%" stop-color="#D4AF37" />
-      <stop offset="82%" stop-color="#A98720" />
-      <stop offset="100%" stop-color="#F3D982" />
+    <!-- Royal 3D Gold Metal Gradient -->
+    <linearGradient id="gold3DSym" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D6" />
+      <stop offset="20%" stop-color="#F3DC87" />
+      <stop offset="45%" stop-color="#D4AF37" />
+      <stop offset="75%" stop-color="#99771E" />
+      <stop offset="90%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#FFF0B3" />
     </linearGradient>
 
-    <linearGradient id="afrisosGoldLight" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFF9E6" />
-      <stop offset="50%" stop-color="#F3D982" />
-      <stop offset="100%" stop-color="#C6A15B" />
+    <!-- Gold Light Highlight -->
+    <linearGradient id="goldHighlightSym" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="35%" stop-color="#F5E4A8" />
+      <stop offset="70%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#806214" />
     </linearGradient>
 
-    <linearGradient id="afrisosGoldDark" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#A98720" />
-      <stop offset="50%" stop-color="#7E6212" />
-      <stop offset="100%" stop-color="#54400A" />
+    <!-- Gold Shadow Shade -->
+    <linearGradient id="goldShadowSym" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#B89328" />
+      <stop offset="50%" stop-color="#73550F" />
+      <stop offset="100%" stop-color="#402D05" />
     </linearGradient>
 
-    <linearGradient id="afrisosRoadGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.15" />
-      <stop offset="50%" stop-color="#E6C65A" stop-opacity="0.8" />
-      <stop offset="100%" stop-color="#FFF5D0" stop-opacity="1" />
-    </linearGradient>
-
-    <radialGradient id="afrisosCrownGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#D4AF37" stop-opacity="0.45" />
-      <stop offset="60%" stop-color="#D4AF37" stop-opacity="0.1" />
-      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0" />
+    <!-- Alert Beacon Red Glow -->
+    <radialGradient id="alertRedGlowSym" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF8A80" />
+      <stop offset="30%" stop-color="#FF1744" />
+      <stop offset="70%" stop-color="#D50000" />
+      <stop offset="100%" stop-color="#7F0000" />
     </radialGradient>
+
+    <!-- Outer Gold Ring Rim Gradient -->
+    <linearGradient id="ringGoldSym" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF0BA" />
+      <stop offset="25%" stop-color="#D4AF37" />
+      <stop offset="50%" stop-color="#6E500C" />
+      <stop offset="75%" stop-color="#E2BE4B" />
+      <stop offset="100%" stop-color="#FFF7D9" />
+    </linearGradient>
+
+    <!-- Drop Shadow Filter for 3D elements -->
+    <filter id="shadow3DSym" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.9" />
+    </filter>
   </defs>
 
-  <!-- Container -->
-  <rect width="512" height="512" rx="128" fill="url(#afrisosEmblemBgDark)" stroke="url(#afrisosGoldPrimary)" stroke-width="8" />
-  <rect x="12" y="12" width="488" height="488" rx="116" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="1.5" stroke-dasharray="8 8" opacity="0.3" />
+  <!-- EMBLEM CONTAINER -->
+  <g transform="translate(200, 200)">
+    <!-- Outer Glow -->
+    <circle cx="0" cy="0" r="188" fill="#000000" opacity="0.6" />
+    
+    <!-- Outer Ring Base -->
+    <circle cx="0" cy="0" r="180" fill="url(#bgDarkSym)" stroke="url(#ringGoldSym)" stroke-width="13" filter="url(#shadow3DSym)" />
+    <!-- Outer Ring Inner Inset -->
+    <circle cx="0" cy="0" r="172" fill="none" stroke="#261E0F" stroke-width="2.5" />
+    <!-- Inner Dark Disc -->
+    <circle cx="0" cy="0" r="170" fill="url(#bgDarkSym)" />
 
-  <!-- Radar Arcs -->
-  <path d="M 166 85 A 110 110 0 0 1 346 85" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="2" stroke-dasharray="6 6" opacity="0.6" />
-  <path d="M 136 60 A 150 150 0 0 1 376 60" fill="none" stroke="url(#afrisosGoldPrimary)" stroke-width="1.5" opacity="0.4" />
+    <!-- 1. LEFT SHIELD WITH EXCLAMATION MARK -->
+    <g transform="translate(-88, -20) scale(0.74)" filter="url(#shadow3DSym)">
+      <path d="M 0 -130 C 45 -130 95 -155 125 -180 C 125 -50 85 70 0 120 C -85 70 -125 -50 -125 -180 C -95 -155 -45 -130 0 -130 Z" 
+            fill="#0D0B0A" stroke="url(#gold3DSym)" stroke-width="10" stroke-linejoin="round" />
+      <path d="M 0 -115 C 38 -115 80 -138 106 -160 C 106 -45 72 58 0 102 C -72 58 -106 -45 -106 -160 C -80 -138 -38 -115 0 -115 Z" 
+            fill="#12100E" stroke="url(#goldHighlightSym)" stroke-width="2.5" opacity="0.8" />
+      <path d="M 0 -115 L 0 102" stroke="#2E2412" stroke-width="2" />
 
-  <!-- Crown Beacon -->
-  <circle cx="256" cy="90" r="32" fill="url(#afrisosCrownGlow)" opacity="0.8" />
-  <path d="M 256 55 L 274 85 L 256 112 L 238 85 Z" fill="url(#afrisosGoldLight)" />
+      <path d="M -9 -110 L 9 -110 L 6 -20 L -6 -20 Z" fill="url(#goldHighlightSym)" />
+      <path d="M 0 -110 L 9 -110 L 6 -20 L 0 -20 Z" fill="url(#goldShadowSym)" opacity="0.6" />
+      <circle cx="0" cy="8" r="10" fill="url(#goldHighlightSym)" />
+      <circle cx="2" cy="10" r="8" fill="url(#goldShadowSym)" opacity="0.4" />
+      <circle cx="-2" cy="6" r="3" fill="#FFFDF5" opacity="0.8" />
+    </g>
 
-  <!-- A Pillar Left -->
-  <path d="M 256 100 L 238 85 L 98 425 L 162 425 L 228 260 L 256 215 Z" fill="url(#afrisosGoldPrimary)" />
-  <path d="M 228 260 L 162 425 L 196 425 L 248 290 Z" fill="url(#afrisosGoldDark)" />
+    <!-- 2. RIGHT RADAR / SIGNAL WAVES & ALERT RED BEACON -->
+    <g transform="translate(78, -48)" filter="url(#shadow3DSym)">
+      <path d="M 12 18 A 32 32 0 0 1 12 -38" fill="none" stroke="url(#goldHighlightSym)" stroke-width="9.5" stroke-linecap="round" />
+      <path d="M 28 32 A 54 54 0 0 1 28 -52" fill="none" stroke="url(#gold3DSym)" stroke-width="9.5" stroke-linecap="round" />
+      <path d="M 46 48 A 78 78 0 0 1 46 -68" fill="none" stroke="url(#goldHighlightSym)" stroke-width="9.5" stroke-linecap="round" />
 
-  <!-- A Pillar Right -->
-  <path d="M 256 100 L 274 85 L 414 425 L 350 425 L 284 260 L 256 215 Z" fill="url(#afrisosGoldPrimary)" />
-  <path d="M 284 260 L 350 425 L 316 425 L 264 290 Z" fill="url(#afrisosGoldDark)" />
+      <circle cx="-8" cy="-10" r="14.5" fill="url(#alertRedGlowSym)" filter="url(#shadow3DSym)" />
+      <circle cx="-12" cy="-14" r="4.5" fill="#FFFFFF" opacity="0.9" />
+    </g>
 
-  <!-- Center Diamond -->
-  <path d="M 222 195 L 256 165 L 290 195 L 256 212 Z" fill="url(#afrisosGoldLight)" opacity="0.9" />
+    <!-- 3. SILHOUETTE OF AFRICA CONTINENT (Center Inside 'A') -->
+    <g transform="translate(-10, 12) scale(0.49)" filter="url(#shadow3DSym)">
+      <path d="M -45 -125 C -30 -130 10 -135 30 -120 C 50 -105 55 -85 75 -70 C 95 -55 115 -45 120 -20 C 125 5 105 30 95 60 C 85 90 70 120 50 150 C 35 175 15 210 -10 215 C -25 218 -35 190 -45 160 C -55 130 -60 110 -70 80 C -80 50 -115 35 -125 10 C -135 -15 -110 -35 -100 -60 C -90 -85 -80 -100 -65 -115 Z" 
+            fill="url(#gold3DSym)" stroke="url(#goldHighlightSym)" stroke-width="2" />
+      <path d="M 90 120 C 98 110 105 130 102 155 C 98 175 88 170 86 150 Z" 
+            fill="url(#gold3DSym)" stroke="url(#goldHighlightSym)" stroke-width="1.5" />
+    </g>
 
-  <!-- Road Corridor -->
-  <path d="M 196 425 L 244 275 L 268 275 L 316 425 Z" fill="#050505" opacity="0.95" />
-  <path d="M 205 425 L 245 275 L 249 275 L 211 425 Z" fill="url(#afrisosRoadGrad)" />
-  <path d="M 307 425 L 267 275 L 263 275 L 301 425 Z" fill="url(#afrisosRoadGrad)" />
-  <line x1="256" y1="425" x2="256" y2="280" stroke="url(#afrisosGoldLight)" stroke-width="4" stroke-dasharray="14 10" stroke-linecap="round" />
+    <!-- 4. GRAND MAJESTIC GOLDEN 'A' -->
+    <g filter="url(#shadow3DSym)">
+      <polygon points="0,-168 -14,-128 0,-118 14,-128" fill="url(#goldHighlightSym)" />
 
-  <!-- Navigation Vector Arrow -->
-  <path d="M 256 128 L 278 172 L 256 160 L 234 172 Z" fill="url(#afrisosGoldLight)" />
+      <path d="M 0 -168 L -105 135 L -140 135 C -145 135 -150 140 -148 145 L -142 155 L -65 155 L -72 135 L -85 135 L -14 -70 L 0 -118 Z" 
+            fill="url(#goldHighlightSym)" stroke="#A68324" stroke-width="1" />
 
-  <!-- Shield Rim & Crossbar -->
-  <path d="M 170 282 L 342 282 L 330 306 L 182 306 Z" fill="url(#afrisosGoldPrimary)" />
+      <path d="M 0 -168 L 105 135 L 140 135 C 145 135 150 140 148 145 L 142 155 L 65 155 L 72 135 L 85 135 L 14 -70 L 0 -118 Z" 
+            fill="url(#goldShadowSym)" stroke="#4A380A" stroke-width="1" />
 
-  <!-- Inner Sentinel Node -->
-  <circle cx="256" cy="355" r="6" fill="url(#afrisosGoldLight)" />
-  <circle cx="256" cy="355" r="3" fill="#050505" />
+      <path d="M 0 -168 L 0 -118 L -14 -70 L -85 135 L -72 135 L -35 135 L 0 35 L 35 135 L 72 135 L 85 135 L 14 -70 Z" 
+            fill="url(#gold3DSym)" opacity="0.9" />
+
+      <polygon points="0,-168 0,-118 -14,-70 -52,40 -40,40" fill="#FFFDF0" opacity="0.6" />
+      <polygon points="0,-168 14,-128 105,135 90,135" fill="url(#gold3DSym)" opacity="0.8" />
+    </g>
+  </g>
 </svg>

@@ -87,8 +87,8 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-base tracking-wider text-white light:text-[#171513] font-serif">
-                  AFRI<span className="text-[#D4AF37]">SOS</span>
+                <span className="font-black text-base tracking-wider font-serif">
+                  <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
                 </span>
                 <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-white/5 text-gray-300 light:text-[#6B6661] font-semibold border border-white/10 light:border-[#E5E0D5] shrink-0">
                   v1.0
