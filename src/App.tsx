@@ -58,6 +58,7 @@ import {
 } from './utils/pwa';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ModuleRegistryProvider } from './context/ModuleRegistryContext';
 
 function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
@@ -695,7 +696,9 @@ function MainAppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <MainAppContent />
+      <ModuleRegistryProvider>
+        <MainAppContent />
+      </ModuleRegistryProvider>
     </AuthProvider>
   );
 }
