@@ -245,6 +245,182 @@ export const INITIAL_INCIDENTS: Incident[] = [
     authorName: 'Moussa Coulibaly',
     authorLevel: 'Éclaireur',
     distanceKm: 0.5
+  },
+  {
+    id: 'inc_107',
+    type: 'accident',
+    title: 'Collision Camion & Gbakas - Carrefour Siporex',
+    description: 'Circulation totalement interrompue vers la Cité Verte et Niangon. Voie bloquée par un camion articulé.',
+    location: {
+      lat: 5.3410,
+      lng: -4.0720,
+      addressName: 'Carrefour Siporex, Autoroute Yopougon',
+      city: 'Abidjan',
+      district: 'Yopougon'
+    },
+    severity: 'eleve',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 38,
+    contestationsCount: 1,
+    createdAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    authorName: 'Bakary Cissé',
+    authorLevel: 'Sentinelle',
+    distanceKm: 1.1
+  },
+  {
+    id: 'inc_108',
+    type: 'route_bloquee',
+    title: 'Inondation majeure - Rond-point Mairie Abobo',
+    description: 'Chaussee submergée suite au refoulement des caniveaux. Déviation par PK18 fortement recommandée.',
+    location: {
+      lat: 5.4180,
+      lng: -4.0150,
+      addressName: 'Rond-Point Mairie d\'Abobo, Voie Express',
+      city: 'Abidjan',
+      district: 'Abobo'
+    },
+    severity: 'critique',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 52,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 8 * 60 * 1000).toISOString(),
+    authorName: 'Fatou Diop',
+    authorLevel: 'Protecteur',
+    distanceKm: 1.8
+  },
+  {
+    id: 'inc_109',
+    type: 'trafic',
+    title: 'Ralentissement soutenu - Boulevard de la République',
+    description: 'Affluence très dense aux abords des ministères et de la Cité Administrative.',
+    location: {
+      lat: 5.3270,
+      lng: -4.0180,
+      addressName: 'Boulevard de la République, face Pyramide',
+      city: 'Abidjan',
+      district: 'Plateau'
+    },
+    severity: 'faible',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 15,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 50 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
+    authorName: 'Ange Brou',
+    authorLevel: 'Observateur',
+    distanceKm: 0.9
+  },
+  {
+    id: 'inc_110',
+    type: 'accident',
+    title: 'Accrochage carrefour Morofé - Axe Fondation',
+    description: 'Deux véhicules légers en travers de la chaussée. Prudence à l\'approche du grand rond-point.',
+    location: {
+      lat: 6.8285,
+      lng: -5.2860,
+      addressName: 'Carrefour Morofé, Axe Fondation Houphouët-Boigny',
+      city: 'Yamoussoukro',
+      district: 'Morofé'
+    },
+    severity: 'modere',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 22,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+    authorName: 'Kouamé N\'Dri',
+    authorLevel: 'Sentinelle',
+    distanceKm: 0.7
+  },
+  {
+    id: 'inc_111',
+    type: 'danger',
+    title: 'Feux tricolores en panne - Grand Marché de Bouaké',
+    description: 'Intersection anarchique au carrefour central du quartier Commerce. Ralentissements notables.',
+    location: {
+      lat: 7.6920,
+      lng: -5.0280,
+      addressName: 'Carrefour Grand Marché / Quartier Commerce',
+      city: 'Bouaké',
+      district: 'Commerce'
+    },
+    severity: 'modere',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 31,
+    contestationsCount: 1,
+    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
+    authorName: 'Ibrahim Traoré',
+    authorLevel: 'Protecteur',
+    distanceKm: 1.2
+  },
+  {
+    id: 'inc_112',
+    type: 'route_bloquee',
+    title: 'Fortes houles & Sable sur la voie - Zone Portuaire',
+    description: 'Accès restreint aux terminaux de transport. Équipe technique en cours de déblayage.',
+    location: {
+      lat: 4.7490,
+      lng: -6.6340,
+      addressName: 'Boulevard du Port Autonome, secteur Balmer',
+      city: 'San-Pédro',
+      district: 'Zone Portuaire'
+    },
+    severity: 'eleve',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 27,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+    authorName: 'Serge Oulaï',
+    authorLevel: 'Sentinelle',
+    distanceKm: 1.5
+  },
+  {
+    id: 'inc_113',
+    type: 'coupure',
+    title: 'Micro-coupure secteur Petit Paris & Koko',
+    description: 'Intervention sur le transformateur électrique principal en cours par la CIE.',
+    location: {
+      lat: 9.4570,
+      lng: -5.6280,
+      addressName: 'Quartier Petit Paris, face Dispensaire',
+      city: 'Korhogo',
+      district: 'Petit Paris'
+    },
+    severity: 'faible',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 14,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 75 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+    authorName: 'Sékou Silué',
+    authorLevel: 'Observateur',
+    distanceKm: 0.8
+  },
+  {
+    id: 'inc_114',
+    type: 'inondation',
+    title: 'Pont de Moossou - Montée des eaux lagunaires',
+    description: 'Prudence sur la chaussée côtière à l\'entrée de l\'ancienne capitale.',
+    location: {
+      lat: 5.2090,
+      lng: -3.7370,
+      addressName: 'Pont de Moossou, Entrée Quartier France',
+      city: 'Grand-Bassam',
+      district: 'Moossou'
+    },
+    severity: 'modere',
+    confidenceStatus: 'confirme',
+    confirmationsCount: 19,
+    contestationsCount: 0,
+    createdAt: new Date(Date.now() - 40 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    authorName: 'Clarisse Akissi',
+    authorLevel: 'Sentinelle',
+    distanceKm: 1.0
   }
 ];
 

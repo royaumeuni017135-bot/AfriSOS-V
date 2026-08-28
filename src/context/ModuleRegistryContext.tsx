@@ -1,0 +1,256 @@
+import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import { 
+  SystemModuleConfig, 
+  ModuleStatus, 
+  AppSurface, 
+  ModuleRegistryStats,
+  ModuleAccessRole
+} from '../types/moduleRegistry';
+import { ModuleRegistryRepository } from '../repositories/ModuleRegistryRepository';
+import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
+import { useAuth } from './AuthContext';
+
+interface ModuleRegistryContextType {
+  modules: Record<string, SystemModuleConfig>;
+  modulesList: SystemModuleConfig[];
+  loading: boolean;
+  stats: ModuleRegistryStats;
+  getModule: (id: string) => SystemModuleConfig | undefined;
+  getModuleStatus: (id: string) => ModuleStatus;
+  isModuleActive: (id: string) => boolean;
+  isModuleVisible: (id: string, surface?: AppSurface) => boolean;
+  canAccessModule: (id: string) => { allowed: boolean; status: ModuleStatus; reason?: string };
+  updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<boolean>;
+  setModuleStatus: (moduleId: string, status: ModuleStatus) => Promise<boolean>;
+  resetModule: (moduleId: string) => Promise<boolean>;
+  resetAllModules: () => Promise<boolean>;
+}
+
+const ModuleRegistryContext = createContext<ModuleRegistryContextType | undefined>(undefined);
+
+export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user, firebaseUser, isGuest } = useAuth();
+  
+  // Initial state from cache
+  const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(
+    ModuleRegistryRepository.getModulesFromCache()
+  );
+  const [loading, setLoading] = useState(true);
+
+  // Subscribe to real-time updates
+  useEffect(() => {
+    const unsubscribe = ModuleRegistryRepository.subscribeModules(
+      (updatedModules) => {
+        setModules(updatedModules);
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  const modulesList = useMemo((): SystemModuleConfig[] => {
+    return Object.values(modules) as SystemModuleConfig[];
+  }, [modules]);
+
+  // Dynamic statistics
+  const stats: ModuleRegistryStats = useMemo(() => {
+    const list: SystemModuleConfig[] = Object.values(modules) as SystemModuleConfig[];
+    return {
+      total: list.length,
+      active: list.filter(m => m.status === 'ACTIVE').length,
+      inactive: list.filter(m => m.status === 'INACTIVE').length,
+      maintenance: list.filter(m => m.status === 'MAINTENANCE').length,
+      comingSoon: list.filter(m => m.status === 'COMING_SOON').length,
+      hidden: list.filter(m => m.status === 'HIDDEN').length,
+    };
+  }, [modules]);
+
+  const getModule = (id: string): SystemModuleConfig | undefined => {
+    return modules[id] || CANONICAL_DEFAULT_MODULES.find(m => m.id === id);
+  };
+
+  const getModuleStatus = (id: string): ModuleStatus => {
+    const mod = getModule(id);
+    return mod ? mod.status : 'ACTIVE';
+  };
+
+  const isModuleActive = (id: string): boolean => {
+    return getModuleStatus(id) === 'ACTIVE';
+  };
+
+  /**
+   * Determine if a module should be displayed on a specific surface
+   */
+  const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
+    const mod = getModule(id);
+    if (!mod) return true;
+
+    // A hidden module is never visible in user-facing surfaces
+    if (mod.status === 'HIDDEN') return false;
+
+    // An inactive module is not visible in standard navigation to prevent empty gaps
+    if (mod.status === 'INACTIVE') return false;
+
+    if (!surface) return true;
+
+    switch (surface) {
+      case 'nav':
+        return Boolean(mod.showInNav);
+      case 'drawer':
+        return Boolean(mod.showInDrawer);
+      case 'explore':
+        return Boolean(mod.showInExplore);
+      case 'profile':
+        return Boolean(mod.showInProfile);
+      case 'home':
+        return Boolean(mod.showInHome);
+      default:
+        return true;
+    }
+  };
+
+  /**
+   * Check if the current authenticated context has access to a module
+   */
+  const canAccessModule = (id: string): { allowed: boolean; status: ModuleStatus; reason?: string } => {
+    const mod = getModule(id);
+    if (!mod) return { allowed: true, status: 'ACTIVE' };
+
+    const status = mod.status;
+
+    // Super founder always bypasses operational blocks for verification
+    const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+    const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
+    if (isSuperFounder) {
+      return { allowed: true, status };
+    }
+
+    if (status === 'INACTIVE') {
+      return { 
+        allowed: false, 
+        status, 
+        reason: 'Ce module est actuellement désactivé par l\'administration.' 
+      };
+    }
+
+    if (status === 'MAINTENANCE') {
+      return { 
+        allowed: false, 
+        status, 
+        reason: mod.maintenanceMessage || 'Ce module fait l\'objet d\'une maintenance technique planifiée.' 
+      };
+    }
+
+    if (status === 'COMING_SOON') {
+      return { 
+        allowed: false, 
+        status, 
+        reason: mod.comingSoonMessage || 'Ce service sera très prochainement disponible sur AfriSOS.' 
+      };
+    }
+
+    if (status === 'HIDDEN') {
+      return { 
+        allowed: false, 
+        status, 
+        reason: 'Ce module n\'est pas accessible actuellement.' 
+      };
+    }
+
+    // Role and guest permission checks
+    if (isGuest && !mod.allowGuest) {
+      return { 
+        allowed: false, 
+        status, 
+        reason: 'Connexion requise pour accéder à cette fonctionnalité.' 
+      };
+    }
+
+    if (!isGuest && !mod.allowUser) {
+      return { 
+        allowed: false, 
+        status, 
+        reason: 'Accès réservé aux comptes accrédités.' 
+      };
+    }
+
+    // Role checks
+    const currentRole: ModuleAccessRole = isGuest 
+      ? 'GUEST' 
+      : user?.role === 'SENTINEL' 
+        ? 'SENTINEL' 
+        : user?.role === 'ADMIN' 
+          ? 'ADMIN' 
+          : 'USER';
+
+    if (mod.allowedRoles && mod.allowedRoles.length > 0 && !mod.allowedRoles.includes(currentRole)) {
+      return { 
+        allowed: false, 
+        status, 
+        reason: `Accès restreint. Rôle actuel : ${currentRole}.` 
+      };
+    }
+
+    return { allowed: true, status };
+  };
+
+  const updateModule = async (
+    moduleId: string, 
+    partialConfig: Partial<SystemModuleConfig>
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    return ModuleRegistryRepository.saveModuleConfig(moduleId, partialConfig, founderEmail);
+  };
+
+  const setModuleStatus = async (
+    moduleId: string, 
+    status: ModuleStatus
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    return ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
+  };
+
+  const resetModule = async (moduleId: string): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    return ModuleRegistryRepository.resetModuleToDefault(moduleId, founderEmail);
+  };
+
+  const resetAllModules = async (): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    return ModuleRegistryRepository.resetAllToDefaults(founderEmail);
+  };
+
+  return (
+    <ModuleRegistryContext.Provider
+      value={{
+        modules,
+        modulesList,
+        loading,
+        stats,
+        getModule,
+        getModuleStatus,
+        isModuleActive,
+        isModuleVisible,
+        canAccessModule,
+        updateModule,
+        setModuleStatus,
+        resetModule,
+        resetAllModules
+      }}
+    >
+      {children}
+    </ModuleRegistryContext.Provider>
+  );
+};
+
+export const useModuleRegistry = (): ModuleRegistryContextType => {
+  const context = useContext(ModuleRegistryContext);
+  if (!context) {
+    throw new Error('useModuleRegistry must be used within a ModuleRegistryProvider');
+  }
+  return context;
+};

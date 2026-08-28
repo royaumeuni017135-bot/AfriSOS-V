@@ -264,6 +264,93 @@
         }
       },
       "required": ["auditId", "alertId", "actorId", "actorRole", "action", "timestamp", "reason"]
+    },
+    "systemModule": {
+      "title": "SystemModule",
+      "description": "Dynamic module deployment and operational configuration controlled by the Founder",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique module identifier"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable module name"
+        },
+        "description": {
+          "type": "string",
+          "description": "Module description"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["core", "safety", "intelligence", "mobility", "community", "services", "business", "finance", "account", "support", "system", "founder"],
+          "description": "Module category"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "INACTIVE", "COMING_SOON", "MAINTENANCE", "HIDDEN"],
+          "description": "Operational administrative status"
+        },
+        "route": {
+          "type": "string",
+          "description": "Target view or route key"
+        },
+        "componentName": {
+          "type": "string",
+          "description": "Target React component name"
+        },
+        "allowGuest": {
+          "type": "boolean",
+          "description": "Whether guest users can access"
+        },
+        "allowUser": {
+          "type": "boolean",
+          "description": "Whether authenticated users can access"
+        },
+        "allowedRoles": {
+          "type": "array",
+          "description": "Roles explicitly permitted"
+        },
+        "showInNav": {
+          "type": "boolean",
+          "description": "Whether visible in main bottom navigation"
+        },
+        "showInDrawer": {
+          "type": "boolean",
+          "description": "Whether visible in left slide-out drawer"
+        },
+        "showInExplore": {
+          "type": "boolean",
+          "description": "Whether visible in explore section"
+        },
+        "showInProfile": {
+          "type": "boolean",
+          "description": "Whether visible in profile section"
+        },
+        "showInHome": {
+          "type": "boolean",
+          "description": "Whether visible in home quick actions"
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "description": "Custom maintenance explanation"
+        },
+        "comingSoonMessage": {
+          "type": "string",
+          "description": "Custom teaser or release message"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Founder email who modified configuration"
+        }
+      },
+      "required": ["id", "name", "category", "status", "allowGuest", "allowUser", "showInNav", "showInDrawer", "updatedAt"]
     }
   },
   "firestore": {
@@ -278,6 +365,10 @@
     "/alertAudits/{auditId}": {
       "schema": "#/entities/alertAudit",
       "description": "Immutable security and governance audit trail for alert lifecycle actions"
+    },
+    "/systemModules/{moduleId}": {
+      "schema": "#/entities/systemModule",
+      "description": "Dynamic module registry and deployment statuses controlled by the Super Founder"
     }
   }
 }

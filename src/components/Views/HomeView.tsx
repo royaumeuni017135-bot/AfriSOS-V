@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { 
   Briefcase,   
   AlertTriangle, 
@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
+import { filterIncidentsForCity } from '../../data/locations';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -65,11 +66,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onVoteIncident,
   onShareIncident
 }) => {
-  const generalRisk = calculateGeneralRisk(incidents);
-  const hasInsufficientData = incidents.length === 0;
+  // Filtrage géographique des incidents pour la ville/commune sélectionnée
+  const cityIncidents = useMemo(() => {
+    return filterIncidentsForCity(incidents, selectedCity);
+  }, [incidents, selectedCity]);
 
-  // Check if there is an active danger in the system
-  const hasActiveDanger = incidents.length >= 2 || (generalRisk && generalRisk.score >= 50);
+  const generalRisk = useMemo(() => {
+    return calculateGeneralRisk(cityIncidents);
+  }, [cityIncidents]);
+
+  const hasInsufficientData = cityIncidents.length === 0;
+
+  // Check if there is an active danger in the system for this city
+  const hasActiveDanger = cityIncidents.length >= 2 || (generalRisk && generalRisk.score >= 50);
 
   // Get incident category icon helper
   const getCategoryIcon = (type: IncidentType) => {
@@ -116,44 +125,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </div>
 
-      {/* 3. QUESTION CENTRALE AFRISOS */}
+      {/* 2. QUESTION CENTRALE AFRISOS AVEC VILLE SÉLECTIONNÉE */}
       <div className="space-y-1 py-1">
         <h2 className="text-xl font-serif font-black tracking-wide text-white light:text-[#171513] leading-tight">
           Que se passe-t-il <br />
           autour de vous ?
         </h2>
         
-        <div className="flex items-center gap-1 text-[#D4AF37] light:text-[#A98720] font-bold text-xs">
-          <span>📍 {selectedCity.name}</span>
+        <div className="flex items-center gap-1.5 text-[#D4AF37] light:text-[#A98720] font-bold text-xs">
+          <span>{selectedCity.flag}</span>
+          <span className="underline decoration-dotted">{selectedCity.name}</span>
+          <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E]">({selectedCity.country})</span>
         </div>
 
         <p className="text-xs text-gray-400 light:text-[#6B6661] leading-normal pt-1">
-          Intelligence territoriale mise à jour en temps réel par les sentinelles.
+          Intelligence territoriale mise à jour en temps réel par les sentinelles de la zone.
         </p>
       </div>
 
-      {/* 4. 🧠 CARTE PRINCIPALE — AVANT DE SORTIR (INTELLIGENCE) */}
+      {/* 3. 🧠 CARTE PRINCIPALE — AVANT DE SORTIR (INTELLIGENCE DE LA VILLE) */}
       <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-4 relative overflow-hidden">
         
         {/* Card Header */}
         <div className="flex items-center justify-between text-[10px] font-bold">
-          <span className="text-gray-400 light:text-[#6B6661] uppercase tracking-widest font-mono">AVANT DE SORTIR</span>
+          <span className="text-gray-400 light:text-[#6B6661] uppercase tracking-widest font-mono">
+            AVANT DE SORTIR • {selectedCity.name.toUpperCase()}
+          </span>
           <button
             onClick={() => onNavigateTab('map')}
             className="text-[#D4AF37] light:text-[#A98720] flex items-center gap-1 hover:underline"
           >
-            <span>Voir</span>
+            <span>Voir sur carte</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
         
         <div className="text-center py-2 space-y-2">
-          <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-extrabold tracking-wider block">RISQUE GÉNÉRAL</span>
+          <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-extrabold tracking-wider block">
+            RISQUE GÉNÉRAL • {selectedCity.name}
+          </span>
           
           {hasInsufficientData ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] font-extrabold text-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-gray-600 light:bg-gray-400" />
-              <span>Données insuffisantes</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-600 font-extrabold text-xs">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              <span>SITUATION CALME (0 DANGER SIGNALÉ)</span>
             </div>
           ) : (
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-extrabold text-xs" style={{ backgroundColor: `${generalRisk.color}15`, borderColor: `${generalRisk.color}30`, color: generalRisk.color }}>
@@ -167,9 +182,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="grid grid-cols-3 gap-2">
           <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
             <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
-              {hasInsufficientData ? 0 : generalRisk.countNear}
+              {hasInsufficientData ? 0 : cityIncidents.length}
             </span>
-            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Incidents proches</span>
+            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Incidents {selectedCity.name}</span>
           </div>
 
           <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
@@ -183,7 +198,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
               {hasInsufficientData ? 0 : generalRisk.criticalCount}
             </span>
-            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Météo risques</span>
+            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Alertes critiques</span>
           </div>
         </div>
 
@@ -192,8 +207,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <span className="font-extrabold text-gray-300 light:text-[#171513]">Facteurs : </span>
           <span>
             {hasInsufficientData 
-              ? "Pas de signalements d'incident récents enregistrés pour cette zone." 
-              : generalRisk.mainFactors.join(', ') || "Aucun danger majeur signalé."
+              ? `Aucun incident critique récent n'est signalé dans le secteur de ${selectedCity.name}.` 
+              : generalRisk.mainFactors.join(', ') || "Activité modérée."
             }
           </span>
         </div>
@@ -201,11 +216,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Conseil block */}
         <div className="p-3.5 rounded-2xl bg-black/35 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] space-y-1">
           <span className="font-black text-[#D4AF37] light:text-[#A98720] flex items-center gap-1">
-            💡 Conseil
+            💡 Conseil pour {selectedCity.name}
           </span>
           <p className="leading-relaxed">
             {hasInsufficientData 
-              ? "La situation semble calme. Restez vigilant et signalez tout événement suspect pour aider la communauté." 
+              ? `La circulation et l'activité semblent fluides à ${selectedCity.name}. Restez vigilant et signalez tout événement pour informer votre communauté.` 
               : generalRisk.advice
             }
           </p>
@@ -213,7 +228,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       </div>
 
-      {/* 5. ACTIONS RAPIDES / ACTIONS IMMÉDIATES */}
+      {/* 4. ACTIONS RAPIDES */}
       <div className="space-y-3">
         <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
           Actions rapides
@@ -234,16 +249,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => onNavigateTab('map')}
             className="w-full py-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-200 light:text-[#171513] font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]"
           >
-            <span>🗺 Voir la carte</span>
+            <span>🗺 Explorer la carte de {selectedCity.name}</span>
           </button>
         </div>
       </div>
 
-      {/* 6. 🚨 ALERTES / INCIDENTS À PROXIMITÉ */}
+      {/* 5. 🚨 ALERTES / INCIDENTS À PROXIMITÉ (FILTRÉS POUR LA VILLE) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
-            Incidents à proximité
+            Incidents à {selectedCity.name} ({cityIncidents.length})
           </span>
           <button
             onClick={() => onNavigateTab('map')}
@@ -255,14 +270,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="space-y-2.5">
-          {incidents.length === 0 ? (
-            <div className="p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/10 text-center space-y-1">
-              <span className="text-lg">✓</span>
-              <h4 className="text-xs font-black text-emerald-500">Aucun incident majeur à proximité</h4>
-              <p className="text-[10px] text-gray-400 light:text-[#6B6661]">La situation semble calme actuellement.</p>
+          {cityIncidents.length === 0 ? (
+            <div className="p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/10 text-center space-y-2">
+              <span className="text-2xl block">🟢</span>
+              <h4 className="text-xs font-black text-emerald-500">Aucun incident actif à {selectedCity.name}</h4>
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
+                La zone est calme. Soyez la première sentinelle à signaler un incident si vous observez un ralentissement ou un danger.
+              </p>
+              <button
+                onClick={() => onNavigateTab('report')}
+                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-bold hover:bg-[#D4AF37]/30 transition-all"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                <span>Signaler un événement à {selectedCity.name}</span>
+              </button>
             </div>
           ) : (
-            incidents.slice(0, 2).map((inc) => {
+            cityIncidents.slice(0, 3).map((inc) => {
               const isConfirmed = inc.confidenceStatus === 'confirme';
               const isPending = inc.confidenceStatus === 'en_verification';
               const isRejected = inc.confidenceStatus === 'peu_fiable';
@@ -272,13 +296,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               else if (isRejected) indicatorColor = '🟢';
 
               let statusText = inc.title;
-              if (isPending) statusText = `Signalement en vérification`;
+              if (isPending) statusText = `Signalement en cours de vérification`;
               else if (isConfirmed) {
-                if (inc.type === 'coupure' || inc.type === 'accident' || inc.type === 'inondation' || inc.type === 'incendie') {
-                  statusText = inc.title;
-                } else {
-                  statusText = `Route perturbée`;
-                }
+                statusText = inc.title;
               }
 
               return (
@@ -287,7 +307,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => onNavigateTab('map')}
                   className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 pr-2">
                     <div className="flex items-center gap-1.5 font-black text-xs text-white light:text-[#171513]">
                       <span>{indicatorColor}</span>
                       <span className="truncate">{statusText}</span>
@@ -296,7 +316,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {inc.location.addressName} • {formatTimeAgo(inc.createdAt)}
                     </p>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform" />
+                  <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform shrink-0" />
                 </div>
               );
             })
@@ -304,7 +324,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* 7. 🧠 RÉSUMÉ DU MOTEUR AFRISOS */}
+      {/* 6. 🧠 RÉSUMÉ DU MOTEUR AFRISOS */}
       <div className="space-y-3">
         <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
           🧠 Résumé du moteur AfriSOS
@@ -316,33 +336,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
             <span className="font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720]">AFRISOS INTELLIGENCE</span>
-            <span className="text-[9px] font-mono text-gray-400 light:text-[#6B6661]">ENGINE v2.2</span>
+            <span className="text-[9px] font-mono text-gray-400 light:text-[#6B6661]">ZONE • {selectedCity.name.toUpperCase()}</span>
           </div>
 
           {hasActiveDanger ? (
             <div className="space-y-3 animate-in fade-in duration-200">
               <div className="flex items-center gap-2">
                 <span className="text-lg">🔴</span>
-                <span className="font-extrabold text-red-500 uppercase tracking-wide">ACTIVITÉ INHABITUELLE</span>
+                <span className="font-extrabold text-red-500 uppercase tracking-wide">ACTIVITÉ NOTABLE À {selectedCity.name.toUpperCase()}</span>
               </div>
               <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
-                Plusieurs signalements convergent dans votre secteur géographique. Le moteur d'analyse recommande une vigilance accrue.
+                {cityIncidents.length} signalements convergent dans le secteur de {selectedCity.name}. Le moteur d'analyse recommande une vigilance accrue.
               </p>
               <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
-                <span>Consulter l'analyse</span>
+                <span>Consulter l'analyse territoriale</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
           ) : (
             <div className="space-y-3 animate-in fade-in duration-200">
-              <span className="text-gray-400 light:text-[#6B6661] block font-bold text-[10px] uppercase">Situation actuelle</span>
+              <span className="text-gray-400 light:text-[#6B6661] block font-bold text-[10px] uppercase">Situation à {selectedCity.name}</span>
               
               <div className="flex items-center gap-2">
                 <span className="text-lg">🟢</span>
-                <span className="font-extrabold text-emerald-400 light:text-emerald-600 uppercase tracking-wide">Aucun signal critique détecté</span>
+                <span className="font-extrabold text-emerald-400 light:text-emerald-600 uppercase tracking-wide">Zone calme et fluide</span>
               </div>
               <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
-                Les données disponibles indiquent une situation globalement calme autour de votre zone.
+                Les données sentinelles pour {selectedCity.name} indiquent une situation globalement sécurisée et fluide.
               </p>
               <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
                 <span>Voir l'analyse complète</span>
@@ -353,10 +373,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* 8. 🛰️ SENTINELLES */}
+      {/* 7. 🛰️ SENTINELLES */}
       <div className="space-y-3">
         <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
-          Communauté AfriSOS
+          Communauté Sentinelles • {selectedCity.name}
         </span>
 
         <div 
@@ -365,21 +385,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           <div className="flex items-center gap-2 text-white light:text-[#171513]">
             <span className="text-xl">🛰️</span>
-            <h4 className="text-xs font-black uppercase tracking-wider font-serif">Sentinelles actives</h4>
+            <h4 className="text-xs font-black uppercase tracking-wider font-serif">Sentinelles en patrouille</h4>
           </div>
           
           <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
-            <strong>12 sentinelles</strong> participent actuellement à la surveillance active et à la validation des alertes de votre région.
+            Le maillage sentinelle à <strong>{selectedCity.name}</strong> participe activement à la surveillance et à la validation des événements du terrain.
           </p>
 
           <div className="pt-1 flex items-center gap-1 text-xs font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline">
-            <span>Voir les activités</span>
+            <span>Rejoindre ou voir les activités</span>
             <ChevronRight className="w-4 h-4" />
           </div>
         </div>
       </div>
 
-      {/* 9. SERVICES — VERSION COMPACTE */}
+      {/* 8. SERVICES — VERSION COMPACTE */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
@@ -412,7 +432,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <button
             onClick={() => {
               if (onOpenServices) onOpenServices();
-              else onNavigateTab('profile'); // Fail-safe to profile where Pro Space is
+              else onNavigateTab('profile');
             }}
             className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
           >
@@ -424,15 +444,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </div>
 
-      {/* 10. IDENTITÉ AFRISOS */}
+      {/* 9. IDENTITÉ AFRISOS */}
       <div className="py-8 flex flex-col items-center text-center space-y-4 border-t border-gray-800/80 light:border-[#E5E0D5] relative overflow-hidden">
-        {/* Discret Map-of-Africa background vector trace / decorative emblem */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-5 pointer-events-none text-gray-400">
-          <svg className="w-40 h-40" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-          </svg>
-        </div>
-
         <div className="w-12 h-12 rounded-full bg-[#D4AF37] flex items-center justify-center text-black font-serif font-black text-xl shadow-lg relative z-10">
           A
         </div>
@@ -443,8 +456,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="space-y-1 relative z-10">
-          <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Intelligence territoriale pour l'Afrique</p>
-          <span className="text-lg block">🇨🇮</span>
+          <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Intelligence territoriale & Sécurité en temps réel</p>
+          <span className="text-lg block">{selectedCity.flag} {selectedCity.country}</span>
         </div>
       </div>
 

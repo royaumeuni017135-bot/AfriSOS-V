@@ -24,6 +24,7 @@ import { BroadcastCenter } from './BroadcastCenter';
 import { MobilityCenter } from './MobilityCenter';
 import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
+import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 
 const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -330,6 +331,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             onNavigateTab={(tab) => setActiveTab(tab)}
             sentinelsList={sentinelsList}
           />
+        )}
+
+        {activeTab === 'deployment' && (
+          <FounderDeploymentCenter />
         )}
 
         {activeTab === 'emergency' && (

@@ -13,6 +13,7 @@ import {
   Radio, 
   Bell, 
   Server,
+  Rocket,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -27,6 +28,7 @@ export interface FounderModuleItem {
 
 export const FOUNDER_MODULES: FounderModuleItem[] = [
   { id: 'overview', label: '👑 Vue Souveraine', icon: BarChart3, desc: 'Tableau de bord central' },
+  { id: 'deployment', label: '🚀 Déploiement & Modules', icon: Rocket, desc: 'Pilotage & Registre des fonctionnalités' },
   { id: 'emergency', label: '🚨 Incidents & SOS', icon: AlertOctagon, badgeKey: 'critical', desc: 'Urgences & Code Rouge' },
   { id: 'sentinels', label: '🛰️ Sentinelles', icon: ShieldCheck, badgeKey: 'sentinels', desc: 'Grades & Distinctions' },
   { id: 'users', label: '👥 Utilisateurs', icon: Users, desc: 'Comptes & Privilèges' },

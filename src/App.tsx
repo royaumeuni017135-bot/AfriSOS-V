@@ -392,6 +392,7 @@ function MainAppContent() {
               window.history.pushState({ modal: 'settings' }, '');
               setIsSettingsOpen(true);
             }}
+            onOpenProfile={() => changeTab('profile')}
             onOpenDrawer={openDrawer}
             theme={theme}
             onToggleTheme={handleToggleTheme}

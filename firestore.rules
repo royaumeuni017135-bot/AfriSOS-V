@@ -174,5 +174,11 @@ service cloud.firestore {
       );
       allow delete: if isAuthenticated() && (isFounder() || resource.data.ownerId == request.auth.uid);
     }
+
+    // System Module Registry (Founder Deployment Center)
+    match /systemModules/{moduleId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
   }
 }

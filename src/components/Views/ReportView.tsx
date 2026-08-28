@@ -90,6 +90,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
 
   useEffect(() => {
+    if (selectedCity && selectedCity.districts && selectedCity.districts.length > 0) {
+      setDistrict(selectedCity.districts[0]);
+    }
+  }, [selectedCity]);
+
+  useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
     window.addEventListener('online', handleOnline);

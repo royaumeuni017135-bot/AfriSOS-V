@@ -1,0 +1,66 @@
+export type ModuleStatus = 
+  | 'ACTIVE' 
+  | 'INACTIVE' 
+  | 'COMING_SOON' 
+  | 'MAINTENANCE' 
+  | 'HIDDEN';
+
+export type ModuleCategory = 
+  | 'core'           // Cœur & Navigation fondamentale
+  | 'safety'         // Sécurité & Alertes d'urgence
+  | 'intelligence'   // Intelligence Territoriale & IA
+  | 'mobility'       // Mobilité & Trajets protégés
+  | 'community'      // Communauté, Sentinelles & Proches
+  | 'services'       // Services & Dépannage d'urgence
+  | 'business'       // Entreprises, Flottes & Comptes Pro
+  | 'finance'        // Portefeuille & Finances
+  | 'account'        // Compte & Profil Citoyen
+  | 'support'        // Assistance & FAQ
+  | 'system'         // Système, Diagnostic & PWA
+  | 'founder';       // Commandement Suprême Fondateur
+
+export type ModuleAccessRole = 'GUEST' | 'USER' | 'SENTINEL' | 'ADMIN' | 'FOUNDER';
+
+export type AppSurface = 'nav' | 'drawer' | 'explore' | 'profile' | 'home';
+
+export interface SystemModuleConfig {
+  id: string;
+  name: string;
+  shortDescription: string;
+  description: string;
+  category: ModuleCategory;
+  status: ModuleStatus;
+  route: string;
+  componentName: string;
+  
+  // Access control
+  allowGuest: boolean;
+  allowUser: boolean;
+  allowedRoles: ModuleAccessRole[];
+  
+  // Surfaces visibility
+  showInNav: boolean;
+  showInDrawer: boolean;
+  showInExplore: boolean;
+  showInProfile: boolean;
+  showInHome: boolean;
+  
+  // Custom messages
+  maintenanceMessage?: string;
+  comingSoonMessage?: string;
+  
+  // Technical metadata
+  dependencies: string[];
+  sensitiveFeatures?: string[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface ModuleRegistryStats {
+  total: number;
+  active: number;
+  inactive: number;
+  maintenance: number;
+  comingSoon: number;
+  hidden: number;
+}

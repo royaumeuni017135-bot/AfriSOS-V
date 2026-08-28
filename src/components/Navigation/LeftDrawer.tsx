@@ -20,6 +20,7 @@ import {
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface LeftDrawerProps {
   isOpen: boolean;
@@ -62,6 +63,19 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenFounderDashboard,
   isSuperFounder
 }) => {
+
+  const { isModuleVisible } = useModuleRegistry();
+
+  const showWallet = isModuleVisible('wallet', 'drawer');
+  const showFamily = isModuleVisible('family', 'drawer');
+  const showPro = isModuleVisible('pro_dashboard', 'drawer');
+  const showSentinel = isModuleVisible('sentinel', 'drawer');
+  const showIntelligence = isModuleVisible('intelligence', 'drawer');
+  const showInbox = isModuleVisible('inbox', 'drawer');
+  const showSettings = isModuleVisible('settings', 'drawer');
+  const showHelp = isModuleVisible('support', 'drawer');
+  const showPwa = isModuleVisible('pwa_diagnostic', 'drawer');
+  const showFounder = isSuperFounder && isModuleVisible('founder_throne', 'drawer');
 
   // Disable background scrolling when drawer is open
   useEffect(() => {
@@ -169,316 +183,328 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           </div>
 
           {/* B. SECTION 1: MON ESPACE */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-              MON ESPACE
-            </span>
+          {(showWallet || showPro) && (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+                MON ESPACE
+              </span>
 
-            <div className="space-y-1">
-              {/* Wallet */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenWallet();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                    <Wallet className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-white light:text-[#171513] block">
-                      Wallet AfriSOS
-                    </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                      Solde & Récompenses
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-              </button>
-
-              {/* Abonnement */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenMonetization();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                    <Crown className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-white light:text-[#171513] block">
-                      Abonnement & Offres
-                    </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                      Pass Sécurité & Pro
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-              </button>
-
-              {/* Espace Pro */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenPro();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                    <Briefcase className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-white light:text-[#171513] block">
-                      Espace Pro
-                    </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                      Command & Enterprise
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-              </button>
-            </div>
-          </div>
-
-          {/* C. SECTION 2: MON ACTIVITÉ */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-              MON ACTIVITÉ
-            </span>
-
-            <div className="space-y-1">
-              {/* Hub Sentinelle */}
-              {onOpenSentinelHub && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenSentinelHub();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Hub Sentinelle
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        Contributions & Impact
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
-              )}
-
-              {/* Intelligence Territoriale */}
-              {onOpenIntelligence && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenIntelligence();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
-                      <Compass className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Intelligence Territoriale
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        Analyses & Cartographie
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
-              )}
-
-              {/* Notifications */}
-              {onOpenInbox && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenInbox();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors">
-                      <Inbox className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Centre de Notifications
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        Flux & Alertes d'Urgence
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* D. SECTION 3: APPLICATION */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-              APPLICATION
-            </span>
-
-            <div className="space-y-1">
-              {/* Paramètres */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenSettings();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                    <Settings className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-white light:text-[#171513] block">
-                      Paramètres
-                    </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                      Thème, langue, sécurité
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-              </button>
-
-              {/* Aide & assistance */}
-              {onOpenHelp && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenHelp();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
-                      <HelpCircle className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Aide & assistance
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        FAQ, guides, recherche
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
-              )}
-
-              {/* Contacter l'assistance */}
-              {onOpenSupportChat && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenSupportChat();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-bold">
-                      <MessageSquare className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-black text-[#D4AF37] block">
-                        Messagerie Assistance
-                      </span>
-                      <span className="text-[10px] text-[#D4AF37]/80 block">
-                        Chat direct avec l'équipe 24/7
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
-                </button>
-              )}
-
-              {/* Diagnostic PWA */}
-              {onOpenPwaDiagnostic && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenPwaDiagnostic();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:bg-purple-500 group-hover:text-black transition-colors">
-                      <Smartphone className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Diagnostic PWA
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        Statut cache & SW
-                      </span>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
-              )}
-
-              {/* Centre Fondateur / THE THRONE */}
-              {isSuperFounder && onOpenFounderDashboard && (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenFounderDashboard();
-                  }}
-                  className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#21170A] via-[#16130B] to-[#0D121B] border-2 border-[#D4AF37]/70 hover:border-[#D4AF37] shadow-[0_0_20px_rgba(212,175,55,0.25)] transition-all flex items-center justify-between text-left group active:scale-[0.98] relative overflow-hidden my-1"
-                >
-                  <div className="absolute top-0 right-0 w-16 h-16 bg-[#D4AF37]/10 rounded-full blur-xl pointer-events-none" />
-                  
-                  <div className="flex items-center gap-3 relative z-10">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4AF37] to-[#997819] text-black font-black flex items-center justify-center shadow-md shrink-0 group-hover:scale-105 transition-transform">
-                      <Crown className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black font-serif text-[#D4AF37] uppercase tracking-wide block">
-                          THE THRONE
+              <div className="space-y-1">
+                {/* Wallet */}
+                {showWallet && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenWallet();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                        <Wallet className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Wallet AfriSOS
                         </span>
-                        <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
-                          SOUVERAIN
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Solde & Récompenses
                         </span>
                       </div>
-                      <span className="text-[10px] text-gray-300 light:text-[#8C867E] block font-mono">
-                        Centre de Commandement AfriSOS
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Abonnement */}
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenMonetization();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                      <Crown className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-white light:text-[#171513] block">
+                        Abonnement & Offres
+                      </span>
+                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                        Pass Sécurité & Pro
                       </span>
                     </div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-[#D4AF37] group-hover:translate-x-1 transition-transform relative z-10" />
+                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
                 </button>
-              )}
+
+                {/* Espace Pro */}
+                {showPro && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenPro();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                        <Briefcase className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Espace Pro
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Command & Enterprise
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* C. SECTION 2: MON ACTIVITÉ */}
+          {(showSentinel || showIntelligence || showInbox) && (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+                MON ACTIVITÉ
+              </span>
+
+              <div className="space-y-1">
+                {/* Hub Sentinelle */}
+                {showSentinel && onOpenSentinelHub && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenSentinelHub();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Hub Sentinelle
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Contributions & Impact
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Intelligence Territoriale */}
+                {showIntelligence && onOpenIntelligence && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenIntelligence();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                        <Compass className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Intelligence Territoriale
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Analyses & Cartographie
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Notifications */}
+                {showInbox && onOpenInbox && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenInbox();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors">
+                        <Inbox className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Centre de Notifications
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Flux & Alertes d'Urgence
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* D. SECTION 3: APPLICATION */}
+          {(showSettings || showHelp || showPwa || showFounder) && (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+                APPLICATION
+              </span>
+
+              <div className="space-y-1">
+                {/* Paramètres */}
+                {showSettings && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenSettings();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                        <Settings className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Paramètres
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Thème, langue, sécurité
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Aide & assistance */}
+                {showHelp && onOpenHelp && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenHelp();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                        <HelpCircle className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Aide & assistance
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          FAQ, guides, recherche
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Contacter l'assistance */}
+                {showHelp && onOpenSupportChat && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenSupportChat();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-bold">
+                        <MessageSquare className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-black text-[#D4AF37] block">
+                          Messagerie Assistance
+                        </span>
+                        <span className="text-[10px] text-[#D4AF37]/80 block">
+                          Chat direct avec l'équipe 24/7
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Diagnostic PWA */}
+                {showPwa && onOpenPwaDiagnostic && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenPwaDiagnostic();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:bg-purple-500 group-hover:text-black transition-colors">
+                        <Smartphone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Diagnostic PWA
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Statut cache & SW
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Centre Fondateur / THE THRONE */}
+                {showFounder && onOpenFounderDashboard && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenFounderDashboard();
+                    }}
+                    className="w-full p-3 rounded-2xl bg-gradient-to-r from-[#21170A] via-[#16130B] to-[#0D121B] border-2 border-[#D4AF37]/70 hover:border-[#D4AF37] shadow-[0_0_20px_rgba(212,175,55,0.25)] transition-all flex items-center justify-between text-left group active:scale-[0.98] relative overflow-hidden my-1"
+                  >
+                    <div className="absolute top-0 right-0 w-16 h-16 bg-[#D4AF37]/10 rounded-full blur-xl pointer-events-none" />
+                    
+                    <div className="flex items-center gap-3 relative z-10">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4AF37] to-[#997819] text-black font-black flex items-center justify-center shadow-md shrink-0 group-hover:scale-105 transition-transform">
+                        <Crown className="w-5 h-5" />
+                      </div>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-black font-serif text-[#D4AF37] uppercase tracking-wide block">
+                            THE THRONE
+                          </span>
+                          <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
+                            SOUVERAIN
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-300 light:text-[#8C867E] block font-mono">
+                          Centre de Commandement AfriSOS
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-[#D4AF37] group-hover:translate-x-1 transition-transform relative z-10" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
         </div>
 
