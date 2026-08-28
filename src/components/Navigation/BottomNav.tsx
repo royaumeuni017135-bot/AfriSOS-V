@@ -1,8 +1,8 @@
 import React from 'react';
-import { Home, Map, PlusCircle, Bell, User } from 'lucide-react';
+import { Home, Map, PlusCircle, ShieldCheck, Bell } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
-export type MainTab = 'home' | 'map' | 'report' | 'alerts' | 'profile';
+export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
 
 interface BottomNavProps {
   activeTab: MainTab;
@@ -20,8 +20,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showHome = isModuleVisible('home', 'nav');
   const showMap = isModuleVisible('map', 'nav');
   const showReport = isModuleVisible('report', 'nav');
+  const showSentinel = isModuleVisible('sentinel', 'nav');
   const showAlerts = isModuleVisible('alerts', 'nav');
-  const showProfile = isModuleVisible('profile', 'nav');
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#E5E0D5] safe-pb pt-1.5 px-3">
@@ -77,7 +77,22 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           </div>
         )}
 
-        {/* 4. Notifications */}
+        {/* 4. Sentinelles */}
+        {showSentinel && (
+          <button
+            onClick={() => onTabChange('sentinel')}
+            className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
+              activeTab === 'sentinel'
+                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
+                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
+            }`}
+          >
+            <ShieldCheck className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+            <span className="text-[10px] mt-1 font-medium">Sentinelles</span>
+          </button>
+        )}
+
+        {/* 5. Notifications */}
         {showAlerts && (
           <button
             onClick={() => onTabChange('alerts')}
@@ -92,21 +107,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />
             )}
             <span className="text-[10px] mt-1 font-medium">Notifications</span>
-          </button>
-        )}
-
-        {/* 5. Profil */}
-        {showProfile && (
-          <button
-            onClick={() => onTabChange('profile')}
-            className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
-              activeTab === 'profile'
-                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
-            }`}
-          >
-            <User className={`w-5 h-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-            <span className="text-[10px] mt-1 font-medium">Profil</span>
           </button>
         )}
 

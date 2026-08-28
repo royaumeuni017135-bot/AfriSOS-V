@@ -30,7 +30,7 @@ import { LeftDrawer } from './components/Navigation/LeftDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { OfflineBanner } from './components/OfflineBanner';
-import { SplashScreen } from './components/SplashScreen';
+import { SessionLoadingScreen } from './components/auth/SessionLoadingScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 
@@ -321,15 +321,7 @@ function MainAppContent() {
 
   // Initial Auth Loading state check to avoid flashing interface
   if (loading) {
-    return (
-      <div className="min-h-screen w-full bg-[#050505] flex flex-col items-center justify-center p-4 text-center text-[#F5F1E6] space-y-4 font-sans">
-        <div className="w-12 h-12 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
-        <div className="space-y-1">
-          <h2 className="text-base font-bold font-serif text-[#D4AF37]">AfriSOS</h2>
-          <p className="text-xs text-[#B8B3A5]">Vérification de la session en cours...</p>
-        </div>
-      </div>
-    );
+    return <SessionLoadingScreen />;
   }
 
   return (
@@ -337,9 +329,6 @@ function MainAppContent() {
       theme === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#FBF9F4] text-[#171513]'
     }`}>
       
-      {/* App Launch Splash Screen */}
-      <SplashScreen />
-
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
       {window.location.pathname === '/pwa-diagnostic' && (
         <PwaDiagnosticView onBack={() => {
@@ -384,7 +373,7 @@ function MainAppContent() {
             selectedCity={selectedCity}
             onCityChange={setSelectedCity}
             unreadNotifsCount={unreadNotifsCount}
-            onOpenInbox={() => changeView('inbox')}
+            onOpenInbox={() => changeTab('alerts')}
             onOpenCopilot={() => changeView('copilot')}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
@@ -615,8 +604,15 @@ function MainAppContent() {
           />
         </div>
 
+        <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'sentinel' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+          <SentinelView 
+            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onBack={() => changeTab('home')}
+          />
+        </div>
+
         <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
-          <InboxView selectedCity={selectedCity} onBack={() => changeTab('home')} />
+          <AlertsView selectedCity={selectedCity} />
         </div>
 
         <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
