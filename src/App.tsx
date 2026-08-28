@@ -64,10 +64,9 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-  const superFounderEmails = ['jhs.kmj7@gmail.com'];
   const isSuperFounder = Boolean(
     (firebaseUser || (user && user.email)) &&
-    (superFounderEmails.includes(currentUserEmail) || user.role === 'FOUNDER')
+    currentUserEmail === 'jhs.kmj7@gmail.com'
   );
 
   // Theme state
