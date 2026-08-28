@@ -33,13 +33,19 @@ try {
   auth = getAuth(app);
 
   // Set resilient auth persistence to avoid IndexedDB "database is closing/hidden" issues in iframe previews
-  setPersistence(auth, browserLocalPersistence).catch(() => {
+  try {
+    setPersistence(auth, browserLocalPersistence).catch(() => {
+      if (auth) {
+        setPersistence(auth, browserSessionPersistence).catch(() => {
+          if (auth) setPersistence(auth, inMemoryPersistence).catch(() => {});
+        });
+      }
+    });
+  } catch {
     if (auth) {
-      setPersistence(auth, browserSessionPersistence).catch(() => {
-        if (auth) setPersistence(auth, inMemoryPersistence).catch(() => {});
-      });
+      setPersistence(auth, inMemoryPersistence).catch(() => {});
     }
-  });
+  }
 
   db = getFirestore(app);
 } catch (err) {

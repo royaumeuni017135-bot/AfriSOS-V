@@ -826,9 +826,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </h2>
           </div>
           <span className="text-[10px] font-mono text-emerald-500 font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-            PROTECTION ACTIVES
+            PROTECTION ACTIVE
           </span>
         </div>
+
+        {/* Family Circle Quick Access Button */}
+        {onOpenFamily && (
+          <button
+            type="button"
+            onClick={onOpenFamily}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#D4AF37]/10 to-amber-500/5 border border-[#D4AF37]/40 text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37]/20 transition-all group min-h-[44px]"
+          >
+            <div className="flex items-center gap-2.5">
+              <Users className="w-4 h-4 text-[#D4AF37]" />
+              <div className="text-left">
+                <span className="block font-black font-serif text-gray-900 dark:text-white">AfriSOS Family &amp; Sécurité Proche</span>
+                <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400">Gérer votre cercle de confiance et géolocalisation</span>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl bg-[#D4AF37] text-black shrink-0">
+              Ouvrir &gt;
+            </span>
+          </button>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           
