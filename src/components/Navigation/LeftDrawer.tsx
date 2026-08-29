@@ -15,7 +15,10 @@ import {
   Shield,
   MapPin,
   HelpCircle,
-  MessageSquare
+  MessageSquare,
+  PhoneCall,
+  Users,
+  TrendingUp
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
@@ -35,6 +38,11 @@ interface LeftDrawerProps {
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
   onOpenInbox?: () => void;
+  onOpenExplore?: () => void;
+  onOpenTripProtection?: () => void;
+  onOpenFamily?: () => void;
+  onOpenServices?: () => void;
+  onOpenCopilot?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
@@ -56,6 +64,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenSentinelHub,
   onOpenIntelligence,
   onOpenInbox,
+  onOpenExplore,
+  onOpenTripProtection,
+  onOpenFamily,
+  onOpenServices,
+  onOpenCopilot,
   onOpenSettings,
   onOpenHelp,
   onOpenSupportChat,
@@ -72,6 +85,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSentinel = isModuleVisible('sentinel', 'drawer');
   const showIntelligence = isModuleVisible('intelligence', 'drawer');
   const showInbox = isModuleVisible('inbox', 'drawer');
+  const showExplore = isModuleVisible('explore', 'drawer');
+  const showTripProtection = isModuleVisible('trip_protection', 'drawer');
+  const showServices = isModuleVisible('services', 'drawer');
+  const showCopilot = isModuleVisible('copilot', 'drawer');
   const showSettings = isModuleVisible('settings', 'drawer');
   const showHelp = isModuleVisible('support', 'drawer');
   const showPwa = isModuleVisible('pwa_diagnostic', 'drawer');
@@ -182,11 +199,215 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             </button>
           </div>
 
-          {/* B. SECTION 1: MON ESPACE */}
+          {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
+          {(showTripProtection || showFamily || showCopilot) && (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+                SÉCURITÉ & VIGILANCE
+              </span>
+
+              <div className="space-y-1">
+                {/* Protection de Trajet */}
+                {showTripProtection && onOpenTripProtection && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenTripProtection();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-red-500/10 text-red-400 group-hover:bg-red-500 group-hover:text-black transition-colors">
+                        <Shield className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Protection de Trajet
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Escorte GPS & évitement
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Cercle Familial */}
+                {showFamily && onOpenFamily && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenFamily();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:bg-indigo-500 group-hover:text-black transition-colors">
+                        <Users className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Cercle Familial
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Suivi & sécurité proches
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Assistant IA Copilot */}
+                {showCopilot && onOpenCopilot && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenCopilot();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500 group-hover:text-black transition-colors">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Copilote IA Sécurité
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Conseils & orientation IA
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
+          {(showExplore || showServices || showIntelligence || showInbox) && (
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+                DÉCOUVERTE & SERVICES
+              </span>
+
+              <div className="space-y-1">
+                {/* Explorer la Métropole */}
+                {showExplore && onOpenExplore && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenExplore();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                        <Compass className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Explorer la Métropole
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Quartiers, fiches & consignes
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Services & Secours */}
+                {showServices && onOpenServices && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenServices();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-orange-500/10 text-orange-400 group-hover:bg-orange-500 group-hover:text-black transition-colors">
+                        <PhoneCall className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Services & Dépannage
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Numéros d'urgence & secours 24/7
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Intelligence Territoriale */}
+                {showIntelligence && onOpenIntelligence && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenIntelligence();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                        <TrendingUp className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Intelligence Territoriale
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Analyses & Cartographie
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+
+                {/* Messagerie & Notifications */}
+                {showInbox && onOpenInbox && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenInbox();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors">
+                        <Inbox className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Messagerie & Alertes
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                          Flux & diffusions officielles
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* D. SECTION 3: MON ESPACE & OFFRES */}
           {(showWallet || showPro) && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                MON ESPACE
+                MON ESPACE & OFFRES
               </span>
 
               <div className="space-y-1">
@@ -216,7 +437,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
-                {/* Abonnement */}
+                {/* Abonnement & Offres */}
                 <button
                   onClick={() => {
                     onClose();
@@ -269,100 +490,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             </div>
           )}
 
-          {/* C. SECTION 2: MON ACTIVITÉ */}
-          {(showSentinel || showIntelligence || showInbox) && (
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                MON ACTIVITÉ
-              </span>
-
-              <div className="space-y-1">
-                {/* Hub Sentinelle */}
-                {showSentinel && onOpenSentinelHub && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenSentinelHub();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors">
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Hub Sentinelle
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                          Contributions & Impact
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                  </button>
-                )}
-
-                {/* Intelligence Territoriale */}
-                {showIntelligence && onOpenIntelligence && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenIntelligence();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
-                        <Compass className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Intelligence Territoriale
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                          Analyses & Cartographie
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                  </button>
-                )}
-
-                {/* Notifications */}
-                {showInbox && onOpenInbox && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenInbox();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors">
-                        <Inbox className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Centre de Notifications
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                          Flux & Alertes d'Urgence
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* D. SECTION 3: APPLICATION */}
+          {/* E. SECTION 4: APPLICATION & SUPPORT */}
           {(showSettings || showHelp || showPwa || showFounder) && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                APPLICATION
+                APPLICATION & SUPPORT
               </span>
 
               <div className="space-y-1">

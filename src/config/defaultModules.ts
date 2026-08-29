@@ -163,7 +163,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     allowUser: true,
     allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
     showInNav: false,
-    showInDrawer: false,
+    showInDrawer: true,
     showInExplore: true,
     showInProfile: false,
     showInHome: true,

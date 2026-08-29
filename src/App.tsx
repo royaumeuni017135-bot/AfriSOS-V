@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
+import { ViewScrollContainer } from './components/Navigation/ViewScrollContainer';
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
 import { ReportView } from './components/Views/ReportView';
@@ -400,14 +401,14 @@ function MainAppContent() {
       >
         {/* Secondary View: Inbox */}
         {secondaryView === 'inbox' && (
-          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_inbox" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <InboxView selectedCity={selectedCity} onBack={navigateBack} />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Explore */}
         {secondaryView === 'explore' && (
-          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <ExploreView
               selectedCity={selectedCity}
               onOpenMonetization={() => {
@@ -416,12 +417,12 @@ function MainAppContent() {
               }}
               onBack={navigateBack}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Copilot */}
         {secondaryView === 'copilot' && (
-          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_copilot" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <CopilotView
               incidents={incidents}
               selectedCity={selectedCity}
@@ -430,87 +431,96 @@ function MainAppContent() {
               onOpenSOS={() => setIsSOSOpen(true)}
               onOpenSecondaryView={changeView}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Sentinel Hub */}
         {secondaryView === 'sentinel' && (
-          <SentinelView 
-            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-            onBack={navigateBack}
-          />
+          <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+            <SentinelView 
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onBack={navigateBack}
+            />
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: AfriSOS Intelligence */}
         {secondaryView === 'intelligence' && (
-          <IntelligenceView
-            incidents={incidents}
-            selectedCity={selectedCity}
-            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-            onBack={navigateBack}
-          />
+          <ViewScrollContainer viewKey="sec_intelligence" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <IntelligenceView
+              incidents={incidents}
+              selectedCity={selectedCity}
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onBack={navigateBack}
+            />
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Pro Dashboard */}
         {secondaryView === 'pro' && (
-          <ProDashboardView
-            onOpenPlans={() => {
-              window.history.pushState({ modal: 'monetization' }, '');
-              setIsMonetizationOpen(true);
-            }}
-            onBack={navigateBack}
-          />
+          <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <ProDashboardView
+              onOpenPlans={() => {
+                window.history.pushState({ modal: 'monetization' }, '');
+                setIsMonetizationOpen(true);
+              }}
+              onBack={navigateBack}
+            />
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Wallet AfriSOS */}
         {secondaryView === 'wallet' && (
-          <WalletView
-            userId={user.id}
-            userName={user.name}
-            onOpenPlans={() => {
-              window.history.pushState({ modal: 'monetization' }, '');
-              setIsMonetizationOpen(true);
-            }}
-            onBack={navigateBack}
-          />
+          <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <WalletView
+              userId={user.id}
+              userName={user.name}
+              onOpenPlans={() => {
+                window.history.pushState({ modal: 'monetization' }, '');
+                setIsMonetizationOpen(true);
+              }}
+              onBack={navigateBack}
+            />
+          </ViewScrollContainer>
         )}
 
-        
         {/* Secondary View: Services & Partners */}
         {secondaryView === 'services' && (
-          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_services" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <ServicesView
               onBack={navigateBack}
               user={user}
               onOpenWallet={() => changeView('wallet')}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Trip Protection */}
         {secondaryView === 'trip-protection' && (
-          <TripProtectionView
-            selectedCity={selectedCity}
-            incidents={incidents}
-            onOpenMap={() => setActiveTab('map')}
-            onOpenIntelligence={() => changeView('intelligence')}
-            onBack={navigateBack}
-          />
+          <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <TripProtectionView
+              selectedCity={selectedCity}
+              incidents={incidents}
+              onOpenMap={() => setActiveTab('map')}
+              onOpenIntelligence={() => changeView('intelligence')}
+              onBack={navigateBack}
+            />
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: AfriSOS Family */}
         {secondaryView === 'family' && (
-          <div className="h-full w-full overflow-hidden flex flex-col animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <FamilyDashboardView
               currentUser={user}
               onBack={navigateBack}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Paramètres (Full Page) */}
         {secondaryView === 'settings' && (
-          <div className="h-full w-full overflow-y-auto px-3 py-3 animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
             <SettingsView
               user={user}
               selectedCity={selectedCity}
@@ -527,32 +537,37 @@ function MainAppContent() {
                 }
               }}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Aide & Assistance */}
         {secondaryView === 'help' && (
-          <div className="h-full w-full overflow-y-auto px-3 py-3 animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
             <HelpSupportView
               user={user}
               onBack={navigateBack}
               onOpenSupportChat={() => changeView('support-chat')}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Secondary View: Messagerie Assistance (Utilisateur <-> Assistance AfriSOS) */}
         {secondaryView === 'support-chat' && (
-          <div className="h-full w-full overflow-hidden p-2 sm:p-4 flex flex-col items-center justify-center animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_support_chat" isActive={true} scrollable={false} padding={false} className="animate-in fade-in items-center justify-center">
             <SupportChatView
               user={user}
               onBack={navigateBack}
             />
-          </div>
+          </ViewScrollContainer>
         )}
 
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
-        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'home' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="home"
+          isActive={activeTab === 'home' && secondaryView === 'none'}
+          scrollable={true}
+          padding={true}
+        >
           <HomeView
             user={user}
             incidents={incidents}
@@ -577,9 +592,15 @@ function MainAppContent() {
               setSharedIncident(incident);
             }}
           />
-        </div>
+        </ViewScrollContainer>
 
-        <div className={`h-full w-full relative ${activeTab === 'map' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="map"
+          isActive={activeTab === 'map' && secondaryView === 'none'}
+          scrollable={false}
+          padding={false}
+          className="relative"
+        >
           <MapView
             incidents={incidents}
             selectedCity={selectedCity}
@@ -591,9 +612,14 @@ function MainAppContent() {
             onOpenReport={() => changeTab('report')}
             isActive={activeTab === 'map' && secondaryView === 'none'}
           />
-        </div>
+        </ViewScrollContainer>
 
-        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'report' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="report"
+          isActive={activeTab === 'report' && secondaryView === 'none'}
+          scrollable={true}
+          padding={true}
+        >
           <ReportView
             selectedCity={selectedCity}
             onReportSuccess={() => {
@@ -602,20 +628,35 @@ function MainAppContent() {
             }}
             onBack={() => changeTab('home')}
           />
-        </div>
+        </ViewScrollContainer>
 
-        <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'sentinel' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="sentinel"
+          isActive={activeTab === 'sentinel' && secondaryView === 'none'}
+          scrollable={false}
+          padding={false}
+        >
           <SentinelView 
             onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
             onBack={() => changeTab('home')}
           />
-        </div>
+        </ViewScrollContainer>
 
-        <div className={`h-full w-full overflow-hidden flex flex-col ${activeTab === 'alerts' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="alerts"
+          isActive={activeTab === 'alerts' && secondaryView === 'none'}
+          scrollable={true}
+          padding={true}
+        >
           <AlertsView selectedCity={selectedCity} />
-        </div>
+        </ViewScrollContainer>
 
-        <div className={`h-full w-full overflow-y-auto px-3 py-3 scroll-smooth ${activeTab === 'profile' && secondaryView === 'none' ? 'block' : 'hidden'}`}>
+        <ViewScrollContainer
+          viewKey="profile"
+          isActive={activeTab === 'profile' && secondaryView === 'none'}
+          scrollable={true}
+          padding={true}
+        >
           <ProfileView 
             user={user} 
             onUserDataChanged={refreshAppData} 
@@ -625,7 +666,7 @@ function MainAppContent() {
             onOpenWallet={() => changeView('wallet')}
             onOpenFamily={() => changeView('family')}
           />
-        </div>
+        </ViewScrollContainer>
       </AndroidPageLayout>
 
       {/* Global Modals */}
@@ -675,6 +716,11 @@ function MainAppContent() {
         onOpenSentinelHub={() => changeView('sentinel')}
         onOpenIntelligence={() => changeView('intelligence')}
         onOpenInbox={() => changeView('inbox')}
+        onOpenExplore={() => changeView('explore')}
+        onOpenTripProtection={() => changeView('trip-protection')}
+        onOpenFamily={() => changeView('family')}
+        onOpenServices={() => changeView('services')}
+        onOpenCopilot={() => changeView('copilot')}
         onOpenSettings={() => changeView('settings')}
         onOpenHelp={() => changeView('help')}
         onOpenSupportChat={() => changeView('support-chat')}
