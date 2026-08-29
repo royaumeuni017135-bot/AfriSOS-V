@@ -1,0 +1,109 @@
+import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import { CountryConfig, CountryStatus } from '../types/countryRegistry';
+import { CountryRegistryRepository } from '../repositories/CountryRegistryRepository';
+import { useAuth } from './AuthContext';
+
+interface CountryRegistryContextType {
+  countries: Record<string, CountryConfig>;
+  countriesList: CountryConfig[];
+  visibleCountriesList: CountryConfig[];
+  loading: boolean;
+  getCountry: (code: string) => CountryConfig | undefined;
+  isCountryVisible: (code: string) => boolean;
+  updateCountry: (code: string, partial: Partial<CountryConfig>) => Promise<boolean>;
+  setCountryStatus: (code: string, status: CountryStatus) => Promise<boolean>;
+  resetCountry: (code: string) => Promise<boolean>;
+}
+
+const CountryRegistryContext = createContext<CountryRegistryContextType | undefined>(undefined);
+
+export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user, firebaseUser } = useAuth();
+  const [countries, setCountries] = useState<Record<string, CountryConfig>>(
+    CountryRegistryRepository.getCountriesFromCache()
+  );
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const unsubscribe = CountryRegistryRepository.subscribeCountries(
+      (updated) => {
+        setCountries(updated);
+        setLoading(false);
+      },
+      () => {
+        setLoading(false);
+      }
+    );
+    return () => unsubscribe();
+  }, []);
+
+  const countriesList = useMemo(() => {
+    return Object.values(countries);
+  }, [countries]);
+
+  // Countries that are NOT hidden (visible to citizen users)
+  const visibleCountriesList = useMemo(() => {
+    return countriesList.filter(c => c.status !== 'HIDDEN');
+  }, [countriesList]);
+
+  const getCountry = (code: string): CountryConfig | undefined => {
+    return countries[code];
+  };
+
+  const isCountryVisible = (code: string): boolean => {
+    const c = getCountry(code);
+    return Boolean(c && c.status !== 'HIDDEN');
+  };
+
+  const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+
+  const updateCountry = async (code: string, partial: Partial<CountryConfig>): Promise<boolean> => {
+    return CountryRegistryRepository.saveCountryConfig(code, partial, founderEmail);
+  };
+
+  const setCountryStatus = async (code: string, status: CountryStatus): Promise<boolean> => {
+    return CountryRegistryRepository.saveCountryConfig(code, { status }, founderEmail);
+  };
+
+  const resetCountry = async (code: string): Promise<boolean> => {
+    return CountryRegistryRepository.resetCountryToDefault(code, founderEmail);
+  };
+
+  return (
+    <CountryRegistryContext.Provider
+      value={{
+        countries,
+        countriesList,
+        visibleCountriesList,
+        loading,
+        getCountry,
+        isCountryVisible,
+        updateCountry,
+        setCountryStatus,
+        resetCountry
+      }}
+    >
+      {children}
+    </CountryRegistryContext.Provider>
+  );
+};
+
+export const useCountryRegistry = (): CountryRegistryContextType => {
+  const context = useContext(CountryRegistryContext);
+  if (!context) {
+    const cache = CountryRegistryRepository.getCountriesFromCache();
+    const list = Object.values(cache);
+    return {
+      countries: cache,
+      countriesList: list,
+      visibleCountriesList: list.filter(c => c.status !== 'HIDDEN'),
+      loading: false,
+      getCountry: (code: string) => cache[code],
+      isCountryVisible: (code: string) => cache[code]?.status !== 'HIDDEN',
+      updateCountry: async () => false,
+      setCountryStatus: async () => false,
+      resetCountry: async () => false
+    };
+  }
+  return context;
+};

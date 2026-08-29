@@ -180,5 +180,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isFounder();
     }
+
+    // System Countries Registry (Founder Deployment Center)
+    match /systemCountries/{countryCode} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
   }
 }

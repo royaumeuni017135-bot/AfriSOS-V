@@ -60,6 +60,7 @@ import {
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ModuleRegistryProvider } from './context/ModuleRegistryContext';
+import { CountryRegistryProvider } from './context/CountryRegistryContext';
 
 function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
@@ -739,7 +740,9 @@ export default function App() {
   return (
     <AuthProvider>
       <ModuleRegistryProvider>
-        <MainAppContent />
+        <CountryRegistryProvider>
+          <MainAppContent />
+        </CountryRegistryProvider>
       </ModuleRegistryProvider>
     </AuthProvider>
   );

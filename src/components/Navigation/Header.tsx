@@ -27,6 +27,7 @@ import {
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
+import { useCountryRegistry } from '../../context/CountryRegistryContext';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -64,6 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [avatarError, setAvatarError] = useState(false);
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
   const { user, isAuthenticated, isGuest } = useAuth();
+  const { visibleCountriesList } = useCountryRegistry();
 
   // Filter cities in Côte d'Ivoire based on search query
   const filteredIvorianCities = useMemo(() => {
@@ -321,10 +323,10 @@ export const Header: React.FC<HeaderProps> = ({
                 {/* Corps de la liste : Pays repliables & Villes */}
                 <div className="flex-1 overflow-y-auto p-3 space-y-2.5 divide-y divide-transparent">
                   
-                  {/* 1. SECTION PAYS SUPPORTÉS */}
-                  {SUPPORTED_COUNTRIES.map((country) => {
+                  {/* 1. SECTION PAYS SUPPORTÉS (Filtre dynamique selon statut non-masqué) */}
+                  {visibleCountriesList.map((country) => {
                     const isCountryOpen = expandedCountry === country.code || searchQuery.trim().length > 0;
-                    const isCountryActive = country.active;
+                    const isCountryActive = country.status === 'ACTIVE' || country.active;
 
                     return (
                       <div 

@@ -426,5 +426,26 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     sensitiveFeatures: ['Gouvernance suprême', 'Arbitrage', 'Déploiement'],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
+    id: 'support_chat',
+    name: 'Messagerie Directe Assistance',
+    shortDescription: 'Salon de discussion direct avec les équipes de garde AfriSOS.',
+    description: 'Interface de chat d\'urgence en direct avec l\'équipe support et les conseillers de garde.',
+    category: 'support',
+    status: 'ACTIVE',
+    route: 'support-chat',
+    componentName: 'SupportChatView',
+    allowGuest: true,
+    allowUser: true,
+    allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
+    showInNav: false,
+    showInDrawer: true,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['SupportChatView', 'AuthContext'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 ];
