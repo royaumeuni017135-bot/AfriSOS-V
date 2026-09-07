@@ -3,7 +3,8 @@ export type ModuleStatus =
   | 'INACTIVE' 
   | 'COMING_SOON' 
   | 'MAINTENANCE' 
-  | 'HIDDEN';
+  | 'HIDDEN'
+  | 'ERROR';
 
 export type ModuleCategory = 
   | 'core'           // Cœur & Navigation fondamentale
@@ -44,6 +45,7 @@ export interface SystemModuleConfig {
   showInExplore: boolean;
   showInProfile: boolean;
   showInHome: boolean;
+  isCitizenVisible?: boolean; // Visibilité citoyenne indépendante (AFFICHÉ / MASQUÉ)
   
   // Custom messages
   maintenanceMessage?: string;
@@ -63,4 +65,5 @@ export interface ModuleRegistryStats {
   maintenance: number;
   comingSoon: number;
   hidden: number;
+  error: number;
 }

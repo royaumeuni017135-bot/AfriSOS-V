@@ -1,4 +1,4 @@
-export type CountryStatus = 'ACTIVE' | 'INACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN';
+export type CountryStatus = 'ACTIVE' | 'INACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' | 'ERROR';
 
 export interface CountryConfig {
   code: string;
@@ -7,6 +7,7 @@ export interface CountryConfig {
   phoneCode: string;
   status: CountryStatus;
   active: boolean;
+  isCitizenVisible?: boolean;
   statusBadge?: string;
   region?: string;
   availableCitiesCount?: number;

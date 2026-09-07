@@ -9,7 +9,7 @@ import {
   browserSessionPersistence, 
   inMemoryPersistence 
 } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
 
 const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (process.env || {});
 
@@ -47,7 +47,14 @@ try {
     }
   }
 
-  db = getFirestore(app);
+  // Initialize Firestore with auto-long-polling detection to guarantee fallback connectivity in iframe/sandboxed environments
+  try {
+    db = initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true
+    });
+  } catch {
+    db = getFirestore(app);
+  }
 } catch (err) {
   console.warn('[Firebase] Initialization warning:', err);
 }

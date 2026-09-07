@@ -2,7 +2,7 @@ import { CitizenPublication } from '../types';
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
-// Publications communautaires canoniques initiales (exemples réels du terrain d'Abidjan)
+// Publications communautaires canoniques initiales (exemples réels du terrain d'Abidjan géolocalisés)
 const INITIAL_PUBLICATIONS: CitizenPublication[] = [
   {
     id: 'pub_canonical_1',
@@ -11,18 +11,36 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
     authorLevel: '🛡 SENTINELLE ACTIVE',
     caption: 'Trafic fluide ce matin sur le Pont HKB en direction du Plateau. Présence rassurante des agents de régulation au péage.',
-    mediaType: 'TEXT',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=800&auto=format&fit=crop&q=80',
     createdAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(), // Il y a 35 min
     location: {
+      lat: 5.3188,
+      lng: -3.9982,
+      latitude: 5.3188,
+      longitude: -3.9982,
       city: 'Abidjan',
       district: 'Marcory / Cocody',
-      addressName: 'Pont Henri Konan Bédié (HKB)'
+      zone: 'Pont HKB',
+      addressName: 'Pont Henri Konan Bédié (HKB)',
+      isGpsConfirmed: true
     },
     status: 'PUBLISHED',
     visibility: 'PUBLIC',
     reportCount: 0,
     likesCount: 14,
-    likedBy: []
+    likedBy: [],
+    comments: [
+      {
+        id: 'comm_can_1',
+        authorId: 'sentinel_mariam_02',
+        authorName: 'Mariam Diop',
+        authorAvatar: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=120&auto=format&fit=crop&q=80',
+        authorLevel: '⭐ SENTINELLE EXPERTE',
+        content: 'Merci pour le point de situation Koffi. Confirmation de la bonne visibilité ce matin.',
+        createdAt: new Date(Date.now() - 20 * 60 * 1000).toISOString()
+      }
+    ]
   },
   {
     id: 'pub_canonical_2',
@@ -32,18 +50,35 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: '⭐ SENTINELLE EXPERTE',
     caption: 'Chaussée glissante suite aux averses vers le carrefour Duncan. Soyez prudents à l\'approche du rond-point.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?w=600&auto=format&fit=crop&q=80',
+    mediaUrl: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?w=800&auto=format&fit=crop&q=80',
     createdAt: new Date(Date.now() - 120 * 60 * 1000).toISOString(), // Il y a 2h
     location: {
+      lat: 5.3585,
+      lng: -3.9850,
+      latitude: 5.3585,
+      longitude: -3.9850,
       city: 'Abidjan',
       district: 'Cocody',
-      addressName: 'Boulevard François Mitterrand'
+      zone: 'Carrefour Duncan',
+      addressName: 'Boulevard François Mitterrand',
+      isGpsConfirmed: true
     },
     status: 'PUBLISHED',
     visibility: 'PUBLIC',
     reportCount: 0,
     likesCount: 27,
-    likedBy: []
+    likedBy: [],
+    comments: [
+      {
+        id: 'comm_can_2',
+        authorId: 'sentinel_yao_03',
+        authorName: 'Yao N\'Goran',
+        authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
+        authorLevel: '🌱 SENTINELLE INITIÉE',
+        content: 'Prudence aux motocyclistes, une flaque d\'eau s\'est formée sur la voie de droite.',
+        createdAt: new Date(Date.now() - 75 * 60 * 1000).toISOString()
+      }
+    ]
   },
   {
     id: 'pub_canonical_3',
@@ -51,19 +86,27 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorName: 'Yao N\'Goran',
     authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
     authorLevel: '🌱 SENTINELLE INITIÉE',
-    caption: 'Éclairage public réparé par la CIE sur l\'axe principal de Yopougon Niangon. Visibilité restaurée pour les piétons.',
-    mediaType: 'TEXT',
+    caption: 'Éclairage public réparé par les équipes techniques sur l\'axe principal de Yopougon Niangon. Visibilité restaurée pour les usagers.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1509114397022-ed747cca3f65?w=800&auto=format&fit=crop&q=80',
     createdAt: new Date(Date.now() - 360 * 60 * 1000).toISOString(), // Il y a 6h
     location: {
+      lat: 5.3340,
+      lng: -4.0750,
+      latitude: 5.3340,
+      longitude: -4.0750,
       city: 'Abidjan',
       district: 'Yopougon',
-      addressName: 'Niangon Sud'
+      zone: 'Niangon Sud',
+      addressName: 'Axe Principal Niangon',
+      isGpsConfirmed: true
     },
     status: 'PUBLISHED',
     visibility: 'PUBLIC',
     reportCount: 0,
     likesCount: 19,
-    likedBy: []
+    likedBy: [],
+    comments: []
   }
 ];
 
@@ -96,7 +139,10 @@ export class PublicationRepository {
       if (!Array.isArray(parsed)) {
         return INITIAL_PUBLICATIONS;
       }
-      return parsed;
+      return parsed.map((pub: CitizenPublication) => ({
+        ...pub,
+        comments: Array.isArray(pub.comments) ? pub.comments : []
+      }));
     } catch (e) {
       console.error('Erreur lors de la lecture des publications depuis localStorage:', e);
       return INITIAL_PUBLICATIONS;

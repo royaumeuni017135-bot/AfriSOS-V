@@ -14,6 +14,7 @@ import {
 import { CityPreset } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface ExploreViewProps {
   selectedCity: CityPreset;
@@ -26,6 +27,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onOpenMonetization,
   onBack
 }) => {
+  const { isModuleCitizenVisible } = useModuleRegistry();
+  const showSentinel = isModuleCitizenVisible('sentinel');
+  const showServices = isModuleCitizenVisible('services');
+  const showPro = isModuleCitizenVisible('pro_dashboard');
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200">
       
@@ -83,73 +88,79 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       </div>
 
       {/* 2. Sentinelles Actives du Secteur */}
-      <div className="space-y-2.5 p-4 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-black text-white light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-            <span>Sentinelles Actives en Garde</span>
-          </h2>
-          <span className="text-[10px] text-gray-400 light:text-[#8C867E] font-medium">4 sentinelles en ligne</span>
-        </div>
+      {showSentinel && (
+        <div className="space-y-2.5 p-4 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-black text-white light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+              <span>Sentinelles Actives en Garde</span>
+            </h2>
+            <span className="text-[10px] text-gray-400 light:text-[#8C867E] font-medium">4 sentinelles en ligne</span>
+          </div>
 
-        <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
-          {LEADERBOARD_SENTINELLES.map((sent) => (
-            <div
-              key={sent.id}
-              className="p-2.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] shrink-0 w-32 text-center space-y-1"
-            >
-              <img src={sent.avatar} alt={sent.name} className="w-10 h-10 rounded-full mx-auto object-cover border-2 border-[#D4AF37]" />
-              <h3 className="text-[11px] font-bold text-white light:text-[#171513] truncate">{sent.name}</h3>
-              <span className="text-[9px] text-[#D4AF37] light:text-[#A98720] font-bold block">{sent.level}</span>
-            </div>
-          ))}
+          <div className="flex gap-2.5 overflow-x-auto no-scrollbar py-1">
+            {LEADERBOARD_SENTINELLES.map((sent) => (
+              <div
+                key={sent.id}
+                className="p-2.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] shrink-0 w-32 text-center space-y-1"
+              >
+                <img src={sent.avatar} alt={sent.name} className="w-10 h-10 rounded-full mx-auto object-cover border-2 border-[#D4AF37]" />
+                <h3 className="text-[11px] font-bold text-white light:text-[#171513] truncate">{sent.name}</h3>
+                <span className="text-[9px] text-[#D4AF37] light:text-[#A98720] font-bold block">{sent.level}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 3. Services Utiles Locaux */}
-      <div className="space-y-2">
-        <h2 className="text-xs font-black text-gray-400 light:text-[#6B6661] uppercase tracking-wider">
-          Services Utiles & Dépannage
-        </h2>
+      {showServices && (
+        <div className="space-y-2">
+          <h2 className="text-xs font-black text-gray-400 light:text-[#6B6661] uppercase tracking-wider">
+            Services Utiles & Dépannage
+          </h2>
 
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { name: 'Dépanneuses Auto', icon: '🚙', desc: 'Assistance 24h/24' },
-            { name: 'Pharmacies de Garde', icon: '💊', desc: 'Disponibilités' },
-            { name: 'Serruriers Agréés', icon: '🔑', desc: 'Intervention urgente' },
-            { name: 'Gardiennage Privé', icon: '🛡️', desc: 'Sécurité événementielle' }
-          ].map((srv) => (
-            <div
-              key={srv.name}
-              onClick={onOpenMonetization}
-              className="p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37] cursor-pointer transition-all shadow-sm group min-h-[44px]"
-            >
-              <span className="text-2xl group-hover:scale-110 transition-transform inline-block">{srv.icon}</span>
-              <h3 className="text-xs font-bold text-white light:text-[#171513] mt-1">{srv.name}</h3>
-              <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-0.5">{srv.desc}</p>
-            </div>
-          ))}
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { name: 'Dépanneuses Auto', icon: '🚙', desc: 'Assistance 24h/24' },
+              { name: 'Pharmacies de Garde', icon: '💊', desc: 'Disponibilités' },
+              { name: 'Serruriers Agréés', icon: '🔑', desc: 'Intervention urgente' },
+              { name: 'Gardiennage Privé', icon: '🛡️', desc: 'Sécurité événementielle' }
+            ].map((srv) => (
+              <div
+                key={srv.name}
+                onClick={onOpenMonetization}
+                className="p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37] cursor-pointer transition-all shadow-sm group min-h-[44px]"
+              >
+                <span className="text-2xl group-hover:scale-110 transition-transform inline-block">{srv.icon}</span>
+                <h3 className="text-xs font-bold text-white light:text-[#171513] mt-1">{srv.name}</h3>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-0.5">{srv.desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Marketplace Teaser Banner */}
-      <div 
-        onClick={onOpenMonetization}
-        className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#1A160B] to-[#0E0E0E] light:from-[#F7F4EC] light:to-[#FFFFFF] border border-[#D4AF37]/45 shadow-lg cursor-pointer hover:scale-[1.01] transition-all flex items-center justify-between min-h-[44px]"
-      >
-        <div className="min-w-0 pr-2">
-          <span className="text-[10px] font-black text-[#D4AF37] light:text-[#A98720] uppercase font-mono tracking-widest block">
-            AFRISOS MARKETPLACE
-          </span>
-          <h3 className="text-sm font-extrabold text-white light:text-[#171513] font-serif mt-0.5">
-            Offres Chauffeurs VTC & Partenaires Pro
-          </h3>
-          <p className="text-[11px] text-gray-300 light:text-[#57524D] mt-1">
-            Rejoignez le réseau professionnel certifié AfriSOS.
-          </p>
+      {showPro && (
+        <div 
+          onClick={onOpenMonetization}
+          className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#1A160B] to-[#0E0E0E] light:from-[#F7F4EC] light:to-[#FFFFFF] border border-[#D4AF37]/45 shadow-lg cursor-pointer hover:scale-[1.01] transition-all flex items-center justify-between min-h-[44px]"
+        >
+          <div className="min-w-0 pr-2">
+            <span className="text-[10px] font-black text-[#D4AF37] light:text-[#A98720] uppercase font-mono tracking-widest block">
+              AFRISOS MARKETPLACE
+            </span>
+            <h3 className="text-sm font-extrabold text-white light:text-[#171513] font-serif mt-0.5">
+              Offres Chauffeurs VTC & Partenaires Pro
+            </h3>
+            <p className="text-[11px] text-gray-300 light:text-[#57524D] mt-1">
+              Rejoignez le réseau professionnel certifié AfriSOS.
+            </p>
+          </div>
+          <Store className="w-8 h-8 text-[#D4AF37] light:text-[#A98720] shrink-0" />
         </div>
-        <Store className="w-8 h-8 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-      </div>
+      )}
 
     </div>
   );

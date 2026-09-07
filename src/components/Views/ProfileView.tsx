@@ -49,6 +49,7 @@ import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { getOrCreateWallet } from '../../services/walletService';
 import { SentinelService } from '../../services/SentinelService';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface ProfileViewProps {
   user: SentinelleUser;
@@ -78,6 +79,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenFamily 
 }) => {
   const { isGuest, isAuthenticated, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
+  const { isModuleCitizenVisible } = useModuleRegistry();
   
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
@@ -831,7 +833,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Family Circle Quick Access Button */}
-        {onOpenFamily && (
+        {isModuleCitizenVisible('family') && onOpenFamily && (
           <button
             type="button"
             onClick={onOpenFamily}

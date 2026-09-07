@@ -11,8 +11,10 @@ interface CountryRegistryContextType {
   isSuperFounder: boolean;
   getCountry: (code: string) => CountryConfig | undefined;
   isCountryVisible: (code: string) => boolean;
+  isCountryCitizenVisible: (code: string) => boolean;
   updateCountry: (code: string, partial: Partial<CountryConfig>) => Promise<boolean>;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<boolean>;
+  setCountryVisibility: (code: string, isCitizenVisible: boolean) => Promise<boolean>;
   resetCountry: (code: string) => Promise<boolean>;
 }
 
@@ -49,12 +51,12 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
     return Object.values(countries);
   }, [countries]);
 
-  // Countries visible to current user (for Founder: all countries; for citizens: non-HIDDEN)
+  // Countries visible to current user (for Founder: all countries; for citizens: non-HIDDEN and isCitizenVisible !== false)
   const visibleCountriesList = useMemo(() => {
     if (isSuperFounder) {
       return countriesList;
     }
-    return countriesList.filter(c => c.status !== 'HIDDEN');
+    return countriesList.filter(c => c.isCitizenVisible !== false && c.status !== 'HIDDEN');
   }, [countriesList, isSuperFounder]);
 
   const getCountry = (code: string): CountryConfig | undefined => {
@@ -64,7 +66,14 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
   const isCountryVisible = (code: string): boolean => {
     if (isSuperFounder) return true;
     const c = getCountry(code);
-    return Boolean(c && c.status !== 'HIDDEN');
+    return Boolean(c && c.status !== 'HIDDEN' && c.isCitizenVisible !== false);
+  };
+
+  const isCountryCitizenVisible = (code: string): boolean => {
+    if (isSuperFounder) return true;
+    const c = getCountry(code);
+    if (!c) return false;
+    return c.isCitizenVisible !== false && c.status !== 'HIDDEN';
   };
 
   const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
@@ -75,6 +84,10 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
 
   const setCountryStatus = async (code: string, status: CountryStatus): Promise<boolean> => {
     return CountryRegistryRepository.saveCountryConfig(code, { status }, founderEmail);
+  };
+
+  const setCountryVisibility = async (code: string, isCitizenVisible: boolean): Promise<boolean> => {
+    return CountryRegistryRepository.saveCountryConfig(code, { isCitizenVisible }, founderEmail);
   };
 
   const resetCountry = async (code: string): Promise<boolean> => {
@@ -91,8 +104,10 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
         isSuperFounder,
         getCountry,
         isCountryVisible,
+        isCountryCitizenVisible,
         updateCountry,
         setCountryStatus,
+        setCountryVisibility,
         resetCountry
       }}
     >
@@ -109,13 +124,15 @@ export const useCountryRegistry = (): CountryRegistryContextType => {
     return {
       countries: cache,
       countriesList: list,
-      visibleCountriesList: list.filter(c => c.status !== 'HIDDEN'),
+      visibleCountriesList: list.filter(c => c.isCitizenVisible !== false && c.status !== 'HIDDEN'),
       loading: false,
       isSuperFounder: false,
       getCountry: (code: string) => cache[code],
-      isCountryVisible: (code: string) => cache[code]?.status !== 'HIDDEN',
+      isCountryVisible: (code: string) => cache[code]?.status !== 'HIDDEN' && cache[code]?.isCitizenVisible !== false,
+      isCountryCitizenVisible: (code: string) => cache[code]?.isCitizenVisible !== false && cache[code]?.status !== 'HIDDEN',
       updateCountry: async () => false,
       setCountryStatus: async () => false,
+      setCountryVisibility: async () => false,
       resetCountry: async () => false
     };
   }

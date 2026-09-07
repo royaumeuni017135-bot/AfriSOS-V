@@ -23,6 +23,7 @@ const getDefaultCountryConfigs = (): Record<string, CountryConfig> => {
       phoneCode: c.phoneCode,
       active: c.active,
       status: c.active ? 'ACTIVE' : 'COMING_SOON',
+      isCitizenVisible: (c as any).isCitizenVisible !== false,
       statusBadge: c.statusBadge || (c.active ? undefined : 'Bientôt disponible'),
       region: c.region,
       availableCitiesCount: c.availableCitiesCount,
@@ -77,12 +78,14 @@ export class CountryRegistryRepository {
             if (remoteConfigs[code]) {
               const remote = remoteConfigs[code];
               const status: CountryStatus = remote.status || (remote.active ? 'ACTIVE' : 'COMING_SOON');
+              const isCitizenVisible = remote.isCitizenVisible !== undefined ? remote.isCitizenVisible : defaults[code].isCitizenVisible;
               merged[code] = {
                 ...defaults[code],
                 ...remote,
                 code,
                 status,
-                active: status === 'ACTIVE'
+                active: status === 'ACTIVE',
+                isCitizenVisible: isCitizenVisible !== false
               };
             } else {
               merged[code] = { ...defaults[code] };
@@ -96,7 +99,8 @@ export class CountryRegistryRepository {
               merged[code] = {
                 ...remote,
                 code,
-                active: remote.status === 'ACTIVE'
+                active: remote.status === 'ACTIVE',
+                isCitizenVisible: remote.isCitizenVisible !== false
               };
             }
           });
@@ -137,12 +141,14 @@ export class CountryRegistryRepository {
     };
 
     const status: CountryStatus = config.status || existing.status;
+    const isCitizenVisible = config.isCitizenVisible !== undefined ? config.isCitizenVisible : (existing.isCitizenVisible !== false);
     const updated: CountryConfig = {
       ...existing,
       ...config,
       code: countryCode,
       status,
       active: status === 'ACTIVE',
+      isCitizenVisible: isCitizenVisible !== false,
       updatedAt: new Date().toISOString(),
       updatedBy: founderEmail
     };
@@ -158,8 +164,8 @@ export class CountryRegistryRepository {
         targetId: countryCode,
         targetName: updated.name || countryCode,
         action: prevStatus !== newStatus ? `Changement statut territoire (${prevStatus} -> ${newStatus})` : 'Mise à jour configuration territoire',
-        previousValue: { status: prevStatus, active: existing.active, statusBadge: existing.statusBadge },
-        newValue: { status: newStatus, active: updated.active, statusBadge: updated.statusBadge },
+        previousValue: { status: prevStatus, active: existing.active, isCitizenVisible: existing.isCitizenVisible, statusBadge: existing.statusBadge },
+        newValue: { status: newStatus, active: updated.active, isCitizenVisible: updated.isCitizenVisible, statusBadge: updated.statusBadge },
         founderEmail
       });
     } catch (auditErr) {

@@ -11,7 +11,7 @@ export interface PositionResult {
 export class LocationService {
   /**
    * Attempts to retrieve current GPS coordinates via Geolocation API.
-   * Falls back gracefully to the selected city default coordinates if unavailable/denied.
+   * If unavailable or denied, returns locationAvailable: false without falsely reporting accurate city coordinates.
    */
   static async getCurrentPosition(cityFallback: CityPreset): Promise<PositionResult> {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -20,7 +20,7 @@ export class LocationService {
         lng: cityFallback.lng,
         accuracy: null,
         locationAvailable: false,
-        addressName: `${cityFallback.name} (Position approximative ville)`
+        addressName: 'Position GPS indisponible'
       };
     }
 
@@ -32,17 +32,17 @@ export class LocationService {
             lng: pos.coords.longitude,
             accuracy: Math.round(pos.coords.accuracy) || 15,
             locationAvailable: true,
-            addressName: `${cityFallback.name} (GPS haute précision ±${Math.round(pos.coords.accuracy)}m)`
+            addressName: `GPS haute précision (±${Math.round(pos.coords.accuracy)}m)`
           });
         },
         (err) => {
-          console.warn('[LocationService] Geolocation fallback used:', err.message);
+          console.warn('[LocationService] Geolocation unavailable:', err.message);
           resolve({
             lat: cityFallback.lat,
             lng: cityFallback.lng,
             accuracy: null,
             locationAvailable: false,
-            addressName: `${cityFallback.name} (Signal GPS indisponible)`
+            addressName: 'Position GPS indisponible'
           });
         },
         {

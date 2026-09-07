@@ -41,6 +41,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
+import { filterAlertsForCity } from '../../data/locations';
 
 interface AlertsViewProps {
   selectedCity: CityPreset;
@@ -282,7 +283,12 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
   // Filtered & Sorted alerts
   const processedAlerts = useMemo(() => {
-    return alerts
+    // Si l'utilisateur fait une recherche globale, chercher dans tout, sinon filtrer par ville active
+    const candidateAlerts = searchQuery.trim().length > 0 
+      ? alerts 
+      : filterAlertsForCity(alerts, selectedCity);
+
+    return candidateAlerts
       .filter(alert => {
         const matchesSearch = 
           alert.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -321,7 +327,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
         if (b.severity === 'critique' && a.severity !== 'critique') return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [alerts, searchQuery, severityFilter, statusFilter, activeTab, alertRadiusKm, categoryPreferences, userLocation]);
+  }, [alerts, searchQuery, severityFilter, statusFilter, activeTab, alertRadiusKm, categoryPreferences, userLocation, selectedCity]);
 
   const getSeverityBadge = (severity: string) => {
     switch (severity) {

@@ -1,7 +1,8 @@
-import { CitizenPublication, CitizenPublicationStatus, CreatePublicationInput } from '../types';
+import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
 
 // Cache pour bloquer les doubles clics rapides
 const recentSubmissionsCache = new Map<string, number>();
@@ -46,6 +47,18 @@ export class PublicationService {
   }
 
   /**
+   * Récupère uniquement les publications citoyennes visibles disposant de coordonnées GPS valides.
+   */
+  static getGeolocatedPublications(currentUserId: string, currentUserEmail?: string): CitizenPublication[] {
+    const pubs = this.getPublicationsForUser(currentUserId, currentUserEmail);
+    return pubs.filter(pub => {
+      const lat = pub.location?.lat ?? pub.location?.latitude;
+      const lng = pub.location?.lng ?? pub.location?.longitude;
+      return typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng);
+    });
+  }
+
+  /**
    * Création d'une nouvelle publication citoyenne avec contrôle anti-rebond / double envoi.
    */
   static createPublication(input: CreatePublicationInput): { 
@@ -53,12 +66,12 @@ export class PublicationService {
     publication?: CitizenPublication; 
     error?: string; 
   } {
-    // 1. Validation de contenu
+    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO (texte seul interdit)
     const captionTrimmed = (input.caption || '').trim();
-    if (!captionTrimmed && !input.mediaUrl) {
+    if (!input.mediaUrl || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
       return { 
         success: false, 
-        error: 'Veuillez renseigner un texte explicatif ou joindre une photo/vidéo.' 
+        error: 'Une photo ou une vidéo est obligatoire. Les publications citoyennes au format texte seul sont interdites.' 
       };
     }
 
@@ -74,7 +87,15 @@ export class PublicationService {
     }
     recentSubmissionsCache.set(idempotencyKey, now);
 
-    // 3. Construction du modèle de publication
+    // 3. Construction du modèle de publication avec synchronisation lat/lng et latitude/longitude
+    const loc = input.location ? {
+      ...input.location,
+      lat: input.location.lat ?? input.location.latitude,
+      lng: input.location.lng ?? input.location.longitude,
+      latitude: input.location.latitude ?? input.location.lat,
+      longitude: input.location.longitude ?? input.location.lng,
+    } : undefined;
+
     const publicationId = `pub_${now}_${Math.random().toString(36).slice(2, 7)}`;
     const newPublication: CitizenPublication = {
       id: publicationId,
@@ -86,13 +107,14 @@ export class PublicationService {
       mediaType: input.mediaType,
       mediaUrl: input.mediaUrl,
       createdAt: new Date().toISOString(),
-      location: input.location,
+      location: loc,
       status: 'PUBLISHED',
       visibility: input.visibility || 'PUBLIC',
       reportCount: 0,
       reportedBy: [],
       likesCount: 0,
       likedBy: [],
+      comments: [],
       emergencyEventId: input.emergencyEventId,
       emergencyTitle: input.emergencyTitle
     };
@@ -241,5 +263,85 @@ export class PublicationService {
 
     PublicationRepository.update(updatedPub);
     return { success: true };
+  }
+
+  /**
+   * Ajoute un commentaire réel à une publication citoyenne.
+   */
+  static addComment(
+    publicationId: string,
+    author: { id: string; name: string; avatar?: string; level?: string },
+    content: string
+  ): { success: boolean; comment?: CitizenPublicationComment; error?: string } {
+    const trimmed = content.trim();
+    if (!trimmed) {
+      return { success: false, error: 'Le commentaire ne peut pas être vide.' };
+    }
+
+    const all = PublicationRepository.getAll();
+    const pub = all.find(p => p.id === publicationId);
+    if (!pub) {
+      return { success: false, error: 'Publication introuvable.' };
+    }
+
+    const newComment: CitizenPublicationComment = {
+      id: `comm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      authorId: author.id,
+      authorName: author.name,
+      authorAvatar: author.avatar,
+      authorLevel: author.level,
+      content: trimmed,
+      createdAt: new Date().toISOString()
+    };
+
+    const updatedComments = [...(pub.comments || []), newComment];
+    const updatedPub: CitizenPublication = {
+      ...pub,
+      comments: updatedComments
+    };
+
+    PublicationRepository.update(updatedPub);
+    return { success: true, comment: newComment };
+  }
+
+  /**
+   * Récupère la liste des identifiants des publications enregistrées par l'utilisateur.
+   */
+  static getSavedPublicationIds(userId: string): string[] {
+    try {
+      const raw = localStorage.getItem(`${SAVED_PUBLICATIONS_STORAGE_PREFIX}${userId}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Enregistre ou désenregistre une publication dans le stockage local pérenne.
+   */
+  static toggleSavePublication(publicationId: string, userId: string): boolean {
+    const current = this.getSavedPublicationIds(userId);
+    const isSaved = current.includes(publicationId);
+    let updated: string[];
+    if (isSaved) {
+      updated = current.filter(id => id !== publicationId);
+    } else {
+      updated = [publicationId, ...current];
+    }
+    try {
+      localStorage.setItem(`${SAVED_PUBLICATIONS_STORAGE_PREFIX}${userId}`, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Erreur sauvegarde publication:', e);
+    }
+    return !isSaved;
+  }
+
+  /**
+   * Vérifie si une publication est enregistrée par l'utilisateur.
+   */
+  static isPublicationSaved(publicationId: string, userId: string): boolean {
+    return this.getSavedPublicationIds(userId).includes(publicationId);
   }
 }

@@ -28,6 +28,7 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -66,6 +67,11 @@ export const Header: React.FC<HeaderProps> = ({
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
   const { user, isAuthenticated, isGuest } = useAuth();
   const { visibleCountriesList } = useCountryRegistry();
+  const { isModuleVisible } = useModuleRegistry();
+
+  const showInbox = isModuleVisible('inbox', 'nav');
+  const showSettings = isModuleVisible('settings', 'nav');
+  const showProfile = isModuleVisible('profile', 'nav');
 
   // Filter cities in Côte d'Ivoire based on search query
   const filteredIvorianCities = useMemo(() => {
@@ -158,22 +164,24 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             {/* Notifications */}
-            <button
-              onClick={onOpenInbox}
-              className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-all relative active:scale-95 shrink-0 shadow-sm flex items-center justify-center"
-              title="Centre de Notifications"
-              aria-label="Centre de notifications"
-            >
-              <Bell className="w-4.5 h-4.5 text-gray-300 light:text-[#171513] group-hover:text-[#D4AF37]" />
-              {unreadNotifsCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm ring-2 ring-[#050505] light:ring-[#FBF9F4]">
-                  {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
-                </span>
-              )}
-            </button>
+            {showInbox && (
+              <button
+                onClick={onOpenInbox}
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/40 transition-all relative active:scale-95 shrink-0 shadow-sm flex items-center justify-center"
+                title="Centre de Notifications"
+                aria-label="Centre de notifications"
+              >
+                <Bell className="w-4.5 h-4.5 text-gray-300 light:text-[#171513] group-hover:text-[#D4AF37]" />
+                {unreadNotifsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-sm ring-2 ring-[#050505] light:ring-[#FBF9F4]">
+                    {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Paramètres */}
-            {onOpenSettings && (
+            {showSettings && onOpenSettings && (
               <button
                 onClick={onOpenSettings}
                 className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] hover:border-[#D4AF37]/50 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center"
@@ -184,16 +192,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Profil Utilisateur (Avatar) */}
-            {onOpenProfile && (
+            {/* Profil Utilisateur (Avatar rond) */}
+            {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button
                 onClick={onOpenProfile}
-                className="p-1 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/60 transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center relative group"
+                className="p-0.5 rounded-full bg-[#101010] light:bg-[#FFFFFF] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all shadow-sm active:scale-95 shrink-0 flex items-center justify-center relative group"
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >
                 {user?.avatar && !avatarError ? (
-                  <div className="w-6 h-6 rounded-lg overflow-hidden border border-white/10 light:border-black/5 bg-gray-900 flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-full overflow-hidden border border-white/10 light:border-black/5 bg-gray-900 flex items-center justify-center">
                     <img
                       src={user.avatar}
                       alt={user.name || 'Profil'}
@@ -203,14 +211,18 @@ export const Header: React.FC<HeaderProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="w-6 h-6 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:text-[#D4AF37] flex items-center justify-center">
-                    <User className="w-3.5 h-3.5" />
+                  <div className="w-7 h-7 rounded-full bg-[#1A1A1A] light:bg-[#EFECE3] text-[#D4AF37] font-bold text-[11px] flex items-center justify-center border border-white/5">
+                    {user?.name ? (
+                      user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+                    ) : (
+                      <User className="w-3.5 h-3.5 text-gray-300 light:text-[#171513] group-hover:text-[#D4AF37]" />
+                    )}
                   </div>
                 )}
 
                 {/* Pastille de statut connecté */}
                 {isAuthenticated && !isGuest && (
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-1.5 ring-[#050505] light:ring-[#FBF9F4]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />
                 )}
               </button>
             )}

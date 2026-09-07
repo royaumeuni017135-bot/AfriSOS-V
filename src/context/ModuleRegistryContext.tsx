@@ -20,9 +20,11 @@ interface ModuleRegistryContextType {
   getModuleStatus: (id: string) => ModuleStatus;
   isModuleActive: (id: string) => boolean;
   isModuleVisible: (id: string, surface?: AppSurface) => boolean;
+  isModuleCitizenVisible: (id: string) => boolean;
   canAccessModule: (id: string) => { allowed: boolean; status: ModuleStatus; reason?: string };
   updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<boolean>;
   setModuleStatus: (moduleId: string, status: ModuleStatus) => Promise<boolean>;
+  setModuleCitizenVisibility: (moduleId: string, isVisible: boolean) => Promise<boolean>;
   resetModule: (moduleId: string) => Promise<boolean>;
   resetAllModules: () => Promise<boolean>;
 }
@@ -73,6 +75,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       maintenance: list.filter(m => m.status === 'MAINTENANCE').length,
       comingSoon: list.filter(m => m.status === 'COMING_SOON').length,
       hidden: list.filter(m => m.status === 'HIDDEN').length,
+      error: list.filter(m => m.status === 'ERROR').length,
     };
   }, [modules]);
 
@@ -90,6 +93,17 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   /**
+   * Check if a module is visible to regular citizens regardless of operational status
+   */
+  const isModuleCitizenVisible = (id: string): boolean => {
+    const mod = getModule(id);
+    if (!mod) return true;
+    if (mod.status === 'HIDDEN') return false;
+    if (mod.isCitizenVisible === false) return false;
+    return true;
+  };
+
+  /**
    * Determine if a module should be displayed on a specific surface
    */
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
@@ -104,8 +118,8 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     // A hidden module is never visible in user-facing surfaces
     if (mod.status === 'HIDDEN') return false;
 
-    // An inactive module is not visible in standard navigation to prevent empty gaps
-    if (mod.status === 'INACTIVE') return false;
+    // If citizen visibility is explicitly set to false (MASQUÉ), module is hidden for citizens on all surfaces
+    if (mod.isCitizenVisible === false) return false;
 
     if (!surface) return true;
 
@@ -141,6 +155,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       return { allowed: true, status };
     }
 
+    if (mod.isCitizenVisible === false) {
+      return { 
+        allowed: false, 
+        status: 'HIDDEN', 
+        reason: 'Ce module est masqué par l\'administration.' 
+      };
+    }
+
     if (status === 'INACTIVE') {
       return { 
         allowed: false, 
@@ -170,6 +192,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         allowed: false, 
         status, 
         reason: 'Ce module n\'est pas accessible actuellement.' 
+      };
+    }
+
+    if (status === 'ERROR') {
+      return { 
+        allowed: false, 
+        status, 
+        reason: 'Ce module rencontre une anomalie technique temporaire en cours de résolution par les ingénieurs AfriSOS.' 
       };
     }
 
@@ -226,6 +256,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     return ModuleRegistryRepository.setModuleStatus(moduleId, status, founderEmail);
   };
 
+  const setModuleCitizenVisibility = async (
+    moduleId: string, 
+    isVisible: boolean
+  ): Promise<boolean> => {
+    const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
+    return ModuleRegistryRepository.saveModuleConfig(moduleId, { isCitizenVisible: isVisible }, founderEmail);
+  };
+
   const resetModule = async (moduleId: string): Promise<boolean> => {
     const founderEmail = firebaseUser?.email || user?.email || 'jhs.kmj7@gmail.com';
     return ModuleRegistryRepository.resetModuleToDefault(moduleId, founderEmail);
@@ -248,9 +286,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         getModuleStatus,
         isModuleActive,
         isModuleVisible,
+        isModuleCitizenVisible,
         canAccessModule,
         updateModule,
         setModuleStatus,
+        setModuleCitizenVisibility,
         resetModule,
         resetAllModules
       }}
@@ -277,7 +317,8 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     inactive: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'INACTIVE').length,
     maintenance: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'MAINTENANCE').length,
     comingSoon: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'COMING_SOON').length,
-    hidden: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'HIDDEN').length
+    hidden: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'HIDDEN').length,
+    error: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'ERROR').length
   },
   getModule: (id: string) => fallbackModulesRecord[id],
   getModuleStatus: (id: string) => fallbackModulesRecord[id]?.status || 'ACTIVE',
@@ -285,10 +326,18 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     const mod = fallbackModulesRecord[id];
     return !mod || mod.status === 'ACTIVE';
   },
+  isModuleCitizenVisible: (id: string) => {
+    const mod = fallbackModulesRecord[id];
+    if (!mod) return true;
+    if (mod.status === 'HIDDEN') return false;
+    if (mod.isCitizenVisible === false) return false;
+    return true;
+  },
   isModuleVisible: (id: string, surface?: AppSurface) => {
     const mod = fallbackModulesRecord[id];
     if (!mod) return true;
-    if (mod.status === 'HIDDEN' || mod.status === 'INACTIVE') return false;
+    if (mod.status === 'HIDDEN') return false;
+    if (mod.isCitizenVisible === false) return false;
     if (!surface) return true;
     switch (surface) {
       case 'nav': return Boolean(mod.showInNav);
@@ -310,6 +359,7 @@ const defaultFallbackContext: ModuleRegistryContextType = {
   },
   updateModule: async () => false,
   setModuleStatus: async () => false,
+  setModuleCitizenVisibility: async () => false,
   resetModule: async () => false,
   resetAllModules: async () => false
 };

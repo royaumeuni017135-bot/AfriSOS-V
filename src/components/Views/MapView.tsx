@@ -10,39 +10,54 @@ import {
   ThumbsUp, 
   ThumbsDown, 
   Share2, 
-  X,
-  AlertTriangle,
-  Car,
-  Droplets,
-  Flame,
-  Zap,
-  Sparkles,
-  Users,
-  List,
-  Map as MapIcon,
-  CheckCircle2,
-  WifiOff
+  X, 
+  AlertTriangle, 
+  Car, 
+  Droplets, 
+  Flame, 
+  Zap, 
+  Sparkles, 
+  Users, 
+  List, 
+  Map as MapIcon, 
+  CheckCircle2, 
+  WifiOff,
+  Camera,
+  Video,
+  ArrowRight,
+  ExternalLink,
+  MessageSquare,
+  Clock
 } from 'lucide-react';
-import { Incident, IncidentType, CityPreset, SOSAlertData } from '../../types';
+import { Incident, IncidentType, CityPreset, SOSAlertData, CitizenPublication, CitizenPublicationLocation, SentinelleUser } from '../../types';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
 import { formatTimeAgo } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { PublicationService } from '../../services/PublicationService';
+import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/locations';
 
 
 interface MapViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
+  user?: SentinelleUser;
+  focusedLocation?: CitizenPublicationLocation | null;
+  focusedPublicationId?: string | null;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
   onOpenReport: () => void;
+  onOpenPublication?: (pubId: string) => void;
+  onClearFocusedLocation?: () => void;
   isActive?: boolean;
 }
 
-const CATEGORY_FILTERS: { id: IncidentType | 'all'; label: string; icon: string }[] = [
+const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications'; label: string; icon: string }[] = [
   { id: 'all', label: 'Tous', icon: '🌐' },
+  { id: 'publications', label: 'Publications', icon: '📸' },
   { id: 'accident', label: 'Accident', icon: '🚗' },
   { id: 'inondation', label: 'Inondation', icon: '🌧️' },
   { id: 'incendie', label: 'Incendie', icon: '🔥' },
@@ -56,24 +71,60 @@ const CATEGORY_FILTERS: { id: IncidentType | 'all'; label: string; icon: string 
 export const MapView: React.FC<MapViewProps> = ({
   incidents,
   selectedCity,
+  user,
+  focusedLocation,
+  focusedPublicationId,
   onVoteIncident,
   onShareIncident,
   onOpenReport,
+  onOpenPublication,
+  onClearFocusedLocation,
   isActive = true
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
 
-  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all'>('all');
+  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
+  const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
+  const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showLegend, setShowLegend] = useState(false);
-  const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts'>('situations');
+  const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
-  const situations = React.useMemo(() => correlateIncidentsIntoSituations(incidents), [incidents]);
+  // Filtrage territorial strict selon la ville sélectionnée
+  const cityIncidents = React.useMemo(() => {
+    return filterIncidentsForCity(incidents, selectedCity);
+  }, [incidents, selectedCity]);
 
+  const cityPublications = React.useMemo(() => {
+    return filterPublicationsForCity(publications, selectedCity);
+  }, [publications, selectedCity]);
+
+  const situations = React.useMemo(() => correlateIncidentsIntoSituations(cityIncidents), [cityIncidents]);
+
+  // Synchronisation des publications citoyennes géolocalisées en temps réel
+  useEffect(() => {
+    const loadPubs = () => {
+      try {
+        const geolocated = PublicationService.getGeolocatedPublications(user?.id || '', user?.email);
+        setPublications(geolocated);
+      } catch (err) {
+        console.warn('[MapView] Erreur chargement publications géolocalisées:', err);
+      }
+    };
+
+    loadPubs();
+    const unsubscribe = PublicationRepository.subscribe(() => {
+      loadPubs();
+    });
+
+    return () => unsubscribe();
+  }, [user?.id, user?.email]);
+
+  // Détection du mode en ligne/hors ligne
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
@@ -84,6 +135,29 @@ export const MapView: React.FC<MapViewProps> = ({
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  // Gestion du ciblage automatique (depuis « Voir sur la carte » du fil de publications)
+  useEffect(() => {
+    if (!mapInstanceRef.current || displayMode !== 'map') return;
+
+    if (focusedLocation) {
+      const targetLat = focusedLocation.lat ?? focusedLocation.latitude;
+      const targetLng = focusedLocation.lng ?? focusedLocation.longitude;
+
+      if (typeof targetLat === 'number' && typeof targetLng === 'number') {
+        mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
+
+        // Si un ID de publication est associé, ouvrir sa fiche
+        if (focusedPublicationId) {
+          const matchPub = publications.find(p => p.id === focusedPublicationId);
+          if (matchPub) {
+            setSelectedPublication(matchPub);
+            setSelectedIncident(null);
+          }
+        }
+      }
+    }
+  }, [focusedLocation, focusedPublicationId, publications, displayMode]);
 
   // Handle invalidateSize when container resizes or tab becomes active
   useEffect(() => {
@@ -219,7 +293,7 @@ export const MapView: React.FC<MapViewProps> = ({
         const marker = L.marker([sit.center.lat, sit.center.lng], { icon }).addTo(group);
 
         marker.on('click', () => {
-          const primaryInc = incidents.find(i => sit.incidentIds.includes(i.id)) || incidents[0];
+          const primaryInc = cityIncidents.find(i => sit.incidentIds.includes(i.id)) || cityIncidents[0];
           if (primaryInc) {
             setSelectedIncident({
               ...primaryInc,
@@ -234,7 +308,7 @@ export const MapView: React.FC<MapViewProps> = ({
       });
 
     } else if (viewMode === 'incidents') {
-      const filtered = incidents.filter(
+      const filtered = cityIncidents.filter(
         (inc) => activeFilter === 'all' || inc.type === activeFilter
       );
 
@@ -488,7 +562,75 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon }).addTo(group);
     }
-  }, [incidents, situations, activeFilter, viewMode, displayMode]);
+
+    // ----------------------------------------------------
+    // TRACÉ DES MARQUEURS DE PUBLICATIONS CITOYENNES (ZONE ACTIVE)
+    // (Visible si activeFilter === 'all' || activeFilter === 'publications' || viewMode === 'publications')
+    // ----------------------------------------------------
+    if (activeFilter === 'all' || activeFilter === 'publications' || viewMode === 'publications') {
+      cityPublications.forEach((pub) => {
+        const pLat = pub.location?.lat ?? pub.location?.latitude;
+        const pLng = pub.location?.lng ?? pub.location?.longitude;
+
+        if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng)) {
+          return;
+        }
+
+        const isVideo = pub.mediaType === 'VIDEO';
+        const mediaIcon = isVideo ? '🎥' : '📷';
+
+        const pubIconHtml = `
+          <div style="
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            background: #121212;
+            border: 2px solid #D4AF37;
+            border-radius: 50%;
+            box-shadow: 0 4px 14px rgba(212, 175, 55, 0.45);
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+          " class="hover:scale-110">
+            <span style="font-size: 16px; line-height: 1;">${mediaIcon}</span>
+            <div style="
+              position: absolute;
+              bottom: -4px;
+              right: -4px;
+              background: #D4AF37;
+              color: #000000;
+              font-size: 8px;
+              font-weight: 900;
+              padding: 1px 3px;
+              border-radius: 4px;
+              border: 1px solid #121212;
+              font-family: monospace;
+            ">PUB</div>
+          </div>
+        `;
+
+        const pubMarkerIcon = L.divIcon({
+          html: pubIconHtml,
+          className: 'custom-citizen-pub-marker',
+          iconSize: [38, 38],
+          iconAnchor: [19, 19]
+        });
+
+        const pubMarker = L.marker([pLat, pLng], { icon: pubMarkerIcon }).addTo(group);
+
+        pubMarker.on('click', () => {
+          setSelectedIncident(null);
+          setSelectedPublication(pub);
+          if (mapInstanceRef.current) {
+            mapInstanceRef.current.panTo([pLat, pLng]);
+          }
+        });
+      });
+    }
+
+  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode]);
 
   const handleRecenter = () => {
     if (mapInstanceRef.current) {
@@ -496,9 +638,14 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   };
 
-  const filteredIncidentsForList = incidents.filter(
+  const filteredIncidentsForList = cityIncidents.filter(
     (inc) => activeFilter === 'all' || inc.type === activeFilter
   );
+
+  const filteredPublicationsForList = cityPublications.filter((p) => {
+    if (activeFilter === 'publications') return true;
+    return true;
+  });
 
   return (
     <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 shadow-2xl flex flex-col">
@@ -598,6 +745,17 @@ export const MapView: React.FC<MapViewProps> = ({
             >
               ALERTES
             </button>
+            <button
+              onClick={() => setViewMode('publications')}
+              className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+                viewMode === 'publications'
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                  : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+              }`}
+              title="Afficher les publications citoyennes"
+            >
+              PUBS
+            </button>
 
             <button
               onClick={handleRecenter}
@@ -658,9 +816,21 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {filteredIncidentsForList.length === 0 ? (
-            <div className="text-center py-16 space-y-2 text-gray-400">
+            <div className="text-center py-16 space-y-3 text-gray-400">
               <span className="text-3xl">📭</span>
-              <p className="text-xs">Aucun incident trouvé pour ce filtre.</p>
+              <p className="text-xs font-semibold text-gray-300">
+                Aucun incident signalé pour {selectedCity.name} actuellement.
+              </p>
+              <p className="text-[11px] text-gray-500 max-w-xs mx-auto">
+                Le secteur est calme. Vous pouvez signaler tout nouvel événement ou passer sur la vue carte.
+              </p>
+              <button
+                onClick={() => setDisplayMode('map')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171717] border border-gray-700 text-xs text-[#D4AF37] hover:border-[#D4AF37]/50"
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>Voir la carte de {selectedCity.name}</span>
+              </button>
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -794,6 +964,129 @@ export const MapView: React.FC<MapViewProps> = ({
                 <Share2 className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------------ */}
+      {/* FICHE COMPACTE : PUBLICATION CITOYENNE SÉLECTIONNÉE SUR LA CARTE   */}
+      {/* ------------------------------------------------------------------ */}
+      {selectedPublication && (
+        <div 
+          id="map-selected-publication-sheet"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#121212]/95 backdrop-blur-md border border-[#D4AF37]/60 text-white shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
+        >
+          {/* Entête Auteur & Statut & Bouton Fermer */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-full bg-[#1A1A1A] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] overflow-hidden shrink-0">
+                {selectedPublication.authorAvatar ? (
+                  <img src={selectedPublication.authorAvatar} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <span>{selectedPublication.authorName?.charAt(0) || 'C'}</span>
+                )}
+              </div>
+              <div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-white leading-none">
+                    {selectedPublication.authorName}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 text-[9px] font-mono font-bold">
+                    {selectedPublication.mediaType === 'VIDEO' ? '🎥 VIDÉO' : '📷 PHOTO'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 text-[10px] text-gray-400 mt-0.5">
+                  <Clock className="w-3 h-3 text-gray-400" />
+                  <span>{formatTimeAgo(selectedPublication.createdAt)}</span>
+                  <span>•</span>
+                  <span className="text-emerald-400 font-bold uppercase">{selectedPublication.status || 'PUBLIÉ'}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setSelectedPublication(null)}
+              className="p-1.5 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+              title="Fermer la fiche"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Média compact (Aperçu photo ou vidéo avec preload metadata) */}
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 max-h-48 flex items-center justify-center">
+            {selectedPublication.mediaType === 'PHOTO' ? (
+              <img
+                src={selectedPublication.mediaUrl}
+                alt={selectedPublication.caption || 'Photo citoyenne'}
+                className="w-full max-h-48 object-cover mx-auto"
+                loading="lazy"
+              />
+            ) : (
+              <video
+                src={selectedPublication.mediaUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="w-full max-h-48 bg-black object-contain"
+              />
+            )}
+          </div>
+
+          {/* Légende / Description si disponible */}
+          {selectedPublication.caption && (
+            <p className="text-xs text-gray-200 line-clamp-2 leading-relaxed">
+              {selectedPublication.caption}
+            </p>
+          )}
+
+          {/* Localisation précise */}
+          <div className="p-2.5 rounded-xl bg-black/50 border border-gray-800/80 flex items-center justify-between text-[11px] text-gray-300">
+            <div className="flex items-center gap-1.5 truncate">
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <span className="truncate">{selectedPublication.location?.addressName || selectedCity.name}</span>
+            </div>
+            {typeof selectedPublication.location?.lat === 'number' && (
+              <span className="font-mono text-[9px] text-[#D4AF37] shrink-0 ml-1">
+                {selectedPublication.location.lat.toFixed(4)}, {selectedPublication.location.lng?.toFixed(4)}
+              </span>
+            )}
+          </div>
+
+          {/* Actions : [ Centrer sur la carte ]  [ Voir la publication ] */}
+          <div className="flex items-center gap-2 pt-1 border-t border-gray-800">
+            {/* Recentrer / Centrer sur la carte */}
+            <button
+              type="button"
+              onClick={() => {
+                const lat = selectedPublication.location?.lat ?? selectedPublication.location?.latitude;
+                const lng = selectedPublication.location?.lng ?? selectedPublication.location?.longitude;
+                if (typeof lat === 'number' && typeof lng === 'number' && mapInstanceRef.current) {
+                  mapInstanceRef.current.flyTo([lat, lng], 17, { duration: 1 });
+                }
+              }}
+              className="flex-1 py-2.5 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-[#D4AF37]/40 text-gray-200 text-xs font-bold flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 transition-all"
+            >
+              <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Centrer sur la carte</span>
+            </button>
+
+            {/* Voir la publication complète dans le fil */}
+            {onOpenPublication && (
+              <button
+                type="button"
+                id="map-btn-view-full-publication"
+                onClick={() => {
+                  onOpenPublication(selectedPublication.id);
+                  setSelectedPublication(null);
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 min-h-[44px] shadow-lg active:scale-95 transition-all"
+              >
+                <span>Voir la publication</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
         </div>

@@ -115,17 +115,18 @@ export const SOSModal: React.FC<SOSModalProps> = ({
 
   // Generate structured SOS message string
   const user = UserRepository.get();
+  const hasGps = positionResult?.locationAvailable;
   const currentLat = positionResult?.lat ?? selectedCity.lat;
   const currentLng = positionResult?.lng ?? selectedCity.lng;
-  const accuracyStr = positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Approximatif';
-  const mapsUrl = `https://maps.google.com/?q=${currentLat.toFixed(5)},${currentLng.toFixed(5)}`;
+  const accuracyStr = positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
+  const mapsUrl = hasGps ? `https://maps.google.com/?q=${currentLat.toFixed(5)},${currentLng.toFixed(5)}` : 'Non disponible (GPS désactivé ou indisponible)';
   
   const structuredMessage = `🚨 SOS AFRISOS - ALERTE D'URGENCE DE SÉCURITÉ 🚨
 
 Utilisateur : ${user.name} (${user.email || 'Membre AfriSOS'})
 Ville : ${selectedCity.name}
-📍 Position : ${positionResult?.addressName || selectedCity.name}
-Coordonnées GPS : ${currentLat.toFixed(5)}, ${currentLng.toFixed(5)} (Précision : ${accuracyStr})
+📍 Position : ${positionResult?.addressName || 'Position GPS indisponible'}
+Coordonnées GPS : ${hasGps ? `${currentLat.toFixed(5)}, ${currentLng.toFixed(5)} (Précision : ${accuracyStr})` : 'Position GPS indisponible'}
 Carte GPS : ${mapsUrl}
 
 🕒 Heure : ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
@@ -251,7 +252,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#0C0D10] light:bg-white text-white light:text-gray-900 border border-red-500/40 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden max-h-[94vh] overflow-y-auto"
+        className="w-full max-w-lg bg-[#0C0D10] light:bg-white text-white light:text-gray-900 border border-red-500/40 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden max-h-[94vh] overflow-y-auto font-sans"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Emergency Glow Accent */}
@@ -259,25 +260,28 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           activeSOS ? 'bg-red-600 animate-pulse' : 'bg-gradient-to-r from-red-600 via-[#D4AF37] to-red-600'
         }`} />
 
-        {/* Header */}
+        {/* 1. EN-TÊTE COMPACT */}
         <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3 mb-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-red-600/20 border border-red-500/40 text-red-500 shrink-0">
               <ShieldAlert className="w-5 h-5 animate-pulse" />
             </div>
-            <div>
-              <h2 className="text-base font-black tracking-wide text-white light:text-gray-900 flex items-center gap-2 font-serif">
-                SOS <span className="text-[#D4AF37]">INTELLIGENT</span>
-                <span className="text-[9px] px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono font-extrabold">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black tracking-wide text-white light:text-gray-900 flex items-center gap-2 font-serif truncate">
+                <span className="text-red-500">🔴</span> URGENCE AFRISOS
+                <span className="text-[9px] px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono font-extrabold shrink-0">
                   {activeSOS ? '🚨 EN COURS' : 'PRÊT'}
                 </span>
               </h2>
-              <p className="text-[11px] text-gray-400 light:text-gray-600">Assistance d'urgence instantanée à {selectedCity.name}</p>
+              <p className="text-[11px] text-gray-400 light:text-gray-600 truncate">
+                {selectedCity.name} • {deviceStatus?.networkStatus === 'online' ? '📡 En ligne' : '📴 Hors ligne'} • {deviceStatus?.batteryAvailable ? `🔋 ${deviceStatus.batteryLevel}%` : '🔋 --'}
+              </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-gray-800/80 light:bg-gray-100 text-gray-400 light:text-gray-700 hover:text-white transition-colors"
+            aria-label="Fermer"
+            className="p-2 rounded-full bg-gray-800/80 light:bg-gray-100 text-gray-400 light:text-gray-700 hover:text-white transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -296,301 +300,264 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           </div>
         )}
 
-        {/* 1. STATE MACHINE & ACTIVE SOS PANEL */}
-        {activeSOS ? (
-          <div className="mb-4 p-4 rounded-2xl bg-gradient-to-b from-red-950/50 via-[#120808] to-[#0F0D0D] border border-red-500/60 space-y-3 shadow-lg">
-            
-            {/* Status Header */}
-            <div className="flex items-center justify-between border-b border-red-900/50 pb-2">
-              <div className="flex items-center gap-2">
-                <span className="relative flex h-3 w-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
-                </span>
-                <span className="text-xs font-black text-red-400 uppercase tracking-wider font-mono">
-                  🚨 SOS ACTIF — EN MISSION
-                </span>
-              </div>
-              <span className="text-[10px] font-mono font-bold text-gray-300 bg-black/60 px-2 py-0.5 rounded-lg border border-red-900/40">
-                #{activeSOS.id.slice(-6)}
-              </span>
-            </div>
-
-            {/* State Badges Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono">
-              <div className={`p-1.5 rounded-xl text-center font-bold border ${
-                activeSOS.status === 'ACTIVE' || activeSOS.status === 'RECEIVED' || activeSOS.status === 'TRANSMITTING'
-                  ? 'bg-red-500/20 text-red-300 border-red-500/50'
-                  : 'bg-gray-900 text-gray-500 border-gray-800'
-              }`}>
-                🔴 1. Déclenché
-              </div>
-              <div className={`p-1.5 rounded-xl text-center font-bold border ${
-                activeSOS.status === 'TRANSMITTING' ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 animate-pulse' :
-                activeSOS.status === 'RECEIVED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' :
-                'bg-gray-900 text-gray-500 border-gray-800'
-              }`}>
-                📡 2. Transmission
-              </div>
-              <div className={`p-1.5 rounded-xl text-center font-bold border ${
-                activeSOS.status === 'RECEIVED' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' :
-                activeSOS.status === 'QUEUED_OFFLINE' ? 'bg-orange-500/20 text-orange-300 border-orange-500/50' :
-                'bg-gray-900 text-gray-500 border-gray-800'
-              }`}>
-                {activeSOS.status === 'QUEUED_OFFLINE' ? '📴 File Locale' : '🟢 3. Serveur OK'}
-              </div>
-              <div className="p-1.5 rounded-xl text-center font-bold bg-gray-900 text-gray-400 border border-gray-800">
-                ⌛ En attente
-              </div>
-            </div>
-
-            {/* Live Data Summary Card */}
-            <div className="p-3 rounded-xl bg-black/60 border border-red-900/40 text-xs space-y-1.5 font-mono text-gray-200">
-              <div className="flex items-center justify-between text-gray-300">
-                <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-red-400" />
-                  <span>{activeSOS.location?.addressName || activeSOS.city}</span>
-                </span>
-                <span className="text-[10px] text-gray-400">
-                  {activeSOS.location?.accuracy ? `Précision ±${activeSOS.location.accuracy}m` : 'Ville'}
+        {/* 2. PRIORITÉ ABSOLUE : ALERTE SOS */}
+        <div className="mb-4">
+          {activeSOS ? (
+            <div className="p-4 rounded-2xl bg-gradient-to-b from-red-950/50 via-[#120808] to-[#0F0D0D] border border-red-500/60 space-y-3 shadow-lg">
+              <div className="flex items-center justify-between border-b border-red-900/50 pb-2">
+                <div className="flex items-center gap-2">
+                  <span className="relative flex h-3 w-3">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                  </span>
+                  <span className="text-xs font-black text-red-400 uppercase tracking-wider font-mono">
+                    🚨 SOS ACTIF — EN MISSION
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold text-gray-300 bg-black/60 px-2 py-0.5 rounded-lg border border-red-900/40">
+                  #{activeSOS.id.slice(-6)}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] pt-1 border-t border-gray-800 text-gray-400">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-[#D4AF37]" />
-                  <span>{new Date(activeSOS.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  {activeSOS.networkStatus === 'online' ? <Wifi className="w-3 h-3 text-emerald-400" /> : <WifiOff className="w-3 h-3 text-amber-400" />}
-                  <span>{activeSOS.networkStatus === 'online' ? 'Ligne active' : 'Mode Hors Ligne'}</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <Battery className="w-3 h-3 text-emerald-400" />
-                  <span>{activeSOS.batteryAvailable && activeSOS.batteryLevel !== null ? `${activeSOS.batteryLevel}%` : 'Indisponible'}</span>
-                </span>
+              {/* Progression Claire */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono">
+                <div className="p-2 rounded-xl text-center font-bold bg-red-500/20 text-red-300 border border-red-500/50">
+                  1. Position acquise
+                </div>
+                <div className="p-2 rounded-xl text-center font-bold bg-red-500/20 text-red-300 border border-red-500/50">
+                  2. Alerte enregistrée
+                </div>
+                <div className={`p-2 rounded-xl text-center font-bold border ${
+                  activeSOS.status === 'TRANSMITTING' ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 animate-pulse' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                }`}>
+                  3. Transmission
+                </div>
+                <div className="p-2 rounded-xl text-center font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/50">
+                  4. Proches alertés
+                </div>
               </div>
-            </div>
 
-            {/* Action buttons on active SOS */}
-            <div className="flex gap-2">
-              {onViewOnMap && activeSOS.location && (
+              <div className="flex gap-2 pt-1">
+                {onViewOnMap && activeSOS.location && (
+                  <button
+                    onClick={() => {
+                      onViewOnMap(activeSOS.location!.lat, activeSOS.location!.lng);
+                      onClose();
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-gray-700 transition-all"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Voir sur la Carte</span>
+                  </button>
+                )}
                 <button
-                  onClick={() => {
-                    onViewOnMap(activeSOS.location!.lat, activeSOS.location!.lng);
-                    onClose();
-                  }}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-gray-700 transition-all"
+                  onClick={handleResolveSOS}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
                 >
-                  <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Voir sur la Carte</span>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Clôturer (En sécurité)</span>
                 </button>
-              )}
+              </div>
+            </div>
+          ) : isCountingDown ? (
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-red-950 via-red-900 to-black border-2 border-red-500 text-center space-y-4 shadow-2xl animate-in zoom-in-95">
+              <div className="space-y-1">
+                <span className="text-xs uppercase font-extrabold tracking-widest text-red-300 font-mono">
+                  ⚠️ DÉCLENCHEMENT D'URGENCE DANS...
+                </span>
+                <div className="text-5xl font-black text-white font-mono animate-bounce my-2">
+                  {countdown} s
+                </div>
+                <p className="text-xs text-gray-300">
+                  Acquisition GPS et préparation de la diffusion multi-canaux.
+                </p>
+              </div>
+              <button
+                onClick={cancelCountdown}
+                className="w-full py-3 rounded-2xl bg-white text-black hover:bg-gray-200 font-black text-sm shadow-xl active:scale-95 transition-all uppercase tracking-wider"
+              >
+                🛑 ANNULER L'ALERTE IMMÉDIATEMENT
+              </button>
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl bg-[#121215] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-gray-300 light:text-gray-700 font-serif">
+                  🚨 ALERTE SOS & TYPE D'URGENCE
+                </span>
+                <span className="text-[10px] text-gray-400">Appuyer pour déclencher</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'SECURITY', label: '🛡 Sécurité' },
+                  { id: 'MEDICAL', label: '🚑 Médical' },
+                  { id: 'ACCIDENT', label: '🚗 Accident' },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
+                    className={`p-2 rounded-xl text-xs font-bold transition-all border ${
+                      selectedEmergencyType === t.id
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-white font-extrabold scale-105 shadow'
+                        : 'border-gray-800 bg-gray-900/60 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
 
               <button
-                onClick={handleResolveSOS}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
+                onClick={startTriggerCountdown}
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white font-black text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 group uppercase tracking-wider min-h-[52px]"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Clôturer (Je suis en sécurité)</span>
+                <AlertOctagon className="w-6 h-6 animate-pulse group-hover:scale-110 transition-transform" />
+                <span>DÉCLENCHER LE SOS INTELLIGENT</span>
+              </button>
+              <p className="text-[10px] text-gray-400 text-center italic">
+                Déclenche la géolocalisation, l'alerte locale/serveur et prévient le cercle de confiance.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 3. APPELS D'URGENCE (SERVICES DE SECOURS) */}
+        <div className="space-y-2 mb-4">
+          <p className="text-xs font-bold text-gray-300 light:text-gray-700 uppercase tracking-wider font-mono flex items-center gap-1.5">
+            <span>📞</span> SERVICES D'URGENCE (1-CLIC)
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {/* Sapeurs-Pompiers */}
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141212] light:bg-gray-100 border border-orange-500/40">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xl">🚒</span>
+                <div>
+                  <h4 className="font-bold text-xs text-white light:text-gray-900">Sapeurs-Pompiers</h4>
+                  <p className="text-xs font-mono font-black text-orange-400">180</p>
+                </div>
+              </div>
+              <button
+                onClick={() => triggerEmergencyCall('Sapeurs-Pompiers', emergencyNumbers.fire)}
+                className="px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs hover:bg-orange-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow"
+              >
+                APPELER
               </button>
             </div>
 
-          </div>
-        ) : (
-          /* TRIGGER SOS CONTROL (WHEN NO ACTIVE SOS) */
-          <div className="mb-4 space-y-3">
-            
-            {/* Anti-Accidental Countdown Overlay */}
-            {isCountingDown ? (
-              <div className="p-5 rounded-2xl bg-gradient-to-br from-red-950 via-red-900 to-black border-2 border-red-500 text-center space-y-4 shadow-2xl animate-in zoom-in-95">
-                <div className="space-y-1">
-                  <span className="text-xs uppercase font-extrabold tracking-widest text-red-300 font-mono">
-                    ⚠️ DÉCLENCHEMENT D'URGENCE DANS...
-                  </span>
-                  <div className="text-5xl font-black text-white font-mono animate-bounce my-2">
-                    {countdown} s
-                  </div>
-                  <p className="text-xs text-gray-300">
-                    Préparation de la localisation GPS, du statut de batterie et de la diffusion.
-                  </p>
+            {/* SAMU */}
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141212] light:bg-gray-100 border border-red-500/40">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xl">🚑</span>
+                <div>
+                  <h4 className="font-bold text-xs text-white light:text-gray-900">SAMU / Ambulance</h4>
+                  <p className="text-xs font-mono font-black text-red-400">{emergencyNumbers.ambulance}</p>
                 </div>
-
-                {/* Cancel Immediate Button */}
-                <button
-                  onClick={cancelCountdown}
-                  className="w-full py-3 rounded-2xl bg-white text-black hover:bg-gray-200 font-black text-sm shadow-xl active:scale-95 transition-all uppercase tracking-wider"
-                >
-                  🛑 ANNULER L'ALERTE IMMÉDIATEMENT
-                </button>
               </div>
-            ) : (
-              /* Big SOS Trigger Button */
-              <div className="p-4 rounded-2xl bg-[#121215] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-gray-300 light:text-gray-700 font-serif">
-                    Type d'Urgence
-                  </span>
-                  <button
-                    onClick={refreshStatus}
-                    disabled={isLoadingStatus}
-                    className="flex items-center gap-1 text-[10px] font-mono text-[#D4AF37] hover:underline"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${isLoadingStatus ? 'animate-spin' : ''}`} />
-                    <span>Actualiser Capteurs</span>
-                  </button>
-                </div>
+              <button
+                onClick={() => triggerEmergencyCall('SAMU', emergencyNumbers.ambulance)}
+                className="px-3.5 py-2 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow"
+              >
+                APPELER
+              </button>
+            </div>
 
-                {/* Emergency Type Selector */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    { id: 'SECURITY', label: '🛡 Sécurité', color: 'border-red-500/50 bg-red-950/30 text-red-300' },
-                    { id: 'MEDICAL', label: '🚑 Médical', color: 'border-rose-500/50 bg-rose-950/30 text-rose-300' },
-                    { id: 'ACCIDENT', label: '🚗 Accident', color: 'border-amber-500/50 bg-amber-950/30 text-amber-300' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
-                      className={`p-2 rounded-xl text-xs font-bold transition-all border ${
-                        selectedEmergencyType === t.id
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/20 text-white font-extrabold scale-105 shadow'
-                          : 'border-gray-800 bg-gray-900/60 text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
+            {/* Police Secours */}
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141212] light:bg-gray-100 border border-[#D4AF37]/40">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xl">👮</span>
+                <div>
+                  <h4 className="font-bold text-xs text-white light:text-gray-900">Police Secours</h4>
+                  <p className="text-xs font-mono font-black text-[#D4AF37]">{emergencyNumbers.police}</p>
                 </div>
-
-                {/* Main Action Trigger */}
-                <button
-                  onClick={startTriggerCountdown}
-                  className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white font-black text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-95 group uppercase tracking-wider"
-                >
-                  <AlertOctagon className="w-6 h-6 animate-pulse group-hover:scale-110 transition-transform" />
-                  <span>DÉCLENCHER LE SOS INTELLIGENT</span>
-                </button>
-                <p className="text-[10px] text-gray-400 text-center italic">
-                  Protégé par un compte à rebours anti-déclenchement accidentel (3 sec).
-                </p>
               </div>
-            )}
+              <button
+                onClick={() => triggerEmergencyCall('Police Secours', emergencyNumbers.police)}
+                className="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#E6C75A] transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow"
+              >
+                APPELER
+              </button>
+            </div>
 
+            {/* Gendarmerie */}
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141212] light:bg-gray-100 border border-blue-500/40">
+              <div className="flex items-center gap-2.5">
+                <span className="text-xl">🛡️</span>
+                <div>
+                  <h4 className="font-bold text-xs text-white light:text-gray-900">Gendarmerie Nationale</h4>
+                  <p className="text-xs font-mono font-black text-blue-400">145</p>
+                </div>
+              </div>
+              <button
+                onClick={() => triggerEmergencyCall('Gendarmerie', '145')}
+                className="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs hover:bg-blue-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow"
+              >
+                APPELER
+              </button>
+            </div>
           </div>
-        )}
+        </div>
 
-        {/* 2. LIVE SENSOR / ENVIRONMENT MONITORING */}
+        {/* 4. POSITION ET ÉTAT DU TÉLÉPHONE */}
         <div className="p-3.5 rounded-2xl bg-[#121215] light:bg-gray-50 border border-gray-800 light:border-gray-200 mb-4 space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-mono text-gray-400 light:text-gray-600 uppercase font-bold tracking-wider">
-            <span>État des Capteurs Appareil</span>
-            <span className="text-[#D4AF37]">PWA & Android</span>
+          <div className="flex items-center justify-between text-[11px] font-mono text-gray-300 light:text-gray-700 uppercase font-bold tracking-wider">
+            <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#D4AF37]" /> MA POSITION & CAPTEURS</span>
+            <button onClick={refreshStatus} disabled={isLoadingStatus} className="text-[#D4AF37] hover:underline flex items-center gap-1">
+              <RefreshCw className={`w-3 h-3 ${isLoadingStatus ? 'animate-spin' : ''}`} />
+              <span>Actualiser</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 text-xs font-mono">
-            {/* GPS Status */}
-            <div className="p-2 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 space-y-0.5">
-              <span className="text-[10px] text-gray-400 block">Position GPS</span>
-              <span className="font-bold text-white light:text-gray-900 block truncate text-[11px]">
-                {positionResult?.locationAvailable ? `±${positionResult.accuracy}m` : 'Approximative'}
+          <div className="p-2.5 rounded-xl bg-black/50 light:bg-white border border-gray-800 light:border-gray-200 text-xs space-y-1 font-mono">
+            <div className="flex justify-between items-center text-gray-300">
+              <span className="text-gray-400">Adresse :</span>
+              <span className="font-bold text-white light:text-gray-900 truncate max-w-[200px]">
+                {positionResult?.addressName || selectedCity.name}
               </span>
             </div>
-
-            {/* Battery Status */}
-            <div className="p-2 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 space-y-0.5">
-              <span className="text-[10px] text-gray-400 block">Batterie</span>
-              <span className="font-bold text-white light:text-gray-900 block truncate text-[11px]">
-                {deviceStatus?.batteryAvailable && deviceStatus.batteryLevel !== null
-                  ? `${deviceStatus.batteryLevel}% ${deviceStatus.batteryCharging ? '⚡' : ''}`
-                  : 'Indisponible'}
+            <div className="flex justify-between items-center text-gray-300">
+              <span className="text-gray-400">Précision GPS :</span>
+              <span className="font-bold text-emerald-400">
+                {positionResult?.locationAvailable ? `±${positionResult.accuracy}m` : 'Indisponible'}
               </span>
             </div>
-
-            {/* Network Status */}
-            <div className="p-2 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 space-y-0.5">
-              <span className="text-[10px] text-gray-400 block">Réseau</span>
-              <span className={`font-bold block truncate text-[11px] ${
-                deviceStatus?.networkStatus === 'online' ? 'text-emerald-400' : 'text-amber-400'
-              }`}>
-                {deviceStatus?.networkStatus === 'online' ? '📡 En Ligne' : '📴 Hors Ligne'}
+            <div className="flex justify-between items-center text-gray-300">
+              <span className="text-gray-400">Batterie :</span>
+              <span className="font-bold text-white light:text-gray-900">
+                {deviceStatus?.batteryAvailable && deviceStatus.batteryLevel !== null ? `${deviceStatus.batteryLevel}%` : 'Indisponible'}
               </span>
             </div>
-          </div>
-        </div>
-
-        {/* 3. EMERGENCY SERVICES CALL GRID */}
-        <div className="space-y-2 mb-4">
-          <p className="text-xs font-bold text-gray-400 uppercase tracking-wider font-mono">Appel Direct Services de Secours</p>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {/* Ambulance */}
-            <button
-              onClick={() => triggerEmergencyCall('SAMU / Ambulance', emergencyNumbers.ambulance)}
-              className="flex items-center justify-between p-3 rounded-2xl bg-red-950/40 border border-red-800/50 hover:border-red-500 transition-all active:scale-95 text-left"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🚑</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white">SAMU</h4>
-                  <p className="text-[10px] text-gray-400">{emergencyNumbers.ambulance}</p>
-                </div>
-              </div>
-              <PhoneCall className="w-3.5 h-3.5 text-red-400 shrink-0" />
-            </button>
-
-            {/* Police */}
-            <button
-              onClick={() => triggerEmergencyCall('Police Secours', emergencyNumbers.police)}
-              className="flex items-center justify-between p-3 rounded-2xl bg-[#121215] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all active:scale-95 text-left"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🚓</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white">Police</h4>
-                  <p className="text-[10px] text-gray-400">{emergencyNumbers.police}</p>
-                </div>
-              </div>
-              <PhoneCall className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-            </button>
-
-            {/* Pompiers */}
-            <button
-              onClick={() => triggerEmergencyCall('Sapeurs Pompiers', emergencyNumbers.fire)}
-              className="flex items-center justify-between p-3 rounded-2xl bg-orange-950/40 border border-orange-800/50 hover:border-orange-500 transition-all active:scale-95 text-left"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🚒</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white">Pompiers</h4>
-                  <p className="text-[10px] text-gray-400">{emergencyNumbers.fire}</p>
-                </div>
-              </div>
-              <PhoneCall className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-            </button>
+            <div className="flex justify-between items-center text-gray-300">
+              <span className="text-gray-400">Réseau :</span>
+              <span className={`font-bold ${deviceStatus?.networkStatus === 'online' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {deviceStatus?.networkStatus === 'online' ? 'En ligne (Cellulaire/Wi-Fi)' : 'Hors ligne'}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 4. CERCLE DE CONFIANCE & EMERGENCY CONTACTS */}
+        {/* 5. CERCLE DE CONFIANCE */}
         <div className="p-4 rounded-2xl bg-[#121215] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-3 mb-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5 font-serif">
-              <Users className="w-4 h-4 text-[#D4AF37]" /> Cercle de Confiance ({contacts.length})
+              <Users className="w-4 h-4 text-[#D4AF37]" /> 🛡️ CERCLE DE CONFIANCE ({contacts.length})
             </p>
             <button
               onClick={() => setShowAddContact(!showAddContact)}
               className="flex items-center gap-1 text-xs text-[#D4AF37] font-bold hover:underline"
             >
               <UserPlus className="w-3.5 h-3.5" />
-              <span>{showAddContact ? 'Fermer' : 'Ajouter'}</span>
+              <span>{showAddContact ? 'Fermer' : 'Ajouter un proche'}</span>
             </button>
           </div>
 
-          {/* Add Contact Form Drawer */}
           {showAddContact && (
             <form onSubmit={handleAddContact} className="p-3 rounded-xl bg-black/60 border border-gray-700 space-y-2 text-xs animate-in fade-in">
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  placeholder="Nom du proche (ex: Maman)"
+                  placeholder="Nom (ex: Maman)"
                   value={newContactName}
                   onChange={(e) => setNewContactName(e.target.value)}
                   required
@@ -608,36 +575,33 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   <option value="Proche">Proche</option>
                 </select>
               </div>
-
               <input
                 type="tel"
-                placeholder="Numéro de téléphone (+225...)"
+                placeholder="Numéro (+225...)"
                 value={newContactPhone}
                 onChange={(e) => setNewContactPhone(e.target.value)}
                 required
                 className="w-full px-3 py-2 rounded-xl bg-gray-900 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
               />
-
               <button
                 type="submit"
                 className="w-full py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold hover:bg-[#E6C75A] transition-all"
               >
-                Enregistrer le contact de confiance
+                Enregistrer
               </button>
             </form>
           )}
 
-          {/* Contacts List */}
           {contacts.length === 0 ? (
             <p className="text-xs text-gray-400 italic text-center py-2">
-              Aucun contact d'urgence configuré. Ajoutez vos proches pour un partage rapide.
+              Aucun contact personnel configuré.
             </p>
           ) : (
             <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
               {contacts.map((c) => (
                 <div 
                   key={c.id} 
-                  className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800/80 light:border-gray-200 flex items-center justify-between gap-2 text-xs"
+                  className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-gray-200 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
                     <span className="font-bold text-white light:text-gray-900 block truncate">
@@ -647,30 +611,27 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {/* Quick SMS button */}
                     <a
                       href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
-                      className="p-1.5 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white transition-all"
+                      className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
                       title="Envoyer SMS"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
+                      <span>SMS</span>
                     </a>
-
-                    {/* Quick WhatsApp button */}
                     <a
                       href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(structuredMessage)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all"
-                      title="Partager par WhatsApp"
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                      title="WhatsApp"
                     >
                       <Send className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
                     </a>
-
-                    {/* Delete button */}
                     <button
                       onClick={() => handleRemoveContact(c.id)}
-                      className="p-1.5 rounded-lg bg-gray-800 text-gray-400 hover:text-red-400 transition-all"
+                      className="p-1.5 rounded-lg bg-gray-800 text-gray-400 hover:text-red-400 transition-all min-h-[36px] flex items-center justify-center"
                       title="Supprimer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -681,21 +642,19 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             </div>
           )}
 
-          {/* Share All Button */}
-          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-800/80">
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-800">
             <button
               onClick={handleShareGps}
-              className="flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-bold text-xs transition-all active:scale-95"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-bold text-xs transition-all active:scale-95 min-h-[42px]"
             >
               {copiedGps ? <Check className="w-3.5 h-3.5 text-green-400" /> : <MapPin className="w-3.5 h-3.5" />}
               <span>{copiedGps ? 'Copié !' : 'Partager Position'}</span>
             </button>
-
             <a
               href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95 min-h-[42px]"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Diffusion WhatsApp</span>
@@ -703,10 +662,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           </div>
         </div>
 
-        {/* Close Modal Footer Button */}
+        {/* 6. SUIVI / FERMETURE */}
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-xl bg-gray-800/80 text-gray-300 font-medium text-xs hover:bg-gray-700 transition-colors"
+          className="w-full py-3 rounded-2xl bg-gray-800 text-gray-200 font-bold text-xs hover:bg-gray-700 transition-colors shadow min-h-[44px]"
         >
           Fermer le menu d'urgence
         </button>

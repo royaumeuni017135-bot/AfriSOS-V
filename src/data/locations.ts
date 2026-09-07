@@ -1,4 +1,4 @@
-import { CityPreset, Incident } from '../types';
+import { CityPreset, Incident, CitizenPublication, Alert } from '../types';
 
 export interface SupportedCountry {
   code: string;
@@ -489,6 +489,104 @@ export function filterIncidentsForCity(incidents: Incident[], city: CityPreset):
 
     // 4. Proximité géographique directe (dans un rayon de 15 km du centre ville/commune)
     if (dist <= 12) {
+      return true;
+    }
+
+    return false;
+  });
+}
+
+/**
+ * Filters citizen publications corresponding strictly to the selected City or Commune
+ */
+export function filterPublicationsForCity(publications: CitizenPublication[], city: CityPreset): CitizenPublication[] {
+  if (!city || !publications || publications.length === 0) return [];
+
+  const cityNameNorm = (city.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const isAbidjanMetro = city.id === 'abidjan';
+
+  return publications.filter(pub => {
+    if (!pub.location) return false;
+
+    const pubCityNorm = (pub.location.city || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const pubDistrictNorm = (pub.location.district || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const pubAddressNorm = (pub.location.addressName || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    const lat = pub.location.lat ?? pub.location.latitude;
+    const lng = pub.location.lng ?? pub.location.longitude;
+
+    const hasCoords = typeof lat === 'number' && typeof lng === 'number';
+    const dist = hasCoords ? calculateDistanceKm(city.lat, city.lng, lat, lng) : 99999;
+
+    // 1. Abidjan Métropole : regroupe tout le Grand Abidjan
+    if (isAbidjanMetro) {
+      if (pubCityNorm.includes('abidjan') || (!pubCityNorm && hasCoords && dist <= 35) || dist <= 35) return true;
+      if (city.districts?.some(d => pubDistrictNorm.includes(d.toLowerCase()))) return true;
+      return false;
+    }
+
+    // 2. Commune spécifique d'Abidjan (ex: Cocody, Yopougon, Abobo)
+    if (pubDistrictNorm.includes(cityNameNorm) || pubAddressNorm.includes(cityNameNorm)) {
+      return true;
+    }
+    if (city.districts && city.districts.some(d => pubDistrictNorm.includes(d.toLowerCase()) || pubAddressNorm.includes(d.toLowerCase()))) {
+      return true;
+    }
+
+    // 3. Ville de l'Intérieur spécifique (ex: Yamoussoukro, Bouaké, San-Pédro)
+    if (pubCityNorm.includes(cityNameNorm) || pubDistrictNorm.includes(cityNameNorm) || pubAddressNorm.includes(cityNameNorm)) {
+      return true;
+    }
+
+    // 4. Proximité géographique directe
+    if (hasCoords && dist <= 15) {
+      return true;
+    }
+
+    return false;
+  });
+}
+
+/**
+ * Filters official alerts corresponding strictly to the selected City or Commune
+ */
+export function filterAlertsForCity(alerts: Alert[], city: CityPreset): Alert[] {
+  if (!city || !alerts || alerts.length === 0) return [];
+
+  const cityNameNorm = (city.name || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const isAbidjanMetro = city.id === 'abidjan';
+
+  return alerts.filter(alt => {
+    if (!alt.location) return false;
+
+    const altCityNorm = (alt.location.city || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const altDistrictNorm = (alt.location.district || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const altAddressNorm = (alt.location.addressName || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    const dist = calculateDistanceKm(city.lat, city.lng, alt.location.lat, alt.location.lng);
+
+    // 1. Abidjan Métropole
+    if (isAbidjanMetro) {
+      if (altCityNorm.includes('abidjan') || dist <= 35) return true;
+      if (city.districts?.some(d => altDistrictNorm.includes(d.toLowerCase()))) return true;
+      return false;
+    }
+
+    // 2. Commune spécifique
+    if (altDistrictNorm.includes(cityNameNorm) || altAddressNorm.includes(cityNameNorm)) {
+      return true;
+    }
+    if (city.districts && city.districts.some(d => altDistrictNorm.includes(d.toLowerCase()) || altAddressNorm.includes(d.toLowerCase()))) {
+      return true;
+    }
+
+    // 3. Ville de l'Intérieur
+    if (altCityNorm.includes(cityNameNorm) || altDistrictNorm.includes(cityNameNorm) || altAddressNorm.includes(cityNameNorm)) {
+      return true;
+    }
+
+    // 4. Proximité
+    if (dist <= 15) {
       return true;
     }
 

@@ -35,11 +35,13 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { SessionLoadingScreen } from './components/auth/SessionLoadingScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
+import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 
 import { 
   Incident, 
   CityPreset, 
-  SentinelleUser 
+  SentinelleUser,
+  CitizenPublicationLocation
 } from './types';
 
 import { CITY_PRESETS } from './data/mockData';
@@ -60,11 +62,12 @@ import {
 } from './utils/pwa';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ModuleRegistryProvider } from './context/ModuleRegistryContext';
+import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { CountryRegistryProvider } from './context/CountryRegistryContext';
 
 function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
+  const { isModuleCitizenVisible } = useModuleRegistry();
 
   // Check if current authenticated user is the Super Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
@@ -113,6 +116,10 @@ function MainAppContent() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [updateAvailable, setUpdateAvailable] = useState<VersionData | null>(null);
 
+  // Focus synchronisé Publications Citoyennes <-> Carte
+  const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
+  const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
+
   const refreshAppData = () => {
     setIncidents(getStoredIncidents());
     const notifs = getStoredNotifications();
@@ -129,6 +136,19 @@ function MainAppContent() {
       return [...prev, { activeTab: tab, secondaryView: view }];
     });
     setSecondaryView(view);
+  };
+
+  // Déclenché depuis une publication du fil (« Voir sur la carte »)
+  const handleOpenMapForPublication = (location?: CitizenPublicationLocation, publicationId?: string) => {
+    setFocusedMapLocation(location || null);
+    setFocusedPublicationId(publicationId || null);
+    changeTab('map');
+  };
+
+  // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
+  const handleOpenPublicationFromMap = (publicationId: string) => {
+    setFocusedPublicationId(publicationId);
+    changeView('publications');
   };
 
   // Logical Back Navigation Handler
@@ -369,9 +389,23 @@ function MainAppContent() {
         </div>
       )}
 
+      {/* Contrôle centralisé de la visibilité du Header principal AfriSOS :
+          Visible UNIQUEMENT sur les 4 destinations principales non-SOS de la BottomNav :
+          1. Accueil ('home')
+          2. Carte ('map')
+          3. Sentinelles ('sentinel')
+          4. Notifications / Alertes ('alerts')
+          Masqué sur la destination centrale Signaler/SOS ('report'), sur le Profil ('profile'),
+          et sur toutes les vues secondaires (Wallet, Publications, Services, Paramètres, etc.) */}
       {/* Main Container - Strict Viewport Height Layout with AndroidPageLayout */}
       <AndroidPageLayout
-        header={secondaryView === 'none' ? (
+        header={
+          secondaryView === 'none' && (
+            activeTab === 'home' ||
+            activeTab === 'map' ||
+            activeTab === 'sentinel' ||
+            activeTab === 'alerts'
+          ) ? (
           <Header
             selectedCity={selectedCity}
             onCityChange={setSelectedCity}
@@ -404,119 +438,139 @@ function MainAppContent() {
         {/* Secondary View: Inbox */}
         {secondaryView === 'inbox' && (
           <ViewScrollContainer viewKey="sec_inbox" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <InboxView selectedCity={selectedCity} onBack={navigateBack} />
+            <ModuleStatusGuard moduleId="inbox" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <InboxView selectedCity={selectedCity} onBack={navigateBack} />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Explore */}
         {secondaryView === 'explore' && (
           <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <ExploreView
-              selectedCity={selectedCity}
-              onOpenMonetization={() => {
-                window.history.pushState({ modal: 'monetization' }, '');
-                setIsMonetizationOpen(true);
-              }}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="explore" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <ExploreView
+                selectedCity={selectedCity}
+                onOpenMonetization={() => {
+                  window.history.pushState({ modal: 'monetization' }, '');
+                  setIsMonetizationOpen(true);
+                }}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Copilot */}
         {secondaryView === 'copilot' && (
           <ViewScrollContainer viewKey="sec_copilot" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <CopilotView
-              incidents={incidents}
-              selectedCity={selectedCity}
-              onBack={navigateBack}
-              onNavigateToTab={changeTab}
-              onOpenSOS={() => setIsSOSOpen(true)}
-              onOpenSecondaryView={changeView}
-            />
+            <ModuleStatusGuard moduleId="copilot" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <CopilotView
+                incidents={incidents}
+                selectedCity={selectedCity}
+                onBack={navigateBack}
+                onNavigateToTab={changeTab}
+                onOpenSOS={() => setIsSOSOpen(true)}
+                onOpenSecondaryView={changeView}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Sentinel Hub */}
         {secondaryView === 'sentinel' && (
-          <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <SentinelView 
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onBack={navigateBack}
-            />
+          <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <ModuleStatusGuard moduleId="sentinel" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <SentinelView 
+                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: AfriSOS Intelligence */}
         {secondaryView === 'intelligence' && (
           <ViewScrollContainer viewKey="sec_intelligence" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <IntelligenceView
-              incidents={incidents}
-              selectedCity={selectedCity}
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="intelligence" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <IntelligenceView
+                incidents={incidents}
+                selectedCity={selectedCity}
+                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Pro Dashboard */}
         {secondaryView === 'pro' && (
           <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <ProDashboardView
-              onOpenPlans={() => {
-                window.history.pushState({ modal: 'monetization' }, '');
-                setIsMonetizationOpen(true);
-              }}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <ProDashboardView
+                onOpenPlans={() => {
+                  window.history.pushState({ modal: 'monetization' }, '');
+                  setIsMonetizationOpen(true);
+                }}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Wallet AfriSOS */}
         {secondaryView === 'wallet' && (
           <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <WalletView
-              userId={user.id}
-              userName={user.name}
-              onOpenPlans={() => {
-                window.history.pushState({ modal: 'monetization' }, '');
-                setIsMonetizationOpen(true);
-              }}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="wallet" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <WalletView
+                userId={user.id}
+                userName={user.name}
+                onOpenPlans={() => {
+                  window.history.pushState({ modal: 'monetization' }, '');
+                  setIsMonetizationOpen(true);
+                }}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Services & Partners */}
         {secondaryView === 'services' && (
           <ViewScrollContainer viewKey="sec_services" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <ServicesView
-              onBack={navigateBack}
-              user={user}
-              onOpenWallet={() => changeView('wallet')}
-            />
+            <ModuleStatusGuard moduleId="services" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <ServicesView
+                onBack={navigateBack}
+                user={user}
+                onOpenWallet={() => changeView('wallet')}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Trip Protection */}
         {secondaryView === 'trip-protection' && (
           <ViewScrollContainer viewKey="sec_trip_protection" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <TripProtectionView
-              selectedCity={selectedCity}
-              incidents={incidents}
-              onOpenMap={() => setActiveTab('map')}
-              onOpenIntelligence={() => changeView('intelligence')}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="trip_protection" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <TripProtectionView
+                selectedCity={selectedCity}
+                incidents={incidents}
+                onOpenMap={() => setActiveTab('map')}
+                onOpenIntelligence={() => changeView('intelligence')}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: AfriSOS Family */}
         {secondaryView === 'family' && (
           <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <FamilyDashboardView
-              currentUser={user}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="family" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <FamilyDashboardView
+                currentUser={user}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
@@ -545,37 +599,45 @@ function MainAppContent() {
         {/* Secondary View: Aide & Assistance */}
         {secondaryView === 'help' && (
           <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <HelpSupportView
-              user={user}
-              onBack={navigateBack}
-              onOpenSupportChat={() => changeView('support-chat')}
-            />
+            <ModuleStatusGuard moduleId="support" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <HelpSupportView
+                user={user}
+                onBack={navigateBack}
+                onOpenSupportChat={() => changeView('support-chat')}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Messagerie Assistance (Utilisateur <-> Assistance AfriSOS) */}
         {secondaryView === 'support-chat' && (
           <ViewScrollContainer viewKey="sec_support_chat" isActive={true} scrollable={false} padding={false} className="animate-in fade-in items-center justify-center">
-            <SupportChatView
-              user={user}
-              onBack={navigateBack}
-            />
+            <ModuleStatusGuard moduleId="support_chat" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <SupportChatView
+                user={user}
+                onBack={navigateBack}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
         {/* Secondary View: Publications Citoyennes (Fil, Médias & Actualités Communautaires) */}
         {secondaryView === 'publications' && (
           <ViewScrollContainer viewKey="sec_publications" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <PublicationsView
-              user={user}
-              selectedCity={selectedCity}
-              incidents={incidents}
-              onBack={navigateBack}
-              onOpenSOS={() => {
-                window.history.pushState({ modal: 'sos' }, '');
-                setIsSOSOpen(true);
-              }}
-            />
+            <ModuleStatusGuard moduleId="publications" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <PublicationsView
+                user={user}
+                selectedCity={selectedCity}
+                incidents={incidents}
+                focusedPublicationId={focusedPublicationId}
+                onBack={navigateBack}
+                onOpenSOS={() => {
+                  window.history.pushState({ modal: 'sos' }, '');
+                  setIsSOSOpen(true);
+                }}
+                onOpenMap={(loc, pubId) => handleOpenMapForPublication(loc, pubId)}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
@@ -621,17 +683,56 @@ function MainAppContent() {
           padding={false}
           className="relative"
         >
-          <MapView
-            incidents={incidents}
-            selectedCity={selectedCity}
-            onVoteIncident={handleVoteIncident}
-            onShareIncident={(incident) => {
-              window.history.pushState({ modal: 'share' }, '');
-              setSharedIncident(incident);
-            }}
-            onOpenReport={() => changeTab('report')}
-            isActive={activeTab === 'map' && secondaryView === 'none'}
-          />
+          {(!isModuleCitizenVisible('map') && !isSuperFounder) ? (
+            <HomeView
+              user={user}
+              incidents={incidents}
+              selectedCity={selectedCity}
+              onCityChange={setSelectedCity}
+              onNavigateTab={changeTab}
+              onOpenSOS={() => {
+                window.history.pushState({ modal: 'sos' }, '');
+                setIsSOSOpen(true);
+              }}
+              onOpenCopilot={() => changeView('copilot')}
+              onOpenExplore={() => changeView('explore')}
+              onOpenPublications={() => changeView('publications')}
+              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenServices={() => changeView('services')}
+              onOpenSentinelHub={() => changeView('sentinel')}
+              onOpenIntelligence={() => changeView('intelligence')}
+              onOpenInbox={() => changeView('inbox')}
+              onOpenFounderDashboard={isSuperFounder ? () => changeView('founder') : undefined}
+              onOpenFamily={() => changeView('family')}
+              onVoteIncident={handleVoteIncident}
+              onShareIncident={(incident) => {
+                window.history.pushState({ modal: 'share' }, '');
+                setSharedIncident(incident);
+              }}
+            />
+          ) : (
+            <ModuleStatusGuard moduleId="map" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+              <MapView
+                incidents={incidents}
+                selectedCity={selectedCity}
+                user={user}
+                focusedLocation={focusedMapLocation}
+                focusedPublicationId={focusedPublicationId}
+                onVoteIncident={handleVoteIncident}
+                onShareIncident={(incident) => {
+                  window.history.pushState({ modal: 'share' }, '');
+                  setSharedIncident(incident);
+                }}
+                onOpenReport={() => changeTab('report')}
+                onOpenPublication={handleOpenPublicationFromMap}
+                onClearFocusedLocation={() => {
+                  setFocusedMapLocation(null);
+                  setFocusedPublicationId(null);
+                }}
+                isActive={activeTab === 'map' && secondaryView === 'none'}
+              />
+            </ModuleStatusGuard>
+          )}
         </ViewScrollContainer>
 
         <ViewScrollContainer
@@ -640,26 +741,30 @@ function MainAppContent() {
           scrollable={true}
           padding={true}
         >
-          <ReportView
-            selectedCity={selectedCity}
-            onReportSuccess={() => {
-              refreshAppData();
-              changeTab('home');
-            }}
-            onBack={() => changeTab('home')}
-          />
+          <ModuleStatusGuard moduleId="report" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            <ReportView
+              selectedCity={selectedCity}
+              onReportSuccess={() => {
+                refreshAppData();
+                changeTab('home');
+              }}
+              onBack={() => changeTab('home')}
+            />
+          </ModuleStatusGuard>
         </ViewScrollContainer>
 
         <ViewScrollContainer
           viewKey="sentinel"
           isActive={activeTab === 'sentinel' && secondaryView === 'none'}
-          scrollable={false}
-          padding={false}
+          scrollable={true}
+          padding={true}
         >
-          <SentinelView 
-            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-            onBack={() => changeTab('home')}
-          />
+          <ModuleStatusGuard moduleId="sentinel" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            <SentinelView 
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onBack={() => changeTab('home')}
+            />
+          </ModuleStatusGuard>
         </ViewScrollContainer>
 
         <ViewScrollContainer
@@ -668,7 +773,9 @@ function MainAppContent() {
           scrollable={true}
           padding={true}
         >
-          <AlertsView selectedCity={selectedCity} />
+          <ModuleStatusGuard moduleId="alerts" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            <AlertsView selectedCity={selectedCity} />
+          </ModuleStatusGuard>
         </ViewScrollContainer>
 
         <ViewScrollContainer
@@ -677,15 +784,17 @@ function MainAppContent() {
           scrollable={true}
           padding={true}
         >
-          <ProfileView 
-            user={user} 
-            onUserDataChanged={refreshAppData} 
-            onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-            onOpenSentinelHub={() => changeView('sentinel')}
-            onOpenProDashboard={() => changeView('pro')}
-            onOpenWallet={() => changeView('wallet')}
-            onOpenFamily={() => changeView('family')}
-          />
+          <ModuleStatusGuard moduleId="profile" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            <ProfileView 
+              user={user} 
+              onUserDataChanged={refreshAppData} 
+              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenSentinelHub={() => changeView('sentinel')}
+              onOpenProDashboard={() => changeView('pro')}
+              onOpenWallet={() => changeView('wallet')}
+              onOpenFamily={() => changeView('family')}
+            />
+          </ModuleStatusGuard>
         </ViewScrollContainer>
       </AndroidPageLayout>
 

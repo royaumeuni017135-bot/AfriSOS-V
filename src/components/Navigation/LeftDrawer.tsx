@@ -106,6 +106,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const showFamily = isModuleVisible('family', 'drawer');
   const showPro = isModuleVisible('pro_dashboard', 'drawer');
+  const showWallet = isModuleVisible('wallet', 'drawer');
   const showSentinel = isModuleVisible('sentinel', 'drawer');
   const showIntelligence = isModuleVisible('intelligence', 'drawer');
   const showInbox = isModuleVisible('inbox', 'drawer');
@@ -502,30 +503,35 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
             <div className="space-y-1">
               {/* Wallet */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenWallet?.();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
-                    <Wallet className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Wallet
+              {showWallet && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenWallet?.();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                      <Wallet className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Wallet
+                        </span>
+                        {isSuperFounder && (
+                          <FounderStatusBadge status={getModuleStatus('wallet')} />
+                        )}
+                      </div>
+                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                        Crédit prépayé & services
                       </span>
                     </div>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                      Crédit prépayé & services
-                    </span>
                   </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
-              </button>
+                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                </button>
+              )}
 
               {/* Abonnement & Offres */}
               <button

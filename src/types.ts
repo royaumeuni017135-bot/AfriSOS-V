@@ -1123,9 +1123,24 @@ export type CitizenPublicationVisibility = 'PUBLIC' | 'COMMUNITY' | 'PRIVATE';
 export interface CitizenPublicationLocation {
   lat?: number;
   lng?: number;
+  latitude?: number;
+  longitude?: number;
   addressName?: string;
   city?: string;
   district?: string;
+  zone?: string;
+  precisionMeters?: number;
+  isGpsConfirmed?: boolean;
+}
+
+export interface CitizenPublicationComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  authorLevel?: string;
+  content: string;
+  createdAt: string;
 }
 
 export interface CitizenPublication {
@@ -1146,6 +1161,7 @@ export interface CitizenPublication {
   reportedBy?: string[]; // IDs des utilisateurs ayant signalé
   likesCount?: number;
   likedBy?: string[];
+  comments?: CitizenPublicationComment[];
   emergencyEventId?: string; // Association facultative à un incident de sécurité
   emergencyTitle?: string;
 }

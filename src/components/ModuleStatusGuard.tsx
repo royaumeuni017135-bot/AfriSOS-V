@@ -56,6 +56,10 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
       statusLabel = 'MASQUÉ AUX CITOYENS';
       statusBg = 'bg-gray-900/85 border-gray-700 text-gray-200';
       badgeColor = 'bg-gray-700/60 text-gray-100 border-gray-600';
+    } else if (status === 'ERROR') {
+      statusLabel = 'ANOMALIE TECHNIQUE (ERREUR)';
+      statusBg = 'bg-rose-950/90 border-rose-500/60 text-rose-200';
+      badgeColor = 'bg-rose-600/40 text-rose-100 border-rose-500';
     }
 
     const handleQuickStatusChange = async (newStatus: ModuleStatus) => {
@@ -102,6 +106,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
               <option value="MAINTENANCE" className="bg-black text-amber-400">MAINTENANCE</option>
               <option value="COMING_SOON" className="bg-black text-[#D4AF37]">BIENTÔT DISPONIBLE</option>
               <option value="HIDDEN" className="bg-black text-gray-400">MASQUÉ</option>
+              <option value="ERROR" className="bg-black text-rose-500">ERREUR TECHNIQUE</option>
             </select>
           </div>
         </div>
@@ -209,7 +214,54 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     );
   }
 
-  // 3. INACTIVE / HIDDEN / RESTRICTED STATE VIEW (FOR REGULAR CITIZENS)
+  // 3. ERROR / FAULT STATE VIEW (FOR REGULAR CITIZENS)
+  if (status === 'ERROR') {
+    return (
+      <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
+        <div className="w-20 h-20 rounded-3xl bg-rose-500/15 border-2 border-rose-500/40 flex items-center justify-center text-rose-500 shadow-xl">
+          <AlertTriangle className="w-10 h-10 animate-pulse" />
+        </div>
+
+        <div className="space-y-2 max-w-sm">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 font-mono text-[11px] font-bold border border-rose-500/30">
+            <span>INCIDENT TECHNIQUE</span>
+          </div>
+
+          <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
+            {mod?.name || 'Module'} temporairement indisponible
+          </h2>
+
+          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+            {reason || 'Une anomalie technique a été détectée sur ce composant. L\'équipe technique d\'AfriSOS procède actuellement aux vérifications et au rétablissement.'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 pt-2">
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="px-5 py-3 rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Retour</span>
+            </button>
+          )}
+
+          {onGoHome && (
+            <button
+              onClick={onGoHome}
+              className="px-5 py-3 rounded-2xl bg-[#D4AF37] text-black text-xs font-black flex items-center gap-2 hover:bg-[#E6C65A] active:scale-95 transition-all min-h-[44px]"
+            >
+              <Home className="w-4 h-4" />
+              <span>Accueil</span>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 4. INACTIVE / HIDDEN / RESTRICTED STATE VIEW (FOR REGULAR CITIZENS)
   return (
     <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
       <div className="w-20 h-20 rounded-3xl bg-red-500/10 border-2 border-red-500/20 flex items-center justify-center text-red-500 shadow-xl">
