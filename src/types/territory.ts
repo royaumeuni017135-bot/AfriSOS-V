@@ -63,5 +63,35 @@ export interface TerritoryNode {
   isCitizenVisible: boolean;
   /** Rétrocompatibilité : Correspondance directe vers l'identifiant historique CityPreset */
   legacyCityId?: string;
+  /** Code officiel optionnel (Phase 10B) */
+  officialCode?: string;
+  /** Liste explicite d'alias déclarés manuellement (Phase 10B) */
+  aliases?: string[];
+  /** Métadonnées d'importation officielles (Phase 10A) */
+  sourceType?: 'OFFICIAL' | 'HISTORICAL' | 'MANUAL';
+  sourceName?: string;
+  sourceUrl?: string;
+  sourceVersion?: string;
+  verifiedAt?: string;
+  verifiedBy?: string;
+}
+
+export type MatchStatus = 'MATCHED' | 'CREATED' | 'AMBIGUOUS' | 'CONFLICT';
+
+export type MatchType =
+  | 'MATCH_OFFICIAL_ID'
+  | 'MATCH_LEGACY_ID'
+  | 'MATCH_OFFICIAL_CODE'
+  | 'MATCH_NAME_PARENT'
+  | 'MATCH_ALIAS_PARENT'
+  | 'NO_MATCH_CREATED'
+  | 'AMBIGUOUS_MATCH'
+  | 'IDENTIFIER_CONFLICT';
+
+export interface MatchResult {
+  status: MatchStatus;
+  matchType: MatchType;
+  candidateNodeIds?: string[];
+  reason?: string;
 }
 

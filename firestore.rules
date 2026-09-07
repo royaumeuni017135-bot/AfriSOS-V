@@ -187,6 +187,13 @@ service cloud.firestore {
       allow write: if isFounder();
     }
 
+    // Registre Territorial (Phase 9)
+    match /territories/{territoryId} {
+      allow read: if true;
+      allow create, update: if isFounder();
+      allow delete: if false; // Pas de suppression physique autorisée !
+    }
+
     // Deployment Audit Logs (Immutable security trail, Founder only)
     match /deploymentAuditLogs/{logId} {
       allow read: if isFounder();
