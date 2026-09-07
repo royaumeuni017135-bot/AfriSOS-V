@@ -23,6 +23,7 @@ import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
 import { SettingsView } from './components/Views/SettingsView';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
+import { PublicationsView } from './components/Views/PublicationsView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -78,7 +79,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -86,7 +87,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications';
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -562,6 +563,22 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Publications Citoyennes (Fil, Médias & Actualités Communautaires) */}
+        {secondaryView === 'publications' && (
+          <ViewScrollContainer viewKey="sec_publications" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <PublicationsView
+              user={user}
+              selectedCity={selectedCity}
+              incidents={incidents}
+              onBack={navigateBack}
+              onOpenSOS={() => {
+                window.history.pushState({ modal: 'sos' }, '');
+                setIsSOSOpen(true);
+              }}
+            />
+          </ViewScrollContainer>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <ViewScrollContainer
           viewKey="home"
@@ -573,6 +590,7 @@ function MainAppContent() {
             user={user}
             incidents={incidents}
             selectedCity={selectedCity}
+            onCityChange={setSelectedCity}
             onNavigateTab={changeTab}
             onOpenSOS={() => {
               window.history.pushState({ modal: 'sos' }, '');
@@ -580,6 +598,7 @@ function MainAppContent() {
             }}
             onOpenCopilot={() => changeView('copilot')}
             onOpenExplore={() => changeView('explore')}
+            onOpenPublications={() => changeView('publications')}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
             onOpenSentinelHub={() => changeView('sentinel')}
@@ -718,6 +737,7 @@ function MainAppContent() {
         onOpenIntelligence={() => changeView('intelligence')}
         onOpenInbox={() => changeView('inbox')}
         onOpenExplore={() => changeView('explore')}
+        onOpenPublications={() => changeView('publications')}
         onOpenTripProtection={() => changeView('trip-protection')}
         onOpenFamily={() => changeView('family')}
         onOpenServices={() => changeView('services')}

@@ -13,7 +13,6 @@ export type FounderTab =
   | 'system' 
   | 'alerts' 
   | 'broadcast'
-  | 'finance'
   | 'mobility'
   | 'support'
   | 'deployment';

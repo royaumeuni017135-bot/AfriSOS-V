@@ -88,7 +88,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto h-[85vh] flex flex-col rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-xl overflow-hidden animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto h-full flex flex-col rounded-none sm:rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border-0 sm:border border-gray-800 light:border-[#E5E0D5] shadow-xl overflow-hidden animate-in fade-in duration-200">
       
       {/* 1. Header */}
       <div className="p-3.5 sm:p-4 bg-[#121212] light:bg-[#FAF7F0] border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-3 shrink-0">

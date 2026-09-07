@@ -399,7 +399,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const currentPlanInfo = circle ? FAMILY_PLANS[circle.plan] : null;
 
   return (
-    <div className="w-full min-h-screen bg-[#070708] text-gray-100 flex flex-col pb-24 select-none">
+    <div className="w-full h-full bg-[#070708] light:bg-[#FAF7F0] text-gray-100 light:text-[#171513] flex flex-col select-none overflow-hidden">
       
       {/* 1. STICKY TOP ANDROID HEADER */}
       <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-900 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between">
@@ -432,7 +432,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-xl mx-auto w-full">
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-xl mx-auto w-full pb-28">
         
         {/* Status Messages Banner */}
         {error && (

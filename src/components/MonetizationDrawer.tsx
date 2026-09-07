@@ -16,7 +16,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
     <>
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
         <div 
-          className="w-full max-w-lg bg-[#121212] text-white border border-[#D4AF37]/30 rounded-t-3xl p-5 shadow-2xl relative overflow-hidden max-h-[88vh] overflow-y-auto"
+          className="w-full max-w-lg bg-[#121212] text-white border border-[#D4AF37]/30 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Top bar */}

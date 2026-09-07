@@ -5,7 +5,7 @@ export type AdminPermission =
   | 'support.manage'
   | 'alerts.manage'
   | 'broadcast.manage'
-  | 'finance.manage'
+  | 'deployment.manage'
   | 'business.manage'
   | 'intelligence.manage';
 
@@ -24,7 +24,7 @@ export const ADMIN_PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   { key: 'support.manage', label: 'Assistance 24/7', category: 'OPÉRATIONS', description: 'Répondre aux tickets de support et citoyens' },
   { key: 'alerts.manage', label: 'Alertes de Sécurité', category: 'OPÉRATIONS', description: 'Créer, diffuser et clôturer les alertes de sécurité' },
   { key: 'broadcast.manage', label: 'Décrets & Broadcast', category: 'OPÉRATIONS', description: 'Émettre des diffusions d\'urgence ciblées' },
-  { key: 'finance.manage', label: 'Finances & Recharges', category: 'SENSIBLE', description: 'Gérer les recharges, transactions et paiements', isSensitive: true },
+  { key: 'deployment.manage', label: 'Déploiement & Modules', category: 'SENSIBLE', description: 'Activer, désactiver ou restreindre les modules applicatifs', isSensitive: true },
   { key: 'business.manage', label: 'Gestion Business B2B', category: 'GÉNÉRAL', description: 'Accès aux comptes partenaires et flottes' },
   { key: 'intelligence.manage', label: 'Analytics & Supervision IA', category: 'GÉNÉRAL', description: 'Supervision des indicateurs globaux du réseau' }
 ];
@@ -36,7 +36,7 @@ export const DEFAULT_ADMIN_PERMISSIONS: Record<AdminPermission, boolean> = {
   'support.manage': true,
   'alerts.manage': true,
   'broadcast.manage': false,
-  'finance.manage': false, // Sensitive - unchecked by default
+  'deployment.manage': false, // Sensitive - unchecked by default
   'business.manage': false,
   'intelligence.manage': false
 };

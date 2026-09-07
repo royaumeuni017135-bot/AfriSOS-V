@@ -3,13 +3,11 @@ import {
   Eye, 
   ShieldAlert, 
   AlertOctagon, 
-  Wallet, 
   ShieldCheck, 
   ChevronRight, 
   CheckCircle2 
 } from 'lucide-react';
 import { Incident } from '../../types';
-import { getDepositRequests, getWithdrawalRequests } from '../../services/walletService';
 import { FounderTab } from './founderTypes';
 
 interface FounderToWatchProps {
@@ -26,17 +24,11 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
   // Real attention items
   const criticalIncidents = incidents.filter(i => i.severity === 'critique');
   const pendingModerationIncidents = incidents.filter(i => i.confirmationsCount < 3);
-
-  const pendingDeposits = getDepositRequests().filter(d => d.status === 'PENDING');
-  const pendingWithdrawals = getWithdrawalRequests().filter(w => w.status === 'PENDING');
-  const totalPendingFinance = pendingDeposits.length + pendingWithdrawals.length;
-
   const pendingSentinels = sentinelsList.filter(s => !s.badgeGranted);
 
   const hasItemsToWatch = 
     criticalIncidents.length > 0 || 
     pendingModerationIncidents.length > 0 || 
-    totalPendingFinance > 0 || 
     pendingSentinels.length > 0;
 
   return (
@@ -70,7 +62,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
             Aucun élément nécessitant votre attention.
           </h4>
           <p className="text-[11px] text-gray-400 max-w-sm mx-auto">
-            L'ensemble des signalements est certifié, les finances sont validées et les Sentinelles sont en ordre de marche.
+            L'ensemble des signalements est certifié et les Sentinelles sont en ordre de marche.
           </p>
         </div>
       ) : (
@@ -88,7 +80,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
                     🔴 {criticalIncidents.length} Alerte(s) Critique(s) en cours
                   </h4>
                   <p className="text-[10px] text-red-300/80 light:text-red-700 truncate font-mono mt-0.5">
-                    Urgence SOS nécessitant votre arbitrage ou levée de levée de doute
+                    Urgence SOS nécessitant votre arbitrage ou levée de doute
                   </p>
                 </div>
               </div>
@@ -125,33 +117,6 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
                 className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[36px]"
               >
                 <span>Modérer</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* Pending Finance Card */}
-          {totalPendingFinance > 0 && (
-            <div className="p-3.5 rounded-2xl bg-purple-950/20 light:bg-purple-50 border border-purple-500/40 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 rounded-xl bg-purple-500/20 text-purple-400 shrink-0">
-                  <Wallet className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="text-xs font-black text-white light:text-purple-950 truncate">
-                    🟡 {totalPendingFinance} Operation(s) financière(s) en attente
-                  </h4>
-                  <p className="text-[10px] text-purple-300/80 light:text-purple-800 truncate font-mono mt-0.5">
-                    {pendingDeposits.length} Recharges Mobile Money / {pendingWithdrawals.length} Retraits
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => onNavigateTab('finance')}
-                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[36px]"
-              >
-                <span>Vérifier</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>

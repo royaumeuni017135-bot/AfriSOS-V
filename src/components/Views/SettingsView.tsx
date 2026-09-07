@@ -101,7 +101,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-24 space-y-5 animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-5 animate-in fade-in duration-200">
       
       {/* 1. Header with Back Button */}
       <div className="flex items-center justify-between pb-3.5 border-b border-gray-800/80 light:border-[#E5E0D5]">

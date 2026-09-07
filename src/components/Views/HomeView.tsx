@@ -1,38 +1,60 @@
-import React, { useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  Briefcase,   
   AlertTriangle, 
   MapPin, 
   ShieldCheck, 
-  ArrowRight, 
   ThumbsUp, 
   ThumbsDown, 
   Share2, 
-  Clock, 
   Flame, 
   Droplets, 
   Car, 
   Zap, 
   PlusCircle, 
   Compass, 
-  Bot,
-  PhoneCall,
-  ShieldAlert,
   ChevronRight,
+  ChevronDown,
   Sparkles,
-  Inbox,
-  Crown,
+  Camera,
+  Video,
+  Send,
+  Heart,
+  X,
+  Check,
+  CheckCircle2,
+  Maximize2,
+  Eye,
+  Radio,
+  SlidersHorizontal,
+  Briefcase,
+  Bot,
   Users,
-  Settings
+  Clock,
+  ShieldAlert,
+  Newspaper,
+  Image as ImageIcon,
+  MessageSquare
 } from 'lucide-react';
-import { Incident, SentinelleUser, CityPreset, IncidentType } from '../../types';
+import { 
+  Incident, 
+  SentinelleUser, 
+  CityPreset, 
+  IncidentType, 
+  Alert, 
+  CitizenPublication,
+  CitizenPublicationMediaType
+} from '../../types';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
-import { filterIncidentsForCity } from '../../data/locations';
+import { filterIncidentsForCity, IVORIAN_COMMUNES_AND_CITIES } from '../../data/locations';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { PublicationService } from '../../services/PublicationService';
+import { AlertRepository } from '../../repositories/AlertRepository';
 
 interface HomeViewProps {
   user: SentinelleUser;
   incidents: Incident[];
   selectedCity: CityPreset;
+  onCityChange?: (city: CityPreset) => void;
   onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile') => void;
   onOpenSOS: () => void;
   onOpenCopilot: () => void;
@@ -44,14 +66,39 @@ interface HomeViewProps {
   onOpenInbox?: () => void;
   onOpenFounderDashboard?: () => void;
   onOpenFamily?: () => void;
+  onOpenPublications?: () => void;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
+}
+
+type FeedFilter = 'ALL' | 'EMERGENCIES' | 'NEARBY' | 'PUBLICATIONS';
+
+type VigilanceItemType = 'ALERT' | 'INCIDENT' | 'PUBLICATION';
+
+interface VigilanceFeedItem {
+  id: string;
+  itemType: VigilanceItemType;
+  timestamp: string; // ISO String
+  timeAgo: string;
+  title?: string;
+  content: string;
+  badgeLabel: string;
+  badgeType: 'critical' | 'warning' | 'community' | 'info';
+  status: 'ACTIVE' | 'RECENT' | 'RESOLVED';
+  isCritical: boolean;
+  isNearby: boolean;
+  locationName: string;
+  // Payload for specific renderer
+  alertData?: Alert;
+  incidentData?: Incident;
+  publicationData?: CitizenPublication;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
   user,
   incidents,
   selectedCity,
+  onCityChange,
   onNavigateTab,
   onOpenSOS,
   onOpenCopilot,
@@ -63,10 +110,103 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenInbox,
   onOpenFounderDashboard,
   onOpenFamily,
+  onOpenPublications,
   onVoteIncident,
   onShareIncident
 }) => {
-  // Filtrage géographique des incidents pour la ville/commune sélectionnée
+  // États du fil et des données réelles
+  const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [activeFilter, setActiveFilter] = useState<FeedFilter>('ALL');
+
+  // Sélecteur de zone interactif
+  const [isZonePickerOpen, setIsZonePickerOpen] = useState(false);
+
+  // Formulaire de Publication Rapide
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [quickCaption, setQuickCaption] = useState('');
+  const [quickMediaType, setQuickMediaType] = useState<CitizenPublicationMediaType>('TEXT');
+  const [quickMediaPreview, setQuickMediaPreview] = useState<string | null>(null);
+  const [quickDistrict, setQuickDistrict] = useState(selectedCity.districts?.[0] || selectedCity.name);
+  const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Modale de signalement citoyen
+  const [reportingPubId, setReportingPubId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('Contenu trompeur ou fausse information');
+
+  // Modale de zoom image
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+
+  // File input refs
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+
+  // Affichage des toasts brefs
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3200);
+  };
+
+  // 1. Souscription au dépôt de publications citoyennes
+  useEffect(() => {
+    let isMounted = true;
+    const loadPubs = () => {
+      try {
+        const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
+        if (isMounted) setPublications(allowed);
+      } catch (err) {
+        console.error('Erreur chargement publications:', err);
+      }
+    };
+    loadPubs();
+
+    const unsubscribe = PublicationRepository.subscribe(() => {
+      loadPubs();
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [user.id, user.email]);
+
+  // 2. Souscription aux alertes en temps réel
+  useEffect(() => {
+    let isMounted = true;
+    const loadAlerts = () => {
+      try {
+        const list = AlertRepository.getAll();
+        if (isMounted) setAlerts(list);
+      } catch (err) {
+        console.error('Erreur chargement alertes:', err);
+      }
+    };
+    loadAlerts();
+
+    const unsubscribe = AlertRepository.subscribeToAlerts((updated) => {
+      if (isMounted) setAlerts(updated);
+    });
+
+    return () => {
+      isMounted = false;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
+  }, []);
+
+  // Synchronisation du quartier par défaut lors du changement de métropole
+  useEffect(() => {
+    if (selectedCity.districts && selectedCity.districts.length > 0) {
+      setQuickDistrict(selectedCity.districts[0]);
+    } else {
+      setQuickDistrict(selectedCity.name);
+    }
+  }, [selectedCity]);
+
+  // 3. Calcul territorial pour la ville sélectionnée
   const cityIncidents = useMemo(() => {
     return filterIncidentsForCity(incidents, selectedCity);
   }, [incidents, selectedCity]);
@@ -77,389 +217,1259 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const hasInsufficientData = cityIncidents.length === 0;
 
-  // Check if there is an active danger in the system for this city
-  const hasActiveDanger = cityIncidents.length >= 2 || (generalRisk && generalRisk.score >= 50);
-
-  // Get incident category icon helper
+  // Icône par catégorie d'incident
   const getCategoryIcon = (type: IncidentType) => {
     switch (type) {
-      case 'accident': return <Car className="w-4 h-4 text-amber-500" />;
-      case 'inondation': return <Droplets className="w-4 h-4 text-blue-500" />;
-      case 'incendie': return <Flame className="w-4 h-4 text-red-500" />;
-      case 'coupure': return <Zap className="w-4 h-4 text-[#D4AF37]" />;
-      default: return <AlertTriangle className="w-4 h-4 text-orange-500" />;
+      case 'accident': return <Car className="w-4 h-4 text-amber-500 shrink-0" />;
+      case 'inondation': return <Droplets className="w-4 h-4 text-blue-500 shrink-0" />;
+      case 'incendie': return <Flame className="w-4 h-4 text-red-500 shrink-0" />;
+      case 'coupure': return <Zap className="w-4 h-4 text-[#D4AF37] shrink-0" />;
+      default: return <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />;
+    }
+  };
+
+  // 4. Construction du flux unifié de vigilance territoriale
+  const unifiedFeedItems = useMemo(() => {
+    const items: VigilanceFeedItem[] = [];
+    const cityNameLower = selectedCity.name.toLowerCase();
+    const isMetroAbidjan = selectedCity.id === 'abidjan';
+
+    // A. ALERTES ACTIVES OU RÉCENTES
+    alerts.forEach((alt) => {
+      const altCity = (alt.location?.city || '').toLowerCase();
+      const altDistrict = (alt.location?.district || '').toLowerCase();
+      const isNearby = 
+        altCity.includes(cityNameLower) ||
+        (isMetroAbidjan && (altCity.includes('abidjan') || !altCity)) ||
+        (selectedCity.districts && selectedCity.districts.some(d => altDistrict.includes(d.toLowerCase())));
+
+      const isResolved = alt.status === 'RESOLVED';
+      const isCritical = alt.severity === 'critique' || alt.severity === 'eleve';
+      const timestamp = alt.updatedAt || alt.createdAt;
+
+      items.push({
+        id: `alert_${alt.alertId}`,
+        itemType: 'ALERT',
+        timestamp,
+        timeAgo: formatTimeAgo(timestamp),
+        title: alt.title,
+        content: alt.description,
+        badgeLabel: isCritical ? '🚨 ALERTE CRITIQUE' : '⚠️ ALERTE ACTIVE',
+        badgeType: isCritical ? 'critical' : 'warning',
+        status: isResolved ? 'RESOLVED' : 'ACTIVE',
+        isCritical,
+        isNearby: Boolean(isNearby),
+        locationName: `${alt.location?.addressName || 'Secteur'} (${alt.location?.district || alt.location?.city || selectedCity.name})`,
+        alertData: alt
+      });
+    });
+
+    // B. ÉVÉNEMENTS & INCIDENTS DE SÉCURITÉ DU TERRAIN
+    incidents.forEach((inc) => {
+      const isNearby = filterIncidentsForCity([inc], selectedCity).length > 0;
+      const isResolved = inc.status === 'resolu';
+      const isConfirmed = inc.confidenceStatus === 'confirme';
+      const isCritical = inc.type === 'incendie' || inc.type === 'accident' || (inc.confirmationsCount || 0) >= 3;
+
+      let badgeLabel = '🟡 SIGNALEMENT EN COURS';
+      let badgeType: 'critical' | 'warning' | 'info' = 'warning';
+      if (isConfirmed) {
+        badgeLabel = '🔴 INCIDENT CONFIRMÉ';
+        badgeType = 'critical';
+      } else if (inc.confidenceStatus === 'peu_fiable') {
+        badgeLabel = '🟢 PEU FIABLE / CONTESTÉ';
+        badgeType = 'info';
+      }
+
+      items.push({
+        id: `inc_${inc.id}`,
+        itemType: 'INCIDENT',
+        timestamp: inc.createdAt,
+        timeAgo: formatTimeAgo(inc.createdAt),
+        title: inc.title,
+        content: inc.description || 'Incident signalé par un citoyen sentinelle.',
+        badgeLabel,
+        badgeType,
+        status: isResolved ? 'RESOLVED' : 'ACTIVE',
+        isCritical,
+        isNearby,
+        locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
+        incidentData: inc
+      });
+    });
+
+    // C. PUBLICATIONS CITOYENNES (Photos, Vidéos, Textes)
+    publications.forEach((pub) => {
+      const pubCity = (pub.location?.city || '').toLowerCase();
+      const pubDistrict = (pub.location?.district || '').toLowerCase();
+      const isNearby = 
+        pubCity.includes(cityNameLower) ||
+        (isMetroAbidjan && (pubCity.includes('abidjan') || !pubCity)) ||
+        (selectedCity.districts && selectedCity.districts.some(d => pubDistrict.includes(d.toLowerCase())));
+
+      let badgeLabel = '📰 PUBLICATION CITOYENNE';
+      if (pub.mediaType === 'VIDEO') badgeLabel = '🎥 VIDÉO CITOYENNE';
+      else if (pub.mediaType === 'PHOTO') badgeLabel = '📷 PHOTO TERRAIN';
+
+      items.push({
+        id: `pub_${pub.id}`,
+        itemType: 'PUBLICATION',
+        timestamp: pub.createdAt,
+        timeAgo: formatTimeAgo(pub.createdAt),
+        title: pub.emergencyTitle ? `Lien d'urgence : ${pub.emergencyTitle}` : undefined,
+        content: pub.caption,
+        badgeLabel,
+        badgeType: 'community',
+        status: 'RECENT',
+        isCritical: false,
+        isNearby: Boolean(isNearby),
+        locationName: `${pub.location?.district || pub.location?.addressName || pub.location?.city || selectedCity.name}`,
+        publicationData: pub
+      });
+    });
+
+    // Tri temporel & priorités réelles :
+    // 1. Les événements résolus vont naturellement en bas
+    // 2. Les événements actifs et critiques restent prioritaires
+    // 3. Ordonnancement chronologique strict par récence (newest first)
+    return items.sort((a, b) => {
+      const isTermA = a.status === 'RESOLVED';
+      const isTermB = b.status === 'RESOLVED';
+      if (isTermA && !isTermB) return 1;
+      if (!isTermA && isTermB) return -1;
+
+      // Alerte critique très récente (moins de 24h) priorisée en tête
+      if (a.isCritical && !b.isCritical) {
+        const ageA = Date.now() - new Date(a.timestamp).getTime();
+        if (ageA < 24 * 3600 * 1000) return -1;
+      }
+      if (b.isCritical && !a.isCritical) {
+        const ageB = Date.now() - new Date(b.timestamp).getTime();
+        if (ageB < 24 * 3600 * 1000) return 1;
+      }
+
+      const timeA = new Date(a.timestamp).getTime() || 0;
+      const timeB = new Date(b.timestamp).getTime() || 0;
+      return timeB - timeA;
+    });
+  }, [alerts, incidents, publications, selectedCity]);
+
+  // 5. Filtrage actif du fil
+  const filteredFeedItems = useMemo(() => {
+    switch (activeFilter) {
+      case 'EMERGENCIES':
+        return unifiedFeedItems.filter(item => item.itemType === 'ALERT' || item.isCritical);
+      case 'NEARBY':
+        return unifiedFeedItems.filter(item => item.isNearby);
+      case 'PUBLICATIONS':
+        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION');
+      case 'ALL':
+      default:
+        return unifiedFeedItems;
+    }
+  }, [unifiedFeedItems, activeFilter]);
+
+  // Compteurs réels pour les filtres
+  const counts = useMemo(() => {
+    return {
+      all: unifiedFeedItems.length,
+      emergencies: unifiedFeedItems.filter(i => i.itemType === 'ALERT' || i.isCritical).length,
+      nearby: unifiedFeedItems.filter(i => i.isNearby).length,
+      publications: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION').length
+    };
+  }, [unifiedFeedItems]);
+
+  // Gestion des fichiers photo/vidéo pour la publication rapide
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setQuickMediaPreview(reader.result as string);
+        setQuickMediaType('PHOTO');
+        setIsPublishModalOpen(true);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setQuickMediaPreview(reader.result as string);
+        setQuickMediaType('VIDEO');
+        setIsPublishModalOpen(true);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  // Soumission réelle de la publication rapide
+  const handlePublishSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickCaption.trim() && !quickMediaPreview) {
+      setQuickError('Veuillez renseigner un texte explicatif ou joindre une photo/vidéo.');
+      return;
+    }
+
+    setIsSubmittingQuick(true);
+    setQuickError(null);
+
+    const result = PublicationService.createPublication({
+      authorId: user.id,
+      authorName: user.name,
+      authorAvatar: user.avatar,
+      authorLevel: user.level,
+      caption: quickCaption.trim(),
+      mediaType: quickMediaType,
+      mediaUrl: quickMediaPreview || undefined,
+      location: {
+        city: selectedCity.name,
+        district: quickDistrict,
+        addressName: `${quickDistrict}, ${selectedCity.name}`
+      },
+      visibility: 'PUBLIC'
+    });
+
+    setIsSubmittingQuick(false);
+
+    if (result.success) {
+      setQuickCaption('');
+      setQuickMediaPreview(null);
+      setQuickMediaType('TEXT');
+      setIsPublishModalOpen(false);
+      showToast('✅ Publication citoyenne partagée avec la communauté.');
+    } else {
+      setQuickError(result.error || 'Erreur lors de la publication.');
+    }
+  };
+
+  // Action Soutenir / Like d'une publication
+  const handleToggleLike = (pubId: string) => {
+    const all = PublicationRepository.getAll();
+    const pub = all.find(p => p.id === pubId);
+    if (!pub) return;
+
+    const likedBy = pub.likedBy || [];
+    const isLiked = likedBy.includes(user.id);
+    const updatedLikedBy = isLiked 
+      ? likedBy.filter(id => id !== user.id)
+      : [...likedBy, user.id];
+    const updatedLikesCount = isLiked 
+      ? Math.max(0, (pub.likesCount || 1) - 1)
+      : (pub.likesCount || 0) + 1;
+
+    PublicationRepository.update({
+      ...pub,
+      likedBy: updatedLikedBy,
+      likesCount: updatedLikesCount
+    });
+  };
+
+  // Action Partage d'une publication
+  const handleSharePublication = async (pub: CitizenPublication) => {
+    const shareText = `[AfriSOS] Témoignage de ${pub.authorName} à ${pub.location?.city || selectedCity.name} : "${pub.caption}"`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'AfriSOS Vigilance',
+          text: shareText,
+          url: window.location.href
+        });
+        showToast('Lien partagé.');
+      } catch (err) {
+        // Ignorer l'annulation
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        showToast('Texte copié dans le presse-papier.');
+      } catch {
+        showToast('Partage indisponible sur cet appareil.');
+      }
+    }
+  };
+
+  // Action Signalement d'une publication
+  const handleConfirmReport = () => {
+    if (!reportingPubId) return;
+    const res = PublicationService.reportPublication(reportingPubId, user.id, reportReason);
+    setReportingPubId(null);
+    if (res.success) {
+      showToast('Merci, publication signalée pour modération.');
+    } else {
+      showToast(res.error || 'Impossible de signaler cette publication.');
     }
   };
 
   return (
-    <div className="w-full pb-24 space-y-5 animate-in fade-in duration-200">
+    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200">
       
-      {/* 1. CARTE UTILISATEUR COMPACTE */}
-      <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <img 
-            src={user.avatar} 
-            alt={user.name} 
-            className="w-11 h-11 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
-          />
+      {/* TOAST FLOTTANT */}
+      {toastMessage && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/60 text-white light:text-[#171513] text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* INPUTS FICHIERS CACHÉS POUR PHOTO ET VIDÉO */}
+      <input 
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={handlePhotoSelect}
+      />
+      <input 
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={handleVideoSelect}
+      />
+
+      {/* -------------------------------------------------- */}
+      {/* 1. SÉLECTEUR DE ZONE COMPACT ET IMMÉDIAT           */}
+      {/* -------------------------------------------------- */}
+      <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-xl shrink-0">{selectedCity.flag}</span>
           <div className="min-w-0">
-            <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-bold uppercase tracking-wider block">Bonjour,</span>
-            <h2 className="text-xs font-black text-white light:text-[#171513] truncate leading-tight">
-              {user.name} 👋
-            </h2>
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="text-[10px] font-extrabold text-[#D4AF37] light:text-[#A98720]">{user.level}</span>
-              <span className="text-[10px] text-gray-500 light:text-[#8C867E]">•</span>
-              <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                {user.trustScore}/100 Confiance
-              </span>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] block">
+              TERRITOIRE ACTIF • {selectedCity.country}
+            </span>
+            <div className="flex items-center gap-1.5 truncate">
+              <h2 className="text-sm font-black text-white light:text-[#171513] truncate">
+                {selectedCity.name}
+              </h2>
+              {selectedCity.districts && selectedCity.districts.length > 0 && (
+                <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] shrink-0 font-bold">
+                  ({selectedCity.districts.length} secteurs)
+                </span>
+              )}
             </div>
           </div>
         </div>
 
-        <button
-          onClick={onOpenSOS}
-          className="px-4.5 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-serif font-black text-xs tracking-wider shadow-lg shadow-red-500/20 flex items-center gap-1.5 shrink-0 animate-pulse active:scale-95 transition-all"
-        >
-          <span>SOS</span>
-        </button>
-      </div>
-
-      {/* 2. QUESTION CENTRALE AFRISOS AVEC VILLE SÉLECTIONNÉE */}
-      <div className="space-y-1 py-1">
-        <h2 className="text-xl font-serif font-black tracking-wide text-white light:text-[#171513] leading-tight">
-          Que se passe-t-il <br />
-          autour de vous ?
-        </h2>
-        
-        <div className="flex items-center gap-1.5 text-[#D4AF37] light:text-[#A98720] font-bold text-xs">
-          <span>{selectedCity.flag}</span>
-          <span className="underline decoration-dotted">{selectedCity.name}</span>
-          <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E]">({selectedCity.country})</span>
-        </div>
-
-        <p className="text-xs text-gray-400 light:text-[#6B6661] leading-normal pt-1">
-          Intelligence territoriale mise à jour en temps réel par les sentinelles de la zone.
-        </p>
-      </div>
-
-      {/* 3. 🧠 CARTE PRINCIPALE — AVANT DE SORTIR (INTELLIGENCE DE LA VILLE) */}
-      <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-4 relative overflow-hidden">
-        
-        {/* Card Header */}
-        <div className="flex items-center justify-between text-[10px] font-bold">
-          <span className="text-gray-400 light:text-[#6B6661] uppercase tracking-widest font-mono">
-            AVANT DE SORTIR • {selectedCity.name.toUpperCase()}
-          </span>
+        {onCityChange && (
           <button
-            onClick={() => onNavigateTab('map')}
-            className="text-[#D4AF37] light:text-[#A98720] flex items-center gap-1 hover:underline"
+            onClick={() => setIsZonePickerOpen(prev => !prev)}
+            className="px-3 py-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
           >
-            <span>Voir sur carte</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <span>Changer</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isZonePickerOpen ? 'rotate-180' : ''}`} />
           </button>
+        )}
+      </div>
+
+      {/* SÉLECTEUR DÉPLIABLE DE ZONE */}
+      {isZonePickerOpen && onCityChange && (
+        <div className="p-4 rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 shadow-xl space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
+            <span className="text-xs font-black uppercase tracking-wider text-white light:text-[#171513]">
+              Sélectionnez votre Métropole / Commune
+            </span>
+            <button
+              onClick={() => setIsZonePickerOpen(false)}
+              className="p-1 rounded-lg text-gray-400 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+            {IVORIAN_COMMUNES_AND_CITIES.map((city) => {
+              const isSelected = city.id === selectedCity.id || city.name === selectedCity.name;
+              return (
+                <button
+                  key={city.id}
+                  onClick={() => {
+                    onCityChange(city);
+                    setIsZonePickerOpen(false);
+                    showToast(`Zone définie : ${city.name}`);
+                  }}
+                  className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center justify-between ${
+                    isSelected
+                      ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]'
+                      : 'bg-black/30 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-[#D4AF37]/50'
+                  }`}
+                >
+                  <span className="truncate">{city.flag} {city.name}</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        
-        <div className="text-center py-2 space-y-2">
-          <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-extrabold tracking-wider block">
-            RISQUE GÉNÉRAL • {selectedCity.name}
+      )}
+
+      {/* -------------------------------------------------- */}
+      {/* 2. CARTE COMPACTE DE SITUATION ACTUELLE            */}
+      {/* -------------------------------------------------- */}
+      <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3">
+        {/* Entête & Statut de Risque */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
+            SITUATION VIGILANCE • {selectedCity.name.toUpperCase()}
           </span>
-          
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => onNavigateTab('map')}
+              className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
+            >
+              <span>Carte</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Badge d'état synthétique */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           {hasInsufficientData ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-600 font-extrabold text-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span>SITUATION CALME (0 DANGER SIGNALÉ)</span>
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-xs">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+              <span>SITUATION CALME & FLUIDE</span>
             </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-extrabold text-xs" style={{ backgroundColor: `${generalRisk.color}15`, borderColor: `${generalRisk.color}30`, color: generalRisk.color }}>
-              <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: generalRisk.color }} />
+            <div 
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full font-black text-xs"
+              style={{ 
+                backgroundColor: `${generalRisk.color}18`, 
+                borderColor: `${generalRisk.color}40`, 
+                color: generalRisk.color 
+              }}
+            >
+              <span className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
               <span>{generalRisk.label.toUpperCase()}</span>
             </div>
           )}
-        </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
-            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
-              {hasInsufficientData ? 0 : cityIncidents.length}
-            </span>
-            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Incidents {selectedCity.name}</span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
-            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
-              {hasInsufficientData ? 0 : generalRisk.interruptedRoutes}
-            </span>
-            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Routes perturbées</span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
-            <span className="text-lg font-black font-mono text-white light:text-[#171513] block leading-none">
-              {hasInsufficientData ? 0 : generalRisk.criticalCount}
-            </span>
-            <span className="text-[9px] text-gray-400 light:text-[#6B6661] leading-tight block">Alertes critiques</span>
-          </div>
-        </div>
-
-        {/* Explanations Factors */}
-        <div className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
-          <span className="font-extrabold text-gray-300 light:text-[#171513]">Facteurs : </span>
-          <span>
-            {hasInsufficientData 
-              ? `Aucun incident critique récent n'est signalé dans le secteur de ${selectedCity.name}.` 
-              : generalRisk.mainFactors.join(', ') || "Activité modérée."
-            }
-          </span>
-        </div>
-
-        {/* Conseil block */}
-        <div className="p-3.5 rounded-2xl bg-black/35 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] space-y-1">
-          <span className="font-black text-[#D4AF37] light:text-[#A98720] flex items-center gap-1">
-            💡 Conseil pour {selectedCity.name}
-          </span>
-          <p className="leading-relaxed">
-            {hasInsufficientData 
-              ? `La circulation et l'activité semblent fluides à ${selectedCity.name}. Restez vigilant et signalez tout événement pour informer votre communauté.` 
-              : generalRisk.advice
-            }
-          </p>
-        </div>
-
-      </div>
-
-      {/* 4. ACTIONS RAPIDES */}
-      <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
-          Actions rapides
-        </span>
-
-        <div className="grid grid-cols-1 gap-2.5">
-          {/* SOS Urgence */}
-          <button
-            onClick={onOpenSOS}
-            className="w-full py-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white flex items-center justify-center gap-3 shadow-lg hover:brightness-105 active:scale-[0.98] transition-all font-serif font-black uppercase tracking-wider text-sm group"
-          >
-            <span className="text-lg animate-pulse">☎</span>
-            <span>SOS Urgence</span>
-          </button>
-
-          {/* Voir la carte */}
-          <button
-            onClick={() => onNavigateTab('map')}
-            className="w-full py-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-200 light:text-[#171513] font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]"
-          >
-            <span>🗺 Explorer la carte de {selectedCity.name}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 5. 🚨 ALERTES / INCIDENTS À PROXIMITÉ (FILTRÉS POUR LA VILLE) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
-            Incidents à {selectedCity.name} ({cityIncidents.length})
-          </span>
-          <button
-            onClick={() => onNavigateTab('map')}
-            className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-0.5 hover:underline"
-          >
-            <span>Tout voir</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="space-y-2.5">
-          {cityIncidents.length === 0 ? (
-            <div className="p-6 rounded-3xl bg-emerald-500/5 border border-emerald-500/10 text-center space-y-2">
-              <span className="text-2xl block">🟢</span>
-              <h4 className="text-xs font-black text-emerald-500">Aucun incident actif à {selectedCity.name}</h4>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                La zone est calme. Soyez la première sentinelle à signaler un incident si vous observez un ralentissement ou un danger.
-              </p>
-              <button
-                onClick={() => onNavigateTab('report')}
-                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-bold hover:bg-[#D4AF37]/30 transition-all"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Signaler un événement à {selectedCity.name}</span>
-              </button>
-            </div>
-          ) : (
-            cityIncidents.slice(0, 3).map((inc) => {
-              const isConfirmed = inc.confidenceStatus === 'confirme';
-              const isPending = inc.confidenceStatus === 'en_verification';
-              const isRejected = inc.confidenceStatus === 'peu_fiable';
-              
-              let indicatorColor = '🟡';
-              if (isConfirmed) indicatorColor = '🔴';
-              else if (isRejected) indicatorColor = '🟢';
-
-              let statusText = inc.title;
-              if (isPending) statusText = `Signalement en cours de vérification`;
-              else if (isConfirmed) {
-                statusText = inc.title;
-              }
-
-              return (
-                <div
-                  key={inc.id}
-                  onClick={() => onNavigateTab('map')}
-                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between cursor-pointer hover:border-[#D4AF37]/50 transition-all group"
-                >
-                  <div className="min-w-0 pr-2">
-                    <div className="flex items-center gap-1.5 font-black text-xs text-white light:text-[#171513]">
-                      <span>{indicatorColor}</span>
-                      <span className="truncate">{statusText}</span>
-                    </div>
-                    <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-1 leading-normal">
-                      {inc.location.addressName} • {formatTimeAgo(inc.createdAt)}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-gray-400 dark:text-[#D4AF37] group-hover:translate-x-1 transition-transform shrink-0" />
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-
-      {/* 6. 🧠 RÉSUMÉ DU MOTEUR AFRISOS */}
-      <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
-          🧠 Résumé du moteur AfriSOS
-        </span>
-
-        <div 
-          onClick={() => onOpenIntelligence && onOpenIntelligence()}
-          className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#101010] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/25 light:border-[#D4AF37]/30 shadow-xl text-xs space-y-3 cursor-pointer hover:border-[#D4AF37]/45 transition-all group"
-        >
-          <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-            <span className="font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720]">AFRISOS INTELLIGENCE</span>
-            <span className="text-[9px] font-mono text-gray-400 light:text-[#6B6661]">ZONE • {selectedCity.name.toUpperCase()}</span>
-          </div>
-
-          {hasActiveDanger ? (
-            <div className="space-y-3 animate-in fade-in duration-200">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🔴</span>
-                <span className="font-extrabold text-red-500 uppercase tracking-wide">ACTIVITÉ NOTABLE À {selectedCity.name.toUpperCase()}</span>
-              </div>
-              <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
-                {cityIncidents.length} signalements convergent dans le secteur de {selectedCity.name}. Le moteur d'analyse recommande une vigilance accrue.
-              </p>
-              <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
-                <span>Consulter l'analyse territoriale</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
-          ) : (
-            <div className="space-y-3 animate-in fade-in duration-200">
-              <span className="text-gray-400 light:text-[#6B6661] block font-bold text-[10px] uppercase">Situation à {selectedCity.name}</span>
-              
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🟢</span>
-                <span className="font-extrabold text-emerald-400 light:text-emerald-600 uppercase tracking-wide">Zone calme et fluide</span>
-              </div>
-              <p className="text-gray-300 light:text-[#6B6661] leading-relaxed text-[11px]">
-                Les données sentinelles pour {selectedCity.name} indiquent une situation globalement sécurisée et fluide.
-              </p>
-              <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline flex items-center gap-1">
-                <span>Voir l'analyse complète</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 7. 🛰️ SENTINELLES */}
-      <div className="space-y-3">
-        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider block">
-          Communauté Sentinelles • {selectedCity.name}
-        </span>
-
-        <div 
-          onClick={() => onOpenSentinelHub && onOpenSentinelHub()}
-          className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 cursor-pointer hover:border-[#D4AF37]/30 transition-all group"
-        >
-          <div className="flex items-center gap-2 text-white light:text-[#171513]">
-            <span className="text-xl">🛰️</span>
-            <h4 className="text-xs font-black uppercase tracking-wider font-serif">Sentinelles en patrouille</h4>
-          </div>
-          
-          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
-            Le maillage sentinelle à <strong>{selectedCity.name}</strong> participe activement à la surveillance et à la validation des événements du terrain.
-          </p>
-
-          <div className="pt-1 flex items-center gap-1 text-xs font-bold text-[#D4AF37] light:text-[#A98720] group-hover:underline">
-            <span>Rejoindre ou voir les activités</span>
-            <ChevronRight className="w-4 h-4" />
-          </div>
-        </div>
-      </div>
-
-      {/* 8. SERVICES — VERSION COMPACTE */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
-            Services AfriSOS
-          </span>
-          {onOpenServices && (
+          {onOpenIntelligence && (
             <button
-              onClick={onOpenServices}
-              className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
+              onClick={onOpenIntelligence}
+              className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] hover:text-[#D4AF37] flex items-center gap-1"
             >
-              <span>Voir tout</span>
-              <ChevronRight className="w-4 h-4" />
+              <span>🧠 Synthèse IA</span>
+              <ChevronRight className="w-3 h-3" />
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          {/* Mon Trajet (Trip Protection) */}
-          <button
-            onClick={onOpenTripProtection}
-            className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
-          >
-            <span className="text-xl group-hover:scale-105 transition-transform">🧭</span>
-            <span className="text-xs font-bold text-white light:text-[#171513]">
-              Mon trajet
+        {/* 3 Métriques compactes */}
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
+            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+              {cityIncidents.length}
             </span>
-          </button>
+            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
+              Incidents
+            </span>
+          </div>
 
-          {/* Services Pro */}
+          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
+            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+              {generalRisk.interruptedRoutes}
+            </span>
+            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
+              Perturbations
+            </span>
+          </div>
+
+          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
+            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+              {generalRisk.criticalCount}
+            </span>
+            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
+              Critiques
+            </span>
+          </div>
+        </div>
+
+        {/* Conseil concis pour la zone */}
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed pt-0.5">
+          💡 <strong className="text-gray-200 light:text-[#171513]">{selectedCity.name} :</strong>{' '}
+          {hasInsufficientData
+            ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau."
+            : generalRisk.advice
+          }
+        </p>
+      </div>
+
+      {/* -------------------------------------------------- */}
+      {/* 3. ACTION DE PUBLICATION RAPIDE                    */}
+      {/* -------------------------------------------------- */}
+      <div className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-sm space-y-2.5">
+        <div className="flex items-center gap-3">
+          <img 
+            src={user.avatar} 
+            alt={user.name} 
+            className="w-10 h-10 rounded-full object-cover border border-[#D4AF37] shrink-0" 
+          />
+
           <button
             onClick={() => {
-              if (onOpenServices) onOpenServices();
-              else onNavigateTab('profile');
+              setQuickMediaType('TEXT');
+              setIsPublishModalOpen(true);
             }}
-            className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/30 shadow-sm flex flex-col items-center justify-center text-center gap-2 transition-all active:scale-98 group"
+            className="flex-1 py-2.5 px-3.5 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left text-xs text-gray-400 light:text-[#6B6661] truncate active:scale-[0.99] transition-all"
           >
-            <span className="text-xl group-hover:scale-105 transition-transform">💼</span>
-            <span className="text-xs font-bold text-white light:text-[#171513]">
-              Services Pro
-            </span>
+            <span>Partager un fait ou une photo à {selectedCity.name}...</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-1 border-t border-gray-800/60 light:border-[#E5E0D5]">
+          <button
+            onClick={() => {
+              setQuickMediaType('TEXT');
+              setIsPublishModalOpen(true);
+            }}
+            className="py-2 px-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] hover:bg-white/10 text-xs font-bold text-gray-300 light:text-[#171513] flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span>Texte</span>
+          </button>
+
+          <button
+            onClick={() => {
+              photoInputRef.current?.click();
+            }}
+            className="py-2 px-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] hover:bg-white/10 text-xs font-bold text-gray-300 light:text-[#171513] flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+          >
+            <Camera className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Photo</span>
+          </button>
+
+          <button
+            onClick={() => {
+              videoInputRef.current?.click();
+            }}
+            className="py-2 px-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] hover:bg-white/10 text-xs font-bold text-gray-300 light:text-[#171513] flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+          >
+            <Video className="w-3.5 h-3.5 text-blue-400" />
+            <span>Vidéo</span>
           </button>
         </div>
       </div>
 
-      {/* 9. IDENTITÉ AFRISOS */}
-      <div className="py-8 flex flex-col items-center text-center space-y-4 border-t border-gray-800/80 light:border-[#E5E0D5] relative overflow-hidden">
-        <div className="w-12 h-12 rounded-full bg-[#D4AF37] flex items-center justify-center text-black font-serif font-black text-xl shadow-lg relative z-10">
-          A
+      {/* -------------------------------------------------- */}
+      {/* 4. FILTRES DU FIL (ANDROID-FIRST COMPACT)          */}
+      {/* -------------------------------------------------- */}
+      <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
+        <button
+          onClick={() => setActiveFilter('ALL')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+            activeFilter === 'ALL'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <span>Tout</span>
+          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+            activeFilter === 'ALL' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+          }`}>
+            {counts.all}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('EMERGENCIES')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+            activeFilter === 'EMERGENCIES'
+              ? 'bg-red-600 text-white shadow-md shadow-red-500/20'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <span>🚨 Urgences</span>
+          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+            activeFilter === 'EMERGENCIES' ? 'bg-black/20 text-white' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+          }`}>
+            {counts.emergencies}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('NEARBY')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+            activeFilter === 'NEARBY'
+              ? 'bg-emerald-600 text-white shadow-md'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <span>📍 À proximité ({selectedCity.name})</span>
+          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+            activeFilter === 'NEARBY' ? 'bg-black/20 text-white' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+          }`}>
+            {counts.nearby}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('PUBLICATIONS')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+            activeFilter === 'PUBLICATIONS'
+              ? 'bg-[#1E1E1E] light:bg-[#2A2520] text-[#D4AF37] border border-[#D4AF37]'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <span>📰 Publications</span>
+          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+            activeFilter === 'PUBLICATIONS' ? 'bg-[#D4AF37]/20 text-[#D4AF37]' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+          }`}>
+            {counts.publications}
+          </span>
+        </button>
+      </div>
+
+      {/* -------------------------------------------------- */}
+      {/* 5. FIL DE VIGILANCE EN TEMPS RÉEL                  */}
+      {/* -------------------------------------------------- */}
+      <div className="space-y-3 pt-1">
+        {/* Titre du flux */}
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-1.5">
+            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+            <span className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
+              Fil de vigilance ({filteredFeedItems.length})
+            </span>
+          </div>
+          
+          <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#8C867E]">
+            Mise à jour instantanée
+          </span>
         </div>
 
-        <div className="space-y-1 relative z-10">
-          <h3 className="text-sm font-serif font-black tracking-widest text-white light:text-[#171513]">AFRISOS</h3>
-          <p className="text-[10px] font-black uppercase tracking-widest text-[#D4AF37] light:text-[#A98720]">VOTRE SÉCURITÉ, NOTRE COMMUNAUTÉ.</p>
-        </div>
+        {/* ZÉRO ESPACE VIDE : Si aucun élément dans le filtre */}
+        {filteredFeedItems.length === 0 ? (
+          <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2">
+            <span className="text-2xl block">🟢</span>
+            <h4 className="text-xs font-black text-white light:text-[#171513]">
+              Aucun événement dans cette sélection
+            </h4>
+            <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-sm mx-auto">
+              {activeFilter === 'EMERGENCIES' 
+                ? "Aucune urgence critique signalée en ce moment. Tout est sous contrôle."
+                : `Aucun événement recensé pour ce filtre. Soyez le premier à partager une observation.`
+              }
+            </p>
+            <button
+              onClick={() => {
+                setQuickMediaType('TEXT');
+                setIsPublishModalOpen(true);
+              }}
+              className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 text-xs font-bold hover:bg-[#D4AF37]/30 transition-all active:scale-95"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Publier une observation pour {selectedCity.name}</span>
+            </button>
+          </div>
+        ) : (
+          filteredFeedItems.map((item) => {
+            // ==========================================
+            // ITEM TYPE A : ALERTE IMPORTANTE / CRITIQUE
+            // ==========================================
+            if (item.itemType === 'ALERT' && item.alertData) {
+              const alt = item.alertData;
+              const isResolved = item.status === 'RESOLVED';
+              return (
+                <div
+                  key={item.id}
+                  className={`p-4 rounded-3xl border shadow-md space-y-3 transition-all ${
+                    item.isCritical && !isResolved
+                      ? 'bg-red-950/20 light:bg-red-50/60 border-red-500/60'
+                      : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800/85 light:border-[#E5E0D5]'
+                  }`}
+                >
+                  {/* Badge & Timestamp */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase font-mono tracking-wider ${
+                        item.isCritical && !isResolved
+                          ? 'bg-red-500 text-white animate-pulse'
+                          : 'bg-amber-500/20 text-amber-400 light:text-amber-700 border border-amber-500/30'
+                      }`}>
+                        {item.badgeLabel}
+                      </span>
+                      {isResolved && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-700">
+                          RÉSOLU
+                        </span>
+                      )}
+                    </div>
 
-        <div className="space-y-1 relative z-10">
-          <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Intelligence territoriale & Sécurité en temps réel</p>
-          <span className="text-lg block">{selectedCity.flag} {selectedCity.country}</span>
+                    <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>{item.timeAgo}</span>
+                    </span>
+                  </div>
+
+                  {/* Titre & Description */}
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-black text-white light:text-[#171513] leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+                      {item.content}
+                    </p>
+                  </div>
+
+                  {/* Localisation & Actions */}
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60 light:border-[#E5E0D5] text-[11px]">
+                    <div className="flex items-center gap-1 text-gray-400 light:text-[#6B6661] truncate">
+                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                      <span className="truncate">{item.locationName}</span>
+                    </div>
+
+                    <button
+                      onClick={() => onNavigateTab('map')}
+                      className="px-3 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] font-bold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
+                    >
+                      <span>Voir carte</span>
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            // ==========================================
+            // ITEM TYPE B : ÉVÉNEMENT / INCIDENT SIGNALÉ
+            // ==========================================
+            if (item.itemType === 'INCIDENT' && item.incidentData) {
+              const inc = item.incidentData;
+              const isResolved = item.status === 'RESOLVED';
+              return (
+                <div
+                  key={item.id}
+                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
+                >
+                  {/* Entête de l'incident */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-white/5 light:bg-[#FAF7F0]">
+                        {getCategoryIcon(inc.type)}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold uppercase tracking-wider bg-white/10 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#E5E0D5]">
+                        {item.badgeLabel}
+                      </span>
+                      {isResolved && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-700">
+                          TERMINÉ
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>{item.timeAgo}</span>
+                    </span>
+                  </div>
+
+                  {/* Titre & Description */}
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-black text-white light:text-[#171513] leading-snug">
+                      {inc.title}
+                    </h3>
+                    {inc.description && (
+                      <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+                        {inc.description}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Localisation */}
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661]">
+                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">{item.locationName}</span>
+                  </div>
+
+                  {/* Actions réelles : Confirmer, Contester, Partager, Voir sur carte */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => onVoteIncident(inc.id, 'confirm')}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
+                          inc.userVoted === 'confirm'
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-700'
+                            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-emerald-500/50'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <span>{inc.confirmationsCount || 0}</span>
+                      </button>
+
+                      <button
+                        onClick={() => onVoteIncident(inc.id, 'contest')}
+                        className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
+                          inc.userVoted === 'contest'
+                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-700'
+                            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:border-red-500/50'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        onClick={() => onShareIncident(inc)}
+                        className="p-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] transition-all active:scale-95"
+                        title="Partager cet incident"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => onNavigateTab('map')}
+                      className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all"
+                    >
+                      <span>Carte</span>
+                      <ChevronRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            // ==========================================
+            // ITEM TYPE C : PUBLICATION CITOYENNE
+            // ==========================================
+            if (item.itemType === 'PUBLICATION' && item.publicationData) {
+              const pub = item.publicationData;
+              const isLiked = (pub.likedBy || []).includes(user.id);
+
+              return (
+                <div
+                  key={item.id}
+                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
+                >
+                  {/* Entête Auteur Citoyen */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {pub.authorAvatar ? (
+                        <img 
+                          src={pub.authorAvatar} 
+                          alt={pub.authorName} 
+                          className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/60 shrink-0" 
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-xs font-black text-[#D4AF37] shrink-0">
+                          {pub.authorName.charAt(0)}
+                        </div>
+                      )}
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 truncate">
+                          <span className="text-xs font-black text-white light:text-[#171513] truncate">
+                            {pub.authorName}
+                          </span>
+                          <span className="text-[9px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] shrink-0">
+                            {pub.authorLevel}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] block">
+                          {item.timeAgo}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold uppercase tracking-wider bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/20 shrink-0">
+                      {item.badgeLabel}
+                    </span>
+                  </div>
+
+                  {/* Contenu textuel */}
+                  {pub.caption && (
+                    <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed whitespace-pre-line">
+                      {pub.caption}
+                    </p>
+                  )}
+
+                  {/* Média : Photo avec chargement progressif */}
+                  {pub.mediaType === 'PHOTO' && pub.mediaUrl && (
+                    <div 
+                      onClick={() => setZoomImageUrl(pub.mediaUrl!)}
+                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black/40 max-h-72 cursor-pointer group"
+                    >
+                      <img 
+                        src={pub.mediaUrl} 
+                        alt="Photo citoyenne" 
+                        loading="lazy"
+                        className="w-full h-auto object-cover max-h-72 group-hover:scale-[1.01] transition-transform duration-200"
+                      />
+                      <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Média : Vidéo avec preload metadata */}
+                  {pub.mediaType === 'VIDEO' && pub.mediaUrl && (
+                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-80">
+                      <video 
+                        src={pub.mediaUrl} 
+                        controls 
+                        preload="metadata"
+                        playsInline
+                        className="w-full max-h-80 object-contain"
+                      />
+                    </div>
+                  )}
+
+                  {/* Localisation */}
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661]">
+                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">{item.locationName}</span>
+                  </div>
+
+                  {/* Actions réelles de publication : Soutenir, Partager, Signaler */}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleToggleLike(pub.id)}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
+                          isLiked 
+                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-700' 
+                            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-red-500/40'
+                        }`}
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-red-500' : ''}`} />
+                        <span>{pub.likesCount || 0}</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleSharePublication(pub)}
+                        className="p-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] transition-all active:scale-95"
+                        title="Partager"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => setReportingPubId(pub.id)}
+                      className="text-[10px] text-gray-500 light:text-[#8C867E] hover:text-red-400 font-bold transition-colors"
+                    >
+                      Signaler
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            return null;
+          })
+        )}
+      </div>
+
+      {/* -------------------------------------------------- */}
+      {/* 6. RACCOURCIS COMPACTS AUX MODULES TERRITORIAUX    */}
+      {/* -------------------------------------------------- */}
+      <div className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] px-1 block">
+          MODULES COMPLÉMENTAIRES
+        </span>
+
+        <div className="grid grid-cols-2 gap-2">
+          {/* Mon Trajet */}
+          <button
+            onClick={onOpenTripProtection}
+            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+          >
+            <span className="text-lg">🧭</span>
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                Mon Trajet
+              </span>
+              <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                Protection itinéraire
+              </span>
+            </div>
+          </button>
+
+          {/* Publications Citoyennes (Centre complet) */}
+          {onOpenPublications && (
+            <button
+              onClick={onOpenPublications}
+              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+            >
+              <span className="text-lg">📰</span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                  Publications
+                </span>
+                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                  Centre communautaire
+                </span>
+              </div>
+            </button>
+          )}
+
+          {/* Services Pro */}
+          {onOpenServices && (
+            <button
+              onClick={onOpenServices}
+              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+            >
+              <span className="text-lg">💼</span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                  Services Pro
+                </span>
+                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                  Dépannage & Sécurité
+                </span>
+              </div>
+            </button>
+          )}
+
+          {/* Sentinelles Hub */}
+          {onOpenSentinelHub && (
+            <button
+              onClick={onOpenSentinelHub}
+              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+            >
+              <span className="text-lg">🛰️</span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                  Sentinelles
+                </span>
+                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                  Réseau communautaire
+                </span>
+              </div>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* -------------------------------------------------- */}
+      {/* 7. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
+      {/* -------------------------------------------------- */}
+      {isPublishModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
+              <div className="flex items-center gap-2">
+                <span className="text-base">📝</span>
+                <h3 className="text-sm font-serif font-black uppercase text-white light:text-[#171513] tracking-wide">
+                  Nouvelle Publication Citoyenne
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setIsPublishModalOpen(false);
+                  setQuickCaption('');
+                  setQuickMediaPreview(null);
+                  setQuickMediaType('TEXT');
+                  setQuickError(null);
+                }}
+                className="p-1 rounded-xl text-gray-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Avertissement sécurité & civisme */}
+            <div className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px] text-[#D4AF37] light:text-[#A98720] leading-relaxed">
+              ℹ️ Les publications partagent les informations du terrain avec votre quartier. Pour une urgence vitale immédiate, utilisez le bouton SOS rouge en bas d'écran.
+            </div>
+
+            {quickError && (
+              <div className="p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-red-400 text-xs font-bold">
+                {quickError}
+              </div>
+            )}
+
+            <form onSubmit={handlePublishSubmit} className="space-y-3.5">
+              {/* Zone de texte */}
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
+                  Description de votre observation
+                </label>
+                <textarea
+                  value={quickCaption}
+                  onChange={(e) => setQuickCaption(e.target.value)}
+                  placeholder={`Que constatez-vous à ${selectedCity.name} ? (Ex: circulation ralentie, travaux, chaussée glissante...)`}
+                  rows={3}
+                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] outline-none resize-none leading-relaxed"
+                />
+              </div>
+
+              {/* Aperçu Média si sélectionné */}
+              {quickMediaPreview && (
+                <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black/40 p-1">
+                  {quickMediaType === 'PHOTO' ? (
+                    <img 
+                      src={quickMediaPreview} 
+                      alt="Aperçu" 
+                      className="w-full max-h-52 object-contain rounded-xl"
+                    />
+                  ) : (
+                    <video 
+                      src={quickMediaPreview} 
+                      controls 
+                      className="w-full max-h-52 object-contain rounded-xl"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickMediaPreview(null);
+                      setQuickMediaType('TEXT');
+                    }}
+                    className="absolute top-3 right-3 px-2.5 py-1 rounded-xl bg-red-600 text-white text-[10px] font-bold shadow-lg"
+                  >
+                    Retirer
+                  </button>
+                </div>
+              )}
+
+              {/* Sélecteur de média */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-300 light:text-[#171513] flex items-center justify-center gap-1.5"
+                >
+                  <Camera className="w-4 h-4 text-emerald-400" />
+                  <span>{quickMediaType === 'PHOTO' && quickMediaPreview ? 'Changer photo' : 'Prendre photo'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => videoInputRef.current?.click()}
+                  className="py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-300 light:text-[#171513] flex items-center justify-center gap-1.5"
+                >
+                  <Video className="w-4 h-4 text-blue-400" />
+                  <span>{quickMediaType === 'VIDEO' && quickMediaPreview ? 'Changer vidéo' : 'Ajouter vidéo'}</span>
+                </button>
+              </div>
+
+              {/* Sélection du quartier/secteur */}
+              {selectedCity.districts && selectedCity.districts.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]">
+                    Secteur / Quartier ({selectedCity.name})
+                  </label>
+                  <select
+                    value={quickDistrict}
+                    onChange={(e) => setQuickDistrict(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] outline-none"
+                  >
+                    {selectedCity.districts.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Bouton de confirmation */}
+              <button
+                type="submit"
+                disabled={isSubmittingQuick}
+                className="w-full py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 active:scale-98 transition-all"
+              >
+                {isSubmittingQuick ? (
+                  <span>Transmission en cours...</span>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    <span>Publier pour {selectedCity.name}</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* -------------------------------------------------- */}
+      {/* 8. MODALE DE SIGNALEMENT CITOYEN                   */}
+      {/* -------------------------------------------------- */}
+      {reportingPubId && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-sm bg-[#0F0F0F] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
+              <span className="text-xs font-black uppercase text-red-500 tracking-wider">
+                Signaler cette publication
+              </span>
+              <button
+                onClick={() => setReportingPubId(null)}
+                className="p-1 text-gray-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+              La modération communautaire protège le fil de vigilance. Les publications recevant 3 signalements indépendants sont automatiquement suspendues.
+            </p>
+
+            <div className="space-y-1.5">
+              {[
+                'Contenu trompeur ou fausse information',
+                'Fausses alertes ou panique injustifiée',
+                'Propos haineux, diffamatoires ou agressifs',
+                'Contenu publicitaire ou hors-sujet'
+              ].map(reason => (
+                <button
+                  key={reason}
+                  onClick={() => setReportReason(reason)}
+                  className={`w-full p-2.5 rounded-xl text-left text-xs border transition-all ${
+                    reportReason === reason
+                      ? 'bg-red-500/20 border-red-500 text-white light:text-[#171513] font-bold'
+                      : 'bg-black/30 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+                  }`}
+                >
+                  {reason}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                onClick={() => setReportingPubId(null)}
+                className="py-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-xs font-bold text-gray-400"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={handleConfirmReport}
+                className="py-2.5 rounded-xl bg-red-600 text-xs font-bold text-white shadow-md hover:bg-red-700 active:scale-95 transition-all"
+              >
+                Confirmer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* -------------------------------------------------- */}
+      {/* 9. MODALE DE ZOOM D'IMAGE                          */}
+      {/* -------------------------------------------------- */}
+      {zoomImageUrl && (
+        <div 
+          onClick={() => setZoomImageUrl(null)}
+          className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
+        >
+          <div className="relative max-w-2xl max-h-[90vh]">
+            <img 
+              src={zoomImageUrl} 
+              alt="Plein écran" 
+              className="max-w-full max-h-[85vh] object-contain rounded-2xl"
+            />
+            <button
+              onClick={() => setZoomImageUrl(null)}
+              className="absolute top-2 right-2 p-2 rounded-full bg-black/70 text-white hover:bg-black"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );

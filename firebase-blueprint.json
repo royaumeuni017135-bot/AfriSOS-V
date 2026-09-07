@@ -351,6 +351,158 @@
         }
       },
       "required": ["id", "name", "category", "status", "allowGuest", "allowUser", "showInNav", "showInDrawer", "updatedAt"]
+    },
+    "creditAccount": {
+      "title": "AfriSOSCreditAccount",
+      "description": "Sovereign prepaid credit account for an AfriSOS citizen",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Unique user ID (auth.uid)"
+        },
+        "availableCredits": {
+          "type": "number",
+          "description": "Immediately spendable credits in XOF"
+        },
+        "heldCredits": {
+          "type": "number",
+          "description": "Credits temporarily held in escrow for active missions"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XOF"],
+          "description": "Sovereign currency unit"
+        },
+        "lastRechargeAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the last validated topup"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the last account update"
+        }
+      },
+      "required": ["userId", "availableCredits", "heldCredits", "currency", "updatedAt"]
+    },
+    "creditLedgerEntry": {
+      "title": "CreditLedgerEntry",
+      "description": "Immutable double-entry book ledger entry for AfriSOS prepaid credits",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique ledger entry ID"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Beneficiary user ID"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["TOPUP", "SERVICE_PAYMENT", "SERVICE_HOLD", "HOLD_RELEASED", "REFUND"],
+          "description": "Strict accounting movement type"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Movement amount in XOF"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XOF"],
+          "description": "Currency unit"
+        },
+        "relatedEntityId": {
+          "type": "string",
+          "description": "Associated service, request or order ID"
+        },
+        "operatorReference": {
+          "type": "string",
+          "description": "External telecom/Mobile Money transaction reference"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "VALIDATED", "REJECTED"],
+          "description": "Ledger validation status"
+        },
+        "validatedBy": {
+          "type": "string",
+          "description": "Authorizing authority or automated engine description"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Accounting entry creation timestamp"
+        }
+      },
+      "required": ["id", "userId", "type", "amount", "currency", "status", "createdAt"]
+    },
+    "creditTopup": {
+      "title": "CreditTopupRequest",
+      "description": "Prepaid credit topup request via Mobile Money pending Founder validation",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique topup request ID"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Applicant user ID"
+        },
+        "userName": {
+          "type": "string",
+          "description": "User display name"
+        },
+        "userPhone": {
+          "type": "string",
+          "description": "User mobile phone number"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Recharge amount requested in XOF"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XOF"],
+          "description": "Currency code"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY", "CARD"],
+          "description": "Mobile Money operator"
+        },
+        "operatorReference": {
+          "type": "string",
+          "description": "Operator transaction SMS reference"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "VALIDATED", "REJECTED"],
+          "description": "Validation status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Submission timestamp"
+        },
+        "validatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Validation or rejection timestamp"
+        },
+        "validatedBy": {
+          "type": "string",
+          "description": "Founder email who reviewed request"
+        },
+        "rejectionReason": {
+          "type": "string",
+          "description": "Reason for rejection if applicable"
+        }
+      },
+      "required": ["id", "userId", "amount", "currency", "method", "operatorReference", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -369,6 +521,18 @@
     "/systemModules/{moduleId}": {
       "schema": "#/entities/systemModule",
       "description": "Dynamic module registry and deployment statuses controlled by the Super Founder"
+    },
+    "/creditAccounts/{userId}": {
+      "schema": "#/entities/creditAccount",
+      "description": "Sovereign prepaid credit account: availableCredits and heldCredits source of truth"
+    },
+    "/creditLedger/{entryId}": {
+      "schema": "#/entities/creditLedgerEntry",
+      "description": "Immutable double-entry book ledger for all AfriSOS prepaid credit movements"
+    },
+    "/creditTopups/{topupId}": {
+      "schema": "#/entities/creditTopup",
+      "description": "Mobile money prepaid credit topup requests awaiting sovereign Founder validation"
     }
   }
 }

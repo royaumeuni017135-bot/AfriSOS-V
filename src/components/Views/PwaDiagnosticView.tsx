@@ -304,7 +304,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
       </header>
 
       {/* Content */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full">
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full pb-28">
         
         {/* Top Control Action Card */}
         <div className="p-4 rounded-2xl bg-[#121212] border border-[#D4AF37]/30 space-y-3 shadow-xl">

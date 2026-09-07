@@ -5,7 +5,7 @@ import {
   ShieldAlert, 
   ShieldCheck, 
   MessageSquare, 
-  Wallet, 
+  Rocket, 
   Radio 
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -14,7 +14,6 @@ interface QuickActionsProps {
   criticalIncidentsCount: number;
   pendingModerationCount: number;
   activeSentinelsCount: number;
-  pendingFinanceTotal: number;
   onNavigateTab: (tab: FounderTab) => void;
 }
 
@@ -22,7 +21,6 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
   criticalIncidentsCount,
   pendingModerationCount,
   activeSentinelsCount,
-  pendingFinanceTotal,
   onNavigateTab
 }) => {
   return (
@@ -97,16 +95,16 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
         </button>
 
         <button
-          onClick={() => onNavigateTab('finance')}
+          onClick={() => onNavigateTab('deployment')}
           className="p-3 rounded-2xl bg-purple-950/20 light:bg-purple-50 border border-purple-500/40 hover:border-purple-500 text-left transition-all group flex flex-col justify-between space-y-2 active:scale-95"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-purple-400 light:text-purple-800 uppercase font-mono">Finances</span>
-            <Wallet className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+            <span className="text-[10px] font-bold text-purple-400 light:text-purple-800 uppercase font-mono">Modules</span>
+            <Rocket className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
           </div>
           <div>
-            <span className="text-sm font-black text-white light:text-purple-950 block">{pendingFinanceTotal} En attente</span>
-            <span className="text-[9px] text-purple-300/80 block font-mono">Recharges & Retraits</span>
+            <span className="text-sm font-black text-white light:text-purple-950 block">Déploiement</span>
+            <span className="text-[9px] text-purple-300/80 block font-mono">Contrôle réel</span>
           </div>
         </button>
 

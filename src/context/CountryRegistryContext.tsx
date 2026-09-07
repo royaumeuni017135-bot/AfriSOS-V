@@ -8,6 +8,7 @@ interface CountryRegistryContextType {
   countriesList: CountryConfig[];
   visibleCountriesList: CountryConfig[];
   loading: boolean;
+  isSuperFounder: boolean;
   getCountry: (code: string) => CountryConfig | undefined;
   isCountryVisible: (code: string) => boolean;
   updateCountry: (code: string, partial: Partial<CountryConfig>) => Promise<boolean>;
@@ -19,6 +20,13 @@ const CountryRegistryContext = createContext<CountryRegistryContextType | undefi
 
 export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, firebaseUser } = useAuth();
+  
+  // Super founder verification
+  const isSuperFounder = useMemo(() => {
+    const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+    return email === 'jhs.kmj7@gmail.com';
+  }, [firebaseUser?.email, user?.email]);
+
   const [countries, setCountries] = useState<Record<string, CountryConfig>>(
     CountryRegistryRepository.getCountriesFromCache()
   );
@@ -41,16 +49,20 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
     return Object.values(countries);
   }, [countries]);
 
-  // Countries that are NOT hidden (visible to citizen users)
+  // Countries visible to current user (for Founder: all countries; for citizens: non-HIDDEN)
   const visibleCountriesList = useMemo(() => {
+    if (isSuperFounder) {
+      return countriesList;
+    }
     return countriesList.filter(c => c.status !== 'HIDDEN');
-  }, [countriesList]);
+  }, [countriesList, isSuperFounder]);
 
   const getCountry = (code: string): CountryConfig | undefined => {
     return countries[code];
   };
 
   const isCountryVisible = (code: string): boolean => {
+    if (isSuperFounder) return true;
     const c = getCountry(code);
     return Boolean(c && c.status !== 'HIDDEN');
   };
@@ -76,6 +88,7 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
         countriesList,
         visibleCountriesList,
         loading,
+        isSuperFounder,
         getCountry,
         isCountryVisible,
         updateCountry,
@@ -98,6 +111,7 @@ export const useCountryRegistry = (): CountryRegistryContextType => {
       countriesList: list,
       visibleCountriesList: list.filter(c => c.status !== 'HIDDEN'),
       loading: false,
+      isSuperFounder: false,
       getCountry: (code: string) => cache[code],
       isCountryVisible: (code: string) => cache[code]?.status !== 'HIDDEN',
       updateCountry: async () => false,

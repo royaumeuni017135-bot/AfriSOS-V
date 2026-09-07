@@ -9,6 +9,7 @@ import {
 import { db } from '../config/firebase';
 import { SystemModuleConfig, ModuleStatus } from '../types/moduleRegistry';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
+import { AuditLogRepository } from './AuditLogRepository';
 
 const COLLECTION_NAME = 'systemModules';
 
@@ -125,7 +126,24 @@ export class ModuleRegistryRepository {
     };
 
     // Update in-memory immediately for ultra-responsive UI
+    const prevStatus = existing.status;
+    const newStatus = updatedConfig.status;
     inMemoryModules[moduleId] = updatedConfig;
+
+    // Log to Audit trail
+    try {
+      await AuditLogRepository.logDeploymentAction({
+        targetType: 'MODULE',
+        targetId: moduleId,
+        targetName: updatedConfig.name || moduleId,
+        action: prevStatus !== newStatus ? `Changement de statut (${prevStatus} -> ${newStatus})` : 'Mise à jour configuration module',
+        previousValue: { status: prevStatus, showInNav: existing.showInNav, showInDrawer: existing.showInDrawer },
+        newValue: { status: newStatus, showInNav: updatedConfig.showInNav, showInDrawer: updatedConfig.showInDrawer },
+        founderEmail
+      });
+    } catch (auditErr) {
+      console.warn('[ModuleRegistry] Audit logging error:', auditErr);
+    }
 
     if (!db) {
       console.warn('[ModuleRegistry] Firestore db unavailable, updated local memory only.');

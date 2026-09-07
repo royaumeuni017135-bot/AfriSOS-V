@@ -186,5 +186,48 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isFounder();
     }
+
+    // Deployment Audit Logs (Immutable security trail, Founder only)
+    match /deploymentAuditLogs/{logId} {
+      allow read: if isFounder();
+      allow create: if isFounder();
+      allow update, delete: if false;
+    }
+
+    // ========================================================
+    // SYSTÈME DE CRÉDIT PRÉPAYÉ SOUVERAIN AFRISOS
+    // ========================================================
+
+    // Comptes de crédit utilisateur
+    // Source de vérité : Le client ne peut JAMAIS modifier lui-même availableCredits ou heldCredits
+    match /creditAccounts/{userId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      // Écriture strictement restreinte au Fondateur ou fonction serveur autoritaire
+      allow write: if isFounder();
+    }
+
+    // Grand Livre comptable immuable (Ledger)
+    match /creditLedger/{entryId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      // Écritures comptables réservées exclusivement au Fondateur
+      allow create, update, delete: if isFounder();
+    }
+
+    // Demandes de recharge Mobile Money
+    match /creditTopups/{topupId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      
+      // Un utilisateur authentifié peut uniquement créer une demande avec statut STRICTEMENT PENDING
+      allow create: if isAuthenticated() &&
+                    request.resource.data.userId == request.auth.uid &&
+                    request.resource.data.status == 'PENDING' &&
+                    request.resource.data.amount is number &&
+                    request.resource.data.amount > 0 &&
+                    request.resource.data.currency == 'XOF';
+                    
+      // Seul le Fondateur peut valider ou rejeter une demande de recharge
+      allow update: if isFounder();
+      allow delete: if isFounder();
+    }
   }
 }

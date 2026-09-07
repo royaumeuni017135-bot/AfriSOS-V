@@ -1,7 +1,7 @@
 import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
 import { FamilyRepository } from '../repositories/FamilyRepository';
 import { FAMILY_PLANS } from '../config/familyPlans';
-import { getOrCreateWallet, updateWalletBalance } from './walletService';
+import { payServiceWithCredit } from './walletService';
 
 export class FamilyService {
   static async getUserCircle(userId: string): Promise<FamilyCircle | null> {
@@ -77,57 +77,33 @@ export class FamilyService {
     }
 
     const price = period === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-    const wallet = getOrCreateWallet(userId);
+    const description = `Abonnement Family : ${planInfo.name} (${period === 'monthly' ? 'Mensuel' : 'Annuel'})`;
 
-    if (wallet.balance < price) {
-      return { success: false, error: 'Solde Wallet insuffisant.' };
+    const paymentResult = payServiceWithCredit(
+      userId,
+      price,
+      circleId,
+      description,
+      idempotencyKey
+    );
+
+    if (!paymentResult.success) {
+      return { success: false, error: paymentResult.error || 'Crédit disponible insuffisant.' };
     }
 
-    const newBalance = wallet.balance - price;
-    const txId = `tx_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const txId = paymentResult.entryId || `cld_pay_${Date.now()}`;
     const referenceId = `REF-FAM-${Math.floor(100000 + Math.random() * 900000)}`;
 
     try {
-      // Débiter le portefeuille
-      updateWalletBalance(userId, newBalance);
-
-      // Enregistrer la transaction ledger du Wallet
-      const TRANSACTIONS_KEY = 'afrisos_transactions_v1';
-      const txRaw = localStorage.getItem(TRANSACTIONS_KEY);
-      const txs: any[] = txRaw ? JSON.parse(txRaw) : [];
-      txs.push({
-        id: txId,
-        walletId: wallet.id,
-        userId,
-        type: 'FAMILY_SUBSCRIPTION',
-        amount: price,
-        currency: 'XOF',
-        status: 'COMPLETED',
-        method: 'CARD', // Achat interne avec solde Wallet
-        reference: referenceId,
-        description: `Abonnement Family : ${planInfo.name} (${period === 'monthly' ? 'Mensuel' : 'Annuel'})`,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        processedAt: new Date().toISOString(),
-        processedBy: 'Ledger AfriSOS'
-      });
-      localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(txs));
-
-      // Enregistrer la clé d'idempotence
-      const keysRaw = localStorage.getItem(IDEMPOTENCY_KEYS_KEY);
-      const keys: string[] = keysRaw ? JSON.parse(keysRaw) : [];
-      keys.push(idempotencyKey);
-      localStorage.setItem(IDEMPOTENCY_KEYS_KEY, JSON.stringify(keys));
-
       // Enregistrer le paiement dans la table de comptabilité d'AfriSOS pour la console fondateur
       const payment = {
         id: `pay_family_${Date.now()}`,
         userId,
         planId: plan,
         amountXof: price,
-        currency: 'FCFA',
+        currency: 'XOF',
         status: 'completed',
-        paymentMethod: 'WALLET',
+        paymentMethod: 'CREDIT',
         createdAt: new Date().toISOString(),
         referenceId: referenceId,
         walletTransactionId: txId
@@ -151,9 +127,7 @@ export class FamilyService {
 
       return { success: true, updatedCircle };
     } catch (error: any) {
-      console.error('Paiement par Wallet échoué, rollback...', error);
-      // Rollback du solde
-      updateWalletBalance(userId, wallet.balance);
+      console.error('Activation de l’abonnement Family échouée après prélèvement du crédit', error);
       return { success: false, error: `Une erreur interne est survenue : ${error.message || error}` };
     }
   }

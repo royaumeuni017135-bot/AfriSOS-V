@@ -19,7 +19,6 @@ import { IntelligenceCenter } from './IntelligenceCenter';
 import { SystemCenter } from './SystemCenter';
 import { FounderMapCenter } from './FounderMapCenter';
 import { FounderAlertsCenter } from './FounderAlertsCenter';
-import { FinanceCenter } from './FinanceCenter';
 import { BroadcastCenter } from './BroadcastCenter';
 import { MobilityCenter } from './MobilityCenter';
 import { SupportCenter } from './SupportCenter';
@@ -429,10 +428,6 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
             }}
             broadcastSentSuccess={broadcastSentSuccess}
           />
-        )}
-
-        {activeTab === 'finance' && (
-          <FinanceCenter onAddAuditLog={addAuditLog} />
         )}
 
         {activeTab === 'mobility' && (

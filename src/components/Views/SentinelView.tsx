@@ -46,7 +46,6 @@ import {
   FOUNDER_EMAIL
 } from '../../services/SentinelService';
 import { getStoredIncidents } from '../../utils/storage';
-import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface SentinelViewProps {
@@ -263,7 +262,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const trustScore = profile?.trustScore || user.trustScore || 85;
 
   return (
-    <PageContainer restoreScrollKey="sentinel" safeAreaBottom={true} className="text-white">
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white animate-in fade-in duration-200">
       {onBack && (
         <div className="flex items-center gap-2 pb-2">
           <AndroidBackButton onClick={onBack} label="Quitter le Hub Sentinelles" />
@@ -999,6 +998,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
       )}
 
-    </PageContainer>
+    </div>
   );
 };

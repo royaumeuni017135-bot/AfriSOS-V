@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { 
   X, 
   User, 
-  Wallet, 
   Crown, 
   Briefcase, 
   ShieldCheck, 
@@ -18,12 +17,36 @@ import {
   MessageSquare,
   PhoneCall,
   Users,
-  TrendingUp
+  TrendingUp,
+  Wallet,
+  Newspaper
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { ModuleStatus } from '../../types/moduleRegistry';
+
+const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
+  if (status === 'ACTIVE') return null;
+  let text = 'DÉSACTIVÉ';
+  let color = 'bg-red-500/20 text-red-300 border-red-500/40';
+  if (status === 'COMING_SOON') {
+    text = 'BIENTÔT';
+    color = 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/40';
+  } else if (status === 'MAINTENANCE') {
+    text = 'MAINTENANCE';
+    color = 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+  } else if (status === 'HIDDEN') {
+    text = 'MASQUÉ';
+    color = 'bg-gray-700/50 text-gray-300 border-gray-600';
+  }
+  return (
+    <span className={`text-[8px] font-mono font-black px-1.5 py-0.5 rounded border uppercase shrink-0 ${color}`}>
+      {text}
+    </span>
+  );
+};
 
 interface LeftDrawerProps {
   isOpen: boolean;
@@ -32,13 +55,14 @@ interface LeftDrawerProps {
   selectedCity: CityPreset;
   theme: ThemeMode;
   onOpenProfile: () => void;
-  onOpenWallet: () => void;
+  onOpenWallet?: () => void;
   onOpenMonetization: () => void;
   onOpenPro: () => void;
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
   onOpenInbox?: () => void;
   onOpenExplore?: () => void;
+  onOpenPublications?: () => void;
   onOpenTripProtection?: () => void;
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
@@ -65,6 +89,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenIntelligence,
   onOpenInbox,
   onOpenExplore,
+  onOpenPublications,
   onOpenTripProtection,
   onOpenFamily,
   onOpenServices,
@@ -77,21 +102,21 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   isSuperFounder
 }) => {
 
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, getModuleStatus } = useModuleRegistry();
 
-  const showWallet = isModuleVisible('wallet', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
   const showPro = isModuleVisible('pro_dashboard', 'drawer');
   const showSentinel = isModuleVisible('sentinel', 'drawer');
   const showIntelligence = isModuleVisible('intelligence', 'drawer');
   const showInbox = isModuleVisible('inbox', 'drawer');
   const showExplore = isModuleVisible('explore', 'drawer');
+  const showPublications = isModuleVisible('publications', 'drawer');
   const showTripProtection = isModuleVisible('trip_protection', 'drawer');
   const showServices = isModuleVisible('services', 'drawer');
   const showCopilot = isModuleVisible('copilot', 'drawer');
   const showSettings = isModuleVisible('settings', 'drawer');
   const showHelp = isModuleVisible('support', 'drawer');
-  const showPwa = isModuleVisible('pwa_diagnostic', 'drawer');
+  const showPwa = isSuperFounder && isModuleVisible('pwa_diagnostic', 'drawer');
   const showFounder = isSuperFounder && isModuleVisible('founder_throne', 'drawer');
 
   // Disable background scrolling when drawer is open
@@ -216,20 +241,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-red-500/10 text-red-400 group-hover:bg-red-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-red-500/10 text-red-400 group-hover:bg-red-500 group-hover:text-black transition-colors shrink-0">
                         <Shield className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Protection de Trajet
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Protection de Trajet
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('trip_protection')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Escorte GPS & évitement
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -242,20 +272,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:bg-indigo-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:bg-indigo-500 group-hover:text-black transition-colors shrink-0">
                         <Users className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Cercle Familial
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Cercle Familial
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('family')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Suivi & sécurité proches
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -268,20 +303,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500 group-hover:text-black transition-colors shrink-0">
                         <Sparkles className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Copilote IA Sécurité
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Copilote IA Sécurité
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('copilot')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Conseils & orientation IA
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
               </div>
@@ -289,13 +329,44 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
-          {(showExplore || showServices || showIntelligence || showInbox) && (
+          {(showExplore || showPublications || showServices || showIntelligence || showInbox) && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
                 DÉCOUVERTE & SERVICES
               </span>
 
               <div className="space-y-1">
+                {/* Publications Citoyennes */}
+                {showPublications && onOpenPublications && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenPublications();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <Newspaper className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Publications Citoyennes
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('publications')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Fil d'actualités, photos & vidéos
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Explorer la Métropole */}
                 {showExplore && onOpenExplore && (
                   <button
@@ -305,20 +376,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
                         <Compass className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Explorer la Métropole
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Explorer la Métropole
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('explore')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Quartiers, fiches & consignes
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -331,20 +407,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-orange-500/10 text-orange-400 group-hover:bg-orange-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-orange-500/10 text-orange-400 group-hover:bg-orange-500 group-hover:text-black transition-colors shrink-0">
                         <PhoneCall className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Services & Dépannage
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Services & Dépannage
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('services')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Numéros d'urgence & secours 24/7
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -357,20 +438,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors shrink-0">
                         <TrendingUp className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Intelligence Territoriale
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Intelligence Territoriale
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('intelligence')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Analyses & Cartographie
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -383,20 +469,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
                         <Inbox className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Messagerie & Alertes
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Messagerie & Alertes
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('inbox')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Flux & diffusions officielles
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
               </div>
@@ -404,91 +495,96 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           {/* D. SECTION 3: MON ESPACE & OFFRES */}
-          {(showWallet || showPro) && (
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
-                MON ESPACE & OFFRES
-              </span>
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
+              MON ESPACE & OFFRES
+            </span>
 
-              <div className="space-y-1">
-                {/* Wallet */}
-                {showWallet && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenWallet();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                        <Wallet className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Wallet AfriSOS
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                          Solde & Récompenses
-                        </span>
-                      </div>
+            <div className="space-y-1">
+              {/* Wallet */}
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenWallet?.();
+                }}
+                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                    <Wallet className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-white light:text-[#171513] block">
+                        Wallet
+                      </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                  </button>
-                )}
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                      Crédit prépayé & services
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+              </button>
 
-                {/* Abonnement & Offres */}
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenMonetization();
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                      <Crown className="w-4 h-4" />
-                    </div>
-                    <div>
+              {/* Abonnement & Offres */}
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenMonetization();
+                }}
+                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                    <Crown className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-xs font-bold text-white light:text-[#171513] block">
                         Abonnement & Offres
                       </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                        Pass Sécurité & Pro
-                      </span>
                     </div>
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                      Pass Sécurité & Pro
+                    </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                </button>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+              </button>
 
-                {/* Espace Pro */}
-                {showPro && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenPro();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
-                        <Briefcase className="w-4 h-4" />
-                      </div>
-                      <div>
+              {/* Espace Pro */}
+              {showPro && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenPro();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                      <Briefcase className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-white light:text-[#171513] block">
                           Espace Pro
                         </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
-                          Command & Enterprise
-                        </span>
+                        {isSuperFounder && (
+                          <FounderStatusBadge status={getModuleStatus('pro_dashboard')} />
+                        )}
                       </div>
+                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                        Command & Enterprise
+                      </span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
-                  </button>
-                )}
-              </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
           {/* E. SECTION 4: APPLICATION & SUPPORT */}
           {(showSettings || showHelp || showPwa || showFounder) && (
@@ -507,20 +603,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
                         <Settings className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Paramètres
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Paramètres
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('settings')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Thème, langue, sécurité
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -533,20 +634,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors shrink-0">
                         <HelpCircle className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Aide & assistance
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Aide & assistance
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('support')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           FAQ, guides, recherche
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -559,20 +665,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-bold">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-bold shrink-0">
                         <MessageSquare className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-black text-[#D4AF37] block">
-                          Messagerie Assistance
-                        </span>
-                        <span className="text-[10px] text-[#D4AF37]/80 block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-black text-[#D4AF37] block">
+                            Messagerie Assistance
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('support_chat')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-[#D4AF37]/80 block truncate">
                           Chat direct avec l'équipe 24/7
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 
@@ -585,20 +696,25 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:bg-purple-500 group-hover:text-black transition-colors">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:bg-purple-500 group-hover:text-black transition-colors shrink-0">
                         <Smartphone className="w-4 h-4" />
                       </div>
-                      <div>
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
-                          Diagnostic PWA
-                        </span>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Diagnostic PWA
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('pwa_diagnostic')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Statut cache & SW
                         </span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37]" />
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 

@@ -8,6 +8,7 @@ import {
 import { db } from '../config/firebase';
 import { SUPPORTED_COUNTRIES } from '../data/locations';
 import { CountryConfig, CountryStatus } from '../types/countryRegistry';
+import { AuditLogRepository } from './AuditLogRepository';
 
 const COLLECTION_NAME = 'systemCountries';
 
@@ -146,7 +147,24 @@ export class CountryRegistryRepository {
       updatedBy: founderEmail
     };
 
+    const prevStatus = existing.status;
+    const newStatus = updated.status;
     inMemoryCountries[countryCode] = updated;
+
+    // Log to Audit trail
+    try {
+      await AuditLogRepository.logDeploymentAction({
+        targetType: 'COUNTRY',
+        targetId: countryCode,
+        targetName: updated.name || countryCode,
+        action: prevStatus !== newStatus ? `Changement statut territoire (${prevStatus} -> ${newStatus})` : 'Mise à jour configuration territoire',
+        previousValue: { status: prevStatus, active: existing.active, statusBadge: existing.statusBadge },
+        newValue: { status: newStatus, active: updated.active, statusBadge: updated.statusBadge },
+        founderEmail
+      });
+    } catch (auditErr) {
+      console.warn('[CountryRegistry] Audit logging error:', auditErr);
+    }
 
     if (!db) {
       return true;

@@ -14,6 +14,7 @@ interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
   modulesList: SystemModuleConfig[];
   loading: boolean;
+  isSuperFounder: boolean;
   stats: ModuleRegistryStats;
   getModule: (id: string) => SystemModuleConfig | undefined;
   getModuleStatus: (id: string) => ModuleStatus;
@@ -31,6 +32,12 @@ const ModuleRegistryContext = createContext<ModuleRegistryContextType | undefine
 export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, firebaseUser, isGuest } = useAuth();
   
+  // Super founder verification
+  const isSuperFounder = useMemo(() => {
+    const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+    return email === 'jhs.kmj7@gmail.com';
+  }, [firebaseUser?.email, user?.email]);
+
   // Initial state from cache
   const [modules, setModules] = useState<Record<string, SystemModuleConfig>>(
     ModuleRegistryRepository.getModulesFromCache()
@@ -88,6 +95,11 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const isModuleVisible = (id: string, surface?: AppSurface): boolean => {
     const mod = getModule(id);
     if (!mod) return true;
+
+    // Super founder has full visibility of all modules across all surfaces
+    if (isSuperFounder) {
+      return true;
+    }
 
     // A hidden module is never visible in user-facing surfaces
     if (mod.status === 'HIDDEN') return false;
@@ -230,6 +242,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         modules,
         modulesList,
         loading,
+        isSuperFounder,
         stats,
         getModule,
         getModuleStatus,
@@ -257,6 +270,7 @@ const defaultFallbackContext: ModuleRegistryContextType = {
   modules: fallbackModulesRecord,
   modulesList: CANONICAL_DEFAULT_MODULES,
   loading: false,
+  isSuperFounder: false,
   stats: {
     total: CANONICAL_DEFAULT_MODULES.length,
     active: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'ACTIVE').length,

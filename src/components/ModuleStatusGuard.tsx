@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Wrench, 
   Sparkles, 
-  ShieldAlert, 
   Lock, 
   ArrowLeft, 
   Home, 
   Clock, 
-  AlertTriangle 
+  AlertTriangle,
+  Crown,
+  CheckCircle2,
+  Sliders
 } from 'lucide-react';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { ModuleStatus } from '../types/moduleRegistry';
-import { AndroidBackButton } from './Navigation/AndroidBackButton';
 
 interface ModuleStatusGuardProps {
   moduleId: string;
@@ -26,15 +27,94 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
   onGoHome,
   children
 }) => {
-  const { getModule, canAccessModule } = useModuleRegistry();
+  const { getModule, canAccessModule, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const mod = getModule(moduleId);
   const { allowed, status, reason } = canAccessModule(moduleId);
+  const [isUpdating, setIsUpdating] = useState(false);
 
+  // If the module is ACTIVE and allowed for normal citizens, render directly
   if (allowed && status === 'ACTIVE') {
     return <>{children}</>;
   }
 
-  // 1. MAINTENANCE STATE VIEW
+  // SUPER FOUNDER INSPECTION MODE (jhs.kmj7@gmail.com):
+  // Gives total visibility of the module interface with a persistent state banner & instant control
+  if (isSuperFounder) {
+    let statusLabel = 'DÉSACTIVÉ';
+    let statusBg = 'bg-red-950/80 border-red-500/40 text-red-200';
+    let badgeColor = 'bg-red-500/30 text-red-100 border-red-500/50';
+
+    if (status === 'MAINTENANCE') {
+      statusLabel = 'EN MAINTENANCE';
+      statusBg = 'bg-amber-950/80 border-amber-500/40 text-amber-200';
+      badgeColor = 'bg-amber-500/30 text-amber-100 border-amber-500/50';
+    } else if (status === 'COMING_SOON') {
+      statusLabel = 'BIENTÔT DISPONIBLE';
+      statusBg = 'bg-[#2A230F] border-[#D4AF37]/40 text-[#D4AF37]';
+      badgeColor = 'bg-[#D4AF37]/30 text-[#FFE58F] border-[#D4AF37]/50';
+    } else if (status === 'HIDDEN') {
+      statusLabel = 'MASQUÉ AUX CITOYENS';
+      statusBg = 'bg-gray-900/85 border-gray-700 text-gray-200';
+      badgeColor = 'bg-gray-700/60 text-gray-100 border-gray-600';
+    }
+
+    const handleQuickStatusChange = async (newStatus: ModuleStatus) => {
+      try {
+        setIsUpdating(true);
+        await setModuleStatus(moduleId, newStatus);
+      } finally {
+        setIsUpdating(false);
+      }
+    };
+
+    return (
+      <div className="w-full flex flex-col flex-1">
+        {/* Founder Real-State Indicator Banner & Quick Control */}
+        <div className={`sticky top-0 z-30 px-3.5 py-2 border-b backdrop-blur-md flex flex-wrap items-center justify-between gap-2 text-xs shadow-lg ${statusBg}`}>
+          <div className="flex items-center gap-2 min-w-0">
+            <Crown className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-black text-[11px] tracking-wide uppercase text-[#D4AF37]">Mode Inspection Fondateur</span>
+                <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border uppercase ${badgeColor}`}>
+                  Citoyens : {statusLabel}
+                </span>
+              </div>
+              <p className="text-[10px] opacity-90 truncate max-w-md">
+                {mod?.name || moduleId} — Vous visualisez ce module en accès souverain.
+              </p>
+            </div>
+          </div>
+
+          {/* Quick status selector for Founder */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <label className="text-[9px] font-mono text-gray-300 font-bold hidden sm:inline-block">
+              Modifier statut :
+            </label>
+            <select
+              value={status}
+              disabled={isUpdating}
+              onChange={(e) => handleQuickStatusChange(e.target.value as ModuleStatus)}
+              className="bg-black/60 border border-white/20 text-white font-mono text-[10px] font-bold rounded-lg px-2 py-1 focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+            >
+              <option value="ACTIVE" className="bg-black text-green-400">ACTIF (Citoyens)</option>
+              <option value="INACTIVE" className="bg-black text-red-400">DÉSACTIVÉ</option>
+              <option value="MAINTENANCE" className="bg-black text-amber-400">MAINTENANCE</option>
+              <option value="COMING_SOON" className="bg-black text-[#D4AF37]">BIENTÔT DISPONIBLE</option>
+              <option value="HIDDEN" className="bg-black text-gray-400">MASQUÉ</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Live module rendering */}
+        <div className="flex-1 w-full">
+          {children}
+        </div>
+      </div>
+    );
+  }
+
+  // 1. MAINTENANCE STATE VIEW (FOR REGULAR CITIZENS)
   if (status === 'MAINTENANCE') {
     return (
       <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
@@ -82,7 +162,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     );
   }
 
-  // 2. COMING SOON STATE VIEW
+  // 2. COMING SOON STATE VIEW (FOR REGULAR CITIZENS)
   if (status === 'COMING_SOON') {
     return (
       <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
@@ -129,7 +209,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
     );
   }
 
-  // 3. INACTIVE / HIDDEN / ACCESS RESTRICTED STATE VIEW
+  // 3. INACTIVE / HIDDEN / RESTRICTED STATE VIEW (FOR REGULAR CITIZENS)
   return (
     <div className="w-full min-h-[70vh] flex flex-col items-center justify-center p-5 text-center space-y-5 animate-in fade-in duration-200">
       <div className="w-20 h-20 rounded-3xl bg-red-500/10 border-2 border-red-500/20 flex items-center justify-center text-red-500 shadow-xl">
@@ -139,15 +219,15 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
       <div className="space-y-2 max-w-sm">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 text-red-400 font-mono text-[11px] font-bold border border-red-500/20">
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>ACCÈS NON AUTORISÉ</span>
+          <span>ACCÈS RESTREINT</span>
         </div>
 
         <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
-          {mod?.name || 'Fonctionnalité restreinte'}
+          {mod?.name || 'Fonctionnalité désactivée'}
         </h2>
 
         <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
-          {reason || 'Ce module est désactivé ou vos privilèges ne permettent pas d\'y accéder.'}
+          {reason || 'Ce module est désactivé par l\'administration pour les citoyens.'}
         </p>
       </div>
 

@@ -39,7 +39,6 @@ import {
 import { getStoredUserPlan } from '../../services/businessService';
 import { formatTimeAgo } from '../../utils/storage';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
-import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface IntelligenceViewProps {
@@ -280,7 +279,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   };
 
   return (
-    <PageContainer restoreScrollKey="intelligence" safeAreaBottom={true} className="text-white light:text-black">
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white light:text-black animate-in fade-in duration-200">
       {onBack && (
         <div className="flex items-center gap-2 pb-2">
           <AndroidBackButton onClick={onBack} label="Quitter Analytics & IA" />
@@ -681,6 +680,6 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         )}
       </div>
 
-    </PageContainer>
+    </div>
   );
 };

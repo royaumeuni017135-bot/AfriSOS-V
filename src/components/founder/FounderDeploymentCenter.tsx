@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Rocket, 
   Search, 
@@ -15,7 +15,6 @@ import {
   Sparkles, 
   Compass, 
   Briefcase, 
-  Wallet as WalletIcon, 
   AlertOctagon, 
   HelpCircle, 
   Server, 
@@ -28,11 +27,16 @@ import {
   Shield,
   MessageSquare,
   Lock,
-  Flag
+  Flag,
+  History,
+  Clock,
+  Activity
 } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { AuditLogRepository } from '../../repositories/AuditLogRepository';
+import { DeploymentAuditLog } from '../../types/auditLog';
 import { 
   SystemModuleConfig, 
   ModuleStatus, 
@@ -49,7 +53,6 @@ const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'community', label: 'Communauté & Sentinelles', icon: Users },
   { id: 'services', label: 'Services & Dépannage', icon: Wrench },
   { id: 'business', label: 'Espace Pro & Flottes', icon: Briefcase },
-  { id: 'finance', label: 'Finances & Wallet', icon: WalletIcon },
   { id: 'account', label: 'Profil & Citoyen', icon: UserCheck },
   { id: 'support', label: 'Assistance & FAQ', icon: HelpCircle },
   { id: 'system', label: 'Système & Diagnostic', icon: Server },
@@ -173,7 +176,17 @@ export const FounderDeploymentCenter: React.FC = () => {
   const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
 
   // Navigation Tabs in Deployment Center
-  const [activeCenterTab, setActiveCenterTab] = useState<'modules' | 'countries'>('modules');
+  const [activeCenterTab, setActiveCenterTab] = useState<'modules' | 'countries' | 'audit'>('modules');
+
+  // Audit logs state
+  const [auditLogs, setAuditLogs] = useState<DeploymentAuditLog[]>([]);
+
+  useEffect(() => {
+    const unsub = AuditLogRepository.subscribeRecentLogs((logs) => {
+      setAuditLogs(logs);
+    }, 40);
+    return () => unsub();
+  }, []);
 
   // Accordion state: only ONE item expanded at a time
   const [openModuleId, setOpenModuleId] = useState<string | null>(null);
@@ -438,7 +451,6 @@ export const FounderDeploymentCenter: React.FC = () => {
       case 'community': return <Users className="w-4 h-4 text-purple-400" />;
       case 'services': return <Wrench className="w-4 h-4 text-amber-400" />;
       case 'business': return <Briefcase className="w-4 h-4 text-indigo-400" />;
-      case 'finance': return <WalletIcon className="w-4 h-4 text-yellow-400" />;
       case 'account': return <UserCheck className="w-4 h-4 text-teal-400" />;
       case 'support': return <HelpCircle className="w-4 h-4 text-sky-400" />;
       case 'system': return <Server className="w-4 h-4 text-gray-400" />;
@@ -448,7 +460,7 @@ export const FounderDeploymentCenter: React.FC = () => {
   };
 
   return (
-    <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200">
       
       {/* Toast Feedback */}
       {toastMessage && (
@@ -563,30 +575,42 @@ export const FounderDeploymentCenter: React.FC = () => {
           </div>
         </div>
 
-        {/* DUAL SECTION TABS: MODULES vs PAYS & TERRITOIRES */}
-        <div className="grid grid-cols-2 gap-2 pt-2">
+        {/* TRIPLE SECTION TABS: MODULES vs PAYS & TERRITOIRES vs JOURNAL D'AUDIT */}
+        <div className="grid grid-cols-3 gap-1.5 pt-2">
           <button
             onClick={() => setActiveCenterTab('modules')}
-            className={`py-2.5 px-3 rounded-2xl text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            className={`py-2.5 px-2 rounded-2xl text-[11px] font-black font-mono uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
               activeCenterTab === 'modules'
                 ? 'bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20 font-black'
                 : 'bg-white/5 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
             }`}
           >
-            <Layers className="w-4 h-4" />
-            <span>Modules App ({modulesList.length})</span>
+            <Layers className="w-3.5 h-3.5" />
+            <span className="truncate">Modules ({modulesList.length})</span>
           </button>
 
           <button
             onClick={() => setActiveCenterTab('countries')}
-            className={`py-2.5 px-3 rounded-2xl text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            className={`py-2.5 px-2 rounded-2xl text-[11px] font-black font-mono uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
               activeCenterTab === 'countries'
                 ? 'bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20 font-black'
                 : 'bg-white/5 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
             }`}
           >
-            <Flag className="w-4 h-4" />
-            <span>Pays & Territoires ({countriesList.length})</span>
+            <Flag className="w-3.5 h-3.5" />
+            <span className="truncate">Territoires ({countriesList.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveCenterTab('audit')}
+            className={`py-2.5 px-2 rounded-2xl text-[11px] font-black font-mono uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${
+              activeCenterTab === 'audit'
+                ? 'bg-[#D4AF37] text-black shadow-lg shadow-[#D4AF37]/20 font-black'
+                : 'bg-white/5 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span className="truncate">Journal ({auditLogs.length})</span>
           </button>
         </div>
       </div>
@@ -1103,6 +1127,86 @@ export const FounderDeploymentCenter: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* SECTION 3 : 📜 JOURNAL D'AUDIT DU DÉPLOIEMENT */}
+      {activeCenterTab === 'audit' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h3 className="text-xs font-mono font-extrabold uppercase text-[#D4AF37] flex items-center gap-1.5">
+                <History className="w-4 h-4" />
+                <span>Journal d'Audit Immuable ({auditLogs.length})</span>
+              </h3>
+              <p className="text-[10px] text-gray-400">
+                Traçabilité certifiée de chaque modification de déploiement effectuée par le Fondateur.
+              </p>
+            </div>
+          </div>
+
+          {auditLogs.length === 0 ? (
+            <div className="p-8 rounded-3xl bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-2">
+              <div className="w-12 h-12 rounded-2xl bg-white/5 mx-auto flex items-center justify-center text-gray-400">
+                <History className="w-6 h-6" />
+              </div>
+              <p className="text-xs font-bold text-gray-300 light:text-[#171513]">Aucune entrée d'audit pour le moment</p>
+              <p className="text-[11px] text-gray-500">Les modifications de statut de modules et de pays seront enregistrées ici en temps réel.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {auditLogs.map((log, index) => {
+                const isModule = log.targetType === 'MODULE';
+                const formattedDate = new Date(log.timestamp).toLocaleString('fr-FR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit'
+                });
+
+                return (
+                  <div
+                    key={log.id || index}
+                    className="p-3.5 rounded-2xl bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] space-y-2 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className={`p-1.5 rounded-xl text-xs ${
+                          isModule ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        }`}>
+                          {isModule ? <Layers className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-black text-white light:text-[#171513]">
+                            {log.targetName}
+                          </h4>
+                          <span className="text-[9.5px] font-mono text-gray-400">
+                            {log.targetType} • {log.targetId}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="text-[9.5px] font-mono text-gray-400 flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-[#D4AF37]" />
+                        {formattedDate}
+                      </span>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[11px] font-mono text-gray-300 light:text-[#4A453E] flex items-center justify-between gap-2">
+                      <div className="truncate">
+                        <strong className="text-[#D4AF37]">{log.action}</strong>
+                      </div>
+                      <span className="text-[9px] text-gray-400 shrink-0">
+                        Par : {log.founderEmail}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

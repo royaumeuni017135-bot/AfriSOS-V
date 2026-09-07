@@ -12,7 +12,6 @@ import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { BusinessAccount, Vehicle, BusinessMember, SectorType, VehicleType } from '../../types';
 import { PaywallModal } from '../PaywallModal';
-import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface ProDashboardViewProps {
@@ -99,7 +98,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
 
   if (!isEligible && showPaywall) {
     return (
-      <PageContainer restoreScrollKey="pro-paywall" safeAreaBottom={true}>
+      <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
         {onBack && (
           <div className="flex items-center gap-2 pb-2">
             <AndroidBackButton onClick={onBack} label="Quitter l'Espace Pro" />
@@ -131,12 +130,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
           featureName="l'Espace Pro & Flottes"
           onOpenPlans={onOpenPlans}
         />
-      </PageContainer>
+      </div>
     );
   }
 
   return (
-    <PageContainer restoreScrollKey="pro-dashboard" safeAreaBottom={true}>
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
       {onBack && (
         <div className="flex items-center gap-2 pb-2">
           <AndroidBackButton onClick={onBack} label="Quitter l'Espace Pro" />
@@ -548,6 +547,6 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
         </div>
       )}
 
-    </PageContainer>
+    </div>
   );
 };

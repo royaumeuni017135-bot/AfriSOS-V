@@ -390,7 +390,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] overflow-y-auto pb-24 safe-pb animate-in fade-in">
+    <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] overflow-y-auto pb-28 safe-pb animate-in fade-in">
       
       {/* 1. ANDROID-FIRST TOP BAR */}
       <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">

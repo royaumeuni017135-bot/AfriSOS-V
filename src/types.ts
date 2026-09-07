@@ -570,6 +570,82 @@ export interface Fleet {
   activeZone: string;
 }
 
+// ==========================================
+// SYSTÈME DE CRÉDIT PRÉPAYÉ AFRISOS (NOUVEAU MODÈLE SOUVERAIN)
+// ==========================================
+
+export type CreditCurrency = 'XOF';
+
+/**
+ * Types de mouvement autorisés dans le Grand Livre comptable (Crédit Prépayé AfriSOS).
+ * Strictement réservé aux services internes.
+ * AUCUN retrait utilisateur, cashout ou transfert P2P autorisé.
+ */
+export type CreditMovementType = 
+  | 'TOPUP' 
+  | 'SERVICE_PAYMENT' 
+  | 'SERVICE_HOLD' 
+  | 'HOLD_RELEASED' 
+  | 'REFUND';
+
+export type CreditLedgerStatus = 'PENDING' | 'VALIDATED' | 'REJECTED';
+
+/**
+ * Compte de crédit prépayé d'un utilisateur AfriSOS.
+ * Distinction stricte : CRÉDIT DISPONIBLE ≠ CRÉDIT RÉSERVÉ
+ * - availableCredits : Crédit immédiatement utilisable pour activer un service
+ * - heldCredits : Crédit temporairement réservé (séquestre / mission en cours)
+ */
+export interface AfriSOSCreditAccount {
+  userId: string;
+  availableCredits: number;
+  heldCredits: number;
+  currency: 'XOF';
+  lastRechargeAt?: string;
+  updatedAt: string;
+}
+
+/**
+ * Entrée immuable du Grand Livre de Crédits AfriSOS (Ledger).
+ * Toute variation de crédit doit être adossée à une entrée validée et auditée.
+ */
+export interface CreditLedgerEntry {
+  id: string;
+  userId: string;
+  type: CreditMovementType;
+  amount: number;
+  currency: 'XOF';
+  relatedEntityId?: string;
+  operatorReference?: string;
+  status: CreditLedgerStatus;
+  validatedBy?: string;
+  createdAt: string;
+}
+
+/**
+ * Demande de recharge de crédit prépayé AfriSOS (Mobile Money).
+ * Enregistrée dans Firestore sous /creditTopups/{topupId}.
+ */
+export interface CreditTopupRequest {
+  id: string;
+  userId: string;
+  userName?: string;
+  userPhone?: string;
+  amount: number;
+  currency: 'XOF';
+  method: PaymentMethodType;
+  operatorReference: string;
+  status: 'PENDING' | 'VALIDATED' | 'REJECTED';
+  createdAt: string;
+  validatedAt?: string;
+  validatedBy?: string;
+  rejectionReason?: string;
+}
+
+// ==========================================
+// ANCIENS TYPES WALLET (CONSERVÉS TEMPORAIREMENT POUR COMPATIBILITÉ INTERNE)
+// ==========================================
+
 export type WalletCurrency = 'XOF';
 export type PaymentMethodType = 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY' | 'CARD';
 export type TransactionType = 'DEPOSIT' | 'WITHDRAWAL' | 'PURCHASE' | 'REFUND' | 'ADJUSTMENT' | 'FAMILY_SUBSCRIPTION';
@@ -1034,5 +1110,56 @@ export interface FamilyCircle {
   transactionId?: string;
 }
 
+// ==========================================
+// CENTRE DE PUBLICATIONS CITOYENNES
+// ==========================================
 
+export type CitizenPublicationMediaType = 'PHOTO' | 'VIDEO' | 'TEXT';
 
+export type CitizenPublicationStatus = 'PUBLISHED' | 'PENDING' | 'HIDDEN' | 'REMOVED';
+
+export type CitizenPublicationVisibility = 'PUBLIC' | 'COMMUNITY' | 'PRIVATE';
+
+export interface CitizenPublicationLocation {
+  lat?: number;
+  lng?: number;
+  addressName?: string;
+  city?: string;
+  district?: string;
+}
+
+export interface CitizenPublication {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  authorLevel?: string;
+  caption: string;
+  mediaType: CitizenPublicationMediaType;
+  mediaUrl?: string; // Data URL or Blob URL or External CDN URL
+  mediaThumbnail?: string;
+  createdAt: string; // ISO string
+  location?: CitizenPublicationLocation;
+  status: CitizenPublicationStatus;
+  visibility: CitizenPublicationVisibility;
+  reportCount: number;
+  reportedBy?: string[]; // IDs des utilisateurs ayant signalé
+  likesCount?: number;
+  likedBy?: string[];
+  emergencyEventId?: string; // Association facultative à un incident de sécurité
+  emergencyTitle?: string;
+}
+
+export interface CreatePublicationInput {
+  authorId: string;
+  authorName: string;
+  authorAvatar?: string;
+  authorLevel?: string;
+  caption: string;
+  mediaType: CitizenPublicationMediaType;
+  mediaUrl?: string;
+  location?: CitizenPublicationLocation;
+  emergencyEventId?: string;
+  emergencyTitle?: string;
+  visibility?: CitizenPublicationVisibility;
+}

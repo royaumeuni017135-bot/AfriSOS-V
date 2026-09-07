@@ -7,7 +7,6 @@ import {
 } from 'lucide-react';
 import { CITY_PRESETS } from '../../data/mockData';
 import { Incident } from '../../types';
-import { getDepositRequests, getWithdrawalRequests } from '../../services/walletService';
 import { useAuth } from '../../context/AuthContext';
 import { LiveCommandCenter } from './LiveCommandCenter';
 import { QuickActions } from './QuickActions';
@@ -59,10 +58,6 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   // Real Counts for Quick Actions
   const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
-
-  const pendingDeposits = getDepositRequests().filter(d => d.status === 'PENDING').length;
-  const pendingWithdrawals = getWithdrawalRequests().filter(w => w.status === 'PENDING').length;
-  const pendingFinanceTotal = pendingDeposits + pendingWithdrawals;
   const activeSentinelsCount = sentinelsList.length || 5;
 
   return (
@@ -140,7 +135,6 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         criticalIncidentsCount={criticalIncidentsCount}
         pendingModerationCount={pendingModerationCount}
         activeSentinelsCount={activeSentinelsCount}
-        pendingFinanceTotal={pendingFinanceTotal}
         onNavigateTab={onNavigateTab}
       />
 

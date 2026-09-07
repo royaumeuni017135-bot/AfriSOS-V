@@ -1,15 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
-  Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, History, 
-  ShieldCheck, AlertCircle, Plus, Minus, Send, CheckCircle2, X, Clock, ExternalLink, LifeBuoy,
-  ShoppingCart, Crown, Sparkles, Check
+  Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, 
+  ShieldCheck, AlertCircle, Plus, Send, CheckCircle2, X, Clock, LifeBuoy,
+  ShoppingCart, Crown, Sparkles, Check, Lock, RefreshCw, FileText
 } from 'lucide-react';
 import { 
-  getOrCreateWallet, getWalletTransactions, createDepositRequest, 
-  getDepositRequests, createWithdrawalRequest, getWithdrawalRequests,
-  getCatalogItems, purchaseServiceWithWallet, isServiceActive
+  getCreditAccount,
+  getCreditLedger,
+  getCreditAccountFromFirestore,
+  getCreditHistoryFromFirestore,
+  createTopupRequestInFirestore,
+  getCatalogItems,
+  purchaseServiceWithWallet,
+  isServiceActive,
+  getDepositRequests,
+  getWalletTransactions
 } from '../../services/walletService';
-import { PaymentMethodType, WalletTransaction, DepositRequest, WithdrawalRequest, ServiceCatalogItem } from '../../types';
+import { 
+  PaymentMethodType, 
+  AfriSOSCreditAccount, 
+  CreditLedgerEntry, 
+  DepositRequest, 
+  ServiceCatalogItem,
+  WalletTransaction
+} from '../../types';
 import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
@@ -21,13 +35,20 @@ interface WalletViewProps {
   onBack?: () => void;
 }
 
-export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpenPlans, onOpenSupport, onBack }) => {
-  const [wallet, setWallet] = useState(getOrCreateWallet(userId));
-  const [transactions, setTransactions] = useState<WalletTransaction[]>(getWalletTransactions(userId));
-  const [depositRequests, setDepositRequests] = useState<DepositRequest[]>(getDepositRequests(userId));
-  const [withdrawalRequests, setWithdrawalRequests] = useState<WithdrawalRequest[]>(getWithdrawalRequests(userId));
+export const WalletView: React.FC<WalletViewProps> = ({ 
+  userId, 
+  userName, 
+  onOpenPlans, 
+  onOpenSupport, 
+  onBack 
+}) => {
+  const [creditAccount, setCreditAccount] = useState<AfriSOSCreditAccount>(() => getCreditAccount(userId));
+  const [ledgerEntries, setLedgerEntries] = useState<CreditLedgerEntry[]>(() => getCreditLedger(userId));
+  const [depositRequests, setDepositRequests] = useState<DepositRequest[]>(() => getDepositRequests(userId));
+  const [legacyTransactions, setLegacyTransactions] = useState<WalletTransaction[]>(() => getWalletTransactions(userId));
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'recharge' | 'withdraw' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'recharge' | 'catalog' | 'history'>('overview');
 
   // Checkout & Catalog states
   const [selectedItemForCheckout, setSelectedItemForCheckout] = useState<ServiceCatalogItem | null>(null);
@@ -46,75 +67,119 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
   const [rechargeMethod, setRechargeMethod] = useState<PaymentMethodType>('WAVE');
   const [rechargePhone, setRechargePhone] = useState('+225 ');
   const [rechargeReference, setRechargeReference] = useState('');
-  const [rechargeProof, setRechargeProof] = useState<string>('Capture_Paiement_Beta.png');
-  const [rechargeSuccessMsg, setRechargeSuccessMsg] = useState<string | null>(null);
+  const [isSubmittingTopup, setIsSubmittingTopup] = useState(false);
+  const [rechargeFeedback, setRechargeFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    topupId?: string;
+    ref?: string;
+  } | null>(null);
 
-  // Withdraw form state
-  const [withdrawAmount, setWithdrawAmount] = useState<string>('');
-  const [withdrawMethod, setWithdrawMethod] = useState<PaymentMethodType>('WAVE');
-  const [withdrawPhone, setWithdrawPhone] = useState('+225 ');
-  const [withdrawError, setWithdrawError] = useState<string | null>(null);
-  const [withdrawSuccessMsg, setWithdrawSuccessMsg] = useState<string | null>(null);
-
-  const refreshData = () => {
-    setWallet(getOrCreateWallet(userId));
-    setTransactions(getWalletTransactions(userId));
+  const refreshData = async () => {
+    setIsRefreshing(true);
+    // 1. Lecture synchrone immédiate (cache miroir)
+    const localAcc = getCreditAccount(userId);
+    setCreditAccount(localAcc);
+    setLedgerEntries(getCreditLedger(userId));
     setDepositRequests(getDepositRequests(userId));
-    setWithdrawalRequests(getWithdrawalRequests(userId));
+    setLegacyTransactions(getWalletTransactions(userId));
+
+    // 2. Synchronisation asynchrone avec Firestore (source de vérité)
+    try {
+      const [remoteAcc, remoteLedger] = await Promise.all([
+        getCreditAccountFromFirestore(userId),
+        getCreditHistoryFromFirestore(userId)
+      ]);
+      if (remoteAcc) {
+        setCreditAccount(remoteAcc);
+      }
+      if (remoteLedger && remoteLedger.length > 0) {
+        setLedgerEntries(remoteLedger);
+      }
+      setDepositRequests(getDepositRequests(userId));
+    } catch (e) {
+      console.warn('[AfriSOS Wallet] Synchronisation Firestore locale active:', e);
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
-  const handleRechargeSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    refreshData();
+  }, [userId]);
+
+  const handleRechargeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRechargeFeedback(null);
+
     const finalAmount = customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount;
-    if (!finalAmount || finalAmount <= 0) return;
-
-    createDepositRequest(
-      userId,
-      userName || 'Utilisateur AfriSOS',
-      finalAmount,
-      rechargeMethod,
-      rechargePhone,
-      rechargeReference || undefined,
-      rechargeProof
-    );
-
-    setRechargeSuccessMsg('Demande de recharge transmise au Founder Center. En attente de validation manuelle.');
-    refreshData();
-    setTimeout(() => {
-      setRechargeSuccessMsg(null);
-      setActiveTab('overview');
-    }, 4000);
-  };
-
-  const handleWithdrawSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amountNum = Number(withdrawAmount);
-    if (!amountNum || amountNum <= 0) {
-      setWithdrawError('Veuillez entrer un montant valide.');
+    if (!finalAmount || finalAmount <= 0) {
+      setRechargeFeedback({
+        type: 'error',
+        message: 'Veuillez sélectionner ou saisir un montant de recharge valide supérieur à 0 XOF.'
+      });
       return;
     }
 
-    const res = createWithdrawalRequest(userId, userName || 'Utilisateur AfriSOS', amountNum, withdrawMethod, withdrawPhone);
-    if (!res.success) {
-      setWithdrawError(res.error || 'Erreur lors de la demande.');
+    if (!rechargeReference.trim()) {
+      setRechargeFeedback({
+        type: 'error',
+        message: 'La référence de transaction SMS reçue de votre opérateur Mobile Money est obligatoire.'
+      });
       return;
     }
 
-    setWithdrawError(null);
-    setWithdrawSuccessMsg('Demande de retrait enregistrée. Traitement en cours par le Founder Center.');
-    refreshData();
-    setTimeout(() => {
-      setWithdrawSuccessMsg(null);
-      setActiveTab('overview');
-    }, 4000);
+    if (!rechargePhone.trim() || rechargePhone.trim().length < 8) {
+      setRechargeFeedback({
+        type: 'error',
+        message: 'Veuillez saisir un numéro de téléphone valide utilisé pour le paiement.'
+      });
+      return;
+    }
+
+    setIsSubmittingTopup(true);
+    try {
+      const res = await createTopupRequestInFirestore(
+        userId,
+        finalAmount,
+        rechargeMethod,
+        rechargePhone.trim(),
+        rechargeReference.trim(),
+        userName
+      );
+
+      if (res.success) {
+        setRechargeFeedback({
+          type: 'success',
+          message: 'Demande de recharge enregistrée avec succès. Votre crédit sera augmenté dès la validation souveraine par le système.',
+          topupId: res.topupId,
+          ref: rechargeReference.trim().toUpperCase()
+        });
+        setRechargeReference('');
+        setCustomRechargeAmount('');
+        await refreshData();
+      } else {
+        setRechargeFeedback({
+          type: 'error',
+          message: res.error || 'Impossible d’enregistrer la demande de recharge.'
+        });
+      }
+    } catch (err: any) {
+      setRechargeFeedback({
+        type: 'error',
+        message: err.message || 'Une erreur est survenue lors de l’envoi de votre demande.'
+      });
+    } finally {
+      setIsSubmittingTopup(false);
+    }
   };
 
   const handleConfirmPurchase = async () => {
     if (!selectedItemForCheckout) return;
     setCheckoutIsLoading(true);
 
-    // Simulate safe transaction timing (800ms) for visual state feedback
-    await new Promise(resolve => setTimeout(resolve, 800));
+    // Temporisation de sécurisation
+    await new Promise(resolve => setTimeout(resolve, 600));
 
     const res = purchaseServiceWithWallet(userId, selectedItemForCheckout.id, checkoutIdempotencyKey);
     setCheckoutIsLoading(false);
@@ -125,7 +190,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
         txId: res.txId,
         newBalance: res.newBalance
       });
-      refreshData();
+      await refreshData();
     } else {
       setCheckoutResult({
         status: 'failed',
@@ -134,16 +199,18 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
     }
   };
 
+  const pendingRecharges = depositRequests.filter(r => r.status === 'PENDING');
+
   return (
     <PageContainer restoreScrollKey="wallet" safeAreaBottom={true}>
       {onBack && (
         <div className="flex items-center gap-2 pb-3">
-          <AndroidBackButton onClick={onBack} label="Quitter le Wallet" />
+          <AndroidBackButton onClick={onBack} label="Quitter Mon Crédit" />
         </div>
       )}
       
-      {/* 1. Wallet Balance Hero Card */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#161208] via-[#0E0E0E] to-[#121008] light:from-[#FFFFFF] light:to-[#F7F4EC] border border-[#D4AF37]/45 light:border-[#E5E0D5] shadow-lg relative overflow-hidden space-y-4">
+      {/* 1. HERO CARD : MON CRÉDIT AFRISOS */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-[#161208] via-[#0E0E0E] to-[#121008] light:from-[#FFFFFF] light:to-[#F7F4EC] border border-[#D4AF37]/45 light:border-[#E5E0D5] shadow-lg relative overflow-hidden space-y-4">
         <div className="absolute top-0 right-0 w-36 h-36 bg-[#D4AF37]/8 rounded-full blur-3xl pointer-events-none" />
         
         <div className="flex items-center justify-between">
@@ -152,242 +219,357 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
               <WalletIcon className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block font-bold">Wallet AfriSOS</span>
-              <h2 className="text-xs font-serif font-black text-white light:text-[#171513]">Portefeuille Sécurisé</h2>
+              <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block font-bold">
+                AfriSOS Crédit Prépayé
+              </span>
+              <h2 className="text-xs sm:text-sm font-serif font-black text-white light:text-[#171513]">
+                Mon Crédit AfriSOS
+              </h2>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/25">
-            Actif • XOF
-          </span>
-        </div>
-
-        <div className="pt-1">
-          <span className="text-[11px] text-gray-400 light:text-[#6B6661] block font-medium">Solde disponible</span>
-          <div className="flex items-baseline gap-2">
-            <h1 className="text-3xl font-serif font-black text-[#D4AF37] light:text-[#A98720] tracking-tight">
-              {wallet.balance.toLocaleString()}
-            </h1>
-            <span className="text-sm font-black text-white light:text-[#171513]">FCFA</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={refreshData}
+              disabled={isRefreshing}
+              title="Actualiser le solde"
+              className="p-2 rounded-xl bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] transition-all min-h-[40px] min-w-[40px] flex items-center justify-center"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#D4AF37]' : ''}`} />
+            </button>
+            <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border border-emerald-500/25">
+              XOF • Prépayé
+            </span>
           </div>
         </div>
 
-        {/* Action Buttons */}
+        {/* Solde Réel : Crédit Disponible */}
+        <div className="p-4 rounded-2xl bg-black/40 light:bg-white border border-[#D4AF37]/35 light:border-[#E5E0D5] space-y-1">
+          <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-gray-400 light:text-[#6B6661] block">
+            Solde Utilisable • Crédit Disponible
+          </span>
+          <div className="flex items-baseline gap-2">
+            <h1 className="text-3xl sm:text-4xl font-serif font-black text-[#D4AF37] light:text-[#A98720] tracking-tight">
+              {creditAccount.availableCredits.toLocaleString('fr-FR')}
+            </h1>
+            <span className="text-sm font-black text-white light:text-[#171513] font-mono">XOF</span>
+          </div>
+          <p className="text-[11px] text-gray-400 light:text-gray-600">
+            Crédit prépayé immédiatement utilisable pour régler vos services AfriSOS
+          </p>
+        </div>
+
+        {/* Crédit Réservé (Missions & Séquestres) — Affiché séparément lorsqu'il existe */}
+        {creditAccount.heldCredits > 0 && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 light:bg-amber-50/70 border border-amber-500/35 space-y-1 animate-in fade-in duration-150">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-amber-300 light:text-amber-800 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Crédit Réservé (Séquestre Mission)</span>
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 light:text-amber-800 border border-amber-500/30">
+                Bloqué temporairement
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <h2 className="text-xl sm:text-2xl font-serif font-black text-amber-100 light:text-amber-900 tracking-tight">
+                {creditAccount.heldCredits.toLocaleString('fr-FR')}
+              </h2>
+              <span className="text-xs font-black text-amber-300/80 light:text-amber-700 font-mono">XOF</span>
+            </div>
+            <p className="text-[10px] text-amber-200/80 light:text-amber-700">
+              Montant garanti sur une intervention d'assistance ou mission citoyenne en cours.
+            </p>
+          </div>
+        )}
+
+        {/* Hero Action Buttons : Recharger & Boutique (Zero dead slot) */}
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <button
             onClick={() => setActiveTab('recharge')}
             className="py-3 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
           >
-            <Plus className="w-4 h-4" /> <span>Recharger</span>
+            <Plus className="w-4 h-4" /> <span>Recharger mon Crédit</span>
           </button>
           <button
-            onClick={() => setActiveTab('withdraw')}
+            onClick={() => setActiveTab('catalog')}
             className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-white light:text-[#171513] hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
           >
-            <ArrowUpRight className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> <span>Retirer</span>
+            <ShoppingCart className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> <span>Boutique Services</span>
           </button>
         </div>
       </div>
 
-      {/* Navigation Sub-tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-xs overflow-x-auto gap-1 scrollbar-none shadow-sm">
+      {/* 2. SUB-TABS NAVIGATION (4 ONGLETS CONFORMES : ZERO RETRAIT) */}
+      <div className="grid grid-cols-4 p-1 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-xs gap-1 shadow-sm">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'overview' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
+          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+            activeTab === 'overview' 
+              ? 'bg-[#D4AF37] text-black shadow-sm' 
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+          }`}
         >
-          Général
-        </button>
-        <button
-          onClick={() => setActiveTab('catalog')}
-          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'catalog' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
-        >
-          Boutique
+          Aperçu
         </button>
         <button
           onClick={() => setActiveTab('recharge')}
-          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'recharge' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
+          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+            activeTab === 'recharge' 
+              ? 'bg-[#D4AF37] text-black shadow-sm' 
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+          }`}
         >
           Recharger
         </button>
         <button
-          onClick={() => setActiveTab('withdraw')}
-          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'withdraw' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
+          onClick={() => setActiveTab('catalog')}
+          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+            activeTab === 'catalog' 
+              ? 'bg-[#D4AF37] text-black shadow-sm' 
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+          }`}
         >
-          Retirer
+          Boutique
         </button>
         <button
           onClick={() => setActiveTab('history')}
-          className={`flex-1 min-w-[70px] py-2.5 rounded-xl font-black text-xs transition-all min-h-[40px] ${activeTab === 'history' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'}`}
+          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+            activeTab === 'history' 
+              ? 'bg-[#D4AF37] text-black shadow-sm' 
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+          }`}
         >
           Historique
         </button>
       </div>
 
-      {/* TAB CONTENT: OVERVIEW */}
+      {/* 3. TAB CONTENT: OVERVIEW (APERÇU) */}
       {activeTab === 'overview' && (
         <div className="space-y-4">
-          {/* Pending Demands Banner */}
-          {(depositRequests.some(r => r.status === 'PENDING') || withdrawalRequests.some(r => r.status === 'PENDING')) && (
+          {/* Pending Recharges Banner */}
+          {pendingRecharges.length > 0 && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-2">
               <div className="flex items-center gap-2 font-bold text-xs">
-                <Clock className="w-4 h-4 animate-spin" />
-                <span>Demandes financières en cours de vérification</span>
+                <Clock className="w-4 h-4 animate-spin shrink-0 text-amber-400" />
+                <span>Recharge en cours de validation ({pendingRecharges.length})</span>
               </div>
-              <p className="text-[11px] text-amber-200/80">
-                Vos demandes de recharges ou retraits sont actuellement traitées manuellement par le Founder Center AfriSOS.
+              <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                Votre demande de recharge a bien été enregistrée. Le solde sera augmenté dès vérification de la transaction Mobile Money par le système souverain.
               </p>
+              <div className="space-y-1.5 pt-1">
+                {pendingRecharges.map(r => (
+                  <div key={r.requestId} className="p-2.5 rounded-xl bg-black/40 border border-amber-500/20 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-white block">{r.amount.toLocaleString('fr-FR')} XOF</span>
+                      <span className="text-[10px] text-gray-400">{r.method} • Réf: {r.reference || 'En attente'}</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      En attente
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Quick Actions & Support */}
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => setActiveTab('recharge')}
-              className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-left space-y-2 hover:border-[#D4AF37] transition-all group"
-            >
-              <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] w-fit">
-                <Plus className="w-4 h-4" />
+          {/* Clarification : Crédit d'utilité publique */}
+          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-xs space-y-2">
+            <div className="flex items-center gap-2 text-[#D4AF37]">
+              <Lock className="w-4 h-4 shrink-0" />
+              <h4 className="font-bold text-xs text-white light:text-gray-900 uppercase font-mono">
+                Règles de Souveraineté du Crédit
+              </h4>
+            </div>
+            <p className="text-[11px] text-gray-300 light:text-gray-600 leading-relaxed">
+              Ce crédit prépayé sert <strong>strictement et uniquement</strong> à payer les services internes d'AfriSOS (rapports d'analyse, alertes SMS d'urgence, missions de secours et abonnements).
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[10px] text-gray-400 light:text-gray-600 font-medium">
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Paiement direct des prestations</span>
               </div>
-              <div>
-                <h4 className="font-bold text-xs text-white light:text-gray-900 group-hover:text-[#D4AF37] transition-colors">Recharger le Wallet</h4>
-                <p className="text-[10px] text-gray-400">Wave, Orange, MTN, Moov</p>
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Séquestre automatique des missions</span>
               </div>
-            </button>
-
-            <button
-              onClick={onOpenSupport || (() => alert('Support AfriSOS: Contactez l\'équipe via l\'espace dédié.'))}
-              className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-left space-y-2 hover:border-[#D4AF37] transition-all group"
-            >
-              <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] w-fit">
-                <LifeBuoy className="w-4 h-4" />
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>Traçabilité immuable (Grand Livre)</span>
               </div>
-              <div>
-                <h4 className="font-bold text-xs text-white light:text-gray-900 group-hover:text-[#D4AF37] transition-colors">Support AfriSOS</h4>
-                <p className="text-[10px] text-gray-400">Assistance recharges</p>
+              <div className="flex items-center gap-1.5">
+                <X className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Aucun transfert P2P entre citoyens</span>
               </div>
-            </button>
+            </div>
           </div>
 
-          {/* Boutique Service Promo Card */}
-          <button
-            onClick={() => setActiveTab('catalog')}
-            className="w-full p-4 rounded-2xl bg-gradient-to-r from-[#1A150B] via-[#121212] to-[#1F190B] border border-[#D4AF37]/35 text-left flex items-center justify-between hover:border-[#D4AF37] transition-all group"
-          >
-            <div className="space-y-1 pr-2">
-              <span className="text-[8px] font-mono font-bold text-[#D4AF37] bg-[#D4AF37]/15 px-2 py-0.5 rounded-full uppercase tracking-wider">Services payants & Premium</span>
-              <h4 className="font-serif font-black text-xs text-white group-hover:text-[#D4AF37] transition-colors">Boutique AfriSOS</h4>
-              <p className="text-[10px] text-gray-400">Achetez des rapports d'analyses, alertes VIP et abonnements via votre solde.</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] group-hover:bg-[#D4AF37]/25 transition-all shrink-0">
-              <ShoppingCart className="w-4 h-4 animate-pulse" />
-            </div>
-          </button>
-
-          {/* Recent Activity Ledger */}
+          {/* Recent Activity from Ledger */}
           <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900">
-                Dernières Transactions
+              <span className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Derniers Mouvements</span>
               </span>
               <button 
                 onClick={() => setActiveTab('history')}
                 className="text-[11px] text-[#D4AF37] font-bold hover:underline"
               >
-                Voir tout ({transactions.length})
+                Voir tout ({ledgerEntries.length > 0 ? ledgerEntries.length : legacyTransactions.length})
               </button>
             </div>
 
             <div className="space-y-2">
-              {transactions.slice(0, 4).map((tx) => (
-                <div 
-                  key={tx.id}
-                  className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={`p-2 rounded-xl ${
-                      tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' :
-                      tx.type === 'WITHDRAWAL' ? 'bg-amber-500/20 text-amber-300' :
-                      'bg-purple-500/20 text-purple-300'
-                    }`}>
-                      {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+              {ledgerEntries.length > 0 ? (
+                ledgerEntries.slice(0, 4).map((entry) => {
+                  const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
+                  return (
+                    <div 
+                      key={entry.id}
+                      className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`p-2 rounded-xl ${
+                          entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
+                          entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
+                          entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
+                          'bg-amber-500/20 text-amber-300'
+                        }`}>
+                          {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-xs text-white light:text-gray-900">
+                            {entry.type === 'TOPUP' ? 'Recharge de Crédit' :
+                             entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation' :
+                             entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre' :
+                             entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve' :
+                             'Remboursement de Crédit'}
+                          </h4>
+                          <p className="text-[10px] text-gray-400">
+                            {new Date(entry.createdAt).toLocaleDateString('fr-FR')} • {entry.operatorReference || entry.relatedEntityId || 'Grand Livre'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className={`text-xs font-mono font-bold block ${
+                          isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
+                        }`}>
+                          {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
+                        </span>
+                        <span className="text-[9px] font-mono text-gray-400 uppercase">
+                          {entry.status}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
-                      <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleDateString()} • {tx.method}</p>
+                  );
+                })
+              ) : legacyTransactions.length > 0 ? (
+                legacyTransactions.slice(0, 4).map((tx) => (
+                  <div 
+                    key={tx.id}
+                    className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                        {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
+                        <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleDateString('fr-FR')} • {tx.method}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
+                        {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
+                      </span>
+                      <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
                     </div>
                   </div>
-
-                  <div className="text-right">
-                    <span className={`text-xs font-mono font-bold block ${
-                      tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-amber-400'
-                    }`}>
-                      {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString()} FCFA
-                    </span>
-                    <span className="text-[9px] font-mono text-gray-400">{tx.status}</span>
-                  </div>
-                </div>
-              ))}
-
-              {transactions.length === 0 && (
-                <p className="text-xs text-gray-400 text-center py-4">Aucune transaction enregistrée.</p>
+                ))
+              ) : (
+                <p className="text-xs text-gray-400 text-center py-4">Aucun mouvement comptable enregistré.</p>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB CONTENT: RECHARGE */}
+      {/* 4. TAB CONTENT: RECHARGE (RECHARGER MON CRÉDIT) */}
       {activeTab === 'recharge' && (
-        <form onSubmit={handleRechargeSubmit} className="p-4 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37]/50 shadow-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-            <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-              <Plus className="w-4 h-4" /> Recharger mon Wallet AfriSOS
-            </h3>
-            <span className="text-[10px] font-mono bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/30">
-              Bêta Manuelle
+        <form onSubmit={handleRechargeSubmit} className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37]/50 shadow-xl space-y-4">
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Plus className="w-4 h-4 text-[#D4AF37]" />
+              <h3 className="text-xs font-black uppercase text-[#D4AF37] font-mono tracking-wider">
+                Recharger mon Crédit AfriSOS
+              </h3>
+            </div>
+            <span className="text-[10px] font-mono bg-[#D4AF37]/20 text-[#D4AF37] px-2.5 py-0.5 rounded-full border border-[#D4AF37]/30">
+              Mobile Money
             </span>
           </div>
 
-          {rechargeSuccessMsg && (
-            <div className="p-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs">
-              {rechargeSuccessMsg}
+          {rechargeFeedback && (
+            <div className={`p-3.5 rounded-2xl text-xs space-y-1 ${
+              rechargeFeedback.type === 'success' 
+                ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' 
+                : 'bg-red-500/15 border border-red-500/40 text-red-300'
+            }`}>
+              <div className="flex items-center gap-2 font-bold">
+                {rechargeFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                )}
+                <span>{rechargeFeedback.message}</span>
+              </div>
+              {rechargeFeedback.ref && (
+                <p className="text-[10px] font-mono pl-6 text-gray-300">
+                  Réf enregistrée : <strong>{rechargeFeedback.ref}</strong> (Statut : En attente de validation)
+                </p>
+              )}
             </div>
           )}
 
-          <div className="space-y-3 text-xs">
-            {/* Amount Selection */}
+          <div className="space-y-4 text-xs">
+            {/* Step 1 : Montant */}
             <div>
-              <label className="block text-[10px] text-gray-400 mb-1.5 font-bold">1. Choisir ou saisir le montant (FCFA)</label>
+              <label className="block text-[10px] text-gray-400 mb-1.5 font-bold uppercase tracking-wider">
+                1. Choisir ou saisir le montant (XOF)
+              </label>
               <div className="grid grid-cols-4 gap-2 mb-2">
                 {[1000, 2000, 5000, 10000].map((amt) => (
                   <button
                     key={amt}
                     type="button"
                     onClick={() => { setRechargeAmount(amt); setCustomRechargeAmount(''); }}
-                    className={`py-2 rounded-xl font-mono font-bold text-xs transition-all ${
+                    className={`py-2.5 rounded-xl font-mono font-bold text-xs transition-all min-h-[44px] ${
                       rechargeAmount === amt && !customRechargeAmount 
                         ? 'bg-[#D4AF37] text-black shadow' 
                         : 'bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900'
                     }`}
                   >
-                    {amt.toLocaleString()}
+                    {amt.toLocaleString('fr-FR')}
                   </button>
                 ))}
               </div>
               <input
                 type="number"
-                placeholder="Autre montant (ex: 25000)"
+                placeholder="Autre montant libre (ex: 25000)"
                 value={customRechargeAmount}
                 onChange={(e) => setCustomRechargeAmount(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
+                className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
               />
             </div>
 
-            {/* Payment Method */}
+            {/* Step 2 : Moyen de paiement */}
             <div>
-              <label className="block text-[10px] text-gray-400 mb-1.5 font-bold">2. Moyen de paiement mobile</label>
+              <label className="block text-[10px] text-gray-400 mb-1.5 font-bold uppercase tracking-wider">
+                2. Opérateur Mobile Money
+              </label>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { id: 'WAVE', name: 'Wave Mobile' },
+                  { id: 'WAVE', name: 'Wave' },
                   { id: 'ORANGE_MONEY', name: 'Orange Money' },
                   { id: 'MTN_MOMO', name: 'MTN MoMo' },
                   { id: 'MOOV_MONEY', name: 'Moov Money' },
@@ -396,7 +578,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                     key={m.id}
                     type="button"
                     onClick={() => setRechargeMethod(m.id as PaymentMethodType)}
-                    className={`p-2.5 rounded-xl font-bold text-left transition-all flex items-center justify-between ${
+                    className={`p-3 rounded-xl font-bold text-left transition-all flex items-center justify-between min-h-[44px] ${
                       rechargeMethod === m.id 
                         ? 'bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37]' 
                         : 'bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700'
@@ -409,202 +591,86 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
               </div>
             </div>
 
-            {/* Phone Number */}
-            <div>
-              <label className="block text-[10px] text-gray-400 mb-1 font-bold">3. Numéro utilisé pour le dépôt</label>
-              <input
-                type="text"
-                required
-                value={rechargePhone}
-                onChange={(e) => setRechargePhone(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-              />
+            {/* Consignes de dépôt opérateur */}
+            <div className="p-3.5 rounded-2xl bg-[#18150E] light:bg-amber-50/60 border border-[#D4AF37]/30 text-amber-200/90 light:text-amber-900 text-[11px] leading-relaxed space-y-1">
+              <strong className="block font-bold text-[#D4AF37] light:text-[#A98720]">
+                Procédure de recharge officielle :
+              </strong>
+              <p>
+                1. Effectuez votre dépôt de <strong>{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> via <strong>{rechargeMethod}</strong>.
+              </p>
+              <p>
+                2. Renseignez ci-dessous votre numéro de téléphone et la <strong>référence de transaction SMS</strong> reçue de votre opérateur pour valider la déclaration.
+              </p>
             </div>
 
-            {/* Reference & Proof */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Step 3 : Numéro et Référence Opérateur */}
+            <div className="space-y-3">
               <div>
-                <label className="block text-[10px] text-gray-400 mb-1 font-bold">Référence (Optionnel)</label>
+                <label className="block text-[10px] text-gray-400 mb-1 font-bold uppercase tracking-wider">
+                  3. Numéro de téléphone émetteur
+                </label>
                 <input
                   type="text"
-                  placeholder="ID Transaction"
+                  required
+                  value={rechargePhone}
+                  onChange={(e) => setRechargePhone(e.target.value)}
+                  placeholder="+225 0700000000"
+                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] text-gray-400 mb-1 font-bold uppercase tracking-wider">
+                  4. Référence SMS de transaction opérateur (Obligatoire)
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: CI240907.1234.A01234 ou TID..."
                   value={rechargeReference}
                   onChange={(e) => setRechargeReference(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
                 />
+                <span className="text-[10px] text-gray-500 mt-1 block">
+                  Permet de certifier l'unicité de la recharge et d'éviter tout double crédit.
+                </span>
               </div>
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1 font-bold">Preuve (Capture)</label>
-                <input
-                  type="text"
-                  value={rechargeProof}
-                  onChange={(e) => setRechargeProof(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-            </div>
-
-            {/* Beta Notice */}
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed">
-              ⚠️ <strong>Note Bêta :</strong> Pendant la bêta, votre recharge est vérifiée manuellement par l'équipe AfriSOS avant d'être créditée sur votre Wallet.
             </div>
           </div>
 
           <button
             type="submit"
-            className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2"
+            disabled={isSubmittingTopup}
+            className="w-full py-3.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50"
           >
-            <Send className="w-4 h-4" /> Envoyer la demande de recharge
-          </button>
-        </form>
-      )}
-
-      {/* TAB CONTENT: WITHDRAW */}
-      {activeTab === 'withdraw' && (
-        <form onSubmit={handleWithdrawSubmit} className="p-4 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37]/50 shadow-xl space-y-4">
-          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-            <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-              <ArrowUpRight className="w-4 h-4" /> Retirer des fonds du Wallet
-            </h3>
-            <span className="text-[10px] font-mono text-gray-400">
-              Solde: {wallet.balance.toLocaleString()} FCFA
-            </span>
-          </div>
-
-          {withdrawSuccessMsg && (
-            <div className="p-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs">
-              {withdrawSuccessMsg}
-            </div>
-          )}
-
-          {withdrawError && (
-            <div className="p-3 rounded-2xl bg-red-500/20 border border-red-500/40 text-red-300 text-xs">
-              {withdrawError}
-            </div>
-          )}
-
-          <div className="space-y-3 text-xs">
-            <div>
-              <label className="block text-[10px] text-gray-400 mb-1 font-bold">Montant à retirer (FCFA)</label>
-              <input
-                type="number"
-                required
-                placeholder="Ex: 5000"
-                value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] text-gray-400 mb-1.5 font-bold">Moyen de réception</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: 'WAVE', name: 'Wave Mobile' },
-                  { id: 'ORANGE_MONEY', name: 'Orange Money' },
-                  { id: 'MTN_MOMO', name: 'MTN MoMo' },
-                  { id: 'MOOV_MONEY', name: 'Moov Money' },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setWithdrawMethod(m.id as PaymentMethodType)}
-                    className={`p-2.5 rounded-xl font-bold text-left transition-all flex items-center justify-between ${
-                      withdrawMethod === m.id 
-                        ? 'bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37]' 
-                        : 'bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700'
-                    }`}
-                  >
-                    <span>{m.name}</span>
-                    {withdrawMethod === m.id && <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[10px] text-gray-400 mb-1 font-bold">Numéro de téléphone mobile</label>
-              <input
-                type="text"
-                required
-                value={withdrawPhone}
-                onChange={(e) => setWithdrawPhone(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2"
-          >
-            <Send className="w-4 h-4" /> Confirmer la demande de retrait
-          </button>
-        </form>
-      )}
-
-      {/* TAB CONTENT: HISTORY */}
-      {activeTab === 'history' && (
-        <div className="p-4 rounded-3xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
-          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900">
-              Historique Financier Complet ({transactions.length})
-            </h3>
-            <span className="text-[10px] font-mono text-[#D4AF37]">Ledger Sécurisé</span>
-          </div>
-
-          <div className="space-y-2">
-            {transactions.map((tx) => (
-              <div 
-                key={tx.id}
-                className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className={`p-2 rounded-xl ${
-                    tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' :
-                    tx.type === 'WITHDRAWAL' ? 'bg-amber-500/20 text-amber-300' :
-                    'bg-purple-500/20 text-purple-300'
-                  }`}>
-                    {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
-                    <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleString()} • {tx.method} • Réf: {tx.reference || 'N/A'}</p>
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <span className={`text-xs font-mono font-bold block ${
-                    tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-amber-400'
-                  }`}>
-                    {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString()} FCFA
-                  </span>
-                  <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
-                </div>
-              </div>
-            ))}
-
-            {transactions.length === 0 && (
-              <p className="text-xs text-gray-400 text-center py-6">Aucune transaction dans l'historique.</p>
+            {isSubmittingTopup ? (
+              <>
+                <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                <span>Enregistrement dans Firestore...</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-4 h-4" /> 
+                <span>Transmettre la demande de recharge</span>
+              </>
             )}
-          </div>
-        </div>
+          </button>
+        </form>
       )}
 
-      {/* TAB CONTENT: CATALOG / SERVICES SHOP */}
+      {/* 5. TAB CONTENT: CATALOG (BOUTIQUE SERVICES) */}
       {activeTab === 'catalog' && (
         <div className="space-y-4 animate-in fade-in duration-200">
-          {/* Checkout / Order Screen Overlay */}
           {selectedItemForCheckout ? (
-            <div className="p-4 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37] shadow-2xl space-y-4">
-              {/* Header */}
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37] shadow-2xl space-y-4">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
                 <div className="flex items-center gap-2">
                   <ShoppingCart className="w-4 h-4 text-[#D4AF37]" />
                   <h3 className="text-xs font-black uppercase text-[#D4AF37] font-mono tracking-wider">
-                    {checkoutResult.status === 'idle' ? "Confirmer l'achat" : 
-                     checkoutResult.status === 'success' ? "Paiement réussi" : 
-                     checkoutResult.status === 'failed' ? "Échec du paiement" : "Achat annulé"}
+                    {checkoutResult.status === 'idle' ? "Confirmer le règlement par crédit" : 
+                     checkoutResult.status === 'success' ? "Prestation activée" : 
+                     checkoutResult.status === 'failed' ? "Échec du débit" : "Règlement annulé"}
                   </h3>
                 </div>
                 {checkoutResult.status !== 'success' && checkoutResult.status !== 'failed' && (
@@ -613,14 +679,14 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                       setSelectedItemForCheckout(null);
                       setCheckoutResult({ status: 'idle' });
                     }}
-                    className="p-1 rounded-full bg-gray-800 light:bg-gray-200 text-gray-400 hover:text-white light:hover:text-black"
+                    className="p-1 rounded-full bg-gray-800 light:bg-gray-200 text-gray-400 hover:text-white light:hover:text-black min-h-[36px] min-w-[36px] flex items-center justify-center"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
-              {/* 1. CONFIRMATION SCREEN */}
+              {/* Confirmation Screen */}
               {checkoutResult.status === 'idle' && (
                 <div className="space-y-4">
                   <div className="p-3.5 rounded-2xl bg-black/50 light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-1">
@@ -632,58 +698,56 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                   {/* Calculations Table */}
                   <div className="p-4 rounded-2xl bg-[#16140E] light:bg-[#FFFDF9] border border-[#D4AF37]/30 space-y-2.5">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-gray-400">Prix du service :</span>
-                      <strong className="text-white light:text-gray-900 font-mono text-xs">{selectedItemForCheckout.price.toLocaleString()} FCFA</strong>
+                      <span className="text-gray-400">Prix de la prestation :</span>
+                      <strong className="text-white light:text-gray-900 font-mono text-xs">{selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF</strong>
                     </div>
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-gray-400">Votre solde actuel :</span>
-                      <strong className="text-white light:text-gray-900 font-mono text-xs">{wallet.balance.toLocaleString()} FCFA</strong>
+                      <span className="text-gray-400">Votre Crédit Disponible :</span>
+                      <strong className="text-white light:text-gray-900 font-mono text-xs">{creditAccount.availableCredits.toLocaleString('fr-FR')} XOF</strong>
                     </div>
 
                     <div className="border-t border-gray-800/80 light:border-gray-200 my-1 pt-2 flex justify-between items-center text-xs">
-                      <span className="font-bold text-gray-300">Solde après achat :</span>
-                      <strong className={`font-mono text-sm font-black ${wallet.balance >= selectedItemForCheckout.price ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {(wallet.balance - selectedItemForCheckout.price).toLocaleString()} FCFA
+                      <span className="font-bold text-gray-300">Crédit après règlement :</span>
+                      <strong className={`font-mono text-sm font-black ${creditAccount.availableCredits >= selectedItemForCheckout.price ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {(creditAccount.availableCredits - selectedItemForCheckout.price).toLocaleString('fr-FR')} XOF
                       </strong>
                     </div>
                   </div>
 
-                  {/* Execution Logic */}
-                  {wallet.balance >= selectedItemForCheckout.price ? (
+                  {creditAccount.availableCredits >= selectedItemForCheckout.price ? (
                     <div className="space-y-2 pt-2">
                       <button
                         onClick={handleConfirmPurchase}
                         disabled={checkoutIsLoading}
-                        className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all disabled:opacity-50 disabled:scale-100 active:scale-98"
+                        className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all disabled:opacity-50 min-h-[44px]"
                       >
                         {checkoutIsLoading ? (
                           <>
                             <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-                            <span>Sécurisation de l'achat...</span>
+                            <span>Enregistrement dans le Grand Livre...</span>
                           </>
                         ) : (
                           <>
                             <ShieldCheck className="w-4 h-4" />
-                            <span>Confirmer l'achat ({selectedItemForCheckout.price.toLocaleString()} FCFA)</span>
+                            <span>Payer via Crédit AfriSOS ({selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF)</span>
                           </>
                         )}
                       </button>
                       <button
                         onClick={() => setCheckoutResult({ status: 'cancelled' })}
                         disabled={checkoutIsLoading}
-                        className="w-full py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 transition-colors"
+                        className="w-full py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 transition-colors min-h-[40px]"
                       >
                         Annuler
                       </button>
                     </div>
                   ) : (
-                    /* INSOLVENT STATE (Step 9) */
                     <div className="space-y-3 pt-1">
                       <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/30 flex items-start gap-2.5 text-red-300 text-xs">
                         <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
                         <div>
-                          <strong className="block font-bold">Solde insuffisant</strong>
-                          Il vous manque <span className="font-mono font-bold text-red-400">{(selectedItemForCheckout.price - wallet.balance).toLocaleString()} FCFA</span> pour finaliser cet achat.
+                          <strong className="block font-bold">Crédit disponible insuffisant</strong>
+                          Il vous manque <span className="font-mono font-bold text-red-400">{(selectedItemForCheckout.price - creditAccount.availableCredits).toLocaleString('fr-FR')} XOF</span> pour activer cette prestation.
                         </div>
                       </div>
 
@@ -695,10 +759,10 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                             setSelectedItemForCheckout(null);
                             setCheckoutResult({ status: 'idle' });
                           }}
-                          className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs text-center flex items-center justify-center gap-1.5 shadow"
+                          className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs text-center flex items-center justify-center gap-1.5 shadow min-h-[44px]"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>Recharger mon Wallet</span>
+                          <span>Recharger mon Crédit</span>
                         </button>
                         <button
                           type="button"
@@ -706,7 +770,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                             setSelectedItemForCheckout(null);
                             setCheckoutResult({ status: 'idle' });
                           }}
-                          className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs text-center hover:bg-gray-700"
+                          className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs text-center hover:bg-gray-700 min-h-[44px]"
                         >
                           Retour
                         </button>
@@ -716,7 +780,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                 </div>
               )}
 
-              {/* 2. SUCCESS SCREEN */}
+              {/* Success Screen */}
               {checkoutResult.status === 'success' && (
                 <div className="space-y-4 py-2 text-center animate-in zoom-in-95 duration-200">
                   <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto mb-2">
@@ -724,9 +788,9 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-emerald-400">Paiement effectué</h4>
+                    <h4 className="text-base font-black text-emerald-400">Prestation Réglée avec Succès</h4>
                     <p className="text-xs text-gray-300 light:text-gray-600">
-                      Votre service a été activé avec succès dans le grand registre AfriSOS.
+                      Le débit a été certifié dans le Grand Livre souverain AfriSOS.
                     </p>
                   </div>
 
@@ -736,16 +800,16 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                       <span className="text-white font-bold">{selectedItemForCheckout.name}</span>
                     </div>
                     <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
-                      <span className="text-gray-400">Montant :</span>
-                      <span className="text-[#D4AF37] font-bold">{selectedItemForCheckout.price.toLocaleString()} FCFA</span>
+                      <span className="text-gray-400">Montant décrémenté :</span>
+                      <span className="text-[#D4AF37] font-bold">{selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF</span>
                     </div>
                     <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
-                      <span className="text-gray-400">Référence :</span>
+                      <span className="text-gray-400">Référence Ledger :</span>
                       <span className="text-gray-300 font-semibold">{checkoutResult.txId}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-400">Nouveau Solde :</span>
-                      <span className="text-emerald-400 font-bold">{checkoutResult.newBalance?.toLocaleString()} FCFA</span>
+                      <span className="text-gray-400">Nouveau Crédit Disponible :</span>
+                      <span className="text-emerald-400 font-bold">{checkoutResult.newBalance?.toLocaleString('fr-FR')} XOF</span>
                     </div>
                   </div>
 
@@ -754,14 +818,14 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                       setSelectedItemForCheckout(null);
                       setCheckoutResult({ status: 'idle' });
                     }}
-                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700 transition-colors"
+                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700 transition-colors min-h-[44px]"
                   >
                     Fermer & Retour à la boutique
                   </button>
                 </div>
               )}
 
-              {/* 3. FAILED SCREEN */}
+              {/* Failed Screen */}
               {checkoutResult.status === 'failed' && (
                 <div className="space-y-4 py-2 text-center animate-in zoom-in-95 duration-200">
                   <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-400 border border-red-500/40 flex items-center justify-center mx-auto mb-2">
@@ -769,20 +833,19 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-red-400">Le paiement n'a pas pu être effectué</h4>
+                    <h4 className="text-base font-black text-red-400">Échec du règlement</h4>
                     <p className="text-xs text-red-300 leading-relaxed">
-                      {checkoutResult.error || "Une erreur inconnue est survenue durant l'authentification financière."}
+                      {checkoutResult.error || "Impossible d'imputer le débit sur votre compte de crédit."}
                     </p>
                   </div>
 
                   <div className="flex gap-2 pt-2">
                     <button
                       onClick={() => {
-                        // Generate new idempotency key on retry to allow retry attempt
                         setCheckoutIdempotencyKey(`idemp_${Date.now()}_${Math.floor(Math.random() * 100000)}`);
                         setCheckoutResult({ status: 'idle' });
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs"
+                      className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs min-h-[44px]"
                     >
                       Réessayer
                     </button>
@@ -791,7 +854,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                         setSelectedItemForCheckout(null);
                         setCheckoutResult({ status: 'idle' });
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700"
+                      className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 min-h-[44px]"
                     >
                       Boutique
                     </button>
@@ -799,7 +862,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                 </div>
               )}
 
-              {/* 4. CANCELLED SCREEN */}
+              {/* Cancelled Screen */}
               {checkoutResult.status === 'cancelled' && (
                 <div className="space-y-4 py-4 text-center animate-in zoom-in-95 duration-200">
                   <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center mx-auto mb-2">
@@ -807,9 +870,9 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-amber-300">Achat annulé</h4>
+                    <h4 className="text-base font-black text-amber-300">Règlement annulé</h4>
                     <p className="text-xs text-gray-400">
-                      Vous avez annulé la procédure d'achat. Votre Wallet n'a pas été débité.
+                      Vous avez annulé la procédure. Aucun crédit n'a été prélevé de votre compte.
                     </p>
                   </div>
 
@@ -818,25 +881,26 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                       setSelectedItemForCheckout(null);
                       setCheckoutResult({ status: 'idle' });
                     }}
-                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700"
+                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700 min-h-[44px]"
                   >
-                    Retour à la boutique
+                    Retour aux prestations
                   </button>
                 </div>
               )}
             </div>
           ) : (
-            /* CATALOG LIST VIEW */
             <div className="space-y-4">
               <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1A160A] to-[#121212] border border-[#D4AF37]/30 text-xs flex justify-between items-center">
                 <div className="space-y-0.5">
-                  <h4 className="font-serif font-black text-xs uppercase text-[#D4AF37] tracking-wider">Suite Services AfriSOS</h4>
-                  <p className="text-[10px] text-gray-400">Tarifs officiels unifiés en Francs CFA (XOF)</p>
+                  <h4 className="font-serif font-black text-xs uppercase text-[#D4AF37] tracking-wider">
+                    Catalogue Officiel des Services
+                  </h4>
+                  <p className="text-[10px] text-gray-400">Règlement direct via votre Crédit AfriSOS</p>
                 </div>
                 <ShoppingCart className="w-5 h-5 text-[#D4AF37]/60" />
               </div>
 
-              {/* Catalog Items Listing */}
+              {/* Listing of Catalog Items */}
               <div className="space-y-3">
                 {getCatalogItems().map((item) => {
                   const isActive = isServiceActive(userId, item.id);
@@ -851,7 +915,6 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                           : 'bg-[#121212] light:bg-white border-gray-800 light:border-gray-200 hover:border-[#D4AF37]/40'
                       }`}
                     >
-                      {/* Badge category */}
                       <span className="absolute top-0 right-0 bg-gray-800 light:bg-gray-200 text-gray-400 light:text-gray-600 text-[8px] font-mono font-black uppercase px-2.5 py-0.5 rounded-bl-xl tracking-wider">
                         {item.category}
                       </span>
@@ -868,28 +931,27 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                         <div className="flex flex-col">
                           <span className="text-[9px] uppercase tracking-wider text-gray-500">Tarif Unique</span>
                           <span className="text-xs font-mono font-black text-[#D4AF37]">
-                            {item.price.toLocaleString()} FCFA
+                            {item.price.toLocaleString('fr-FR')} XOF
                           </span>
                         </div>
 
                         {isActive ? (
-                          <div className="py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[10px] flex items-center gap-1 font-mono uppercase">
+                          <div className="py-1.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold text-[10px] flex items-center gap-1 font-mono uppercase min-h-[36px]">
                             <Check className="w-3.5 h-3.5" />
-                            <span>Activé / Inclus</span>
+                            <span>Actif / Inclus</span>
                           </div>
                         ) : (
                           <button
                             onClick={() => {
-                              // Initialize checkout session
                               const key = `idemp_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
                               setSelectedItemForCheckout(item);
                               setCheckoutIdempotencyKey(key);
                               setCheckoutResult({ status: 'idle' });
                             }}
-                            className="py-1.5 px-3.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-[10px] hover:bg-[#E6C75A] active:scale-95 transition-all shadow-md flex items-center gap-1"
+                            className="py-2 px-3.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-[10px] hover:bg-[#E6C75A] active:scale-95 transition-all shadow-md flex items-center gap-1 min-h-[44px]"
                           >
                             <ShoppingCart className="w-3.5 h-3.5" />
-                            <span>Acheter via Wallet</span>
+                            <span>Payer via Crédit</span>
                           </button>
                         )}
                       </div>
@@ -898,21 +960,120 @@ export const WalletView: React.FC<WalletViewProps> = ({ userId, userName, onOpen
                 })}
               </div>
 
-              {/* Subscriptions Portal Redirect */}
+              {/* Subscriptions Portal Link */}
               <div className="p-3.5 rounded-2xl bg-[#1A1A1A] border border-gray-800 text-center space-y-2">
                 <p className="text-[10px] text-gray-400">
-                  Vous cherchez à comparer tous les plans d'abonnements ?
+                  Consulter la matrice comparative complète des forfaits citoyens et professionnels.
                 </p>
                 <button
                   onClick={onOpenPlans}
-                  className="py-1.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-[10px] transition-colors inline-flex items-center gap-1.5"
+                  className="py-2 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-[10px] transition-colors inline-flex items-center gap-1.5 min-h-[40px]"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Portail Comparatif des Tarifs</span>
+                  <span>Portail Comparatif des Forfaits</span>
                 </button>
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* 6. TAB CONTENT: HISTORY (GRAND LIVRE DU CRÉDIT) */}
+      {activeTab === 'history' && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
+            <div>
+              <h3 className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900">
+                Grand Livre Comptable
+              </h3>
+              <p className="text-[10px] text-gray-400">Historique officiel des mouvements de crédit prépayé</p>
+            </div>
+            <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/15 px-2 py-0.5 rounded-full border border-[#D4AF37]/30">
+              {ledgerEntries.length > 0 ? `${ledgerEntries.length} écritures` : `${legacyTransactions.length} entrées`}
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {ledgerEntries.length > 0 ? (
+              ledgerEntries.map((entry) => {
+                const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
+                return (
+                  <div 
+                    key={entry.id}
+                    className="p-3.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className={`p-2 rounded-xl ${
+                        entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
+                        entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
+                        entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
+                        'bg-amber-500/20 text-amber-300'
+                      }`}>
+                        {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-xs text-white light:text-gray-900">
+                          {entry.type === 'TOPUP' ? 'Recharge de Crédit Prépayé' :
+                           entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation Interne' :
+                           entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre Mission' :
+                           entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve Séquestre' :
+                           'Remboursement de Crédit'}
+                        </h4>
+                        <p className="text-[10px] text-gray-400">
+                          {new Date(entry.createdAt).toLocaleString('fr-FR')} • Réf: {entry.operatorReference || entry.relatedEntityId || entry.id}
+                        </p>
+                        {entry.validatedBy && (
+                          <p className="text-[9px] text-gray-500">
+                            Validé par : {entry.validatedBy}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <span className={`text-xs font-mono font-bold block ${
+                        isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
+                      }`}>
+                        {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
+                      </span>
+                      <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                        entry.status === 'VALIDATED' ? 'bg-emerald-500/10 text-emerald-400' :
+                        entry.status === 'REJECTED' ? 'bg-red-500/10 text-red-400' :
+                        'bg-amber-500/10 text-amber-300'
+                      }`}>
+                        {entry.status === 'VALIDATED' ? 'Validée' : entry.status === 'REJECTED' ? 'Rejetée' : 'En attente'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            ) : legacyTransactions.length > 0 ? (
+              legacyTransactions.map((tx) => (
+                <div 
+                  key={tx.id}
+                  className="p-3.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                      {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
+                      <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleString('fr-FR')} • {tx.method} • Réf: {tx.reference || 'N/A'}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
+                      {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
+                    </span>
+                    <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-gray-400 text-center py-6">Aucune écriture comptable dans le Grand Livre.</p>
+            )}
+          </div>
         </div>
       )}
 

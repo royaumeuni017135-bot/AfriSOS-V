@@ -5,7 +5,6 @@ import {
   Search, 
   MessageSquare, 
   User, 
-  Wallet, 
   ShieldCheck, 
   AlertTriangle, 
   ChevronDown, 
@@ -65,26 +64,6 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         {
           question: 'Comment modifier mes informations personnelles ?',
           answer: 'Allez dans le menu latéral > Paramètres > MON COMPTE > cliquez sur "Éditer". Vous pouvez mettre à jour votre nom public et votre présentation.'
-        }
-      ]
-    },
-    {
-      id: 'wallet',
-      title: 'Wallet & Mobile Money',
-      icon: <Wallet className="w-4 h-4 text-[#D4AF37]" />,
-      description: 'Solde, recharges, Wave, Orange, MTN & transactions',
-      items: [
-        {
-          question: 'Comment recharger mon Wallet AfriSOS ?',
-          answer: 'Dans le menu latéral ou l\'accueil, cliquez sur "Wallet", choisissez le montant à créditer et sélectionnez votre moyen de paiement Mobile Money (Wave, Orange, MTN, Moov) ou Carte bancaire.'
-        },
-        {
-          question: 'Les transactions sont-elles sécurisées ?',
-          answer: 'Oui, toutes les transactions sont traitées par des partenaires de paiement certifiés SSL avec vérification directe par OTP Mobile Money.'
-        },
-        {
-          question: 'Où consulter mon historique de recharges ?',
-          answer: 'Dans la page Wallet, vous disposez d\'un historique complet détaillant chaque transaction horodatée.'
         }
       ]
     },
@@ -180,7 +159,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-24 space-y-5 animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-5 animate-in fade-in duration-200">
       
       {/* 1. Top Bar */}
       <div className="flex items-center justify-between pb-3.5 border-b border-gray-800/80 light:border-[#E5E0D5]">
