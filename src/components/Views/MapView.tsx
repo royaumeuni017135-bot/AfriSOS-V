@@ -39,6 +39,9 @@ import { ProtectedTripRepository } from '../../repositories/ProtectedTripReposit
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/locations';
+import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
+import { useHeaderSync } from '../../hooks/useHeaderSync';
+import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 
 
 interface MapViewProps {
@@ -93,6 +96,31 @@ export const MapView: React.FC<MapViewProps> = ({
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+
+  // Synchronisation dynamique partagée de la position GPS et de la hiérarchie
+  let syncData;
+  try {
+    syncData = useHeaderSyncContext();
+  } catch {
+    syncData = useHeaderSync();
+  }
+
+  const {
+    detectedCommune,
+    detectedMetropole,
+    locationStatus
+  } = syncData;
+
+  // Résolution certifiée de la hiérarchie territoriale (GPS ou Ville sélectionnée)
+  const resolvedHierarchy = React.useMemo(() => {
+    const targetName = detectedCommune || selectedCity.name;
+    return TerritoryRegistryRepository.getHierarchyChain(targetName);
+  }, [detectedCommune, selectedCity.name]);
+
+  const displayedCommune = resolvedHierarchy.targetNode?.displayName || detectedCommune || selectedCity.name;
+  const displayedMetro = detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : selectedCity.name);
+  const displayedDept = resolvedHierarchy.department?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? `District Autonome d'${displayedMetro}` : 'Département non défini');
+  const displayedRegion = resolvedHierarchy.region?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? 'District Autonome (Hors Région)' : 'Région non définie');
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
@@ -801,6 +829,42 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
             </div>
           )}
+
+          {/* Conteneur Territorial Restitué sur la Carte */}
+          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 border border-gray-800/90 text-white text-[11px] shadow-2xl backdrop-blur-md space-y-1">
+            <div className="flex items-center justify-between border-b border-gray-800/80 pb-1 font-bold text-[10.5px] text-[#D4AF37] font-mono">
+              <div className="flex items-center gap-1 min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span className="truncate">📍 Position & Hiérarchie</span>
+              </div>
+              <span className="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
+                11I CERTIFIÉ
+              </span>
+            </div>
+
+            <div className="space-y-0.5 font-mono text-[10px] text-gray-300">
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 shrink-0">Commune :</span>
+                <span className="font-bold text-white truncate">{displayedCommune}</span>
+              </div>
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 shrink-0">Métropole :</span>
+                <span className="font-bold text-white truncate">{displayedMetro}</span>
+              </div>
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 shrink-0">Département :</span>
+                <span className="font-bold text-amber-300 truncate">{displayedDept}</span>
+              </div>
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 shrink-0">Région :</span>
+                <span className="font-bold text-emerald-300 truncate">{displayedRegion}</span>
+              </div>
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 shrink-0">Pays :</span>
+                <span className="font-bold text-white truncate">République de Côte d'Ivoire 🇨🇮</span>
+              </div>
+            </div>
+          </div>
 
           {/* Leaflet Map Canvas */}
           <div ref={mapContainerRef} className="w-full h-full bg-[#000000] z-0 pt-16" />

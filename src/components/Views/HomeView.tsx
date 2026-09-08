@@ -50,8 +50,7 @@ import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
   filterAlertsForCity, 
-  filterPublicationsForCity, 
-  IVORIAN_COMMUNES_AND_CITIES 
+  filterPublicationsForCity 
 } from '../../data/locations';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
@@ -129,9 +128,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>('ALL');
-
-  // Sélecteur de zone interactif
-  const [isZonePickerOpen, setIsZonePickerOpen] = useState(false);
 
   // Formulaire de Publication Rapide (Strictement PHOTO ou VIDÉO)
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
@@ -553,82 +549,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       />
 
       {/* -------------------------------------------------- */}
-      {/* 1. SÉLECTEUR DE ZONE COMPACT ET IMMÉDIAT           */}
-      {/* -------------------------------------------------- */}
-      <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="text-xl shrink-0">{selectedCity.flag}</span>
-          <div className="min-w-0">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] block">
-              TERRITOIRE ACTIF • {selectedCity.country}
-            </span>
-            <div className="flex items-center gap-1.5 truncate">
-              <h2 className="text-sm font-black text-white light:text-[#171513] truncate">
-                {selectedCity.name}
-              </h2>
-              {selectedCity.districts && selectedCity.districts.length > 0 && (
-                <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] shrink-0 font-bold">
-                  ({selectedCity.districts.length} secteurs)
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {onCityChange && (
-          <button
-            onClick={() => setIsZonePickerOpen(prev => !prev)}
-            className="px-3 py-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
-          >
-            <span>Changer</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isZonePickerOpen ? 'rotate-180' : ''}`} />
-          </button>
-        )}
-      </div>
-
-      {/* SÉLECTEUR DÉPLIABLE DE ZONE */}
-      {isZonePickerOpen && onCityChange && (
-        <div className="p-4 rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 shadow-xl space-y-3 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
-            <span className="text-xs font-black uppercase tracking-wider text-white light:text-[#171513]">
-              Sélectionnez votre Métropole / Commune
-            </span>
-            <button
-              onClick={() => setIsZonePickerOpen(false)}
-              className="p-1 rounded-lg text-gray-400 hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
-            {IVORIAN_COMMUNES_AND_CITIES.map((city) => {
-              const isSelected = city.id === selectedCity.id || city.name === selectedCity.name;
-              return (
-                <button
-                  key={city.id}
-                  onClick={() => {
-                    onCityChange(city);
-                    setIsZonePickerOpen(false);
-                    showToast(`Zone définie : ${city.name}`);
-                  }}
-                  className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all flex items-center justify-between ${
-                    isSelected
-                      ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]'
-                      : 'bg-black/30 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-[#D4AF37]/50'
-                  }`}
-                >
-                  <span className="truncate">{city.flag} {city.name}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* -------------------------------------------------- */}
-      {/* 2. CARTE COMPACTE DE SITUATION ACTUELLE            */}
+      {/* 1. CARTE COMPACTE DE SITUATION ACTUELLE            */}
       {/* -------------------------------------------------- */}
       <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3">
         {/* Entête & Statut de Risque */}
@@ -723,7 +644,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* -------------------------------------------------- */}
-      {/* 3. ACTION DE PUBLICATION CITOYENNE (PHOTO / VIDÉO) */}
+      {/* 2. ACTION DE PUBLICATION CITOYENNE (PHOTO / VIDÉO) */}
       {/* -------------------------------------------------- */}
       {isModuleCitizenVisible('publications') && (
         <div className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-sm space-y-2.5">
@@ -771,7 +692,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 4. FILTRES DU FIL (ANDROID-FIRST COMPACT)          */}
+      {/* 3. FILTRES DU FIL (ANDROID-FIRST COMPACT)          */}
       {/* -------------------------------------------------- */}
       <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
         <button
@@ -840,7 +761,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* -------------------------------------------------- */}
-      {/* 5. FIL DE VIGILANCE EN TEMPS RÉEL                  */}
+      {/* 4. FIL DE VIGILANCE EN TEMPS RÉEL                  */}
       {/* -------------------------------------------------- */}
       <div className="space-y-3 pt-1">
         {/* Titre du flux */}
