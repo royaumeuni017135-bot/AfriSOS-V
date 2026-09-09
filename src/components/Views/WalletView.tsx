@@ -373,7 +373,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           )}
 
           {/* Clarification : Crédit d'utilité publique */}
-          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-xs space-y-2">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-xs space-y-2">
             <div className="flex items-center gap-2 text-[#D4AF37]">
               <Lock className="w-4 h-4 shrink-0" />
               <h4 className="font-bold text-xs text-white light:text-gray-900 uppercase font-mono">
@@ -404,7 +404,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
 
           {/* Recent Activity from Ledger */}
-          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -496,7 +496,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
       {/* 4. TAB CONTENT: RECHARGE (RECHARGER MON CRÉDIT) */}
       {activeTab === 'recharge' && (
-        <form onSubmit={handleRechargeSubmit} className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37]/50 shadow-xl space-y-4">
+        <form onSubmit={handleRechargeSubmit} className="p-4 sm:p-5 rounded-3xl bg-[#0A0A0A] light:bg-white border border-[#D4AF37]/50 shadow-xl space-y-4">
           <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
             <div className="flex items-center gap-2">
               <Plus className="w-4 h-4 text-[#D4AF37]" />
@@ -663,7 +663,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       {activeTab === 'catalog' && (
         <div className="space-y-4 animate-in fade-in duration-200">
           {selectedItemForCheckout ? (
-            <div className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-[#D4AF37] shadow-2xl space-y-4">
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#0A0A0A] light:bg-white border border-[#D4AF37] shadow-2xl space-y-4">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
                 <div className="flex items-center gap-2">
                   <ShoppingCart className="w-4 h-4 text-[#D4AF37]" />
@@ -890,7 +890,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1A160A] to-[#121212] border border-[#D4AF37]/30 text-xs flex justify-between items-center">
+              <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1A160A] to-[#0E0E0E] border border-[#D4AF37]/30 text-xs flex justify-between items-center">
                 <div className="space-y-0.5">
                   <h4 className="font-serif font-black text-xs uppercase text-[#D4AF37] tracking-wider">
                     Catalogue Officiel des Services
@@ -912,7 +912,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       className={`p-4 rounded-2xl border transition-all space-y-3 relative overflow-hidden ${
                         isActive 
                           ? 'bg-[#101F18] border-emerald-500/40 shadow-inner' 
-                          : 'bg-[#121212] light:bg-white border-gray-800 light:border-gray-200 hover:border-[#D4AF37]/40'
+                          : 'bg-[#0A0A0A] light:bg-white border-gray-800 light:border-gray-200 hover:border-[#D4AF37]/40'
                       }`}
                     >
                       <span className="absolute top-0 right-0 bg-gray-800 light:bg-gray-200 text-gray-400 light:text-gray-600 text-[8px] font-mono font-black uppercase px-2.5 py-0.5 rounded-bl-xl tracking-wider">
@@ -980,7 +980,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
       {/* 6. TAB CONTENT: HISTORY (GRAND LIVRE DU CRÉDIT) */}
       {activeTab === 'history' && (
-        <div className="p-4 sm:p-5 rounded-3xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+        <div className="p-4 sm:p-5 rounded-3xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
           <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
             <div>
               <h3 className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900">

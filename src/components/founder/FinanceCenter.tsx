@@ -79,7 +79,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       
       {/* Header metrics summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-mono">Recharges en attente</span>
             <Clock className="w-4 h-4 text-amber-400 animate-spin" />
@@ -87,7 +87,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           <span className="text-xl font-serif font-black text-amber-400">{pendingDepositsCount}</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-mono">Retraits en attente</span>
             <AlertTriangle className="w-4 h-4 text-amber-400" />
@@ -95,7 +95,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           <span className="text-xl font-serif font-black text-amber-400">{pendingWithdrawalsCount}</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-mono">Total Recharges Validées</span>
             <ArrowDownRight className="w-4 h-4 text-emerald-400" />
@@ -103,7 +103,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           <span className="text-lg font-serif font-black text-emerald-400">{completedDepositsSum.toLocaleString()} F</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
           <div className="flex items-center justify-between text-gray-400">
             <span className="text-[10px] uppercase font-mono">Volume Ledger</span>
             <DollarSign className="w-4 h-4 text-[#D4AF37]" />
@@ -113,7 +113,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#121212] border border-gray-800 text-xs">
+      <div className="flex p-1 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs">
         <button
           onClick={() => setActiveSubTab('deposits')}
           className={`flex-1 py-2 rounded-xl font-bold transition-all ${activeSubTab === 'deposits' ? 'bg-[#D4AF37] text-black shadow' : 'text-gray-400 hover:text-white'}`}
@@ -152,7 +152,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             {deposits.map((dep) => (
               <div 
                 key={dep.requestId}
-                className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3"
+                className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                   <div className="flex items-center gap-2">
@@ -221,7 +221,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             {withdrawals.map((wth) => (
               <div 
                 key={wth.requestId}
-                className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3"
+                className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                   <div className="flex items-center gap-2">
@@ -286,7 +286,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             {transactions.map((tx) => (
               <div 
                 key={tx.id}
-                className="p-3 rounded-xl bg-[#121212] border border-gray-800 flex items-center justify-between text-xs"
+                className="p-3 rounded-xl bg-[#0A0A0A] border border-gray-800 flex items-center justify-between text-xs"
               >
                 <div className="flex items-center gap-2.5">
                   <div className={`p-2 rounded-xl ${
@@ -318,7 +318,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* SUB-TAB: METRICS */}
       {activeSubTab === 'metrics' && (
-        <div className="p-5 rounded-3xl bg-[#121212] border border-[#D4AF37]/50 space-y-4">
+        <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-[#D4AF37]/50 space-y-4">
           <h3 className="text-xs font-serif font-black uppercase text-[#D4AF37]">Indicateurs Financiers AfriSOS</h3>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-xl bg-black/40 border border-gray-800">
@@ -344,7 +344,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {/* Rejection Modal */}
       {rejectingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-sm bg-[#121212] text-white border border-red-500/50 rounded-3xl p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#0A0A0A] text-white border border-red-500/50 rounded-3xl p-5 space-y-4 shadow-2xl">
             <h3 className="text-xs font-black uppercase text-red-400">Motif du Refus</h3>
             <textarea
               required

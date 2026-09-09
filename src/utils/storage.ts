@@ -67,6 +67,50 @@ export function saveTheme(theme: ThemeMode): void {
   }
 }
 
+export type TextSize = 'compact' | 'standard' | 'grand';
+
+export function getStoredTextSize(): TextSize {
+  try {
+    const raw = localStorage.getItem('afrisos_text_size');
+    if (raw === 'compact' || raw === 'standard' || raw === 'grand') {
+      return raw as TextSize;
+    }
+    return 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+export function saveTextSize(size: TextSize): void {
+  try {
+    localStorage.setItem('afrisos_text_size', size);
+  } catch (e) {
+    console.error('Failed to save text size', e);
+  }
+}
+
+export type FontFamily = 'inter' | 'roboto' | 'jakarta' | 'system';
+
+export function getStoredFontFamily(): FontFamily {
+  try {
+    const raw = localStorage.getItem('afrisos_font_family');
+    if (raw === 'inter' || raw === 'roboto' || raw === 'jakarta' || raw === 'system') {
+      return raw as FontFamily;
+    }
+    return 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function saveFontFamily(font: FontFamily): void {
+  try {
+    localStorage.setItem('afrisos_font_family', font);
+  } catch (e) {
+    console.error('Failed to save font family', e);
+  }
+}
+
 export interface AddIncidentResult {
   newIncident: Incident;
   pointsEarned: number;

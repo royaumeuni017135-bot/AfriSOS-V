@@ -311,7 +311,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                   return (
                     <div 
                       key={key}
-                      className="rounded-2xl bg-[#121212] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] overflow-hidden transition-all"
+                      className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] overflow-hidden transition-all"
                     >
                       <button
                         onClick={() => toggleItem(key)}

@@ -16,7 +16,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
     <>
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
         <div 
-          className="w-full max-w-lg bg-[#121212] text-white border border-[#D4AF37]/30 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8"
+          className="w-full max-w-lg bg-[#0A0A0A] text-white border border-[#D4AF37]/30 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Top bar */}
@@ -40,7 +40,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
           <div className="space-y-3 mb-4">
             
             {/* 1. AfriSOS Chauffeur Premium */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#121212] border border-[#D4AF37]/50 relative">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] border border-[#D4AF37]/50 relative">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-bold text-[#D4AF37] flex items-center gap-1.5">
                   <Car className="w-4 h-4 text-[#D4AF37]" /> Chauffeur Premium

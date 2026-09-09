@@ -444,6 +444,14 @@ export const OFFICIAL_COMMUNE_DEPARTMENT_RELATIONS_LIST: OfficialCommuneDepartme
     comment: "Sous-préfecture et commune du Département de Béoumi"
   },
   {
+    communeName: "Bouaké",
+    departmentName: "Bouaké",
+    source: "DGAT / RGPH 2021",
+    sourceUrl: "https://dgat.interieur.gouv.ci/creation-de-circonscriptions-administratives/",
+    sourceDate: "2024-01-15",
+    comment: "Sous-préfecture et commune du Département de Bouaké"
+  },
+  {
     communeName: "Brobo",
     departmentName: "Bouaké",
     source: "DGAT / RGPH 2021",

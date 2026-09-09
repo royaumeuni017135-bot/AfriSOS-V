@@ -122,18 +122,18 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 border-b border-gray-800/80 light:border-[#E5E0D5] px-2 py-1.5 transition-colors">
-      <div className="flex flex-col w-full max-w-lg mx-auto gap-1">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 border-b border-gray-800/80 light:border-[#E5E0D5] px-3.5 sm:px-6 py-2 transition-colors">
+      <div className="flex flex-col w-full max-w-4xl mx-auto gap-2">
         
         {/* LIGNE 1 : AFRISOS + SLOGAN ------- ACTIONS (Zone, PWA, Settings, Profil) */}
-        <div className="flex items-center justify-between w-full gap-1.5 h-8">
+        <div className="flex items-center justify-between w-full gap-2 min-h-[38px]">
           
           {/* Gauche : Drawer, Logo, App Name, Slogan */}
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {onOpenDrawer && (
               <button
                 onClick={onOpenDrawer}
-                className="p-1.5 rounded-lg bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[32px] min-h-[32px]"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
                 title="Ouvrir le menu principal"
                 aria-label="Menu"
               >
@@ -141,69 +141,72 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            <button 
-              onClick={onOpenDrawer} 
-              className="flex items-center gap-1 min-w-0 text-left hover:opacity-90 active:scale-[0.99]"
-              title="AfriSOS"
-            >
-              <AfriSOSLogo 
-                variant="symbol" 
-                theme={theme === 'light' ? 'light' : 'dark'} 
-                size="sm" 
-                animated={false} 
-              />
+            <div className="flex flex-col min-w-0">
+              <button 
+                onClick={onOpenDrawer} 
+                className="flex items-center gap-1.5 min-w-0 text-left hover:opacity-90 active:scale-[0.99]"
+                title="AfriSOS"
+              >
+                <AfriSOSLogo 
+                  variant="symbol" 
+                  theme={theme === 'light' ? 'light' : 'dark'} 
+                  size="sm" 
+                  animated={false} 
+                />
 
-              <span className="font-black text-sm sm:text-base tracking-wider font-serif shrink-0">
-                <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
-              </span>
+                <span className="font-black text-base sm:text-lg tracking-wider font-serif shrink-0">
+                  <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
+                </span>
+              </button>
 
-              <span className="hidden xs:inline text-[9px] font-medium text-gray-400 light:text-[#6B6661] truncate ml-1">
-                · Le SOS à portée de main
+              <span className="text-[10px] sm:text-[10.5px] font-medium text-gray-400 light:text-[#6B6661] truncate -mt-0.5">
+                Le SOS à portée de main
               </span>
-            </button>
+            </div>
           </div>
 
           {/* Droite : Zone Button, PWA, Settings, Profil Avatar */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setShowCityMenu(true)}
-              className="text-[9.5px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] hover:underline px-1.5 py-0.5 rounded bg-[#D4AF37]/10 border border-[#D4AF37]/25 flex items-center gap-0.5 active:scale-95"
+              className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] hover:underline px-2 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/25 flex items-center gap-1 active:scale-95 shadow-2xs"
               title="Sélectionner une zone d'opération manuelle"
             >
               <span>Zone</span>
-              <ChevronDown className="w-2.5 h-2.5" />
+              <ChevronDown className="w-3 h-3" />
             </button>
 
             {deferredPrompt && onInstallPwa && (
               <button
                 onClick={onInstallPwa}
-                className="p-1 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all text-[9px] font-bold border border-gray-700 light:border-[#E5E0D5]"
+                className="p-1.5 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all text-[10px] font-bold border border-gray-700 light:border-[#E5E0D5] flex items-center gap-1 px-2"
                 title="PWA"
               >
                 <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">PWA</span>
               </button>
             )}
 
             {showSettings && onOpenSettings && (
               <button
                 onClick={onOpenSettings}
-                className="p-1.5 rounded-lg bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[32px] min-h-[32px]"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
                 title="Paramètres"
                 aria-label="Paramètres"
               >
-                <Settings className="w-3.5 h-3.5" />
+                <Settings className="w-4 h-4" />
               </button>
             )}
 
             {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button
                 onClick={onOpenProfile}
-                className="p-0.5 rounded-full bg-[#101010] light:bg-[#FFFFFF] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all shrink-0 relative group min-w-[30px] min-h-[30px] flex items-center justify-center"
+                className="p-0.5 rounded-full bg-[#101010] light:bg-[#FFFFFF] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all shrink-0 relative group min-w-[34px] min-h-[34px] flex items-center justify-center shadow-2xs"
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >
                 {user?.avatar && !avatarError ? (
-                  <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center">
                     <img
                       src={user.avatar}
                       alt={user.name || 'Profil'}
@@ -213,11 +216,11 @@ export const Header: React.FC<HeaderProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="w-6 h-6 rounded-full bg-[#1A1A1A] light:bg-[#EFECE3] text-[#D4AF37] font-bold text-[9px] flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-full bg-[#1A1A1A] light:bg-[#EFECE3] text-[#D4AF37] font-bold text-[10px] flex items-center justify-center">
                     {user?.name ? (
                       user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
                     ) : (
-                      <User className="w-3.5 h-3.5 text-gray-300 light:text-[#171513]" />
+                      <User className="w-4 h-4 text-gray-300 light:text-[#171513]" />
                     )}
                   </div>
                 )}
@@ -230,37 +233,37 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* LIGNE 2 : INFORMATIONS SYNCHRONES COMPACTES (Localisation | Météo | Heure | Alertes) */}
-        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-xl bg-[#0E0E0E]/90 light:bg-[#FFFFFF] border border-gray-800/60 light:border-[#E5E0D5] text-[10px] font-mono leading-none">
+        <div className="flex items-center justify-between gap-2.5 sm:gap-5 px-3 py-1.5 rounded-xl bg-[#0E0E0E]/90 light:bg-[#FFFFFF] border border-gray-800/60 light:border-[#E5E0D5] text-[10.5px] sm:text-xs font-mono leading-none shadow-2xs">
           
           {/* 1. Localisation GPS réelle */}
-          <div className="flex items-center gap-1 min-w-0 font-bold text-white light:text-[#171513] truncate">
-            <MapPin className={`w-3 h-3 shrink-0 ${
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 font-bold text-white light:text-[#171513] truncate">
+            <MapPin className={`w-3.5 h-3.5 shrink-0 ${
               locationStatus === 'AVAILABLE' ? 'text-[#D4AF37]' :
               locationStatus === 'LOCATING' ? 'text-blue-400 animate-pulse' : 'text-gray-400'
             }`} />
-            <span className="truncate tracking-tight">
+            <span className="truncate tracking-tight font-sans text-[11px] sm:text-xs">
               {locationText}
             </span>
           </div>
 
           {/* 2. Météo réelle compacte */}
-          <div className="flex items-center gap-1 text-gray-300 light:text-[#171513] shrink-0 font-medium">
-            <span>{weatherData ? `${weatherData.icon} ${weatherData.temp}°` : (weatherStatus === 'LOADING' ? '🌤️ ...' : '🌤️ --')}</span>
+          <div className="flex items-center gap-1 text-gray-200 light:text-[#171513] shrink-0 font-medium">
+            <span>{weatherData ? `${weatherData.icon} ${weatherData.temp}°C` : (weatherStatus === 'LOADING' ? '🌤️ ...' : '🌤️ --')}</span>
           </div>
 
           {/* 3. Heure locale */}
-          <div className="flex items-center gap-0.5 text-amber-300 light:text-[#A98720] shrink-0 font-bold">
-            <Clock className="w-3 h-3 text-amber-400" />
+          <div className="flex items-center gap-1 text-amber-300 light:text-[#A98720] shrink-0 font-bold">
+            <Clock className="w-3.5 h-3.5 text-amber-400" />
             <span>{localTimeStr}</span>
           </div>
 
           {/* 4. Alertes compactes */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span className={`w-2 h-2 rounded-full ${
               criticalAlertsCount > 0 ? 'bg-red-500 animate-ping' :
               activeAlertsCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'
             }`} />
-            <span className="text-[9.5px] font-bold text-gray-300 light:text-[#171513]">
+            <span className="text-[10px] sm:text-[11px] font-bold text-gray-200 light:text-[#171513]">
               {criticalAlertsCount > 0 ? `${criticalAlertsCount} crit.` : `${activeAlertsCount} al.`}
             </span>
           </div>
@@ -352,7 +355,7 @@ export const Header: React.FC<HeaderProps> = ({
                       key={country.code} 
                       className={`rounded-2xl border transition-all overflow-hidden ${
                         isCountryActive 
-                          ? 'bg-[#121212] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]' 
+                          ? 'bg-[#0A0A0A] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]' 
                           : 'bg-white/[0.02] light:bg-black/[0.02] border-gray-800/40 light:border-gray-200/60 opacity-75'
                       }`}
                     >

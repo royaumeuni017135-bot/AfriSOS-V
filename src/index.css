@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Roboto:wght@300;400;500;700;900&display=swap');
 
 @variant light (&:where(.light, .light *));
 @variant dark (&:where(.dark, .dark *));
@@ -17,7 +18,6 @@
   --afrisos-gold-light: #E6C65A;
   --afrisos-gold-bright: #F3D982;
   --afrisos-gold-dark: #A98720;
-  --afrisos-gold-champagne: #C6A15B;
   --afrisos-gold-soft: rgba(212, 175, 55, 0.12);
   --afrisos-gold-glow: rgba(212, 175, 55, 0.25);
   
@@ -76,7 +76,6 @@
   --afrisos-gold-light: #E6C65A;
   --afrisos-gold-bright: #F3D982;
   --afrisos-gold-dark: #A98720;
-  --afrisos-gold-champagne: #C6A15B;
   --afrisos-gold-soft: rgba(212, 175, 55, 0.12);
   --afrisos-gold-glow: rgba(212, 175, 55, 0.22);
 
@@ -101,8 +100,8 @@
 .light {
   --afrisos-black: #EAE5D9;
   --afrisos-bg: #FBF9F4;
-  --afrisos-surface: #FFFFFF;
-  --afrisos-surface-secondary: #F7F4EC;
+  --afrisos-surface: #F7F4EC;
+  --afrisos-surface-secondary: #FBF9F4;
   --afrisos-surface-elevated: #EFECE3;
   --afrisos-surface-card: #FFFFFF;
 
@@ -110,7 +109,6 @@
   --afrisos-gold-light: #E6C65A;
   --afrisos-gold-bright: #F3D982;
   --afrisos-gold-dark: #A98720;
-  --afrisos-gold-champagne: #C6A15B;
   --afrisos-gold-soft: rgba(212, 175, 55, 0.14);
   --afrisos-gold-glow: rgba(212, 175, 55, 0.18);
 
@@ -160,24 +158,21 @@
 .light .bg-\[\#0E0E10\],
 .light .bg-\[\#0F0F12\],
 .light .bg-\[\#101010\],
-.light .bg-\[\#121212\],
 .light .bg-\[\#121215\],
 .light .bg-\[\#151515\],
 .light .bg-\[\#18181C\],
 .light .bg-\[\#1A1A1A\],
 .light .bg-gray-950,
 .light .bg-gray-900 {
-  background-color: #FFFFFF !important;
+  background-color: #F7F4EC !important;
   color: #171513 !important;
   border-color: #E5E0D5 !important;
 }
 
 /* Gradients in Light mode */
-.light [class*="from-\[\#121212\]"],
-.light [class*="from-\[\#080808\]"],
 .light [class*="from-\[\#050505\]"],
 .light [class*="from-\[\#0A0A0A\]"] {
-  background: linear-gradient(135deg, #FFFFFF 0%, #FAF7F0 100%) !important;
+  background: linear-gradient(135deg, #F7F4EC 0%, #FBF9F4 100%) !important;
   color: #171513 !important;
 }
 
@@ -201,7 +196,7 @@
 
 .light .text-gray-400,
 .light .text-gray-500 {
-  color: #6B6661 !important;
+  color: #57524D !important;
 }
 
 /* Gold elements in Light Mode */
@@ -220,7 +215,6 @@
 /* Ensure Gold Buttons in Light and Dark Mode have crisp dark text */
 button[class*="bg-\[\#D4AF37\]"],
 button[class*="bg-gradient-to-r from-\[\#D4AF37\]"],
-button[class*="bg-gradient-to-r from-\[\#C6A15B\]"],
 .btn-gold {
   color: #050505 !important;
   font-weight: 800 !important;
@@ -300,3 +294,29 @@ body {
 .luxury-glow-red {
   box-shadow: 0 0 16px rgba(239, 68, 68, 0.25);
 }
+
+/* Global Font Family Utilities */
+html.font-family-inter, html.font-family-inter * {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+html.font-family-roboto, html.font-family-roboto * {
+  font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
+}
+html.font-family-jakarta, html.font-family-jakarta * {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+}
+html.font-family-system, html.font-family-system * {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Global Text Size Scaling (rem-based scaling on HTML level) */
+html.text-size-compact {
+  font-size: 14px !important;
+}
+html.text-size-standard {
+  font-size: 16px !important;
+}
+html.text-size-grand {
+  font-size: 18px !important;
+}
+

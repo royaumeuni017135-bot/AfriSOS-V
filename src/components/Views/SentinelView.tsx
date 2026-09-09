@@ -278,7 +278,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       )}
 
       {/* 1. Header Banner Card — Android First */}
-      <div className="p-4.5 rounded-3xl bg-gradient-to-br from-[#1A1509] via-[#0E0E0E] to-[#121212] border border-[#D4AF37]/50 shadow-xl space-y-3 relative overflow-hidden">
+      <div className="p-4.5 rounded-3xl bg-gradient-to-br from-[#1A1509] via-[#0E0E0E] to-[#0E0E0E] border border-[#D4AF37]/50 shadow-xl space-y-3 relative overflow-hidden">
         
         {/* Background Shield Accent */}
         <ShieldCheck className="absolute -right-6 -bottom-6 w-36 h-36 text-[#D4AF37]/5 pointer-events-none" />

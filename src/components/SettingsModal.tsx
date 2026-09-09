@@ -18,7 +18,9 @@ import {
   Smartphone,
   CheckCircle2,
   Sliders,
-  Terminal
+  Terminal,
+  Lock,
+  Shield
 } from 'lucide-react';
 
 import { ThemeMode } from '../utils/storage';
@@ -28,6 +30,10 @@ interface SettingsModalProps {
   onClose: () => void;
   theme: ThemeMode;
   onSelectTheme: (mode: ThemeMode) => void;
+  textSize: 'compact' | 'standard' | 'grand';
+  onSelectTextSize: (size: 'compact' | 'standard' | 'grand') => void;
+  fontFamily: 'inter' | 'roboto' | 'jakarta' | 'system';
+  onSelectFontFamily: (font: 'inter' | 'roboto' | 'jakarta' | 'system') => void;
   onOpenFounderDashboard?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
@@ -38,6 +44,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   theme,
   onSelectTheme,
+  textSize,
+  onSelectTextSize,
+  fontFamily,
+  onSelectFontFamily,
   onOpenFounderDashboard,
   deferredPrompt,
   onInstallPwa
@@ -45,11 +55,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [copiedDomain, setCopiedDomain] = useState<string | null>(null);
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [hapticFeedback, setHapticFeedback] = useState(true);
+  const [assistanceNotifs, setAssistanceNotifs] = useState(true);
+  const [emergencyAlerts, setEmergencyAlerts] = useState(true);
   const [cacheCleared, setCacheCleared] = useState(false);
 
   if (!isOpen) return null;
 
-  const currentDevUrl = window.location.origin;
   const currentHostname = window.location.hostname;
 
   const handleCopyDomain = (domain: string) => {
@@ -69,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
       <div 
         className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
@@ -83,17 +94,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-black font-serif tracking-wide text-white light:text-[#171513]">
-                Paramètres & Configuration
+                Paramètres AfriSOS
               </h2>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                AfriSOS v1.0 • Préférences & Connexions
+              <p className="text-xs text-gray-400 light:text-[#57524D]">
+                Configuration, sécurité & personnalisation
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-gray-800/80 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] hover:text-white light:hover:text-black transition-colors"
+            className="p-2 rounded-full bg-gray-800/80 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] hover:text-white light:hover:text-black transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -102,72 +113,167 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
 
-          {/* 1. Apparence & Thème */}
-          <div className="p-3.5 rounded-2xl bg-[#101010] light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+          {/* 1. APPARENCE ET TEXTE */}
+          <div className="p-4 rounded-2xl bg-[#0E0E0E] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-800/60 light:border-[#E5E0D5]/60 pb-2">
+              <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
                 <Sliders className="w-4 h-4" />
-                <span>APPARENCE</span>
-              </span>
-              <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-mono">
-                {theme === 'dark' ? '● Noir Premium' : theme === 'light' ? '○ Ivoire Premium' : '⚙️ Système'}
+                <span>Apparence & Design</span>
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                onClick={() => onSelectTheme('dark')}
-                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
-                  theme === 'dark' 
-                    ? 'bg-[#151515] border-[#D4AF37] text-white shadow-md font-bold' 
-                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
-                }`}
-              >
-                <div className="flex items-center gap-1">
-                  <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span className="text-[11px] font-bold">Noir Premium</span>
-                </div>
-                {theme === 'dark' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
-              </button>
+            {/* Thèmes */}
+            <div className="space-y-3">
+              <label className="text-xs font-black text-white light:text-[#171513] block">Thème de l'application</label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  onClick={() => onSelectTheme('dark')}
+                  disabled={theme === 'system'}
+                  className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[90px] ${
+                    theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+                      ? 'bg-[#151515] border-[#D4AF37] text-white shadow-sm'
+                      : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-[#D4AF37]/50'
+                  } ${theme === 'system' ? 'opacity-65' : ''}`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-xs font-black">Noir Premium</span>
+                    <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  </div>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                    Thème officiel AfriSOS sombre, noir et accents or.
+                  </p>
+                </button>
 
-              <button
-                onClick={() => onSelectTheme('light')}
-                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
-                  theme === 'light' 
-                    ? 'bg-white border-[#D4AF37] text-[#171513] shadow-md font-bold' 
-                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
-                }`}
-              >
-                <div className="flex items-center gap-1">
-                  <Sun className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span className="text-[11px] font-bold">Ivoire Premium</span>
-                </div>
-                {theme === 'light' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
-              </button>
+                <button
+                  onClick={() => onSelectTheme('light')}
+                  disabled={theme === 'system'}
+                  className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[90px] ${
+                    theme === 'light' || (theme === 'system' && window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches)
+                      ? 'bg-white border-[#D4AF37] text-[#171513] shadow-sm'
+                      : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-[#D4AF37]/50'
+                  } ${theme === 'system' ? 'opacity-65' : ''}`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-xs font-black">Ivoire Premium</span>
+                    <Sun className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  </div>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                    Thème officiel AfriSOS clair, blanc cassé et accents or.
+                  </p>
+                </button>
+              </div>
 
-              <button
-                onClick={() => onSelectTheme('system')}
-                className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all text-center ${
-                  theme === 'system' 
-                    ? 'bg-[#151515] light:bg-[#FFFFFF] border-[#D4AF37] text-white light:text-[#171513] shadow-md font-bold' 
-                    : 'bg-black/20 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
-                }`}
-              >
-                <div className="flex items-center gap-1">
-                  <Settings className="w-3.5 h-3.5 text-gray-400" />
-                  <span className="text-[11px] font-bold">Système</span>
+              {/* Automatic System Sync Option */}
+              <div className="flex items-center justify-between p-3 rounded-xl bg-black/30 light:bg-[#F7F4EC] border border-gray-800/60 light:border-[#E5E0D5]/60 mt-1">
+                <div className="space-y-0.5 max-w-[75%]">
+                  <span className="text-xs font-bold text-white light:text-[#171513] block">Suivre le thème du système</span>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-tight">
+                    Active automatiquement Noir ou Ivoire selon votre téléphone.
+                  </p>
                 </div>
-                {theme === 'system' && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
-              </button>
+                <button
+                  onClick={() => {
+                    if (theme === 'system') {
+                      const isSystemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                      onSelectTheme(isSystemDark ? 'dark' : 'light');
+                    } else {
+                      onSelectTheme('system');
+                    }
+                  }}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    theme === 'system' ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-[#E5E0D5]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      theme === 'system' ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {/* Sizing */}
+            <div className="space-y-2 pt-2 border-t border-gray-800/50 light:border-[#E5E0D5]/50">
+              <div className="flex justify-between items-center">
+                <label className="text-xs font-black text-white light:text-[#171513] block">Taille du texte</label>
+                <span className="text-xs font-mono text-[#D4AF37] light:text-[#A98720] font-bold">
+                  {textSize === 'compact' ? 'Compact (85%)' : textSize === 'standard' ? 'Standard (100%)' : 'Grand (115%)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'compact', label: 'Compact' },
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'grand', label: 'Grand' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => onSelectTextSize(opt.id as any)}
+                    className={`py-2.5 px-1 rounded-lg border text-xs font-bold transition-all text-center min-h-[44px] flex items-center justify-center ${
+                      textSize === opt.id
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                        : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37]/40'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Police */}
+            <div className="space-y-2 pt-2 border-t border-gray-800/50 light:border-[#E5E0D5]/50">
+              <div className="flex justify-between items-center">
+                <label className="text-xs font-black text-white light:text-[#171513] block">Police de l'interface</label>
+                <span className="text-xs font-mono text-[#D4AF37] light:text-[#A98720] font-bold">
+                  {fontFamily === 'system' ? 'System UI' : fontFamily === 'jakarta' ? 'Plus Jakarta Sans' : fontFamily.charAt(0).toUpperCase() + fontFamily.slice(1)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {[
+                  { id: 'inter', label: 'Inter' },
+                  { id: 'roboto', label: 'Roboto' },
+                  { id: 'jakarta', label: 'Plus Jakarta Sans' },
+                  { id: 'system', label: 'System UI' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => onSelectFontFamily(opt.id as any)}
+                    className={`py-2 px-0.5 rounded-lg border text-xs font-bold transition-all text-center min-h-[44px] flex items-center justify-center ${
+                      fontFamily === opt.id
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                        : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:border-[#D4AF37]/40'
+                    }`}
+                    style={{
+                      fontFamily: opt.id === 'system' ? 'system-ui' : opt.id === 'jakarta' ? 'Plus Jakarta Sans' : opt.label
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Preview block in modal */}
+              <div className="p-3 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] space-y-2">
+                <p 
+                  className="leading-relaxed"
+                  style={{
+                    fontFamily: fontFamily === 'system' ? 'system-ui' : fontFamily === 'jakarta' ? 'Plus Jakarta Sans' : fontFamily
+                  }}
+                >
+                  <strong>Aperçu :</strong> AfriSOS utilise des technologies résilientes pour garantir la sécurité et l'entraide communautaire.
+                </p>
+              </div>
             </div>
           </div>
 
           {/* 2. Firebase & Authorised Domains Guide */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-[#D4AF37]/30 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0E0E0E] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#D4AF37]">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Connexion Google Firebase (Domaines Autorisés)</span>
+                <span>Sécurité & Authentification</span>
               </div>
               <span className="text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
                 SSL / HTTPS
@@ -175,47 +281,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <p className="text-xs text-gray-300 light:text-gray-700 leading-relaxed">
-              Pour activer la connexion Google dans cet environnement de travail, vous devez autoriser le domaine ci-dessous dans votre console Firebase.
+              Pour activer la connexion Google dans votre console Firebase, assurez-vous d'ajouter ce domaine aux domaines autorisés :
             </p>
 
             <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 flex items-center justify-between gap-2">
+              <div className="p-2.5 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-2">
                 <div className="truncate">
-                  <span className="text-[10px] text-gray-400 block font-mono">Domaine actuel détecté :</span>
+                  <span className="text-[10px] text-gray-400 block font-mono">Domaine actuel :</span>
                   <span className="text-xs font-mono font-bold text-[#D4AF37] truncate block">{currentHostname}</span>
                 </div>
                 <button
                   onClick={() => handleCopyDomain(currentHostname)}
-                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black font-extrabold text-[11px] shrink-0 hover:bg-[#F3C649] flex items-center gap-1"
+                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black font-extrabold text-[11px] shrink-0 hover:bg-[#F3C649] flex items-center gap-1 min-h-[44px]"
                 >
                   {copiedDomain === currentHostname ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedDomain === currentHostname ? 'Copié !' : 'Copier'}</span>
                 </button>
-              </div>
-
-              {/* Instructions steps */}
-              <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-100/80 border border-gray-800 text-[11px] text-gray-300 light:text-gray-700 space-y-1">
-                <span className="font-bold text-white light:text-gray-900 block text-xs">Étapes d'activation dans Firebase Console :</span>
-                <ol className="list-decimal list-inside space-y-1 pl-1 text-[11px] leading-snug">
-                  <li>Ouvrez votre <strong className="text-[#D4AF37]">Console Firebase</strong>.</li>
-                  <li>Allez dans <strong>Authentication</strong> &gt; Onglet <strong>Settings (Paramètres)</strong>.</li>
-                  <li>Faites défiler jusqu'à <strong>Authorized domains (Domaines autorisés)</strong>.</li>
-                  <li>Cliquez sur <strong>Ajouter un domaine</strong> et collez le domaine ci-dessus.</li>
-                </ol>
               </div>
             </div>
           </div>
 
           {/* 3. Super Founder Quick Access */}
           {onOpenFounderDashboard && (
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#121212] border border-[#D4AF37] flex items-center justify-between gap-2">
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] border border-[#D4AF37] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
                   <Crown className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white">Espace Administrateur Fondateur</h4>
-                  <p className="text-[10px] text-[#D4AF37] font-mono">Privilèges Suprêmes Activés</p>
+                  <h4 className="text-xs font-bold text-white">Espace Fondateur</h4>
+                  <p className="text-[10px] text-[#D4AF37] font-mono font-bold">THE THRONE</p>
                 </div>
               </div>
 
@@ -224,77 +319,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClose();
                   onOpenFounderDashboard();
                 }}
-                className="px-3 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md shrink-0"
+                className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md shrink-0 min-h-[44px]"
               >
-                Ouvrir
+                Accéder
               </button>
             </div>
           )}
 
           {/* 4. Notifications & Audio Preferences */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-[#0E0E0E] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
               <Bell className="w-4 h-4" />
-              <span>Signaux & Alertes Sonores</span>
+              <span>Notifications & Vibrations</span>
             </span>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-black/40 light:bg-gray-100 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40 text-xs">
                 <span>Alertes sonores d'urgence SOS</span>
-                <input
-                  type="checkbox"
-                  checked={soundAlerts}
-                  onChange={(e) => setSoundAlerts(e.target.checked)}
-                  className="w-4 h-4 accent-[#D4AF37]"
-                />
+                <button
+                  onClick={() => setSoundAlerts(!soundAlerts)}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    soundAlerts ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-[#E5E0D5]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      soundAlerts ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-black/40 light:bg-gray-100 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40 text-xs">
                 <span>Rétroaction haptique (Vibrations)</span>
-                <input
-                  type="checkbox"
-                  checked={hapticFeedback}
-                  onChange={(e) => setHapticFeedback(e.target.checked)}
-                  className="w-4 h-4 accent-[#D4AF37]"
-                />
+                <button
+                  onClick={() => setHapticFeedback(!hapticFeedback)}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    hapticFeedback ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-[#E5E0D5]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      hapticFeedback ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
             </div>
           </div>
 
           {/* 5. PWA & Cache Management */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-gray-50 border border-gray-800 light:border-gray-200 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-[#0E0E0E] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4" />
-                <span>Application PWA Chrome</span>
+                <span>Application & Stockage</span>
               </span>
               <span className="text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                Service Worker Actif
+                SW En ligne
               </span>
             </div>
-
-            {/* Iframe Notice for Chrome */}
-            {window.self !== window.top && (
-              <div className="p-2.5 rounded-xl bg-[#20180B] border border-[#D4AF37]/50 text-[11px] text-[#D4AF37] space-y-1.5">
-                <p className="font-bold">📌 Remarque Chrome / PWA :</p>
-                <p className="text-gray-300 leading-snug">
-                  Chrome bloque l'installation PWA dans les cadres intégrés. Pour installer l'application sur Chrome, ouvrez-la directement dans un nouvel onglet.
-                </p>
-                <button
-                  onClick={() => window.open(window.location.href, '_blank')}
-                  className="w-full py-2 px-3 rounded-lg bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Ouvrir dans un nouvel onglet pour installer</span>
-                </button>
-              </div>
-            )}
 
             <div className="flex gap-2">
               {deferredPrompt && onInstallPwa && (
                 <button
                   onClick={onInstallPwa}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md hover:brightness-110"
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md hover:brightness-110 min-h-[44px]"
                 >
                   <Download className="w-4 h-4" />
                   <span>Installer PWA</span>
@@ -303,39 +393,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <button
                 onClick={handleClearCache}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-gray-800 light:bg-gray-200 text-gray-200 light:text-gray-800 hover:bg-gray-700 font-bold text-xs flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] text-gray-200 light:text-gray-800 hover:bg-gray-700 font-bold text-xs flex items-center justify-center gap-1.5 min-h-[44px]"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>{cacheCleared ? 'Cache Vidé !' : 'Vider le cache'}</span>
+                <span>{cacheCleared ? 'Vidé !' : 'Vider le cache'}</span>
               </button>
-            </div>
-
-            {/* Manual Chrome instructions in modal */}
-            <div className="p-2.5 rounded-xl bg-black/40 light:bg-gray-100 border border-gray-800/80 text-[10px] font-mono text-gray-300 light:text-gray-700 space-y-1">
-              <span className="font-bold text-[#D4AF37] block">Procédure manuelle Chrome :</span>
-              <p>1. Ouvrez le site dans Chrome (hors cadre).</p>
-              <p>2. Cliquez sur les <strong>⋮ 3 points</strong> &gt; <strong>"Installer AfriSOS"</strong>.</p>
             </div>
 
             <button
               onClick={() => {
+                onClose();
                 window.location.href = '/pwa-diagnostic';
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-gray-900 border border-gray-700 text-[#D4AF37] font-mono font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-black transition-all shadow"
+              className="w-full py-2.5 px-3 rounded-xl bg-[#0E0E0E] border border-gray-700 text-[#D4AF37] font-mono font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-black transition-all shadow min-h-[44px]"
             >
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
-              <span>Ouvrir l'Outil de Diagnostic PWA (/pwa-diagnostic)</span>
+              <span>Outils de Diagnostic PWA</span>
             </button>
           </div>
 
         </div>
 
         {/* Footer */}
-        <div className="p-3 bg-[#121212] light:bg-gray-100 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[11px] text-gray-400 shrink-0">
-          <span>AfriSOS App • Build 2026</span>
+        <div className="p-4 bg-[#101010] light:bg-gray-100 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-xs text-gray-400 shrink-0">
+          <span>AfriSOS App • Build v1.0.4</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-[#D4AF37] text-black font-bold text-xs"
+            className="px-5 py-2.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs min-h-[44px]"
           >
             Fermer
           </button>

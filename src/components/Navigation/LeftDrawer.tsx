@@ -177,7 +177,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-5 scroll-smooth">
           
           {/* A. MINI-CARTE PROFIL (Haut du Drawer) */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
+          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
             <div className="flex items-start gap-3">
               <img 
                 src={user.avatar} 

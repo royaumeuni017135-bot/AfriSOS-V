@@ -319,7 +319,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="w-full pb-24 space-y-5 animate-in slide-in-from-right duration-200">
         
         {/* Sticky Sub-Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#8F7040]/20">
+        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#D4AF37]/20">
           <AndroidBackButton onClick={() => setViewingEditProfile(false)} label="Retour" />
           <h1 className="text-sm font-serif font-black tracking-wide text-gray-900 dark:text-white uppercase">
             Modifier mon Profil
@@ -343,7 +343,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
           
           {/* 1. Avatar Selector */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -405,7 +405,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* 2. Public Identity */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3.5">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -546,7 +546,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* 3. Private Contact & Notifications */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#101010] border border-gray-200 dark:border-[#8F7040]/25 shadow-sm space-y-3.5">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -731,7 +731,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Bio Quotation */}
         {user.bio ? (
-          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#121212] border border-gray-200 dark:border-gray-850">
+          <div className="p-3 rounded-2xl bg-[#F7F4EC] dark:bg-[#0E0E0E] border border-gray-200 dark:border-gray-850">
             <p className="text-xs text-gray-700 dark:text-gray-300 italic leading-relaxed">
               « {user.bio} »
             </p>
@@ -749,7 +749,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Trust Score & Reputational Gauge */}
         {isGuest ? (
-          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#121212] border border-[#D4AF37]/25 space-y-3">
+          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#0E0E0E] border border-[#D4AF37]/25 space-y-3">
             <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
               Connectez-vous avec votre compte Google ou Apple pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
             </p>
@@ -947,24 +947,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           
           {/* Stats Grid */}
           <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
               <span className="text-xl font-black text-gray-900 dark:text-white font-mono block leading-none mb-1">{user.totalReports || 0}</span>
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Signalements</span>
             </div>
 
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
               <span className="text-xl font-black text-[#D4AF37] font-mono block leading-none mb-1">{user.totalConfirmations || 0}</span>
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Confirmations</span>
             </div>
 
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 text-center shadow-sm">
               <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono block leading-none mb-1">{user.usefulIncidentsCount || 0}</span>
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
             </div>
           </div>
 
           {/* Level Progression */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-4 shadow-sm">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-4 shadow-sm">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-[#D4AF37]" />
               <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
@@ -1007,7 +1007,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Settings & Auth Actions */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 space-y-3 shadow-sm">
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-3 shadow-sm">
             <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
               Administration & Session
             </h3>
@@ -1015,7 +1015,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {onOpenFounderDashboard && (
               <button
                 onClick={onOpenFounderDashboard}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#20190D] to-[#121212] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group min-h-[44px]"
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1C160B] to-[#0A0A0A] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group min-h-[44px]"
               >
                 <div className="flex items-center gap-2">
                   <Crown className="w-4 h-4 text-[#D4AF37] group-hover:text-black" />
@@ -1084,8 +1084,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 key={badge.id}
                 className={`p-4 rounded-3xl border flex flex-col items-center text-center gap-3 transition-all ${
                   badge.unlocked
-                    ? 'bg-white dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:to-[#121212] border-[#D4AF37]/30 shadow-sm'
-                    : 'bg-gray-100 dark:bg-[#121212] border-gray-200 dark:border-gray-850 opacity-40 grayscale'
+                    ? 'bg-white dark:bg-gradient-to-b dark:from-[#141414] dark:to-[#0A0A0A] border-[#D4AF37]/30 shadow-sm'
+                    : 'bg-gray-100 dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850 opacity-40 grayscale'
                 }`}
               >
                 <span className="text-3xl p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">{badge.icon}</span>
@@ -1126,12 +1126,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="space-y-2.5">
             {favorites.length === 0 ? (
-              <div className="p-8 text-center bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-850 rounded-3xl text-xs text-gray-500 dark:text-gray-400">
+              <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl text-xs text-gray-500 dark:text-gray-400">
                 Aucun lieu favori enregistré. Ajoutez votre Maison ou Travail !
               </div>
             ) : (
               favorites.map((fav) => (
-                <div key={fav.id} className="p-4 rounded-2xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-gray-800/80 flex items-center justify-between shadow-sm">
+                <div key={fav.id} className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 flex items-center justify-between shadow-sm">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/25 text-[#D4AF37] shrink-0">
                       <Heart className="w-4 h-4 fill-current" />
@@ -1164,7 +1164,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement National</h2>
             
-            <div className="flex gap-1 bg-gray-100 dark:bg-[#121212] p-1 rounded-xl border border-gray-200 dark:border-gray-800 text-[9px] font-bold">
+            <div className="flex gap-1 bg-gray-100 dark:bg-[#0A0A0A] p-1 rounded-xl border border-gray-200 dark:border-gray-800 text-[9px] font-bold">
               {(['today', 'week', 'month', 'global'] as const).map((t) => (
                 <button
                   key={t}
@@ -1186,7 +1186,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className={`p-3.5 rounded-3xl border flex items-center justify-between transition-all ${
                   sent.id === user.id
                     ? 'bg-[#D4AF37]/10 border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
-                    : 'bg-white dark:bg-[#121212] border-gray-200 dark:border-gray-850 shadow-sm'
+                    : 'bg-white dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850 shadow-sm'
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -1222,7 +1222,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           
           {/* Approved Sentinel Active Profile view */}
           {isSentinelActive ? (
-            <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#121212] dark:via-[#1F1F1F] dark:to-[#080808] border border-[#D4AF37]/40 shadow-xl space-y-4 relative overflow-hidden text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#0A0A0A] dark:via-[#0E0E0E] dark:to-[#050505] border border-[#D4AF37]/40 shadow-xl space-y-4 relative overflow-hidden text-xs">
               
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#D4AF37]">
@@ -1274,7 +1274,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : user.sentinelStatus === 'PENDING' ? (
             
             // PENDING STATUS & FOUNDER SIMULATION
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-[#D4AF37]/35 shadow-xl space-y-5 text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-5 text-xs">
               
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#D4AF37]">
@@ -1342,7 +1342,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : candidatureStep === 'form' ? (
             
             // CANDIDACY APPLICATION FORM
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/20 shadow-xl space-y-4 text-xs animate-in slide-in-from-bottom duration-200">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 shadow-xl space-y-4 text-xs animate-in slide-in-from-bottom duration-200">
               <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-850">
                 <button 
                   onClick={() => setCandidatureStep('pitch')}
@@ -1430,7 +1430,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ) : (
             
             // GENERAL PITCH / DEVENIR SENTINELLE
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#121212] border border-gray-200 dark:border-[#8F7040]/25 shadow-xl space-y-4 text-xs">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-xl space-y-4 text-xs">
               
               <div className="flex items-center gap-2.5 text-[#D4AF37]">
                 <ShieldAlert className="w-5 h-5" />
@@ -1478,7 +1478,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Modal Add Favorite */}
       {showAddFavModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-white dark:bg-[#121212] border border-gray-300 dark:border-[#D4AF37]/50 rounded-3xl p-5 space-y-4 text-gray-900 dark:text-white">
+          <div className="w-full max-w-sm bg-white dark:bg-[#0A0A0A] border border-gray-300 dark:border-[#D4AF37]/50 rounded-3xl p-5 space-y-4 text-gray-900 dark:text-white">
             <h2 className="text-sm font-black font-serif uppercase tracking-wider text-center">Ajouter un Lieu Favori</h2>
 
             <form onSubmit={handleAddFavorite} className="space-y-3.5 text-xs">
@@ -1543,7 +1543,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Reset Confirmation Modal */}
       {showResetModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-white dark:bg-[#121212] border border-red-500/40 rounded-3xl p-5 space-y-4 text-center text-gray-900 dark:text-white">
+          <div className="w-full max-w-sm bg-white dark:bg-[#0A0A0A] border border-red-500/40 rounded-3xl p-5 space-y-4 text-center text-gray-900 dark:text-white">
             <AlertTriangle className="w-10 h-10 text-red-500 mx-auto animate-bounce" />
             <h2 className="text-sm font-black font-serif uppercase tracking-wider">Réinitialiser les Données ?</h2>
             <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">

@@ -25,7 +25,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-sm bg-[#121212] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37]/60 rounded-3xl p-5 shadow-2xl relative overflow-hidden text-center space-y-4"
+        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-gray-900 border border-[#D4AF37]/60 rounded-3xl p-5 shadow-2xl relative overflow-hidden text-center space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Glow Accent */}

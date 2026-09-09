@@ -91,7 +91,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header Banner */}
-      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <MessageSquare className="w-4 h-4 text-[#D4AF37]" />
@@ -115,7 +115,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         
         {/* Left Column: Conversations List */}
-        <div className="lg:col-span-5 p-3.5 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+        <div className="lg:col-span-5 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
           
           {/* Search & Filter */}
           <div className="space-y-2">
@@ -211,7 +211,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
         </div>
 
         {/* Right Column: Active Thread & Agent Reply Box */}
-        <div className="lg:col-span-7 p-4 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col h-[600px]">
+        <div className="lg:col-span-7 p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 flex flex-col h-[600px]">
           {selectedConv ? (
             <>
               {/* Thread Header */}

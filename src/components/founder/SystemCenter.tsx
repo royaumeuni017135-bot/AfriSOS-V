@@ -40,7 +40,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         
         {/* Firebase Infrastructure */}
-        <div className="p-5 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
+        <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3">
           <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Database className="w-4 h-4 text-[#D4AF37]" />
             <span>Nœud Firebase & Firestore Config</span>
@@ -81,7 +81,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
         </div>
 
         {/* Audit Stream Panel */}
-        <div className="p-5 rounded-3xl bg-[#121212] border border-gray-800 space-y-3 flex flex-col justify-between">
+        <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3 flex flex-col justify-between">
           <div>
             <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2 mb-2">
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
@@ -101,7 +101,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
       </div>
 
       {/* DEDICATED SOVEREIGN TESTING & ASSERIONS PLATFORM */}
-      <div className="p-5 rounded-3xl bg-[#121212] border border-amber-500/20 space-y-4">
+      <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-amber-500/20 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800 pb-3">
           <div>
             <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">

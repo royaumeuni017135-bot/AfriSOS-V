@@ -335,14 +335,14 @@ export function useHeaderSync(): HeaderSyncData {
   useEffect(() => {
     if (!('geolocation' in navigator)) {
       setLocationStatus('UNAVAILABLE');
-      setLocationText('Localisation indisponible');
+      setLocationText('📍 Localisation indisponible');
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
       return;
     }
 
     setLocationStatus('LOCATING');
-    setLocationText('Localisation en cours…');
+    setLocationText('📍 Localisation en cours…');
 
     let watchId: number | null = null;
 
@@ -360,10 +360,10 @@ export function useHeaderSync(): HeaderSyncData {
     const handleError = (error: GeolocationPositionError) => {
       if (error.code === error.PERMISSION_DENIED) {
         setLocationStatus('DENIED');
-        setLocationText('Localisation indisponible');
+        setLocationText('📍 Localisation indisponible');
       } else {
         setLocationStatus('UNAVAILABLE');
-        setLocationText('Localisation indisponible');
+        setLocationText('📍 Localisation indisponible');
       }
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
@@ -377,7 +377,7 @@ export function useHeaderSync(): HeaderSyncData {
       });
     } catch (err) {
       setLocationStatus('UNAVAILABLE');
-      setLocationText('Localisation indisponible');
+      setLocationText('📍 Localisation indisponible');
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
     }

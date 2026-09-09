@@ -333,7 +333,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       )}
       
       {/* Top Banner fast report */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
+      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37]" />
           <div>
@@ -451,7 +451,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 3: Location with GPS */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" /> 2. Localisation ({selectedCity.name})
@@ -496,7 +496,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 4: Severity Level */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
           <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
             3. Niveau de gravité
           </label>
@@ -523,7 +523,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 5: Description & AfriSOS Intelligence Assistant */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#121212] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
               4. Description & Analyse IA
@@ -589,7 +589,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         {/* Step 6: Photo Preview */}
         {mediaPreview && (
-          <div className="p-3.5 rounded-2xl bg-[#121212] border border-[#D4AF37]/50 space-y-2">
+          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/50 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Camera className="w-4 h-4 text-[#D4AF37]" /> Photo jointe (Preuve visuelle)
@@ -629,7 +629,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* CONFIRMATION SUMMARY MODAL (Section 9) */}
       {showConfirmationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
+          <div className="w-full max-w-sm bg-[#0A0A0A] text-white border border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
@@ -703,7 +703,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Success XP Modal */}
       {lastReportResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#121212] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#0A0A0A] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>

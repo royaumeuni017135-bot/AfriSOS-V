@@ -222,7 +222,7 @@ export const IntelligenceCenter: React.FC = () => {
     <div className="space-y-4 animate-in fade-in duration-200 text-white font-sans pb-20">
       
       {/* Intelligence Center Header */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1A1A1A] via-[#121212] to-[#000000] border-2 border-[#D4AF37]/50 space-y-3 shadow-xl relative overflow-hidden">
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1A1A1A] via-[#0E0E0E] to-[#000000] border-2 border-[#D4AF37]/50 space-y-3 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
           <Cpu className="w-40 h-40 text-[#D4AF37]" />
         </div>
@@ -251,7 +251,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
                 activeSubTab === 'situations'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#121212] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -263,7 +263,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
                 activeSubTab === 'diagnostics'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#121212] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
               }`}
             >
               <Server className="w-3.5 h-3.5" />
@@ -275,7 +275,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
                 activeSubTab === 'simulation'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#121212] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -287,7 +287,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
                 activeSubTab === 'reliability'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#121212] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -300,7 +300,7 @@ export const IntelligenceCenter: React.FC = () => {
       {activeSubTab === 'situations' && (
         <>
           {/* Double Vision Mode Switcher */}
-          <div className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#D4AF37] animate-pulse" />
               <span className="text-xs font-black uppercase text-white font-serif tracking-wide">
@@ -352,7 +352,7 @@ export const IntelligenceCenter: React.FC = () => {
           )}
 
           {/* District Zone Index Surveillance */}
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-white font-mono uppercase tracking-wider flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-[#D4AF37]" /> Surveillance des Districts
@@ -389,7 +389,7 @@ export const IntelligenceCenter: React.FC = () => {
                     className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all border ${
                       filter === f.id
                         ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                        : 'bg-[#121212] text-gray-400 border-gray-800 hover:border-gray-700'
+                        : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
                     }`}
                   >
                     {f.label}
@@ -399,12 +399,12 @@ export const IntelligenceCenter: React.FC = () => {
 
               <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
                 {isLoadingReal ? (
-                  <div className="p-12 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400 space-y-2">
+                  <div className="p-12 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-2">
                     <Cpu className="w-6 h-6 text-[#D4AF37] animate-spin mx-auto" />
                     <p>Chargement et synchronisation avec Firestore...</p>
                   </div>
                 ) : filteredSituations.length === 0 ? (
-                  <div className="p-6 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400">
+                  <div className="p-6 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400">
                     Aucune situation ne correspond à ce filtre.
                   </div>
                 ) : (
@@ -418,7 +418,7 @@ export const IntelligenceCenter: React.FC = () => {
                         className={`p-3 rounded-2xl border transition-all cursor-pointer space-y-2 ${
                           isSelected
                             ? 'bg-[#1A1A1A] border-[#D4AF37] shadow-lg'
-                            : 'bg-[#121212] border-gray-800 hover:border-gray-700'
+                            : 'bg-[#0A0A0A] border-gray-800 hover:border-gray-700'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -457,7 +457,7 @@ export const IntelligenceCenter: React.FC = () => {
             {/* Right Column: Score Inspector & Audit breakdown */}
             <div>
               {selectedSituation ? (
-                <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3 sticky top-2">
+                <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3 sticky top-2">
                   <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                     <div>
                       <span className="text-[10px] font-mono text-[#D4AF37] font-bold uppercase">
@@ -596,7 +596,7 @@ export const IntelligenceCenter: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="p-8 text-center rounded-2xl bg-[#121212] border border-gray-800 text-xs text-gray-400">
+                <div className="p-8 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400">
                   Sélectionnez une situation pour inspecter son score de confiance et sa traçabilité.
                 </div>
               )}
@@ -610,19 +610,19 @@ export const IntelligenceCenter: React.FC = () => {
         <div className="space-y-4 animate-in fade-in">
           
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
               <Database className="w-5 h-5 text-[#D4AF37] mx-auto" />
               <div className="text-xs font-mono uppercase text-gray-400">Rapports Bruts</div>
               <div className="text-2xl font-black text-white font-mono">{incidents.length}</div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
               <Layers className="w-5 h-5 text-emerald-400 mx-auto" />
               <div className="text-xs font-mono uppercase text-gray-400">Situations Corrélées</div>
               <div className="text-2xl font-black text-emerald-400 font-mono">{activeSituationsList.length}</div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
               <Activity className="w-5 h-5 text-rose-500 mx-auto animate-pulse" />
               <div className="text-xs font-mono uppercase text-gray-400">Anomalies Actives</div>
               <div className="text-2xl font-black text-rose-500 font-mono">
@@ -630,7 +630,7 @@ export const IntelligenceCenter: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
               <ShieldAlert className="w-5 h-5 text-amber-500 mx-auto" />
               <div className="text-xs font-mono uppercase text-gray-400">Abus Coordonnés</div>
               <div className="text-2xl font-black text-amber-500 font-mono">
@@ -641,7 +641,7 @@ export const IntelligenceCenter: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Left: Engine Config & Params */}
-            <div className="p-4 rounded-2xl bg-[#121212] border border-[#D4AF37]/30 space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/30 space-y-3">
               <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
                 <Server className="w-4 h-4 text-[#D4AF37]" />
                 <h4 className="text-xs font-black uppercase">Fiche Technique du Moteur</h4>
@@ -680,7 +680,7 @@ export const IntelligenceCenter: React.FC = () => {
             </div>
 
             {/* Right: Validation & Guardrails Audit Checklist */}
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
               <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <h4 className="text-xs font-black uppercase">Registre d'Audit Souverain</h4>
@@ -715,7 +715,7 @@ export const IntelligenceCenter: React.FC = () => {
           </div>
 
           {/* RiskZones Output Sheet */}
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
             <div className="flex items-center justify-between border-b border-gray-800 pb-2">
               <span className="text-xs font-black uppercase text-white flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-[#D4AF37]" />
@@ -786,7 +786,7 @@ export const IntelligenceCenter: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             
             {/* Scenarios Selector */}
-            <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
               <div className="text-xs font-mono text-gray-400 uppercase">Sélectionner un Scénario d'Attaque</div>
               
               <div className="space-y-2">
@@ -824,7 +824,7 @@ export const IntelligenceCenter: React.FC = () => {
             </div>
 
             {/* Sandbox Simulation Results */}
-            <div className="md:col-span-2 p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-4">
+            <div className="md:col-span-2 p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-4">
               <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                 <span className="text-xs font-mono font-bold text-[#D4AF37] uppercase flex items-center gap-1.5">
                   <Cpu className="w-4 h-4 animate-spin text-amber-500" />
@@ -923,7 +923,7 @@ export const IntelligenceCenter: React.FC = () => {
       {activeSubTab === 'reliability' && (
         <div className="space-y-4 animate-in fade-in">
           
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-2">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-2">
             <span className="text-xs font-black uppercase text-white flex items-center gap-2">
               <Users className="w-4 h-4 text-[#D4AF37]" />
               Index Souverain de Confiance des Sources (SourceReliabilityScore)
@@ -935,7 +935,7 @@ export const IntelligenceCenter: React.FC = () => {
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800">
             <div className="overflow-x-auto">
               <table className="w-full text-xs font-mono text-left border-collapse">
                 <thead>

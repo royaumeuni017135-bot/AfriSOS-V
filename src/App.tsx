@@ -51,7 +51,13 @@ import {
   getStoredTheme, 
   saveTheme, 
   voteIncident,
-  ThemeMode 
+  ThemeMode,
+  getStoredTextSize,
+  saveTextSize,
+  TextSize,
+  getStoredFontFamily,
+  saveFontFamily,
+  FontFamily
 } from './utils/storage';
 
 import { 
@@ -77,8 +83,10 @@ function MainAppContent() {
     currentUserEmail === 'jhs.kmj7@gmail.com'
   );
 
-  // Theme state
+  // Theme & Layout state
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme());
+  const [textSize, setTextSize] = useState<TextSize>(getStoredTextSize());
+  const [fontFamily, setFontFamily] = useState<FontFamily>(getStoredFontFamily());
 
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
@@ -267,6 +275,21 @@ function MainAppContent() {
       return () => mediaQuery.removeEventListener('change', listener);
     }
   }, [theme]);
+
+  // Sync typography & sizing class on HTML element
+  useEffect(() => {
+    const root = document.documentElement;
+
+    // 1. Text Sizing class
+    root.classList.remove('text-size-compact', 'text-size-standard', 'text-size-grand');
+    root.classList.add(`text-size-${textSize}`);
+    saveTextSize(textSize);
+
+    // 2. Font Family class
+    root.classList.remove('font-family-inter', 'font-family-roboto', 'font-family-jakarta', 'font-family-system');
+    root.classList.add(`font-family-${fontFamily}`);
+    saveFontFamily(fontFamily);
+  }, [textSize, fontFamily]);
 
   // Load initial data & PWA handlers
   useEffect(() => {
@@ -583,6 +606,10 @@ function MainAppContent() {
               selectedCity={selectedCity}
               theme={theme}
               onSelectTheme={setTheme}
+              textSize={textSize}
+              onSelectTextSize={setTextSize}
+              fontFamily={fontFamily}
+              onSelectFontFamily={setFontFamily}
               onBack={navigateBack}
               isSuperFounder={isSuperFounder}
               onOpenFounderDashboard={() => changeView('founder')}
@@ -805,6 +832,10 @@ function MainAppContent() {
         onClose={() => setIsSettingsOpen(false)}
         theme={theme}
         onSelectTheme={(mode) => setTheme(mode)}
+        textSize={textSize}
+        onSelectTextSize={setTextSize}
+        fontFamily={fontFamily}
+        onSelectFontFamily={setFontFamily}
         onOpenFounderDashboard={isSuperFounder ? () => {
           setIsSettingsOpen(false);
           setSecondaryView('founder');

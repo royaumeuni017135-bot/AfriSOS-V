@@ -303,7 +303,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         
         {/* CRITICAL */}
-        <div className="p-3 rounded-2xl bg-gradient-to-br from-red-950/40 to-[#121212] border border-red-900/60 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-red-950/40 to-[#0E0E0E] border border-red-900/60 space-y-1">
           <span className="text-[9px] font-bold text-red-400 uppercase font-mono">Critiques</span>
           <div className="flex items-baseline gap-1">
             <span className="text-lg font-black text-white font-mono">{countCritical}</span>
@@ -315,7 +315,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* HIGH */}
-        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-950/40 to-[#121212] border border-orange-900/60 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-950/40 to-[#0E0E0E] border border-orange-900/60 space-y-1">
           <span className="text-[9px] font-bold text-orange-400 uppercase font-mono">Élevées</span>
           <div className="flex items-baseline gap-1">
             <span className="text-lg font-black text-white font-mono">{countHigh}</span>
@@ -327,7 +327,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* MEDIUM */}
-        <div className="p-3 rounded-2xl bg-gradient-to-br from-yellow-950/20 to-[#121212] border border-yellow-900/40 space-y-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-yellow-950/20 to-[#0E0E0E] border border-yellow-900/40 space-y-1">
           <span className="text-[9px] font-bold text-[#D4AF37] uppercase font-mono">Moyennes</span>
           <div className="flex items-baseline gap-1">
             <span className="text-lg font-black text-white font-mono">{countMedium}</span>
@@ -339,7 +339,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* LOW */}
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 space-y-1">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
           <span className="text-[9px] font-bold text-gray-400 uppercase font-mono">Faibles</span>
           <div className="flex items-baseline gap-1">
             <span className="text-lg font-black text-white font-mono">{countLow}</span>
@@ -351,7 +351,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* PENDING REVIEW */}
-        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-900/20 to-[#121212] border-2 border-orange-500/50 space-y-1 col-span-2 sm:col-span-1">
+        <div className="p-3 rounded-2xl bg-gradient-to-br from-orange-900/20 to-[#0E0E0E] border-2 border-orange-500/50 space-y-1 col-span-2 sm:col-span-1">
           <span className="text-[9px] font-black text-orange-400 uppercase font-mono flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-ping shrink-0" />
             En attente
@@ -398,7 +398,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         {/* LEFT COLUMN: Alerts Feed */}
         <div className={`space-y-2 ${selectedAlert ? 'lg:col-span-4' : 'lg:col-span-12'}`}>
           {filteredAlerts.length === 0 ? (
-            <div className="p-8 text-center bg-[#121212] rounded-2xl border border-gray-800 text-gray-500 text-xs">
+            <div className="p-8 text-center bg-[#0A0A0A] rounded-2xl border border-gray-800 text-gray-500 text-xs">
               Aucune alerte trouvée dans cette catégorie.
             </div>
           ) : (
@@ -409,7 +409,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                   setSelectedAlert(alert);
                   setShowActionModal(null);
                 }}
-                className={`p-3.5 rounded-2xl bg-[#121212] border text-left cursor-pointer transition-all space-y-2 relative ${
+                className={`p-3.5 rounded-2xl bg-[#0A0A0A] border text-left cursor-pointer transition-all space-y-2 relative ${
                   selectedAlert?.alertId === alert.alertId
                     ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-lg bg-[#161616]'
                     : 'border-gray-800/80 hover:border-gray-700'
@@ -446,7 +446,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
 
         {/* RIGHT COLUMN: SELECTED CONSOLE (Dry Run, Delivery, Config, etc.) */}
         {selectedAlert && (
-          <div className="lg:col-span-8 bg-[#121212] border border-gray-800 rounded-3xl p-4 sm:p-5 space-y-4 animate-in slide-in-from-right duration-200">
+          <div className="lg:col-span-8 bg-[#0A0A0A] border border-gray-800 rounded-3xl p-4 sm:p-5 space-y-4 animate-in slide-in-from-right duration-200">
             
             {/* Header with dismissal */}
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
@@ -1007,7 +1007,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       {/* MODAL WINDOW FOR FOUNDER ACTION MOTIVATION */}
       {showActionModal && selectedAlert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 font-sans text-white">
-          <div className="w-full max-w-md bg-[#121212] border-2 border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-md bg-[#0A0A0A] border-2 border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl">
             
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <h4 className="text-xs font-black font-serif text-white uppercase tracking-wider flex items-center gap-1.5">

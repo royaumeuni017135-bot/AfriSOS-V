@@ -392,15 +392,15 @@ export class TerritoryRegistryRepository {
       }
     }
 
-    // 2. Un legacyCityId historique lié à plusieurs nœuds différents
+    // 2. Un legacyCityId historique lié à plusieurs nœuds principaux différents
     if (input.legacyCityId) {
-      const nodesWithLegacy = inMemoryTerritoryNodes.filter(n => n.legacyCityId === input.legacyCityId);
+      const nodesWithLegacy = inMemoryTerritoryNodes.filter(n => n.legacyCityId === input.legacyCityId && !n.id.includes('--'));
       if (nodesWithLegacy.length > 1) {
         return {
           status: 'CONFLICT',
           matchType: 'IDENTIFIER_CONFLICT',
           candidateNodeIds: nodesWithLegacy.map(n => n.id),
-          reason: `L'identifiant historique 'legacyCityId: ${input.legacyCityId}' est associé à plusieurs nœuds différents.`
+          reason: `L'identifiant historique 'legacyCityId: ${input.legacyCityId}' est associé à plusieurs nœuds principaux différents.`
         };
       }
     }
@@ -441,18 +441,21 @@ export class TerritoryRegistryRepository {
     // --- NIVEAU 2 : LEGACY CITY ID EXACT ---
     if (input.legacyCityId) {
       const candidates = inMemoryTerritoryNodes.filter(n => n.legacyCityId === input.legacyCityId);
-      if (candidates.length === 1) {
+      const primaryCandidates = candidates.filter(n => !n.id.includes('--') && n.type !== 'QUARTIER' && n.type !== 'LOCALITE' && n.type !== 'VILLAGE' && n.type !== 'CAMPEMENT');
+      const targetCandidates = primaryCandidates.length === 1 ? primaryCandidates : candidates;
+
+      if (targetCandidates.length === 1) {
         return {
           status: 'MATCHED',
           matchType: 'MATCH_LEGACY_ID',
-          candidateNodeIds: [candidates[0].id],
-          reason: `Correspondance exacte Niveau 2 (Legacy City ID) : ${candidates[0].id}`
+          candidateNodeIds: [targetCandidates[0].id],
+          reason: `Correspondance exacte Niveau 2 (Legacy City ID) : ${targetCandidates[0].id}`
         };
-      } else if (candidates.length > 1) {
+      } else if (targetCandidates.length > 1) {
         return {
           status: 'AMBIGUOUS',
           matchType: 'AMBIGUOUS_MATCH',
-          candidateNodeIds: candidates.map(n => n.id),
+          candidateNodeIds: targetCandidates.map(n => n.id),
           reason: `Multiples candidats historiques détectés pour legacyCityId '${input.legacyCityId}'.`
         };
       }
@@ -689,6 +692,7 @@ export class TerritoryRegistryRepository {
           const existingNode = inMemoryTerritoryNodes[matchIndex];
           const updatedNode: TerritoryNode = {
             ...existingNode,
+            type: 'COMMUNE',
             sourceType: 'OFFICIAL',
             sourceName: CI_OFFICIAL_COMMUNES_SOURCE_NAME,
             sourceUrl: CI_OFFICIAL_COMMUNES_SOURCE_URL,
@@ -2277,6 +2281,7 @@ export class TerritoryRegistryRepository {
       const communeNode = inMemoryTerritoryNodes.find(
         n => n.type === 'COMMUNE' && (
           n.id === proposedCommuneId ||
+          normalizeTerritoryName(n.displayName).toLowerCase() === normCName ||
           normalizeTerritoryName(n.officialName).toLowerCase() === normCName ||
           (n.legacyCityId && n.legacyCityId.toLowerCase() === normCName)
         )
@@ -2306,17 +2311,24 @@ export class TerritoryRegistryRepository {
       }
       const isAutonomous = AUTONOMOUS_DISTRICT_COMMUNES.has(normCName);
 
-      // 3. Recherche des départements candidats selon les règles déterministes strictes
+      // 3. Recherche du département cible certifié depuis la liste officielle des relations
+      const relEntry = OFFICIAL_COMMUNE_DEPARTMENT_RELATIONS_LIST.find(
+        r => normalizeTerritoryName(r.communeName).toLowerCase() === normCName
+      );
+      const targetDeptName = relEntry ? relEntry.departmentName : cName;
+      const normTargetDeptName = normalizeTerritoryName(targetDeptName).toLowerCase();
+      const expectedDeptId = this.generateDepartmentId(targetDeptName);
+
       const candidateDepts = existingDepts.filter(d => {
         const normDName = normalizeTerritoryName(d.officialName).toLowerCase();
-        // Règle 1 : ID officiel exact
-        if (d.id === this.generateDepartmentId(cName)) return true;
+        // Règle 1 : ID officiel exact ou ID court
+        if (d.id === expectedDeptId || d.id === targetDeptName.toLowerCase() || (d.legacyCityId && d.legacyCityId.toLowerCase() === normTargetDeptName)) return true;
         // Règle 2 : Code administratif officiel exact
         if (d.officialCode && communeNode.officialCode && d.officialCode === communeNode.officialCode) return true;
         // Règle 3 : Nom officiel normalisé
-        if (normDName === normCName) return true;
+        if (normDName === normTargetDeptName) return true;
         // Règle 4 : Alias officiel explicite
-        if (d.aliases && d.aliases.some(a => normalizeTerritoryName(a).toLowerCase() === normCName)) return true;
+        if (d.aliases && d.aliases.some(a => normalizeTerritoryName(a).toLowerCase() === normTargetDeptName)) return true;
         return false;
       });
 
@@ -4896,12 +4908,32 @@ export class TerritoryRegistryRepository {
    */
   static getTerritoryNodeById(idOrName: string): TerritoryNode | null {
     if (!idOrName) return null;
+
+    // 1. Match ID exact
+    const exactId = inMemoryTerritoryNodes.find(n => n.id === idOrName);
+    if (exactId) return exactId;
+
+    // 2. Priorité aux nœuds majeurs (COMMUNE, DEPARTEMENT, REGION, VILLE)
+    const norm = normalizeTerritoryName(idOrName).toLowerCase();
+    const primaryTypes = new Set(['COMMUNE', 'DEPARTEMENT', 'REGION', 'VILLE']);
+
+    const primaryByName = inMemoryTerritoryNodes.find(
+      n => primaryTypes.has(n.type) && (
+        normalizeTerritoryName(n.displayName).toLowerCase() === norm ||
+        normalizeTerritoryName(n.officialName).toLowerCase() === norm ||
+        (n.legacyCityId && n.legacyCityId.toLowerCase() === norm)
+      )
+    );
+    if (primaryByName) return primaryByName;
+
+    // 3. Fallback via adapter historique
     const direct = findTerritoryNodeByLegacyId(inMemoryTerritoryNodes, idOrName);
     if (direct) return direct;
 
-    const norm = normalizeTerritoryName(idOrName);
+    // 4. Fallback général par nom
     const foundByName = inMemoryTerritoryNodes.find(
-      n => normalizeTerritoryName(n.displayName) === norm || normalizeTerritoryName(n.officialName) === norm
+      n => normalizeTerritoryName(n.displayName).toLowerCase() === norm ||
+           normalizeTerritoryName(n.officialName).toLowerCase() === norm
     );
     return foundByName || null;
   }

@@ -563,7 +563,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
               {/* Origin Dropdown */}
               {showOriginDropdown && originResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#121212] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {originResults.map((pt, idx) => (
                     <div
                       key={idx}
@@ -621,7 +621,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
               {/* Destination Dropdown */}
               {showDestDropdown && destResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#121212] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {destResults.map((pt, idx) => (
                     <div
                       key={idx}
@@ -1202,7 +1202,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       {/* MODAL: AJOUTER UN LIEU FAVORIS */}
       {isAddFavModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#121212] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
+          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">
                 Nouveau Lieu Favori

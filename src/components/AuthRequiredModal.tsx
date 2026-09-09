@@ -30,7 +30,7 @@ export const AuthRequiredModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#121212] to-[#000000] border border-[#D4AF37]/60 rounded-3xl p-5 shadow-2xl relative space-y-4 text-white text-center">
+      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/60 rounded-3xl p-5 shadow-2xl relative space-y-4 text-white text-center">
         
         {/* Close Button */}
         <button

@@ -67,7 +67,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       >
         
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
               <Crown className="w-5 h-5" />

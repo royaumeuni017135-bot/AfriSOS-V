@@ -468,7 +468,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
                   isUser
                     ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
-                    : 'bg-[#121212] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
+                    : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
                 }`}
               >
                 {/* Meta Header for Copilot Message */}
@@ -540,7 +540,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
         {/* Typing / Analyzing Indicator */}
         {isTyping && (
-          <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
+          <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
             <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
             <div className="space-y-0.5">
               <p className="font-semibold">Analyse territoriale en cours...</p>

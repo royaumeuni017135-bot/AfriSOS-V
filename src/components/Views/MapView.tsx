@@ -281,7 +281,7 @@ export const MapView: React.FC<MapViewProps> = ({
             height: 42px;
             padding: 0 8px;
             border-radius: 20px;
-            background: #121212;
+            background: #0A0A0A;
             border: 3px solid ${color};
             box-shadow: 0 0 18px ${color}A0;
             cursor: pointer;
@@ -353,7 +353,7 @@ export const MapView: React.FC<MapViewProps> = ({
             width: 36px;
             height: 36px;
             border-radius: 50%;
-            background: #121212;
+            background: #0A0A0A;
             border: 3px solid ${color};
             box-shadow: 0 0 15px ${color}80;
             cursor: pointer;
@@ -615,7 +615,7 @@ export const MapView: React.FC<MapViewProps> = ({
             justify-content: center;
             width: 38px;
             height: 38px;
-            background: #121212;
+            background: #0A0A0A;
             border: 2px solid #D4AF37;
             border-radius: 50%;
             box-shadow: 0 4px 14px rgba(212, 175, 55, 0.45);
@@ -633,7 +633,7 @@ export const MapView: React.FC<MapViewProps> = ({
               font-weight: 900;
               padding: 1px 3px;
               border-radius: 4px;
-              border: 1px solid #121212;
+              border: 1px solid #0A0A0A;
               font-family: monospace;
             ">PUB</div>
           </div>
@@ -682,7 +682,7 @@ export const MapView: React.FC<MapViewProps> = ({
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           {/* Category Filter Pill Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#121212]/90 backdrop-blur-md rounded-2xl border border-gray-800 shadow-lg flex-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 backdrop-blur-md rounded-2xl border border-gray-800 shadow-lg flex-1">
             {CATEGORY_FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -700,7 +700,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {/* Map vs List Mode Switcher */}
-          <div className="flex items-center gap-1 bg-[#121212]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 shadow-lg shrink-0">
+          <div className="flex items-center gap-1 bg-[#0A0A0A]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 shadow-lg shrink-0">
             <button
               onClick={() => setDisplayMode('map')}
               className={`p-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all ${
@@ -745,7 +745,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'incidents'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
               }`}
               title="Afficher les incidents bruts"
             >
@@ -756,7 +756,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'situations'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
               }`}
               title="Afficher les clusters d'intelligence"
             >
@@ -767,7 +767,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'alerts'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
               }`}
               title="Afficher les alertes de sécurité"
             >
@@ -778,7 +778,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'publications'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#121212]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
               }`}
               title="Afficher les publications citoyennes"
             >
@@ -787,7 +787,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             <button
               onClick={handleRecenter}
-              className="p-3 rounded-2xl bg-[#121212]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+              className="p-3 rounded-2xl bg-[#0A0A0A]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
               title="Recentrer ma position"
             >
               <Navigation className="w-5 h-5" />
@@ -795,7 +795,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             <button
               onClick={() => setShowLegend(!showLegend)}
-              className="p-3 rounded-2xl bg-[#121212]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+              className="p-3 rounded-2xl bg-[#0A0A0A]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
               title="Légende de la carte"
             >
               <Layers className="w-5 h-5" />
@@ -804,7 +804,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* Map Legend Popup Drawer */}
           {showLegend && (
-            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#121212]/95 border border-gray-800 text-white text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
+            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 border border-gray-800 text-white text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
               <div className="flex items-center justify-between border-b border-gray-800 pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37]">
                 <span>Légende des Risques</span>
                 <button onClick={() => setShowLegend(false)}><X className="w-3.5 h-3.5" /></button>
@@ -904,7 +904,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   <div
                     key={inc.id}
                     onClick={() => setSelectedIncident(inc)}
-                    className="p-3.5 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2"
+                    className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800 hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2"
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-2">
@@ -941,7 +941,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Selected Incident Sheet Popup */}
       {selectedIncident && (
-        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#121212]/95 backdrop-blur-md border border-[#D4AF37]/50 text-white shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 backdrop-blur-md border border-[#D4AF37]/50 text-white shadow-2xl animate-in slide-in-from-bottom duration-200">
           
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
@@ -1039,7 +1039,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#121212]/95 backdrop-blur-md border border-[#D4AF37]/60 text-white shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 backdrop-blur-md border border-[#D4AF37]/60 text-white shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
         >
           {/* Entête Auteur & Statut & Bouton Fermer */}
           <div className="flex items-start justify-between gap-2">

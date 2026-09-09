@@ -48,7 +48,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Header & Search */}
-      <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+      <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
@@ -79,7 +79,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
           <div 
             key={u.id}
             onClick={() => setSelectedUser(u)}
-            className={`p-4 rounded-2xl bg-[#121212] border transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+            className={`p-4 rounded-2xl bg-[#0A0A0A] border transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
               u.status === 'SUSPENDED' ? 'border-red-500/50 bg-red-950/10' : 'border-gray-800 hover:border-[#D4AF37]/40'
             }`}
           >

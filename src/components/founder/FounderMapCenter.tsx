@@ -49,7 +49,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200 text-white select-none">
       
       {/* Header & City Selector */}
-      <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
+      <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
         <div>
           <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Globe className="w-4 h-4 text-[#D4AF37]" />
@@ -110,7 +110,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
         </div>
 
         {/* Right 1 col: Operational Command Center Sidebar */}
-        <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-4 max-h-[600px] overflow-y-auto no-scrollbar shadow-lg">
+        <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-4 max-h-[600px] overflow-y-auto no-scrollbar shadow-lg">
           
           {/* Active Sentinels HUD */}
           <div className="space-y-2">

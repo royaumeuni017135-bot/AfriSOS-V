@@ -287,7 +287,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       )}
       
       {/* Header Banner */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#000000] border border-[#D4AF37]/40 shadow-2xl relative overflow-hidden">
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/40 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-6 opacity-10 pointer-events-none">
           <Sparkles className="w-32 h-32 text-[#D4AF37]" />
         </div>
@@ -324,7 +324,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       </div>
 
       {/* Zone Situation Index Widget */}
-      <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 space-y-3 shadow-lg">
+      <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-3 shadow-lg">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-[#D4AF37]" />
@@ -372,7 +372,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       {/* NEW: Trend and Anomaly Intelligence Section (Step 9 & 10) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {/* Trend Widget */}
-        <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 space-y-2">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-2">
           <div className="flex items-center gap-2 text-xs font-black uppercase text-gray-300 light:text-gray-700 font-mono">
             {trendResult.status === 'UP' ? <TrendingUp className="w-4 h-4 text-red-400" /> :
              trendResult.status === 'DOWN' ? <TrendingDown className="w-4 h-4 text-emerald-400" /> :
@@ -388,7 +388,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         </div>
 
         {/* Anomaly Widget */}
-        <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 space-y-2">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-2">
           <div className="flex items-center gap-2 text-xs font-black uppercase text-gray-300 light:text-gray-700 font-mono">
             <Activity className="w-4 h-4 text-[#D4AF37]" />
             <span>Détecteur d'anomalies</span>
@@ -404,7 +404,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
       {/* NEW: Premium Chauffeur specialized module (Step 23) */}
       {isPremiumChauffeur && (
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#121212] border border-[#D4AF37]/50 space-y-3">
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#0E0E0E] border border-[#D4AF37]/50 space-y-3">
           <div className="flex items-center gap-2">
             <Compass className="w-5 h-5 text-[#D4AF37]" />
             <div>
@@ -459,7 +459,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       )}
 
       {/* NEW: Risk by Type & Hour Breakdown (Step 13 & 14) */}
-      <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 space-y-3">
+      <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-3">
         <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
           <span className="text-xs font-black uppercase text-white light:text-black">
             Niveaux de Risque Actuels par Secteur
@@ -565,7 +565,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       {/* Situations List */}
       <div className="space-y-3">
         {filteredSituations.length === 0 ? (
-          <div className="p-8 rounded-3xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-center space-y-3">
+          <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center space-y-3">
             <Info className="w-8 h-8 text-gray-500 mx-auto" />
             <h3 className="text-sm font-bold text-white light:text-black">Informations insuffisantes</h3>
             <p className="text-xs text-gray-400 light:text-gray-600 max-w-sm mx-auto leading-relaxed">
@@ -579,7 +579,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             return (
               <div 
                 key={sit.id}
-                className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 hover:border-gray-700 light:hover:border-gray-300 transition-all space-y-3 shadow-md"
+                className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 hover:border-gray-700 light:hover:border-gray-300 transition-all space-y-3 shadow-md"
               >
                 {/* Situation Header */}
                 <div className="flex items-start justify-between gap-2">

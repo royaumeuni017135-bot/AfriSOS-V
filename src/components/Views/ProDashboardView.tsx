@@ -104,7 +104,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
             <AndroidBackButton onClick={onBack} label="Quitter l'Espace Pro" />
           </div>
         )}
-        <div className="p-6 rounded-3xl bg-[#121212] light:bg-[#FFFDF7] border border-[#D4AF37]/50 shadow-xl space-y-4 text-center">
+        <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFDF7] border border-[#D4AF37]/50 shadow-xl space-y-4 text-center">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] flex items-center justify-center">
             <Building2 className="w-8 h-8" />
           </div>
@@ -143,7 +143,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
       )}
       
       {/* Header */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#121212] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-xl flex items-center justify-between">
+      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-xl flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
             <Building2 className="w-6 h-6" />
@@ -173,7 +173,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
 
       {/* If no business account configured yet */}
       {!businessAccount ? (
-        <div className="p-6 rounded-3xl bg-[#121212] light:bg-gray-50 border border-gray-800 light:border-gray-300 text-center space-y-4">
+        <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-gray-50 border border-gray-800 light:border-gray-300 text-center space-y-4">
           <Building2 className="w-12 h-12 text-[#D4AF37] mx-auto opacity-80" />
           <h3 className="font-serif font-black text-sm text-white light:text-gray-900">
             Aucun espace professionnel configuré
@@ -191,7 +191,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
       ) : (
         <>
           {/* Company Details Summary Card */}
-          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
             <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
               <span className="text-xs font-mono uppercase text-[#D4AF37] font-bold">Informations Entreprise</span>
               <span className="text-[10px] font-mono text-gray-400">{businessAccount.rccm}</span>
@@ -210,17 +210,17 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
 
           {/* Stats Bar */}
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-center">
+            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
               <Car className="w-4 h-4 text-[#D4AF37] mx-auto mb-1" />
               <span className="text-lg font-black text-white light:text-gray-900">{vehicles.length}</span>
               <span className="text-[10px] text-gray-400 light:text-gray-600 block">Véhicules</span>
             </div>
-            <div className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-center">
+            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
               <Users className="w-4 h-4 text-[#D4AF37] mx-auto mb-1" />
               <span className="text-lg font-black text-white light:text-gray-900">{members.length}</span>
               <span className="text-[10px] text-gray-400 light:text-gray-600 block">Membres</span>
             </div>
-            <div className="p-3 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 text-center">
+            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
               <Activity className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
               <span className="text-lg font-black text-emerald-400">100%</span>
               <span className="text-[10px] text-gray-400 light:text-gray-600 block">Opérationnel</span>
@@ -228,7 +228,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
           </div>
 
           {/* Vehicles Section */}
-          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Car className="w-4 h-4 text-[#D4AF37]" />
@@ -291,7 +291,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
           </div>
 
           {/* Members & Roles Section */}
-          <div className="p-4 rounded-2xl bg-[#121212] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#D4AF37]" />
@@ -342,7 +342,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <form 
             onSubmit={handleCreateAccount}
-            className="w-full max-w-sm bg-[#121212] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
               <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
@@ -420,7 +420,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <form 
             onSubmit={handleAddVehicle}
-            className="w-full max-w-sm bg-[#121212] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
               <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
@@ -488,7 +488,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <form 
             onSubmit={handleInviteMember}
-            className="w-full max-w-sm bg-[#121212] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
               <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">

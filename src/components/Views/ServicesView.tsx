@@ -416,7 +416,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               loadRequestHistory();
               setViewState('HISTORY');
             }}
-            className="p-2 px-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] font-bold text-xs flex items-center gap-1.5 active:scale-95"
+            className="p-2 px-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] font-bold text-xs flex items-center gap-1.5 active:scale-95"
             title="Consulter l'historique"
           >
             <History className="w-4 h-4" />
@@ -427,7 +427,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         {viewState === 'MATCHES' && (
           <button 
             onClick={executeMatchingEngine}
-            className="p-2 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] active:scale-95"
+            className="p-2 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] active:scale-95"
             title="Rafraîchir"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -450,12 +450,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 placeholder="Rechercher un service (Remorquage, Dépannage, Serrurerie...)"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
 
             {/* Wallet Quick Balance Card */}
-            <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
                   <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
@@ -484,7 +484,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               {isLoading ? (
                 <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
               ) : filteredServices.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#121212] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
+                <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
                   Aucun service ne correspond à votre recherche.
                 </div>
               ) : (
@@ -495,7 +495,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                       <button
                         key={service.serviceId}
                         onClick={() => handleCategorySelect(service)}
-                        className="w-full p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
+                        className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
                       >
                         <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
                           {getServiceIcon(service.icon)}
@@ -524,7 +524,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           <div className="space-y-4 animate-in fade-in duration-200">
             
             {/* Selected Service Card */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center gap-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
                 {getServiceIcon(selectedService.icon)}
               </div>
@@ -535,7 +535,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Description Form */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[#D4AF37]" />
                 Description de votre besoin (Facultatif)
@@ -550,7 +550,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Urgency Selector */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
                 <Zap className="w-4 h-4 text-[#D4AF37]" />
                 Niveau d'Urgence
@@ -579,7 +579,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Location Config */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-[#D4AF37]" />
@@ -623,7 +623,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             
             {/* Overview Header */}
             {matchingResult && !isLoading && (
-              <div className="p-3 rounded-xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs font-mono">
+              <div className="p-3 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs font-mono">
                 <div className="flex items-center gap-2">
                   <Compass className="w-4 h-4 text-[#D4AF37]" />
                   <span>Confiance : <strong className="text-[#D4AF37]">{matchingResult.confidence}%</strong></span>
@@ -645,7 +645,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             ) : !matchingResult || matchingResult.matches.length === 0 ? (
               
               /* Fallback / No Partner State */
-              <div className="p-6 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-4">
+              <div className="p-6 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-4">
                 <div className="w-12 h-12 rounded-full bg-amber-950/40 border border-amber-800 text-amber-400 flex items-center justify-center mx-auto">
                   <AlertTriangle className="w-6 h-6" />
                 </div>
@@ -673,7 +673,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   return (
                     <div 
                       key={partner.partnerId}
-                      className={`p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border transition-all ${
+                      className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border transition-all ${
                         index === 0 
                           ? 'border-[#D4AF37] shadow-lg shadow-[#D4AF37]/5' 
                           : 'border-[#181818] light:border-[#D8D0C2]'
@@ -773,7 +773,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           <div className="space-y-4 animate-in fade-in duration-200">
             
             {/* Recap Details Card */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <h3 className="font-extrabold text-sm text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
                 <Shield className="w-4 h-4 text-[#D4AF37]" />
                 Récapitulatif Officiel de la Demande
@@ -843,7 +843,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               }
 
               return (
-                <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs">
+                <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                     <span className="text-[#F5F1E6] light:text-[#2D2821]">
@@ -869,7 +869,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
         {/* ------------------- STATE 5: SEARCHING (ANIMATED RADAR) ------------------- */}
         {viewState === 'SEARCHING' && (
-          <div className="p-8 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-6 animate-in fade-in duration-200 my-auto">
+          <div className="p-8 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center space-y-6 animate-in fade-in duration-200 my-auto">
             
             {/* Animated Pulsing Radar */}
             <div className="w-20 h-20 rounded-full bg-[#000000] light:bg-[#EDE7DA] border-2 border-[#D4AF37] flex items-center justify-center mx-auto relative">
@@ -911,7 +911,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           <div className="space-y-4 animate-in fade-in duration-200">
             
             {/* Status Progress Timeline */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-4">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-4">
               
               <div className="flex items-center justify-between border-b border-[#181818] light:border-[#D8D0C2] pb-3">
                 <span className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-1.5">
@@ -968,7 +968,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Partner Info & Location Card */}
-            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821]">Partenaire Sélectionné</h4>
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
@@ -1014,7 +1014,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Simulation Controls (Partner / Dispatch Actions for Test Scenarios 5, 6, 7, 8, 9, 10) */}
-            <div className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2">
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2">
               <span className="text-[10px] font-bold text-[#B8B3A5] uppercase tracking-wider block font-mono">
                 Simulation Interaction Partenaire
               </span>
@@ -1066,7 +1066,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
         {/* ------------------- STATE 7: EVALUATION / RATING ------------------- */}
         {viewState === 'EVALUATION' && (
-          <div className="p-6 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-5 animate-in fade-in duration-200 text-center my-auto">
+          <div className="p-6 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-5 animate-in fade-in duration-200 text-center my-auto">
             
             <div className="w-16 h-16 rounded-full bg-emerald-950/60 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-8 h-8" />
@@ -1134,7 +1134,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             {isLoading ? (
               <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
             ) : requestHistory.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#121212] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2] space-y-2">
+              <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2] space-y-2">
                 <History className="w-8 h-8 text-[#B8B3A5] mx-auto opacity-50" />
                 <p>Aucune demande passée enregistrée dans votre historique.</p>
               </div>
@@ -1143,7 +1143,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 {requestHistory.map((req) => (
                   <div
                     key={req.requestId}
-                    className="p-3.5 rounded-2xl bg-[#121212] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2"
+                    className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2"
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821]">

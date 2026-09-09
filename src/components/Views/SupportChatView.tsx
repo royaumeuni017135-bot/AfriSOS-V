@@ -91,7 +91,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
     <div className="w-full max-w-2xl mx-auto h-full flex flex-col rounded-none sm:rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border-0 sm:border border-gray-800 light:border-[#E5E0D5] shadow-xl overflow-hidden animate-in fade-in duration-200">
       
       {/* 1. Header */}
-      <div className="p-3.5 sm:p-4 bg-[#121212] light:bg-[#FAF7F0] border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-3 shrink-0">
+      <div className="p-3.5 sm:p-4 bg-[#0A0A0A] light:bg-[#FAF7F0] border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -107,7 +107,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
               <div className="w-10 h-10 rounded-full bg-[#1A1A1A] border-2 border-[#D4AF37] flex items-center justify-center text-[#D4AF37] font-black shadow">
                 <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
               </div>
-              <span className="w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#121212] absolute bottom-0 right-0 animate-pulse" />
+              <span className="w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#0E0E0E] absolute bottom-0 right-0 animate-pulse" />
             </div>
 
             <div>
@@ -140,7 +140,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-[#050505] light:bg-[#FAF7F0]/40">
         
         {/* Security Notice */}
-        <div className="p-3 rounded-2xl bg-[#121212] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
           <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#D4AF37]">
             <Lock className="w-3.5 h-3.5" />
             <span>Fil de conversation sécurisé</span>
@@ -213,7 +213,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       </div>
 
       {/* 3. Bottom Input Bar */}
-      <div className="p-3 sm:p-4 bg-[#121212] light:bg-[#FAF7F0] border-t border-gray-800 light:border-[#E5E0D5] shrink-0">
+      <div className="p-3 sm:p-4 bg-[#0A0A0A] light:bg-[#FAF7F0] border-t border-gray-800 light:border-[#E5E0D5] shrink-0">
         <form 
           onSubmit={(e) => {
             e.preventDefault();

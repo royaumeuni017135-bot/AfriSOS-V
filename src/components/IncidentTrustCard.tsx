@@ -14,7 +14,7 @@ export const IncidentTrustCard: React.FC<IncidentTrustCardProps> = ({ incident, 
   const trust = calculateIncidentTrust(incident);
 
   return (
-    <div className="p-4 rounded-3xl bg-[#121212] border border-[#D4AF37]/30 space-y-3 shadow-xl text-white">
+    <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-[#D4AF37]/30 space-y-3 shadow-xl text-white">
       {/* Header & Status Badge */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

@@ -234,34 +234,34 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       
       {/* Dynamic Statistics Panel */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-[#D4AF37] uppercase">ACTIVES</span>
           <p className="text-lg font-black text-white font-mono">{totalActive}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-amber-500 uppercase">EN ATTENTE</span>
           <p className="text-lg font-black text-amber-400 font-mono">{totalPending}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-orange-400 uppercase">EN PAUSE</span>
           <p className="text-lg font-black text-orange-300 font-mono">{totalPaused}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-red-500 uppercase">SUSPENDUES</span>
           <p className="text-lg font-black text-red-400 font-mono">{totalSuspended}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-gray-400 uppercase">RÉVOQUÉES</span>
           <p className="text-lg font-black text-gray-500 font-mono">{totalRevoked}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#121212] border border-gray-800 text-center space-y-0.5">
+        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-center space-y-0.5">
           <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase">ZONES COUVERTES</span>
           <p className="text-lg font-black text-emerald-400 font-mono">{totalUniqueZones}</p>
         </div>
       </div>
 
       {/* Header & Main Navigation Tabs */}
-      <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
+      <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div>
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
@@ -368,7 +368,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredProfiles.length === 0 ? (
-              <div className="col-span-1 md:col-span-2 p-10 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-500 font-mono text-xs">
+              <div className="col-span-1 md:col-span-2 p-10 text-center bg-[#0A0A0A] rounded-3xl border border-gray-800 text-gray-500 font-mono text-xs">
                 <Shield className="w-8 h-8 text-gray-700 mx-auto mb-2" />
                 <span>Aucune sentinelle ne correspond à vos critères de recherche.</span>
               </div>
@@ -377,7 +377,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                 <div 
                   key={sentinel.userId}
                   onClick={() => setSelectedProfile(sentinel)}
-                  className="p-4 rounded-3xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer flex flex-col justify-between gap-3 relative overflow-hidden group shadow-md"
+                  className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer flex flex-col justify-between gap-3 relative overflow-hidden group shadow-md"
                 >
                   <div className="flex items-start justify-between gap-2 z-10">
                     <div className="flex items-center gap-3">
@@ -387,7 +387,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                           alt={sentinel.userName}
                           className="w-10 h-10 rounded-2xl object-cover border border-gray-700"
                         />
-                        <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#121212] flex items-center justify-center text-[7px] font-black text-black ${
+                        <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#0A0A0A] flex items-center justify-center text-[7px] font-black text-black ${
                           sentinel.status === 'ACTIVE' ? 'bg-emerald-400' :
                           sentinel.status === 'PAUSED' ? 'bg-orange-400' :
                           sentinel.status === 'SUSPENDED' ? 'bg-red-500' : 'bg-gray-600'
@@ -444,13 +444,13 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       {activeTab === 'applications' && (
         <div className="space-y-3">
           {pendingApps.length === 0 ? (
-            <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+            <div className="p-8 text-center bg-[#0A0A0A] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-50" />
               <p className="text-xs font-bold">Toutes les candidatures ont été traitées.</p>
             </div>
           ) : (
             pendingApps.map((app) => (
-              <div key={app.id} className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3 animate-in slide-in-from-bottom duration-200">
+              <div key={app.id} className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3 animate-in slide-in-from-bottom duration-200">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center font-bold text-xs text-[#D4AF37]">
@@ -501,7 +501,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
       {/* TAB C: NET ACTIVITES */}
       {activeTab === 'activity' && (
-        <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-4">
+        <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-4">
           <div className="flex items-center gap-2 text-[#D4AF37]">
             <Activity className="w-5 h-5 animate-pulse" />
             <h3 className="text-xs font-extrabold font-serif uppercase tracking-wider">Activité du Réseau & Vérifications</h3>
@@ -547,7 +547,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
       {/* TAB D: AUDIT */}
       {activeTab === 'audit' && (
-        <div className="p-4 rounded-3xl bg-[#121212] border border-gray-800 space-y-3">
+        <div className="p-4 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-extrabold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4" />

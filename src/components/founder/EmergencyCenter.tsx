@@ -80,7 +80,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Tab Selector: Incidents vs SOS Intelligence */}
-      <div className="flex items-center gap-2 p-1 rounded-2xl bg-[#121212] border border-gray-800">
+      <div className="flex items-center gap-2 p-1 rounded-2xl bg-[#0A0A0A] border border-gray-800">
         <button
           onClick={() => setActiveTab('sos')}
           className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 ${
@@ -109,7 +109,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
       {activeTab === 'sos' ? (
         /* ADMIN SOS MONITORING PANEL */
         <div className="space-y-3">
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 flex items-center justify-between">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 flex items-center justify-between">
             <div>
               <h3 className="text-xs font-extrabold uppercase font-mono text-white flex items-center gap-2">
                 <span>Alertes SOS En Temps Réel</span>
@@ -131,7 +131,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
           </div>
 
           {sosAlerts.length === 0 ? (
-            <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+            <div className="p-8 text-center bg-[#0A0A0A] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-70" />
               <p className="text-xs font-bold text-white">Aucune alerte SOS d'urgence active.</p>
               <p className="text-[11px] text-gray-500">Tous les signaux d'urgence sont actuellement normaux ou résolus.</p>
@@ -180,7 +180,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
       ) : (
         /* INCIDENTS MODERATION PANEL */
         <div className="space-y-3">
-          <div className="p-4 rounded-2xl bg-[#121212] border border-gray-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="relative w-full sm:w-72">
                 <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -217,7 +217,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
           </div>
 
           {filtered.length === 0 ? (
-            <div className="p-8 text-center bg-[#121212] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
+            <div className="p-8 text-center bg-[#0A0A0A] rounded-3xl border border-gray-800 text-gray-400 space-y-2">
               <AlertOctagon className="w-8 h-8 text-[#D4AF37] mx-auto opacity-50" />
               <p className="text-xs font-bold">Aucun incident d'urgence actif dans ce filtre.</p>
             </div>
@@ -227,7 +227,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
                 <div 
                   key={inc.id}
                   onClick={() => setSelectedIncident(inc)}
-                  className="p-4 rounded-2xl bg-[#121212] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                  className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 hover:border-[#D4AF37]/50 transition-all cursor-pointer space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">

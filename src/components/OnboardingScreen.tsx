@@ -34,7 +34,7 @@ export const OnboardingScreen: React.FC = () => {
       {/* Background radial gold glow */}
       <div className="absolute inset-0 bg-radial from-[#D4AF37]/10 via-transparent to-transparent pointer-events-none" />
 
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#121212] to-[#000000] border border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white text-center my-auto">
+      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white text-center my-auto">
         
         {/* Brand Header */}
         <div className="space-y-3 pt-2">
