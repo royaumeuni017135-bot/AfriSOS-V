@@ -24,24 +24,23 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 }) => {
   return (
     <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] light:shadow-sm z-30">
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5 min-w-0">
         <AfriSOSLogo variant="symbol" size="sm" />
         <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
-          <Crown className="w-4 h-4 text-[#D4AF37] animate-pulse" />
+          <Crown className="w-4 h-4 text-[#D4AF37]" />
         </div>
 
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white light:text-[#171513] uppercase flex items-center gap-1.5">
-              THE THRONE
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white light:text-[#171513] uppercase truncate">
+              AfriSOS — Centre Fondateur
             </h1>
-            <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase">
-              FOUNDER CENTER
+            <span className="px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0">
+              ● ACCÈS SOUVERAIN VÉRIFIÉ
             </span>
           </div>
-          <p className="text-[9px] sm:text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-            <span>🟢 SYSTÈME OPÉRATIONNEL (8/8 NŒUDS)</span>
+          <p className="text-[9px] sm:text-[10px] text-gray-400 light:text-[#6B6661] font-mono font-medium truncate">
+            Centre de pilotage opérationnel & déploiement
           </p>
         </div>
       </div>

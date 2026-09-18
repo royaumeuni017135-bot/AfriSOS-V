@@ -7,6 +7,8 @@ export type FounderTab =
   | 'users' 
   | 'administrators'
   | 'moderation' 
+  | 'support'
+  | 'finance'
   | 'intelligence' 
   | 'map' 
   | 'business' 
@@ -14,7 +16,6 @@ export type FounderTab =
   | 'alerts' 
   | 'broadcast'
   | 'mobility'
-  | 'support'
   | 'deployment'
   | 'territory';
 

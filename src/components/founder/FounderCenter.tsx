@@ -28,6 +28,7 @@ import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
+import { FinanceCenter } from './FinanceCenter';
 
 const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -361,6 +362,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
           <SupportCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
+          />
+        )}
+
+        {activeTab === 'finance' && (
+          <FinanceCenter 
+            onAddAuditLog={addAuditLog} 
           />
         )}
 

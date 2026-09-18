@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 export interface AfriSOSLogoProps {
   variant?: 'full' | 'symbol' | 'compact' | 'icon';
-  theme?: 'dark' | 'light' | 'gold';
+  theme?: 'dark' | 'light' | 'gold' | 'system';
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   showTagline?: boolean;
   className?: string;
@@ -12,22 +12,61 @@ export interface AfriSOSLogoProps {
 
 /**
  * Official AfriSOS Master Brand Logo Component
- * Source Reference: Uploaded Official Master Artwork (Golden 3D 'A', Africa, Shield '!', Radar waves, Red Beacon, AFRISOS title)
- * Vector Assets:
- * - Master Full Logo: /branding/afrisos-logo.svg (Dark) | /branding/afrisos-logo-light.svg (Light)
- * - Master Emblem / Symbol: /branding/afrisos-symbol.svg (Dark) | /branding/afrisos-symbol-light.svg (Light)
+ * Intégration transparente et harmonieuse aux thèmes Clair & Sombre.
+ * Conserve 100% des détails du symbole maître : grand A doré, bouclier, cercle,
+ * ondes de signal, silhouette de l'Afrique, balise rouge et reflets dorés.
  */
 export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   variant = 'full',
-  theme = 'light',
+  theme,
   size = 'md',
   showTagline = true,
   className = '',
   animated = false
 }) => {
-  const isLight = theme === 'light';
+  // Détection dynamique et réactive du thème actif de l'application
+  const [activeIsDark, setActiveIsDark] = useState<boolean>(() => {
+    if (theme === 'dark') return true;
+    if (theme === 'light') return false;
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark');
+    }
+    return false;
+  });
 
-  // Master SVG assets
+  useEffect(() => {
+    if (theme === 'dark') {
+      setActiveIsDark(true);
+      return;
+    }
+    if (theme === 'light') {
+      setActiveIsDark(false);
+      return;
+    }
+
+    const checkTheme = () => {
+      const isDarkClass = document.documentElement.classList.contains('dark');
+      setActiveIsDark(isDarkClass);
+    };
+
+    checkTheme();
+
+    // Observer les changements de classe sur <html> pour réagir instantanément
+    const observer = new MutationObserver(() => {
+      checkTheme();
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class']
+    });
+
+    return () => observer.disconnect();
+  }, [theme]);
+
+  const isLight = !activeIsDark;
+
+  // Master transparent SVG assets
   const logoSrc = isLight 
     ? '/branding/afrisos-logo-light.svg' 
     : '/branding/afrisos-logo.svg';
@@ -59,7 +98,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   // Standalone Symbol (e.g. Header bar, Small badges, Founder header)
   if (variant === 'symbol' || variant === 'icon') {
     return (
-      <div className={`inline-flex items-center justify-center shrink-0 ${className}`}>
+      <div className={`inline-flex items-center justify-center shrink-0 bg-transparent ${className}`}>
         <img
           src={symbolSrc}
           alt="AfriSOS"
@@ -74,7 +113,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   // Compact Horizontal format (Symbol + Text side by side)
   if (variant === 'compact') {
     return (
-      <div className={`inline-flex items-center gap-2.5 shrink-0 ${className}`}>
+      <div className={`inline-flex items-center gap-2.5 shrink-0 bg-transparent ${className}`}>
         <img
           src={symbolSrc}
           alt="AfriSOS"
@@ -87,7 +126,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
             <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
           </span>
           {showTagline && (
-            <span className="text-[7.5px] font-bold tracking-widest uppercase text-gray-400 mt-0.5">
+            <span className="text-[7.5px] font-bold tracking-widest uppercase text-gray-400 light:text-[#6B6661] mt-0.5">
               Veille • Alerte • Protège
             </span>
           )}
@@ -98,7 +137,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   // Full Master Brand Artwork (Centered for SplashScreen, Onboarding, Modals, Profile)
   return (
-    <div className={`inline-flex flex-col items-center justify-center text-center shrink-0 ${className}`}>
+    <div className={`inline-flex flex-col items-center justify-center text-center shrink-0 bg-transparent ${className}`}>
       <img
         src={logoSrc}
         alt="AfriSOS — Veille. Alerte. Protège."

@@ -672,7 +672,8 @@ export const FounderDeploymentCenter: React.FC = () => {
       else if (selectedStatusFilter === 'inactive') matchesStatus = m.status === 'INACTIVE';
       else if (selectedStatusFilter === 'maintenance') matchesStatus = m.status === 'MAINTENANCE';
       else if (selectedStatusFilter === 'coming_soon') matchesStatus = m.status === 'COMING_SOON';
-      else if (selectedStatusFilter === 'hidden') matchesStatus = m.status === 'HIDDEN';
+      else if (selectedStatusFilter === 'hidden') matchesStatus = m.status === 'HIDDEN' || m.isCitizenVisible === false;
+      else if (selectedStatusFilter === 'visible') matchesStatus = m.status !== 'HIDDEN' && m.isCitizenVisible !== false;
       else if (selectedStatusFilter === 'error') matchesStatus = m.status === 'ERROR';
 
       return matchesSearch && matchesCat && matchesStatus;
@@ -841,9 +842,15 @@ export const FounderDeploymentCenter: React.FC = () => {
             </p>
           </div>
 
-          <div className="hidden sm:flex flex-col items-end shrink-0">
-            <span className="text-[10px] font-mono text-gray-400">Opérateur :</span>
-            <span className="text-xs font-mono font-bold text-[#D4AF37]">{currentEmail}</span>
+          <div className="hidden sm:flex flex-col items-end shrink-0 space-y-1">
+            <span className="text-[10px] font-mono text-gray-400">État de synchronisation :</span>
+            <span className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+              savingId 
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse' 
+                : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+            }`}>
+              {savingId ? '🔄 Synchronisation...' : '🟢 Synchronisé (Firestore)'}
+            </span>
           </div>
         </div>
 
@@ -971,7 +978,9 @@ export const FounderDeploymentCenter: React.FC = () => {
                 { id: 'inactive', label: '⚪ Désactivés' },
                 { id: 'maintenance', label: '🟡 En maintenance' },
                 { id: 'coming_soon', label: '🟡 Bientôt dispo' },
-                { id: 'error', label: '🔴 Anomalie technique' }
+                { id: 'error', label: '🔴 Anomalie' },
+                { id: 'hidden', label: '🙈 Masqués' },
+                { id: 'visible', label: '👁️ Affichés' }
               ].map(st => (
                 <button
                   key={st.id}

@@ -14,6 +14,7 @@ import {
   Server,
   Rocket,
   MapPin,
+  Wallet,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -36,6 +37,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
   { id: 'administrators', label: '🛡️ Administrateurs', icon: ShieldCheck, desc: 'Délégations & RBAC' },
   { id: 'moderation', label: '🛡️ Modération', icon: ShieldAlert, badgeKey: 'moderation', desc: 'Validation & Litiges' },
   { id: 'support', label: '💬 Support 24/7', icon: MessageSquare, desc: 'Assistance citoyens' },
+  { id: 'finance', label: '💰 Finances & Trésorerie', icon: Wallet, desc: 'Recharges, retraits & flux' },
   { id: 'mobility', label: '🧭 Mobilité', icon: Compass, desc: 'Corridors & Axes B6' },
   { id: 'map', label: '🗺️ Carte Directe', icon: Globe, desc: 'Géolocalisation réseau' },
   { id: 'business', label: '💼 Business', icon: Briefcase, desc: 'Partenaires & Comptes Pro' },
