@@ -159,6 +159,20 @@ service cloud.firestore {
       allow delete: if isFounder();
     }
 
+    // Shared Locations collection (Partage souverain de position GPS - Phase 2)
+    match /sharedLocations/{shareId} {
+      allow read: if true;
+      allow create: if isAuthenticated() &&
+                    request.resource.data.keys().hasAll(['shareId', 'userId', 'coordinates', 'createdAt', 'expiresAt', 'status']) &&
+                    request.resource.data.shareId == shareId &&
+                    request.resource.data.userId == request.auth.uid &&
+                    request.resource.data.status == 'ACTIVE';
+      allow update: if isAuthenticated() &&
+                    resource.data.userId == request.auth.uid &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
     // Family Circles collection
     match /familyCircles/{circleId} {
       allow read: if isAuthenticated() && (

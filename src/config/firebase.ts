@@ -47,10 +47,10 @@ try {
     }
   }
 
-  // Initialize Firestore with auto-long-polling detection to guarantee fallback connectivity in iframe/sandboxed environments
+  // Initialize Firestore with forced long-polling to guarantee connectivity in iframe/sandboxed environments
   try {
     db = initializeFirestore(app, {
-      experimentalAutoDetectLongPolling: true
+      experimentalForceLongPolling: true
     });
   } catch {
     db = getFirestore(app);

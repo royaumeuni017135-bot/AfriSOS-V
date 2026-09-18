@@ -40,7 +40,6 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { PublicationService } from '../../services/PublicationService';
 import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/locations';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
-import { useHeaderSync } from '../../hooks/useHeaderSync';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 
 
@@ -96,19 +95,16 @@ export const MapView: React.FC<MapViewProps> = ({
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [gpsNotification, setGpsNotification] = useState<string | null>(null);
 
   // Synchronisation dynamique partagée de la position GPS et de la hiérarchie
-  let syncData;
-  try {
-    syncData = useHeaderSyncContext();
-  } catch {
-    syncData = useHeaderSync();
-  }
+  const syncData = useHeaderSyncContext();
 
   const {
     detectedCommune,
     detectedMetropole,
-    locationStatus
+    locationStatus,
+    coords
   } = syncData;
 
   // Résolution certifiée de la hiérarchie territoriale (GPS ou Ville sélectionnée)
@@ -117,10 +113,18 @@ export const MapView: React.FC<MapViewProps> = ({
     return TerritoryRegistryRepository.getHierarchyChain(targetName);
   }, [detectedCommune, selectedCity.name]);
 
-  const displayedCommune = resolvedHierarchy.targetNode?.displayName || detectedCommune || selectedCity.name;
-  const displayedMetro = detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : selectedCity.name);
-  const displayedDept = resolvedHierarchy.department?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? `District Autonome d'${displayedMetro}` : 'Département non défini');
-  const displayedRegion = resolvedHierarchy.region?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? 'District Autonome (Hors Région)' : 'Région non définie');
+  const displayedCommune = locationStatus === 'AVAILABLE'
+    ? (resolvedHierarchy.targetNode?.displayName || detectedCommune || 'Non identifiée')
+    : 'Non identifiée';
+  const displayedMetro = locationStatus === 'AVAILABLE'
+    ? (detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : 'Non identifiée'))
+    : 'Non identifiée';
+  const displayedDept = locationStatus === 'AVAILABLE'
+    ? (resolvedHierarchy.department?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? `District Autonome d'${displayedMetro}` : 'Département non défini'))
+    : 'Non identifié';
+  const displayedRegion = locationStatus === 'AVAILABLE'
+    ? (resolvedHierarchy.region?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? 'District Autonome (Hors Région)' : 'Région non définie'))
+    : 'Non identifiée';
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
@@ -658,12 +662,84 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
-  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode]);
+    // Dessiner le marqueur et le cercle de précision de l'utilisateur en temps réel
+    if (locationStatus === 'AVAILABLE' && coords) {
+      const uLat = coords.latitude;
+      const uLng = coords.longitude;
+
+      // Cercle de précision transparent bleu
+      L.circle([uLat, uLng], {
+        radius: 35,
+        color: '#2563EB',
+        fillColor: '#2563EB',
+        fillOpacity: 0.12,
+        weight: 1.5,
+        interactive: false
+      }).addTo(group);
+
+      // Marqueur bleu Android
+      const userDotHtml = `
+        <div style="
+          position: relative;
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: #2563EB;
+          border: 3px solid #FFFFFF;
+          box-shadow: 0 0 10px rgba(37,99,235,0.85);
+        "></div>
+      `;
+
+      const userDotIcon = L.divIcon({
+        html: userDotHtml,
+        className: 'custom-user-gps-dot',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+
+      L.marker([uLat, uLng], { icon: userDotIcon, zIndexOffset: 1000 }).addTo(group);
+    }
+
+  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords]);
 
   const handleRecenter = () => {
-    if (mapInstanceRef.current) {
-      mapInstanceRef.current.setView([selectedCity.lat, selectedCity.lng], selectedCity.zoom);
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setGpsNotification("❌ La géolocalisation n'est pas prise en charge sur cet appareil.");
+      setTimeout(() => setGpsNotification(null), 3500);
+      return;
     }
+
+    setGpsNotification("📡 Recherche du signal GPS en cours…");
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if ((lat === 0 && lng === 0) || !lat || !lng) {
+          setGpsNotification("❌ Signal GPS invalide (0,0).");
+          setTimeout(() => setGpsNotification(null), 4000);
+          return;
+        }
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.setView([lat, lng], 15);
+        }
+        setGpsNotification("📍 Position GPS synchronisée et recentrée");
+        setTimeout(() => setGpsNotification(null), 3000);
+      },
+      (err) => {
+        let msg = "Impossible de récupérer votre position GPS.";
+        if (err.code === err.PERMISSION_DENIED) {
+          msg = "❌ Accès GPS refusé par l'utilisateur ou le système.";
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          msg = "❌ Signal GPS indisponible sur cet appareil.";
+        } else if (err.code === err.TIMEOUT) {
+          msg = "❌ Délai d'attente GPS dépassé.";
+        }
+        setGpsNotification(msg);
+        setTimeout(() => setGpsNotification(null), 4000);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
   };
 
   const filteredIncidentsForList = cityIncidents.filter(
@@ -678,6 +754,14 @@ export const MapView: React.FC<MapViewProps> = ({
   return (
     <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 shadow-2xl flex flex-col">
       
+      {/* Notification Toast GPS Android-First */}
+      {gpsNotification && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[500] px-4 py-2.5 rounded-2xl bg-[#0A0A0A]/95 border border-[#D4AF37]/40 shadow-2xl text-[11px] font-mono font-bold text-white tracking-wide flex items-center gap-2 animate-in fade-in slide-in-from-top duration-150 backdrop-blur-md">
+          <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
+          <span>{gpsNotification}</span>
+        </div>
+      )}
+
       {/* Top Bar: Category Filters & Display Mode Toggle (Map vs List) */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">

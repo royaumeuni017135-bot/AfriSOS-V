@@ -152,13 +152,22 @@
 
 /* Transform Dark Background Containers in Light Mode into Warm Ivory/White Surfaces */
 .light .bg-\[\#050505\],
+.light .bg-\[\#070707\],
+.light .bg-\[\#070709\],
 .light .bg-\[\#08080A\],
 .light .bg-\[\#0A0A0A\],
 .light .bg-\[\#0B0B0B\],
+.light .bg-\[\#0C0D10\],
+.light .bg-\[\#0D0D10\],
+.light .bg-\[\#0E0E0E\],
 .light .bg-\[\#0E0E10\],
 .light .bg-\[\#0F0F12\],
 .light .bg-\[\#101010\],
+.light .bg-\[\#111114\],
 .light .bg-\[\#121215\],
+.light .bg-\[\#141212\],
+.light .bg-\[\#141414\],
+.light .bg-\[\#141418\],
 .light .bg-\[\#151515\],
 .light .bg-\[\#18181C\],
 .light .bg-\[\#1A1A1A\],
@@ -169,18 +178,44 @@
   border-color: #E5E0D5 !important;
 }
 
-/* Gradients in Light mode */
-.light [class*="from-\[\#050505\]"],
-.light [class*="from-\[\#0A0A0A\]"] {
-  background: linear-gradient(135deg, #F7F4EC 0%, #FBF9F4 100%) !important;
+/* Secondary dark overlays in light mode convert to soft ivory surface */
+.light .bg-black\/20,
+.light .bg-black\/25,
+.light .bg-black\/30,
+.light .bg-black\/40,
+.light .bg-black\/50,
+.light .bg-black\/60,
+.light .bg-white\/5,
+.light .bg-white\/10 {
+  background-color: #F7F4EC !important;
+  border-color: #E5E0D5 !important;
+}
+
+/* Primary surface enforcement */
+.light .bg-white,
+.light .bg-\[\#FFFFFF\] {
+  background-color: #FFFFFF !important;
   color: #171513 !important;
 }
 
-/* Dark border conversions */
+/* Gradients in Light mode */
+.light [class*="from-\[\#050505\]"],
+.light [class*="from-\[\#0A0A0A\]"],
+.light [class*="from-\[\#0E0E0E\]"],
+.light [class*="from-\[\#101010\]"],
+.light [class*="from-\[\#141418\]"],
+.light [class*="from-\[\#121215\]"] {
+  background: linear-gradient(135deg, #FFFFFF 0%, #F7F4EC 100%) !important;
+  color: #171513 !important;
+}
+
+/* Dark border conversions to subtle contrast border #E5E0D5 */
 .light .border-gray-800,
 .light .border-gray-700,
 .light .border-gray-900,
-.light [class*="border-gray-800/"] {
+.light [class*="border-gray-800/"],
+.light [class*="border-gray-700/"],
+.light [class*="border-white/"] {
   border-color: #E5E0D5 !important;
 }
 
@@ -189,6 +224,7 @@
   color: #171513 !important;
 }
 
+.light .text-gray-100,
 .light .text-gray-200,
 .light .text-gray-300 {
   color: #383531 !important;
@@ -199,10 +235,54 @@
   color: #57524D !important;
 }
 
-/* Gold elements in Light Mode */
+.light .text-gray-600 {
+  color: #6E6860 !important;
+}
+
+/* High contrast gold text in Light Mode - avoids pale/yellow illegibility */
 .light .text-\[\#D8BC7A\],
-.light .text-\[\#F3D982\] {
+.light .text-\[\#F3D982\],
+.light .text-\[\#FFF5D0\],
+.light .text-\[\#E6C65A\],
+.light .text-amber-300,
+.light .text-amber-400 {
   color: #A98720 !important;
+}
+
+/* Exception: colored status buttons, badges and pill tags must preserve white text */
+.light [class*="bg-red-"] .text-white,
+.light [class*="bg-red-"].text-white,
+.light [class*="bg-emerald-"] .text-white,
+.light [class*="bg-emerald-"].text-white,
+.light [class*="bg-blue-"] .text-white,
+.light [class*="bg-blue-"].text-white,
+.light [class*="bg-orange-"] .text-white,
+.light [class*="bg-orange-"].text-white,
+.light [class*="bg-amber-600"] .text-white,
+.light [class*="bg-amber-600"].text-white,
+.light button[class*="bg-red-"],
+.light button[class*="bg-emerald-"],
+.light button[class*="bg-blue-"],
+.light button[class*="bg-orange-"],
+.light button[class*="bg-black"],
+.light button[class*="bg-black"] .text-white,
+.light [class*="bg-emerald-600"] *,
+.light [class*="bg-red-600"] * {
+  color: #FFFFFF !important;
+}
+
+/* Form inputs in Light Mode */
+.light input:not([type="checkbox"]):not([type="radio"]),
+.light select,
+.light textarea {
+  background-color: #FFFFFF !important;
+  color: #171513 !important;
+  border-color: #E5E0D5 !important;
+}
+
+.light input::placeholder,
+.light textarea::placeholder {
+  color: #857F76 !important;
 }
 
 /* Modals Backdrops */
@@ -215,7 +295,10 @@
 /* Ensure Gold Buttons in Light and Dark Mode have crisp dark text */
 button[class*="bg-\[\#D4AF37\]"],
 button[class*="bg-gradient-to-r from-\[\#D4AF37\]"],
-.btn-gold {
+button[class*="bg-\[\#D4AF37\]"] *,
+button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
+.btn-gold,
+.btn-gold * {
   color: #050505 !important;
   font-weight: 800 !important;
 }

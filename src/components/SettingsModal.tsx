@@ -127,24 +127,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <label className="text-xs font-black text-white light:text-[#171513] block">Thème de l'application</label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
-                  onClick={() => onSelectTheme('dark')}
-                  disabled={theme === 'system'}
-                  className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[90px] ${
-                    theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
-                      ? 'bg-[#151515] border-[#D4AF37] text-white shadow-sm'
-                      : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-[#D4AF37]/50'
-                  } ${theme === 'system' ? 'opacity-65' : ''}`}
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-xs font-black">Noir Premium</span>
-                    <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  </div>
-                  <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
-                    Thème officiel AfriSOS sombre, noir et accents or.
-                  </p>
-                </button>
-
-                <button
                   onClick={() => onSelectTheme('light')}
                   disabled={theme === 'system'}
                   className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[90px] ${
@@ -154,11 +136,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   } ${theme === 'system' ? 'opacity-65' : ''}`}
                 >
                   <div className="flex items-center justify-between w-full">
-                    <span className="text-xs font-black">Ivoire Premium</span>
+                    <span className="text-xs font-black">Ivoire / Blanc / Or</span>
                     <Sun className="w-3.5 h-3.5 text-[#D4AF37]" />
                   </div>
                   <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
-                    Thème officiel AfriSOS clair, blanc cassé et accents or.
+                    Thème officiel principal d'AfriSOS, lisible et contrasté.
+                  </p>
+                </button>
+
+                <button
+                  onClick={() => onSelectTheme('dark')}
+                  disabled={theme === 'system'}
+                  className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[90px] ${
+                    theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+                      ? 'bg-[#151515] border-[#D4AF37] text-white shadow-sm'
+                      : 'bg-black/25 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-[#D4AF37]/50'
+                  } ${theme === 'system' ? 'opacity-65' : ''}`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="text-xs font-black">Noir / Or</span>
+                    <Moon className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  </div>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
+                    Thème secondaire sombre, noir profond et or officiel.
                   </p>
                 </button>
               </div>

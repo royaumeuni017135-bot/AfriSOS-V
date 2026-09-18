@@ -15,7 +15,7 @@ interface WeatherInfo {
 
 export interface HeaderSyncData {
   // Localisation
-  locationStatus: 'INITIALIZING' | 'LOCATING' | 'AVAILABLE' | 'DENIED' | 'UNAVAILABLE' | 'UNIDENTIFIED';
+  locationStatus: 'INITIALIZING' | 'LOCATING' | 'AVAILABLE' | 'DENIED' | 'UNAVAILABLE' | 'UNIDENTIFIED' | 'TIMEOUT' | 'ERROR';
   locationText: string;
   coords: { latitude: number; longitude: number } | null;
   detectedCommune: string | null;
@@ -335,7 +335,7 @@ export function useHeaderSync(): HeaderSyncData {
   useEffect(() => {
     if (!('geolocation' in navigator)) {
       setLocationStatus('UNAVAILABLE');
-      setLocationText('📍 Localisation indisponible');
+      setLocationText('📍 Position indisponible');
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
       return;
@@ -350,6 +350,18 @@ export function useHeaderSync(): HeaderSyncData {
       const lat = position.coords.latitude;
       const lng = position.coords.longitude;
 
+      if ((lat === 0 && lng === 0) || !lat || !lng) {
+        setCoords(null);
+        setDetectedCommune(null);
+        setDetectedMetropole(null);
+        setTerritoryChain(null);
+        setLocationStatus('UNAVAILABLE');
+        setLocationText('📍 Position indisponible');
+        setWeatherStatus('UNAVAILABLE');
+        setWeatherText('Météo indisponible');
+        return;
+      }
+
       setCoords({ latitude: lat, longitude: lng });
 
       // Résolution de la commune et de la météo
@@ -358,12 +370,23 @@ export function useHeaderSync(): HeaderSyncData {
     };
 
     const handleError = (error: GeolocationPositionError) => {
+      setCoords(null);
+      setDetectedCommune(null);
+      setDetectedMetropole(null);
+      setTerritoryChain(null);
+
       if (error.code === error.PERMISSION_DENIED) {
         setLocationStatus('DENIED');
-        setLocationText('📍 Localisation indisponible');
-      } else {
+        setLocationText('📍 Position indisponible');
+      } else if (error.code === error.POSITION_UNAVAILABLE) {
         setLocationStatus('UNAVAILABLE');
-        setLocationText('📍 Localisation indisponible');
+        setLocationText('📍 Position indisponible');
+      } else if (error.code === error.TIMEOUT) {
+        setLocationStatus('TIMEOUT');
+        setLocationText('📍 Position indisponible');
+      } else {
+        setLocationStatus('ERROR');
+        setLocationText('📍 Position indisponible');
       }
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
@@ -376,8 +399,12 @@ export function useHeaderSync(): HeaderSyncData {
         maximumAge: 10000,
       });
     } catch (err) {
-      setLocationStatus('UNAVAILABLE');
-      setLocationText('📍 Localisation indisponible');
+      setCoords(null);
+      setDetectedCommune(null);
+      setDetectedMetropole(null);
+      setTerritoryChain(null);
+      setLocationStatus('ERROR');
+      setLocationText('📍 Position indisponible');
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');
     }

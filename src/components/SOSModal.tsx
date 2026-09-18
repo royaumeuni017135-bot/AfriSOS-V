@@ -28,6 +28,8 @@ import { DeviceStatusService, DeviceStatus } from '../services/DeviceStatusServi
 import { SOSRepository } from '../repositories/SOSRepository';
 import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
 import { UserRepository } from '../repositories/UserRepository';
+import { auth } from '../config/firebase';
+import { ShareLocationService } from '../services/ShareLocationService';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -66,6 +68,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   // Notifications & Feedback Toast
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [copiedGps, setCopiedGps] = useState(false);
+  const [isSharingLocation, setIsSharingLocation] = useState(false);
 
   // Load active SOS and initial device/position data on open
   useEffect(() => {
@@ -208,18 +211,99 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setTimeout(() => setNoticeMessage(null), 4000);
   };
 
-  // Share GPS string
-  const handleShareGps = () => {
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({
-        title: 'SOS AfriSOS - Urgence Immédiate',
-        text: structuredMessage,
-        url: mapsUrl
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(structuredMessage);
+  // Partage de position sécurisé AfriSOS (Phase 3)
+  const handleShareGps = async () => {
+    // 1-5. Vérification stricte d'une position GPS RÉELLE et valide
+    const isRealGpsAvailable = Boolean(
+      positionResult &&
+      positionResult.locationAvailable &&
+      typeof positionResult.lat === 'number' &&
+      typeof positionResult.lng === 'number' &&
+      Number.isFinite(positionResult.lat) &&
+      Number.isFinite(positionResult.lng) &&
+      !(positionResult.lat === 0 && positionResult.lng === 0) &&
+      positionResult.lat >= -90 &&
+      positionResult.lat <= 90 &&
+      positionResult.lng >= -180 &&
+      positionResult.lng <= 180 &&
+      typeof positionResult.accuracy === 'number' &&
+      Number.isFinite(positionResult.accuracy)
+    );
+
+    if (!isRealGpsAvailable || !positionResult) {
+      setNoticeMessage("Position GPS indisponible. Activez votre localisation puis réessayez.");
+      setTimeout(() => setNoticeMessage(null), 4000);
+      return;
+    }
+
+    // 7-8. Identification stricte de l'utilisateur (Firebase authentifié prioritaire)
+    const currentAuthUser = auth?.currentUser;
+    const userId = currentAuthUser?.uid || user.id;
+    const userName = currentAuthUser?.displayName?.trim() || undefined;
+
+    try {
+      setIsSharingLocation(true);
+
+      // 6 & 9. Création du partage sécurisé avec durée 15 minutes par défaut
+      const shared = await ShareLocationService.createShare(
+        positionResult,
+        userId,
+        userName,
+        15
+      );
+
+      // 10. Récupération de l'URL sécurisée AfriSOS
+      const sharePath = ShareLocationService.getShareUrl(shared.shareId);
+      const shareUrl = typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}${sharePath}`
+        : sharePath;
+
+      const shareTitle = "SOS AfriSOS - Position d'urgence";
+      const shareText = "Position d'urgence partagée en direct via AfriSOS (valable 15 min).";
+
+      // 2. Partage Android : priorité navigator.share()
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: shareTitle,
+            text: shareText,
+            url: shareUrl
+          });
+          setNoticeMessage("Position partagée avec succès.");
+          setTimeout(() => setNoticeMessage(null), 3000);
+        } catch (shareErr: any) {
+          // Si l'utilisateur n'a pas simplement annulé la boîte de dialogue native
+          if (shareErr?.name !== 'AbortError') {
+            await copyShareLink(shareUrl);
+          }
+        }
+      } else {
+        // Fallback si navigator.share n'est pas disponible : copie dans le presse-papier
+        await copyShareLink(shareUrl);
+      }
+    } catch (err) {
+      console.error('[SOSModal] Erreur création partage position:', err);
+      setNoticeMessage("Erreur lors de la génération du partage de position.");
+      setTimeout(() => setNoticeMessage(null), 4000);
+    } finally {
+      setIsSharingLocation(false);
+    }
+  };
+
+  const copyShareLink = async (url: string) => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      }
       setCopiedGps(true);
-      setTimeout(() => setCopiedGps(false), 3000);
+      setNoticeMessage("Lien de position copié !");
+      setTimeout(() => {
+        setCopiedGps(false);
+        setNoticeMessage(null);
+      }, 3000);
+    } catch {
+      setNoticeMessage(`Lien : ${url}`);
+      setTimeout(() => setNoticeMessage(null), 5000);
     }
   };
 
@@ -645,10 +729,17 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-800">
             <button
               onClick={handleShareGps}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-bold text-xs transition-all active:scale-95 min-h-[42px]"
+              disabled={isSharingLocation}
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-bold text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50"
             >
-              {copiedGps ? <Check className="w-3.5 h-3.5 text-green-400" /> : <MapPin className="w-3.5 h-3.5" />}
-              <span>{copiedGps ? 'Copié !' : 'Partager Position'}</span>
+              {isSharingLocation ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : copiedGps ? (
+                <Check className="w-3.5 h-3.5 text-green-400" />
+              ) : (
+                <MapPin className="w-3.5 h-3.5" />
+              )}
+              <span>{isSharingLocation ? 'Création...' : copiedGps ? 'Lien copié !' : 'Partager Position'}</span>
             </button>
             <a
               href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}

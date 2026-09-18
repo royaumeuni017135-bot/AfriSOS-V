@@ -19,7 +19,7 @@ export interface AfriSOSLogoProps {
  */
 export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   variant = 'full',
-  theme = 'dark',
+  theme = 'light',
   size = 'md',
   showTagline = true,
   className = '',

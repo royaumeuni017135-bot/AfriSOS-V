@@ -1179,3 +1179,23 @@ export interface CreatePublicationInput {
   emergencyTitle?: string;
   visibility?: CitizenPublicationVisibility;
 }
+
+// ============================================================================
+// PARTAGE DE POSITION GPS SOUVERAIN (Phase Partage Position 2)
+// ============================================================================
+
+export type ShareDurationMinutes = 15 | 60 | 480;
+
+export interface SharedLocation {
+  shareId: string;
+  userId: string;
+  userName?: string;
+  coordinates: {
+    lat: number;
+    lng: number;
+    accuracy: number;
+  };
+  createdAt: string;
+  expiresAt: string;
+  status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
+}

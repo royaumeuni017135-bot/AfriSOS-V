@@ -1,0 +1,192 @@
+import { SharedLocation, ShareDurationMinutes } from '../types';
+import { ShareLocationRepository } from '../repositories/ShareLocationRepository';
+
+/**
+ * Durées explicites autorisées (en minutes) :
+ * - 15 minutes
+ * - 1 heure (60 min)
+ * - 8 heures (480 min)
+ */
+export const ALLOWED_DURATIONS: readonly ShareDurationMinutes[] = [15, 60, 480] as const;
+
+export interface GpsPositionInput {
+  lat?: number | null;
+  lng?: number | null;
+  accuracy?: number | null;
+  locationAvailable?: boolean;
+}
+
+/**
+ * Génère un identifiant cryptographiquement sécurisé et imprévisible.
+ * Ne contient jamais de coordonnées, ni userId, ni timestamp seul, ni Math.random seul.
+ */
+export function generateSecureShareId(): string {
+  if (typeof crypto !== 'undefined') {
+    if (typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    if (typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      // Format standard UUID v4 RFC 4122
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+  }
+
+  throw new Error('Générateur cryptographique sécurisé indisponible dans cet environnement.');
+}
+
+export class ShareLocationService {
+  /**
+   * Valide strictement une position GPS réelle.
+   * Refuse immédiatement toute position incomplète, artificielle ou hors-limites.
+   * Ne remplace JAMAIS une position invalide par une position par défaut.
+   */
+  static validateGps(position: GpsPositionInput | null | undefined): { lat: number; lng: number; accuracy: number } {
+    if (!position || typeof position !== 'object') {
+      throw new Error('Position GPS invalide: position null ou undefined refusée.');
+    }
+
+    if (position.locationAvailable === false) {
+      throw new Error('Position GPS refusée: locationAvailable est false.');
+    }
+
+    const { lat, lng, accuracy } = position;
+
+    if (typeof lat !== 'number' || !Number.isFinite(lat)) {
+      throw new Error('Position GPS refusée: latitude non finie ou non numérique.');
+    }
+
+    if (typeof lng !== 'number' || !Number.isFinite(lng)) {
+      throw new Error('Position GPS refusée: longitude non finie ou non numérique.');
+    }
+
+    if (typeof accuracy !== 'number' || !Number.isFinite(accuracy)) {
+      throw new Error('Position GPS refusée: précision (accuracy) non finie ou non numérique.');
+    }
+
+    if (accuracy < 0) {
+      throw new Error('Position GPS refusée: précision (accuracy) négative invalide.');
+    }
+
+    if (lat < -90 || lat > 90) {
+      throw new Error(`Position GPS refusée: latitude ${lat} hors de l'intervalle [-90, 90].`);
+    }
+
+    if (lng < -180 || lng > 180) {
+      throw new Error(`Position GPS refusée: longitude ${lng} hors de l'intervalle [-180, 180].`);
+    }
+
+    if (lat === 0 && lng === 0) {
+      throw new Error('Position GPS refusée: coordonnées nulles (0, 0) refusées.');
+    }
+
+    return { lat, lng, accuracy };
+  }
+
+  /**
+   * Crée un nouveau partage de position sécurisé.
+   *
+   * @param position Coordonnées GPS réelles et valides
+   * @param userId Identifiant strict du créateur
+   * @param userName Nom affiché facultatif de l'émetteur
+   * @param durationMinutes Durée de validité en minutes (15, 60 ou 480). Par défaut 15.
+   */
+  static async createShare(
+    position: GpsPositionInput | null | undefined,
+    userId: string,
+    userName?: string,
+    durationMinutes: number = 15
+  ): Promise<SharedLocation> {
+    // 1. Validation de l'utilisateur
+    if (!userId || typeof userId !== 'string' || userId.trim() === '') {
+      throw new Error('Identifiant utilisateur (userId) obligatoire et non vide.');
+    }
+
+    // 2. Validation de la durée
+    if (!ALLOWED_DURATIONS.includes(durationMinutes as ShareDurationMinutes)) {
+      throw new Error(
+        `Durée de partage non autorisée (${durationMinutes} min). Seules les durées de 15 minutes, 1 heure (60 min) ou 8 heures (480 min) sont acceptées.`
+      );
+    }
+
+    // 3. Validation stricte de la position GPS réelle
+    const validCoords = this.validateGps(position);
+
+    // 4. Génération d'un shareId cryptographique imprévisible
+    const shareId = generateSecureShareId();
+
+    // 5. Calcul des horodatages
+    const now = new Date();
+    const createdAt = now.toISOString();
+    const expiresAt = new Date(now.getTime() + durationMinutes * 60 * 1000).toISOString();
+
+    const sharedLocation: SharedLocation = {
+      shareId,
+      userId: userId.trim(),
+      ...(userName && userName.trim() ? { userName: userName.trim() } : {}),
+      coordinates: {
+        lat: validCoords.lat,
+        lng: validCoords.lng,
+        accuracy: validCoords.accuracy
+      },
+      createdAt,
+      expiresAt,
+      status: 'ACTIVE'
+    };
+
+    // 6. Enregistrement dans le repository
+    return ShareLocationRepository.create(sharedLocation);
+  }
+
+  /**
+   * Vérifie si un partage est actuellement valide.
+   * Vérifie :
+   * - Existence du partage
+   * - Statut STRICTEMENT 'ACTIVE'
+   * - expiresAt non dépassé par rapport à l'heure actuelle
+   */
+  static isShareValid(share: SharedLocation | null | undefined): boolean {
+    if (!share) return false;
+    if (share.status !== 'ACTIVE') return false;
+
+    const expiresAtMs = new Date(share.expiresAt).getTime();
+    if (isNaN(expiresAtMs) || expiresAtMs <= Date.now()) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /**
+   * Révoque un partage de position existant.
+   * Seul le propriétaire (userId) peut révoquer son propre partage.
+   * Statut positionné à 'REVOKED', aucune suppression physique.
+   */
+  static async revokeShare(shareId: string, userId: string): Promise<{ success: boolean; error?: string }> {
+    if (!shareId || typeof shareId !== 'string') {
+      return { success: false, error: 'shareId obligatoire.' };
+    }
+    if (!userId || typeof userId !== 'string') {
+      return { success: false, error: 'userId obligatoire.' };
+    }
+
+    return ShareLocationRepository.revoke(shareId.trim(), userId.trim());
+  }
+
+  /**
+   * Génère l'URL souveraine de partage AfriSOS.
+   * Format strict : /position-partagee/{shareId}
+   * Ne contient aucune coordonnée GPS, aucun token, aucun userId, ni aucune donnée personnelle.
+   */
+  static getShareUrl(shareId: string): string {
+    if (!shareId || typeof shareId !== 'string' || shareId.trim() === '') {
+      throw new Error('shareId obligatoire pour générer l’URL.');
+    }
+
+    return `/position-partagee/${encodeURIComponent(shareId.trim())}`;
+  }
+}

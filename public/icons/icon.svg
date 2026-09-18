@@ -17,7 +17,7 @@
     <linearGradient id="afrisosGoldLight" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#FFF9E6" />
       <stop offset="50%" stop-color="#F3D982" />
-      <stop offset="100%" stop-color="#C6A15B" />
+      <stop offset="100%" stop-color="#D4AF37" />
     </linearGradient>
 
     <linearGradient id="afrisosGoldDark" x1="0%" y1="0%" x2="100%" y2="100%">

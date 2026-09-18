@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-v2.2.0-brand';
+const CACHE_NAME = 'afrisos-v2.3.0-clean';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -19,8 +19,9 @@ const ASSETS_TO_CACHE = [
   '/icons/favicon.png'
 ];
 
-// Installation: Cache core shell resiliently
+// Installation: Cache core shell resiliently and skip waiting
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       console.log('[SW] Pre-caching core app shell');
@@ -59,10 +60,17 @@ self.addEventListener('fetch', (event) => {
   // Only handle standard HTTP/HTTPS protocols to prevent extension/chrome errors
   if (!url.protocol.startsWith('http')) return;
 
-  // Crucial: Exclude Firebase Auth, Firestore, FCM, Google login APIs and services
-  // This guarantees that sessions persist correctly, login states aren't cached stale,
-  // and real-time database channels aren't hijacked or delayed.
+  // Crucial: Never intercept dev server files, scripts, modules, or APIs
   if (
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.endsWith('.ts') ||
+    url.pathname.endsWith('.tsx') ||
+    url.search.includes('v=') ||
+    url.search.includes('t=') ||
+    url.search.includes('import') ||
     url.hostname.includes('firebase') ||
     url.hostname.includes('googleapis') ||
     url.hostname.includes('googleusercontent') ||
@@ -72,7 +80,7 @@ self.addEventListener('fetch', (event) => {
     return; // Let browser handle these directly
   }
 
-  // 1. Navigation requests (HTML page loads / SPA routes)
+  // 1. Navigation requests (HTML page loads / SPA routes): Network-first
   if (event.request.mode === 'navigate' || event.request.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
       fetch(event.request)
@@ -85,14 +93,14 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           console.log('[SW] Offline navigation fallback triggered');
-          return caches.match('/') || caches.match('/index.html') || fetch(event.request);
+          return caches.match('/') || caches.match('/index.html');
         })
     );
     return;
   }
 
   // 2. Network-first for dynamic files (manifest, version, assetlinks, API)
-  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/') || url.pathname.startsWith('/api/')) {
+  if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
@@ -107,7 +115,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Stale-while-revalidate / cache-first for static assets
+  // 3. Stale-while-revalidate for images and icons only
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)

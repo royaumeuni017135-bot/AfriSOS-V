@@ -14,6 +14,25 @@ export function registerServiceWorker(): void {
   if (isRegistered) return;
   isRegistered = true;
 
+  // In development mode, ensure no service worker intercepts dev server requests or serves stale bundles
+  if (import.meta.env.DEV) {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const registration of registrations) {
+          registration.unregister();
+        }
+      });
+    }
+    if ('caches' in window) {
+      caches.keys().then((keys) => {
+        for (const key of keys) {
+          caches.delete(key);
+        }
+      });
+    }
+    return;
+  }
+
   if ('serviceWorker' in navigator) {
     const doRegister = async () => {
       try {

@@ -17,6 +17,7 @@ import { ProDashboardView } from './components/Views/ProDashboardView';
 import { WalletView } from './components/Views/WalletView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
+import { SharedPositionView } from './components/Views/SharedPositionView';
 import { ServicesView } from './components/Views/ServicesView';
 import { TripProtectionView } from './components/Views/TripProtectionView';
 import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
@@ -94,6 +95,9 @@ function MainAppContent() {
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
+  );
+  const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
+    window.location.pathname.startsWith('/position-partagee')
   );
 
   // Navigation stack to keep track of previous views (Android Back Navigation)
@@ -229,6 +233,7 @@ function MainAppContent() {
   useEffect(() => {
     const handlePopState = () => {
       setIsFounderRoute(window.location.pathname === '/The-Throne-Of-TheFounder');
+      setIsSharedPositionRoute(window.location.pathname.startsWith('/position-partagee'));
       navigateBack();
     };
     window.addEventListener('popstate', handlePopState);
@@ -249,7 +254,7 @@ function MainAppContent() {
   useEffect(() => {
     const root = document.documentElement;
     const applyTheme = () => {
-      let isDark = true;
+      let isDark = false;
       if (theme === 'system') {
         isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
       } else {
@@ -372,14 +377,21 @@ function MainAppContent() {
   }
 
   return (
-    <div className={`min-h-screen w-full transition-colors font-sans ${
-      theme === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#FBF9F4] text-[#171513]'
-    }`}>
+    <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
       
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
       {window.location.pathname === '/pwa-diagnostic' && (
         <PwaDiagnosticView onBack={() => {
           window.location.href = '/';
+        }} />
+      )}
+
+      {/* SHARED POSITION VIEW ROUTE (/position-partagee/{shareId}) */}
+      {isSharedPositionRoute && (
+        <SharedPositionView onBackToApp={() => {
+          window.history.pushState({}, '', '/');
+          setIsSharedPositionRoute(false);
+          refreshAppData();
         }} />
       )}
 

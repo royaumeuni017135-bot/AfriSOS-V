@@ -26,7 +26,6 @@ import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { useHeaderSync } from '../../hooks/useHeaderSync';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 
 interface HeaderProps {
@@ -68,12 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { isModuleVisible } = useModuleRegistry();
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
-  let syncData;
-  try {
-    syncData = useHeaderSyncContext();
-  } catch {
-    syncData = useHeaderSync();
-  }
+  const syncData = useHeaderSyncContext();
 
   const {
     locationStatus,
@@ -149,7 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <AfriSOSLogo 
                   variant="symbol" 
-                  theme={theme === 'light' ? 'light' : 'dark'} 
+                  theme={theme === 'dark' ? 'dark' : 'light'} 
                   size="sm" 
                   animated={false} 
                 />
