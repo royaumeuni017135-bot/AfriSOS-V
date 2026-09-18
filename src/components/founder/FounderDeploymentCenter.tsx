@@ -488,6 +488,55 @@ export const FounderDeploymentCenter: React.FC = () => {
     });
   };
 
+  // 4.b Toggle Citizen Visibility for Module (Independent from Operational Status)
+  const handleToggleModuleVisibility = (mod: SystemModuleConfig, targetVisibility: boolean) => {
+    if (!isSuperFounder) {
+      showToast('Accès restreint au Super Fondateur', 'error');
+      return;
+    }
+
+    const title = targetVisibility
+      ? `Afficher le module "${mod.name}" aux citoyens ?`
+      : `Masquer le module "${mod.name}" aux citoyens ?`;
+
+    const message = targetVisibility
+      ? `Le module redeviendra immédiatement visible pour les citoyens sur les surfaces autorisées (navigation, tiroir, accueil, explorer).`
+      : `Le module sera totalement retiré des interfaces citoyennes sans laisser d'espace vide ni bouton fantôme. Il reste accessible dans le Trône du Fondateur.`;
+
+    promptConfirmation({
+      title,
+      message,
+      confirmVariant: targetVisibility ? 'success' : 'warning',
+      confirmLabel: targetVisibility ? 'AFFICHER LE MODULE' : 'MASQUER LE MODULE',
+      action: async () => {
+        try {
+          setSavingId(mod.id);
+          const success = await updateModule(mod.id, { isCitizenVisible: targetVisibility });
+          if (success) {
+            setModuleDrafts(prev => ({
+              ...prev,
+              [mod.id]: {
+                ...(prev[mod.id] || mod),
+                isCitizenVisible: targetVisibility
+              }
+            }));
+            showToast(
+              `Visibilité de "${mod.name}" : ${targetVisibility ? 'AFFICHÉ' : 'MASQUÉ'}`,
+              'success'
+            );
+          } else {
+            showToast('Erreur lors de la mise à jour de la visibilité', 'error');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('Échec de l\'opération', 'error');
+        } finally {
+          setSavingId(null);
+        }
+      }
+    });
+  };
+
   // 5. Quick Status Change with Confirmation for Country
   const handleQuickCountryStatusChange = (country: CountryConfig, targetStatus: CountryStatus) => {
     if (!isSuperFounder) {
@@ -1186,14 +1235,12 @@ export const FounderDeploymentCenter: React.FC = () => {
                           <div className="grid grid-cols-2 gap-2 pt-1">
                             <button
                               type="button"
-                              onClick={() => setModuleDrafts(prev => ({
-                                ...prev,
-                                [mod.id]: { ...draft, isCitizenVisible: true }
-                              }))}
+                              onClick={() => handleToggleModuleVisibility(mod, true)}
+                              disabled={isSaving || draft.isCitizenVisible !== false}
                               className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                                 draft.isCitizenVisible !== false
                                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500 cursor-default ring-1 ring-emerald-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white'
+                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white hover:border-emerald-500'
                               }`}
                             >
                               <Eye className="w-4 h-4 text-emerald-400" />
@@ -1202,14 +1249,12 @@ export const FounderDeploymentCenter: React.FC = () => {
 
                             <button
                               type="button"
-                              onClick={() => setModuleDrafts(prev => ({
-                                ...prev,
-                                [mod.id]: { ...draft, isCitizenVisible: false }
-                              }))}
+                              onClick={() => handleToggleModuleVisibility(mod, false)}
+                              disabled={isSaving || draft.isCitizenVisible === false}
                               className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                                 draft.isCitizenVisible === false
                                   ? 'bg-rose-500/20 text-rose-300 border-rose-500 cursor-default ring-1 ring-rose-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white'
+                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white hover:border-rose-500'
                               }`}
                             >
                               <EyeOff className="w-4 h-4 text-rose-400" />

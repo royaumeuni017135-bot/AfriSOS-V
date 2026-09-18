@@ -23,7 +23,8 @@ import {
   EyeOff,
   Wrench,
   Clock,
-  Info
+  Info,
+  Check
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -51,14 +52,14 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   sentinelsList = []
 }) => {
   const { user, firebaseUser } = useAuth();
-  const { stats, modulesList } = useModuleRegistry();
+  const { stats, modulesList, loading: modulesLoading } = useModuleRegistry();
   const { countriesList } = useCountryRegistry();
 
-  // Real Founder Name Resolution without exposing sensitive email
-  const founderFullName = firebaseUser?.displayName || user?.name || 'Fondateur';
+  // Public display name only - NO email, UID, credential, or sensitive token
+  const founderDisplayName = firebaseUser?.displayName || user?.name || 'Fondateur Souverain';
   const founderAvatar = firebaseUser?.photoURL || user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250';
 
-  // Live Real-Time Sovereign Clock
+  // Live Real-Time Clock
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
 
@@ -73,7 +74,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  // Real Counts without fallback inventions
+  // Real Counts from existing state
   const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
   const activeSentinelsCount = sentinelsList.length;
@@ -98,7 +99,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'emergency',
       title: 'Incidents & SOS',
-      description: `${criticalIncidentsCount} critiques · ${incidents.length} signalements`,
+      description: `${criticalIncidentsCount} critiques · ${incidents.length} signalements enregistrés`,
       icon: AlertOctagon,
       badge: criticalIncidentsCount > 0 ? `${criticalIncidentsCount} critique(s)` : undefined,
       badgeVariant: 'danger'
@@ -106,73 +107,65 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'sentinels',
       title: 'Sentinelles & Rangs',
-      description: `${activeSentinelsCount} vigiles enregistrés`,
+      description: `${activeSentinelsCount} vigiles actifs au réseau`,
       icon: ShieldCheck,
       badge: activeSentinelsCount > 0 ? activeSentinelsCount : undefined,
       badgeVariant: 'gold'
     },
     {
-      id: 'moderation',
-      title: 'Modération & Litiges',
-      description: `${pendingModerationCount} signalements en attente de validation`,
-      icon: ShieldAlert,
-      badge: pendingModerationCount > 0 ? `${pendingModerationCount} en attente` : undefined,
-      badgeVariant: 'warning'
-    },
-    {
       id: 'users',
       title: 'Utilisateurs & Profils',
-      description: 'Gestion des comptes, privilèges et sanctions',
+      description: 'Gestion des comptes, accréditations et privilèges',
       icon: Users
     },
     {
       id: 'administrators',
       title: 'Administrateurs',
-      description: 'Délégations de droits et contrôle RBAC',
+      description: 'Délégations de droits, rôles et contrôle RBAC',
       icon: ShieldCheck
     },
     {
-      id: 'finance',
-      title: 'Finances & Trésorerie',
-      description: 'Recharges, retraits et flux économiques',
-      icon: Wallet
+      id: 'moderation',
+      title: 'Modération & Litiges',
+      description: `${pendingModerationCount} signalements en attente de vérification`,
+      icon: ShieldAlert,
+      badge: pendingModerationCount > 0 ? `${pendingModerationCount} en attente` : undefined,
+      badgeVariant: 'warning'
     },
     {
       id: 'support',
       title: 'Support Citoyen 24/7',
-      description: 'Assistance directe et résolution des requêtes',
+      description: 'Assistance directe et suivi des réclamations',
       icon: MessageSquare
     },
     {
-      id: 'territory',
-      title: 'Gestion Territoriale',
-      description: `${countriesList.length} territoires configurés dans le registre`,
-      icon: MapPin,
-      badge: countriesList.length,
-      badgeVariant: 'emerald'
+      id: 'finance',
+      title: 'Finances & Trésorerie',
+      description: 'Recharges, forfaits, retraits et flux économiques',
+      icon: Wallet
     },
     {
       id: 'mobility',
       title: 'Mobilité & Corridors',
-      description: 'Axes sécurisés B6 et routes sous escorte',
+      description: 'Axes sécurisés B6 et surveillance des trajets',
       icon: Compass
     },
     {
       id: 'map',
       title: 'Carte Réseau Directe',
-      description: 'Vue géospatiale des urgences et sentinelles',
+      description: 'Vue géospatiale tactique des alertes et sentinelles',
       icon: Globe
     },
     {
       id: 'business',
-      title: 'Business & Partenaires',
-      description: 'Comptes Pro, secours privés et partenariats',
+      title: 'Business & Flottes',
+      description: 'Comptes Pro, prestataires agréés et partenaires',
       icon: Briefcase
     },
     {
       id: 'intelligence',
-      title: 'Analytics & IA',
-      description: 'Prédictions d\'incidents et analyse des risques',
+      title: 'Analytics IA',
+      description: 'Prédictions de risque et synthèse d\'intelligence',
       icon: Sparkles
     },
     {
@@ -184,25 +177,41 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'alerts',
       title: 'Alertes & Priorités',
-      description: 'Flux des notifications d\'urgence réseau',
+      description: 'Distribution des notifications d\'urgence réseau',
       icon: Bell,
-      badge: criticalIncidentsCount > 0 ? 'Urgent' : undefined,
+      badge: criticalIncidentsCount > 0 ? 'Urgence' : undefined,
       badgeVariant: 'danger'
     },
     {
       id: 'system',
-      title: 'Système & Journalisation',
-      description: 'Santé de la base de données et audit',
+      title: 'Système & Audit',
+      description: 'Santé de la base de données et traçabilité immuable',
       icon: Server
+    },
+    {
+      id: 'territory',
+      title: 'Gestion Territoriale',
+      description: `${countriesList.length} territoires configurés dans le registre`,
+      icon: MapPin,
+      badge: countriesList.length,
+      badgeVariant: 'emerald'
     }
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-5 animate-in fade-in duration-200">
       
-      {/* 1. SOUVEREIGN HERO HEADER CARD */}
-      <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-[#1C160B] via-[#0C0F17] to-[#121622] light:from-[#FAF7F0] light:to-[#FFFFFF] border-2 border-[#D4AF37]/50 light:border-[#D4AF37]/30 shadow-2xl relative overflow-hidden space-y-4">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-[#D4AF37]/10 rounded-full blur-3xl pointer-events-none" />
+      {/* ========================================================================= */}
+      {/* 1. EN-TÊTE DU COCKPIT (SOVEREIGN IDENTITY & CLOCK) */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-cockpit-header"
+        className="p-4 sm:p-6 rounded-3xl bg-[#FFFFFF] dark:bg-[#0A0A0A] border-2 border-[#D4AF37]/50 dark:border-[#D4AF37]/40 shadow-xl relative overflow-hidden space-y-4"
+        style={{
+          boxShadow: '0 10px 30px -10px rgba(212, 175, 55, 0.15)'
+        }}
+      >
+        <div className="absolute top-0 right-0 w-72 h-72 bg-[#D4AF37]/10 dark:bg-[#D4AF37]/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           
@@ -210,44 +219,47 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
             <div className="relative shrink-0">
               <img 
                 src={founderAvatar} 
-                alt={founderFullName} 
-                className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.4)]"
+                alt={founderDisplayName} 
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-[#D4AF37] shadow-md"
               />
-              <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[#D4AF37] text-black flex items-center justify-center font-bold shadow-md">
+              <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[#D4AF37] text-[#171513] flex items-center justify-center font-bold shadow-md">
                 <Crown className="w-3.5 h-3.5" />
               </div>
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-black text-[#D4AF37] uppercase tracking-widest bg-[#D4AF37]/15 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
-                  CENTRE DE PILOTAGE SOUVERAIN
+                <span className="text-[10px] font-mono font-black text-[#171513] dark:text-[#FFFFFF] uppercase tracking-widest bg-[#D4AF37]/20 dark:bg-[#D4AF37]/15 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
+                  AFRISOS · CENTRE DE PILOTAGE
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                  ● ACCÈS FONDATION ACTIF
+                <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                  <span>●</span> ACCÈS SOUVERAIN VÉRIFIÉ
                 </span>
               </div>
 
-              <h1 className="text-lg sm:text-2xl font-black font-serif text-white light:text-[#171513] tracking-wide">
-                Bonjour, {founderFullName}
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-[#FFFFFF] tracking-wide">
+                Bonjour, {founderDisplayName}
               </h1>
 
-              <p className="text-xs text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold">Tableau de bord centralisé AfriSOS.</span>
-                <span className="text-gray-400 light:text-[#6B6661] text-[11px] font-normal">• {modulesList.length} modules référencés au registre.</span>
+              <p className="text-xs text-[#57524D] dark:text-[#A1A1AA] flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#A98720] dark:text-[#D4AF37]">Trône du Fondateur.</span>
+                <span className="text-[11px]">• {modulesList.length} modules référencés dynamiquement au registre.</span>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center border-t md:border-t-0 border-gray-800 light:border-gray-200 pt-3 md:pt-0 gap-1.5 shrink-0">
+          {/* SOUVEREIGN CLOCK & DATE */}
+          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center border-t md:border-t-0 border-[#E5E0D5] dark:border-gray-800 pt-3 md:pt-0 gap-1 shrink-0">
             <div className="text-left md:text-right font-mono">
-              <span className="text-[9.5px] text-gray-400 light:text-[#6B6661] block uppercase font-bold flex items-center gap-1 md:justify-end">
+              <span className="text-[9.5px] text-[#57524D] dark:text-[#A1A1AA] block uppercase font-bold flex items-center gap-1 md:justify-end">
                 <Clock className="w-3 h-3 text-[#D4AF37]" />
                 HORLOGE SOUVERAINE
               </span>
-              <span className="text-base sm:text-xl font-black text-[#D4AF37] tracking-wider block">{currentTime || '--:--:--'}</span>
+              <span className="text-base sm:text-xl font-black text-[#171513] dark:text-[#D4AF37] tracking-wider block">
+                {currentTime || '--:--:--'}
+              </span>
             </div>
-            <span className="text-[11px] font-mono text-gray-300 light:text-[#6B6661] capitalize">
+            <span className="text-[11px] font-mono text-[#57524D] dark:text-[#A1A1AA] capitalize">
               {currentDate}
             </span>
           </div>
@@ -255,126 +267,161 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
       </div>
 
-      {/* 2. SECTION « ÉTAT GLOBAL DU SYSTÈME » */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[#0A0D18] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] shadow-lg space-y-3">
-        <div className="flex items-center justify-between gap-2 border-b border-gray-800/80 light:border-gray-200 pb-2.5">
+      {/* ========================================================================= */}
+      {/* 2. ÉTAT GLOBAL DU SYSTÈME */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-system-status"
+        className="p-4 sm:p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 shadow-md space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#D4AF37]" />
-            <h2 className="text-xs sm:text-sm font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
-              État Global du Système & Modules
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#A98720] dark:text-[#D4AF37]">
+              <Layers className="w-4 h-4" />
+            </div>
+            <h2 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-[#FFFFFF] uppercase tracking-wider">
+              État Global du Système
             </h2>
           </div>
-          <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-            🟢 Registre Synchrone ({modulesList.length} modules)
+          <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
+            🟢 Registre Actif ({modulesList.length} modules)
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-          {/* Actifs */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+          {/* 1. Modules Actifs */}
           <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-emerald-400">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Actifs</span>
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Actifs</span>
             </div>
-            <p className="text-lg font-mono font-black text-emerald-300">{stats.active}</p>
-            <span className="text-[9px] text-gray-400 block">Visibles et opérationnels</span>
+            <p className="text-lg font-mono font-black text-emerald-800 dark:text-emerald-300">{stats.active}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Opérationnels</span>
           </div>
 
-          {/* Masqués */}
+          {/* 2. Modules Masqués */}
           <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-rose-400">
-              <EyeOff className="w-3.5 h-3.5" />
-              <span>Masqués</span>
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-rose-700 dark:text-rose-400">
+              <EyeOff className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Masqués</span>
             </div>
-            <p className="text-lg font-mono font-black text-rose-300">{hiddenModulesCount}</p>
-            <span className="text-[9px] text-gray-400 block">Retirés de l'UI citoyenne</span>
+            <p className="text-lg font-mono font-black text-rose-800 dark:text-rose-300">{hiddenModulesCount}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Retirés de l'UI</span>
           </div>
 
-          {/* Maintenance */}
+          {/* 3. Maintenance */}
           <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-amber-400">
-              <Wrench className="w-3.5 h-3.5" />
-              <span>Maintenance</span>
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-amber-700 dark:text-amber-400">
+              <Wrench className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Maintenance</span>
             </div>
-            <p className="text-lg font-mono font-black text-amber-300">{stats.maintenance}</p>
-            <span className="text-[9px] text-gray-400 block">En intervention technique</span>
+            <p className="text-lg font-mono font-black text-amber-800 dark:text-amber-300">{stats.maintenance}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">En travaux</span>
           </div>
 
-          {/* Bientôt disponible */}
-          <div className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-[#D4AF37]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>À Venir</span>
+          {/* 4. À venir */}
+          <div className="p-3 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 space-y-1">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37]">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">À Venir</span>
             </div>
-            <p className="text-lg font-mono font-black text-[#FFE58F]">{stats.comingSoon}</p>
-            <span className="text-[9px] text-gray-400 block">Prochaines vagues</span>
+            <p className="text-lg font-mono font-black text-[#8A6A12] dark:text-[#FFE58F]">{stats.comingSoon}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">En prépa</span>
           </div>
 
-          {/* Alertes Critiques */}
+          {/* 5. Incidents Critiques */}
           <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-red-400">
-              <AlertOctagon className="w-3.5 h-3.5" />
-              <span>SOS Critiques</span>
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-red-700 dark:text-red-400">
+              <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">SOS Critiques</span>
             </div>
-            <p className="text-lg font-mono font-black text-red-300">{criticalIncidentsCount}</p>
-            <span className="text-[9px] text-gray-400 block">Priorité immédiate</span>
+            <p className="text-lg font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Urgence max</span>
           </div>
 
-          {/* Territoires */}
-          <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-mono font-bold text-blue-400">
-              <Globe className="w-3.5 h-3.5" />
-              <span>Territoires</span>
+          {/* 6. Signalements en attente */}
+          <div className="p-3 rounded-2xl bg-orange-500/10 border border-orange-500/25 space-y-1">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-orange-700 dark:text-orange-400">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Signalements</span>
             </div>
-            <p className="text-lg font-mono font-black text-blue-300">{countriesList.length}</p>
-            <span className="text-[9px] text-gray-400 block">Pays au registre</span>
+            <p className="text-lg font-mono font-black text-orange-800 dark:text-orange-300">{incidents.length}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Total reçus</span>
+          </div>
+
+          {/* 7. Sentinelles */}
+          <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-1">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-indigo-700 dark:text-indigo-400">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Sentinelles</span>
+            </div>
+            <p className="text-lg font-mono font-black text-indigo-800 dark:text-indigo-300">
+              {activeSentinelsCount > 0 ? activeSentinelsCount : 'Donnée indisponible'}
+            </p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Veilleurs</span>
+          </div>
+
+          {/* 8. Territoires */}
+          <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/25 space-y-1">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-blue-700 dark:text-blue-400">
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Territoires</span>
+            </div>
+            <p className="text-lg font-mono font-black text-blue-800 dark:text-blue-300">{countriesList.length}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-[#A1A1AA] block truncate">Pays au registre</span>
           </div>
         </div>
       </div>
 
-      {/* 3. SECTION « PILOTAGE RAPIDE — MODULES OPÉRATIONNELS » */}
-      <div className="space-y-3">
+      {/* ========================================================================= */}
+      {/* 3. ACTIONS OPÉRATIONNELLES PRIORITAIRES (16 CENTRES DU TRÔNE) */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-operational-centers"
+        className="space-y-3"
+      >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] uppercase tracking-wide flex items-center gap-2">
-              <Crown className="w-4 h-4 text-[#D4AF37]" />
-              <span>Pilotage Opérationnel des Modules</span>
+            <h2 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-[#FFFFFF] uppercase tracking-wide flex items-center gap-2">
+              <Crown className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
+              <span>Pilotage Opérationnel AfriSOS</span>
             </h2>
-            <p className="text-xs text-gray-400 light:text-[#6B6661]">
-              Accédez instantanément à l'ensemble des modules d'administration et de gestion.
+            <p className="text-xs text-[#57524D] dark:text-[#A1A1AA]">
+              Sélectionnez un centre spécialisé pour piloter le système en temps réel.
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigateTab('deployment')}
-            className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold flex items-center gap-1.5 transition-all min-h-[44px]"
+            className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#171513] dark:text-[#D4AF37] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold flex items-center gap-1.5 transition-all min-h-[44px]"
           >
-            <Rocket className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Gérer les modules</span>
+            <Rocket className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37]" />
+            <span className="hidden sm:inline">Registre & Déploiement</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {PILOT_CARDS.map((card) => {
             const Icon = card.icon;
             return (
               <button
                 key={card.id}
                 type="button"
+                id={`founder-btn-nav-${card.id}`}
                 onClick={() => onNavigateTab(card.id)}
-                className="p-3.5 rounded-2xl bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37] hover:shadow-lg transition-all text-left flex items-start justify-between gap-3 group min-h-[76px]"
+                className="p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] hover:shadow-lg transition-all text-left flex items-start justify-between gap-3 group min-h-[76px]"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="p-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] group-hover:scale-105 group-hover:bg-[#D4AF37]/15 transition-all shrink-0">
+                  <div className="p-2.5 rounded-xl bg-[#F7F4EC] dark:bg-[#0E0E0E] border border-[#E5E0D5] dark:border-gray-800 text-[#A98720] dark:text-[#D4AF37] group-hover:scale-105 group-hover:bg-[#D4AF37]/20 transition-all shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-xs font-bold text-white light:text-[#171513] group-hover:text-[#D4AF37] transition-colors truncate">
+                      <h3 className="text-xs font-bold text-[#171513] dark:text-[#FFFFFF] group-hover:text-[#A98720] dark:group-hover:text-[#D4AF37] transition-colors truncate">
                         {card.title}
                       </h3>
                     </div>
-                    <p className="text-[10.5px] text-gray-400 light:text-[#6B6661] line-clamp-2">
+                    <p className="text-[10.5px] text-[#57524D] dark:text-[#A1A1AA] line-clamp-2">
                       {card.description}
                     </p>
                   </div>
@@ -383,15 +430,15 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                 <div className="shrink-0 flex flex-col items-end gap-1">
                   {card.badge && (
                     <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                      card.badgeVariant === 'danger' ? 'bg-red-500/20 text-red-400 border-red-500/40' :
-                      card.badgeVariant === 'warning' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' :
-                      card.badgeVariant === 'emerald' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' :
-                      'bg-[#D4AF37]/20 text-[#FFE58F] border-[#D4AF37]/40'
+                      card.badgeVariant === 'danger' ? 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30' :
+                      card.badgeVariant === 'warning' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' :
+                      card.badgeVariant === 'emerald' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' :
+                      'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#FFE58F] border-[#D4AF37]/40'
                     }`}>
                       {card.badge}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] group-hover:translate-x-0.5 transition-all mt-auto" />
+                  <ChevronRight className="w-4 h-4 text-gray-400 dark:text-gray-500 group-hover:text-[#D4AF37] group-hover:translate-x-0.5 transition-all mt-auto" />
                 </div>
               </button>
             );
@@ -399,66 +446,130 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
       </div>
 
-      {/* 4. VIGILANCE URBAINE — ÉTAT RÉEL */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[#080B12] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] space-y-3 shadow-xl">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-gray-800/80 light:border-gray-200 pb-2.5">
+      {/* ========================================================================= */}
+      {/* 4. VIGILANCE / INCIDENTS — ÉTAT RÉEL */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-incidents-summary"
+        className="p-4 sm:p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-md"
+      >
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
           <div>
-            <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] font-serif flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#D4AF37]" />
-              <span>Surveillance des Métropoles</span>
+            <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-[#FFFFFF] font-serif flex items-center gap-2">
+              <AlertOctagon className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
+              <span>Vigilance & Incidents Réseau</span>
             </h3>
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-              Flux d'alerte et de vigilance par agglomération urbaine.
+            <p className="text-[11px] text-[#57524D] dark:text-[#A1A1AA]">
+              Synthèse opérationnelle des déclarations et de la criticité du réseau.
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-gray-400 bg-gray-800/40 light:bg-gray-100 px-3 py-1 rounded-full border border-gray-700/50 light:border-gray-300">
-            Flux métropolitain
-          </span>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('emergency')}
+            className="text-xs font-mono font-bold text-[#A98720] dark:text-[#D4AF37] hover:underline flex items-center gap-1 min-h-[44px]"
+          >
+            <span>Ouvrir Incidents & SOS ({incidents.length})</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#050505] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
-            <Info className="w-4 h-4" />
+        {incidents.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-[#F7F4EC] dark:bg-[#0E0E0E] border border-[#E5E0D5] dark:border-gray-800 flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+              <Check className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <h4 className="text-xs font-bold text-[#171513] dark:text-[#FFFFFF]">
+                Aucun incident actif en base
+              </h4>
+              <p className="text-[11px] text-[#57524D] dark:text-[#A1A1AA]">
+                Le réseau ne signale aucun incident critique actuellement.
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h4 className="text-xs font-bold text-white light:text-[#171513]">
-              Données métropolitaines non disponibles
-            </h4>
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
-              Aucun flux de capteurs ou de nœuds urbains en temps réel n'est connecté pour cette vue. La surveillance générale s'appuie sur le registre des incidents déclarés et sur la carte tactique.
-            </p>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-red-700 dark:text-red-400">Critiques :</span>
+                <span className="text-sm font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">Majeurs / Modérés :</span>
+                <span className="text-sm font-mono font-black text-amber-800 dark:text-amber-300">
+                  {incidents.filter(i => i.severity === 'eleve' || i.severity === 'moyen').length}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">Total signalements :</span>
+                <span className="text-sm font-mono font-black text-blue-800 dark:text-blue-300">{incidents.length}</span>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* 5. COMMANDE DE SESSION (MODE ALERTE) */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#21170A] via-[#161D2A] to-[#0D121B] light:from-[#FAF7F0] light:to-[#FFFFFF] border-2 border-[#D4AF37] flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xl">
-        <div className="space-y-1 text-center sm:text-left">
-          <div className="flex items-center justify-center sm:justify-start gap-2">
-            <Zap className="w-4 h-4 text-[#D4AF37]" />
-            <h4 className="text-sm font-black text-white light:text-[#171513] font-serif">
-              Mode Alerte Critique (Session)
-            </h4>
+      {/* ========================================================================= */}
+      {/* 5. SYNCHRONISATION SYSTÈME & COMMANDE ALERTE */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-sync-and-crisis"
+        className="grid grid-cols-1 md:grid-cols-2 gap-4"
+      >
+        {/* SYNCHRONISATION DU REGISTRE */}
+        <div className="p-4 sm:p-5 rounded-3xl bg-[#FFFFFF] dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 shadow-md space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Server className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
+              <h4 className="text-xs font-black text-[#171513] dark:text-[#FFFFFF] uppercase tracking-wider font-mono">
+                Synchronisation Registre
+              </h4>
+            </div>
+            <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+              modulesLoading
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 animate-pulse'
+                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+            }`}>
+              {modulesLoading ? '🔄 Synchronisation en cours...' : '🟢 Synchronisé (Firestore & Local)'}
+            </span>
           </div>
-          <p className="text-xs text-gray-300 light:text-[#6B6661]">
-            Active ou désactive l'état d'alerte visuel pour la session en cours et diffuse une notification locale prioritaire.
+
+          <p className="text-xs text-[#57524D] dark:text-[#A1A1AA] leading-relaxed">
+            État persistant des modules et territoires partagé en temps réel avec tous les nœuds connectés de la plateforme AfriSOS.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={toggleGlobalCrisis}
-          className={`w-full sm:w-auto px-6 py-3 rounded-2xl font-mono font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-xl min-h-[44px] ${
-            globalCrisisMode 
-              ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse' 
-              : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
-          }`}
-        >
-          <Zap className="w-4 h-4" />
-          <span>{globalCrisisMode ? 'DÉSACTIVER MODE ALERTE' : 'ACTIVER MODE ALERTE (SESSION)'}</span>
-        </button>
+        {/* MODE ALERTE CRITIQUE DE SESSION */}
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#F7F4EC] to-[#FFFFFF] dark:from-[#161D2A] dark:to-[#0D121B] border-2 border-[#D4AF37] flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
+          <div className="space-y-0.5 text-center sm:text-left">
+            <div className="flex items-center justify-center sm:justify-start gap-2">
+              <Zap className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37]" />
+              <h4 className="text-xs font-black text-[#171513] dark:text-[#FFFFFF] font-serif">
+                Mode Alerte Critique (Session)
+              </h4>
+            </div>
+            <p className="text-[11px] text-[#57524D] dark:text-[#A1A1AA]">
+              Bascule la session en état d'alerte visuel immédiat.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            id="founder-toggle-crisis-btn"
+            onClick={toggleGlobalCrisis}
+            className={`w-full sm:w-auto px-5 py-2.5 rounded-2xl font-mono font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-md min-h-[44px] ${
+              globalCrisisMode 
+                ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse' 
+                : 'bg-[#D4AF37] text-[#171513] hover:bg-[#F5D061]'
+            }`}
+          >
+            <Zap className="w-4 h-4" />
+            <span>{globalCrisisMode ? 'DÉSACTIVER ALERTE' : 'ACTIVER ALERTE'}</span>
+          </button>
+        </div>
       </div>
 
     </div>
   );
 };
+
