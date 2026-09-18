@@ -155,7 +155,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           <div className="flex items-center gap-2">
             <AfriSOSLogo 
               variant="symbol" 
-              theme={theme === 'dark' ? 'dark' : 'light'} 
+              theme={theme} 
               size="sm" 
               animated={false} 
             />

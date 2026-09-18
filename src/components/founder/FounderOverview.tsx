@@ -22,9 +22,9 @@ import {
   CheckCircle2,
   EyeOff,
   Wrench,
-  Clock
+  Clock,
+  Info
 } from 'lucide-react';
-import { CITY_PRESETS } from '../../data/mockData';
 import { Incident } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -43,8 +43,8 @@ interface FounderOverviewProps {
 
 export const FounderOverview: React.FC<FounderOverviewProps> = ({
   incidents,
-  cityStatus,
-  toggleCityVigilance,
+  cityStatus: _cityStatus,
+  toggleCityVigilance: _toggleCityVigilance,
   toggleGlobalCrisis,
   globalCrisisMode,
   onNavigateTab,
@@ -73,10 +73,10 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  // Real Counts
+  // Real Counts without fallback inventions
   const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
-  const activeSentinelsCount = sentinelsList.length || 12;
+  const activeSentinelsCount = sentinelsList.length;
   const hiddenModulesCount = modulesList.filter(m => m.status === 'HIDDEN' || m.isCitizenVisible === false).length;
 
   const PILOT_CARDS: {
@@ -90,7 +90,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'deployment',
       title: 'Déploiement & Modules',
-      description: `${stats.active} actifs · ${hiddenModulesCount} masqués · ${modulesList.length} total`,
+      description: `${stats.active} actifs · ${hiddenModulesCount} masqués · ${modulesList.length} au registre`,
       icon: Rocket,
       badge: `${stats.active}/${modulesList.length}`,
       badgeVariant: 'gold'
@@ -106,15 +106,15 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'sentinels',
       title: 'Sentinelles & Rangs',
-      description: `${activeSentinelsCount} vigiles · Validation des distinctions`,
+      description: `${activeSentinelsCount} vigiles enregistrés`,
       icon: ShieldCheck,
-      badge: activeSentinelsCount,
+      badge: activeSentinelsCount > 0 ? activeSentinelsCount : undefined,
       badgeVariant: 'gold'
     },
     {
       id: 'moderation',
       title: 'Modération & Litiges',
-      description: `${pendingModerationCount} signalements à certifier ou archiver`,
+      description: `${pendingModerationCount} signalements en attente de validation`,
       icon: ShieldAlert,
       badge: pendingModerationCount > 0 ? `${pendingModerationCount} en attente` : undefined,
       badgeVariant: 'warning'
@@ -146,7 +146,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'territory',
       title: 'Gestion Territoriale',
-      description: `${countriesList.length} territoires configurés · Subdivisions`,
+      description: `${countriesList.length} territoires configurés dans le registre`,
       icon: MapPin,
       badge: countriesList.length,
       badgeVariant: 'emerald'
@@ -192,7 +192,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'system',
       title: 'Système & Journalisation',
-      description: 'Santé de la base de données et audit immuable',
+      description: 'Santé de la base de données et audit',
       icon: Server
     }
   ];
@@ -234,7 +234,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
               <p className="text-xs text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5 flex-wrap">
                 <span className="font-semibold">Tableau de bord centralisé AfriSOS.</span>
-                <span className="text-gray-400 light:text-[#6B6661] text-[11px] font-normal">• Tous les sous-systèmes sont connectés.</span>
+                <span className="text-gray-400 light:text-[#6B6661] text-[11px] font-normal">• {modulesList.length} modules référencés au registre.</span>
               </p>
             </div>
           </div>
@@ -265,7 +265,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
             </h2>
           </div>
           <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-            🟢 Registre Synchrone
+            🟢 Registre Synchrone ({modulesList.length} modules)
           </span>
         </div>
 
@@ -327,7 +327,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
               <span>Territoires</span>
             </div>
             <p className="text-lg font-mono font-black text-blue-300">{countriesList.length}</p>
-            <span className="text-[9px] text-gray-400 block">Pays enregistrés</span>
+            <span className="text-[9px] text-gray-400 block">Pays au registre</span>
           </div>
         </div>
       </div>
@@ -399,80 +399,49 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
       </div>
 
-      {/* 4. MATRICE SOUVERAINE DE VIGILANCE URBAINE */}
+      {/* 4. VIGILANCE URBAINE — ÉTAT RÉEL */}
       <div className="p-4 sm:p-5 rounded-3xl bg-[#080B12] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] space-y-3 shadow-xl">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-gray-800/80 light:border-gray-200 pb-2.5">
           <div>
             <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] font-serif flex items-center gap-2">
               <Globe className="w-4 h-4 text-[#D4AF37]" />
-              <span>Matrice Souveraine de Vigilance Urbaine</span>
+              <span>Surveillance des Métropoles</span>
             </h3>
             <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-              Contrôlez les niveaux de réponse d'urgence pour chaque métropole couverte par AfriSOS.
+              Flux d'alerte et de vigilance par agglomération urbaine.
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-[#D4AF37] bg-[#D4AF37]/10 px-3 py-1 rounded-full border border-[#D4AF37]/30">
-            {CITY_PRESETS.length} Métropoles Sous Surveillance
+          <span className="text-xs font-mono font-bold text-gray-400 bg-gray-800/40 light:bg-gray-100 px-3 py-1 rounded-full border border-gray-700/50 light:border-gray-300">
+            Flux métropolitain
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {CITY_PRESETS.map((city) => {
-            const status = cityStatus[city.id] || 'normal';
-            return (
-              <div 
-                key={city.id} 
-                className={`p-3.5 rounded-2xl bg-[#050505] light:bg-[#FAF7F0] border transition-all space-y-2.5 ${
-                  status === 'crise' 
-                    ? 'border-red-500/60 bg-red-950/25 light:bg-red-50 shadow-[0_0_15px_rgba(239,68,68,0.25)]' 
-                    : status === 'vigilance' 
-                    ? 'border-amber-500/50 bg-amber-950/15 light:bg-amber-50' 
-                    : 'border-gray-800 light:border-[#E5E0D5]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{city.flag}</span>
-                    <div>
-                      <span className="font-bold text-xs text-white light:text-[#171513] block">{city.name}</span>
-                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-mono">{city.districts.length} Quartiers</span>
-                    </div>
-                  </div>
-
-                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase ${
-                    status === 'crise' ? 'bg-red-500/20 text-red-400 border border-red-500/40' :
-                    status === 'vigilance' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' :
-                    'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  }`}>
-                    {status.toUpperCase()}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => toggleCityVigilance(city.id)}
-                  className="w-full py-2 px-3 rounded-xl bg-black/60 light:bg-white hover:bg-black light:hover:bg-[#E5E0D5] text-[11px] font-mono font-bold text-gray-300 light:text-[#171513] border border-gray-700/60 light:border-gray-300 flex items-center justify-between transition-colors min-h-[44px]"
-                >
-                  <span>Changer Vigilance</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-[#D4AF37]" />
-                </button>
-              </div>
-            );
-          })}
+        <div className="p-4 rounded-2xl bg-[#050505] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-start gap-3">
+          <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+            <Info className="w-4 h-4" />
+          </div>
+          <div className="space-y-1">
+            <h4 className="text-xs font-bold text-white light:text-[#171513]">
+              Données métropolitaines non disponibles
+            </h4>
+            <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+              Aucun flux de capteurs ou de nœuds urbains en temps réel n'est connecté pour cette vue. La surveillance générale s'appuie sur le registre des incidents déclarés et sur la carte tactique.
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* 5. PROTOCOLE D'URGENCES CODE ROUGE RÉSEAU */}
+      {/* 5. COMMANDE DE SESSION (MODE ALERTE) */}
       <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#21170A] via-[#161D2A] to-[#0D121B] light:from-[#FAF7F0] light:to-[#FFFFFF] border-2 border-[#D4AF37] flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xl">
         <div className="space-y-1 text-center sm:text-left">
           <div className="flex items-center justify-center sm:justify-start gap-2">
             <Zap className="w-4 h-4 text-[#D4AF37]" />
             <h4 className="text-sm font-black text-white light:text-[#171513] font-serif">
-              Bouton de Commande Souverain (Code Rouge)
+              Mode Alerte Critique (Session)
             </h4>
           </div>
           <p className="text-xs text-gray-300 light:text-[#6B6661]">
-            Déclenchez ou réinitialisez le protocole d'urgence maximale pour l'ensemble des utilisateurs de l'application.
+            Active ou désactive l'état d'alerte visuel pour la session en cours et diffuse une notification locale prioritaire.
           </p>
         </div>
 
@@ -486,7 +455,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
           }`}
         >
           <Zap className="w-4 h-4" />
-          <span>{globalCrisisMode ? 'DÉSACTIVER CODE ROUGE' : 'ACTIVER CODE ROUGE RÉSEAU'}</span>
+          <span>{globalCrisisMode ? 'DÉSACTIVER MODE ALERTE' : 'ACTIVER MODE ALERTE (SESSION)'}</span>
         </button>
       </div>
 

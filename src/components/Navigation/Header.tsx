@@ -143,7 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <AfriSOSLogo 
                   variant="symbol" 
-                  theme={theme === 'dark' ? 'dark' : 'light'} 
+                  theme={theme} 
                   size="sm" 
                   animated={false} 
                 />
