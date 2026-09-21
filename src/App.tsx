@@ -568,7 +568,7 @@ function MainAppContent() {
 
         {/* Secondary View: Explore */}
         {secondaryView === 'explore' && (
-          <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
             <ModuleStatusGuard moduleId="explore" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ExploreView
                 selectedCity={selectedCity}
