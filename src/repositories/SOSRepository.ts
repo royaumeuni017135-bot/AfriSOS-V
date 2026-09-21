@@ -3,6 +3,7 @@ import { db, isFirebaseConfigured } from '../config/firebase';
 import { collection, doc, setDoc, updateDoc, getDocs, query, where } from 'firebase/firestore';
 import { UserRepository } from './UserRepository';
 import { ProtectedTripRepository } from './ProtectedTripRepository';
+import { NotificationService } from '../services/NotificationService';
 
 const ACTIVE_SOS_STORAGE_KEY = 'afrisos_active_sos_v1';
 const SOS_HISTORY_STORAGE_KEY = 'afrisos_sos_history_v1';
@@ -127,7 +128,12 @@ export class SOSRepository {
       for (const sos of queue) {
         try {
           const docRef = doc(db, 'sosAlerts', sos.id);
-          const syncedSos = { ...sos, syncedToCloud: true, updatedAt: new Date().toISOString() };
+          const syncedSos: SOSAlertData = { 
+            ...sos, 
+            status: 'RECEIVED',
+            syncedToCloud: true, 
+            updatedAt: new Date().toISOString() 
+          };
           await setDoc(docRef, syncedSos, { merge: true });
           
           // Update active or history
@@ -137,6 +143,13 @@ export class SOSRepository {
           } else {
             this.addToHistory(syncedSos);
           }
+
+          NotificationService.dispatchNotification({
+            title: `🔄 SOS Synchronisé #${sos.id.slice(-6)}`,
+            message: `L'alerte SOS précédemment hors-ligne a été synchronisée au réseau central.`,
+            type: 'security',
+            severity: 'critique'
+          });
         } catch (e) {
           console.warn(`[SOSRepository] Could not sync SOS ${sos.id}:`, e);
           remainingQueue.push(sos);
@@ -167,7 +180,7 @@ export class SOSRepository {
     const user = UserRepository.get();
     const nowIso = new Date().toISOString();
     
-    const isOnline = payload.deviceStatus.networkStatus === 'online';
+    const isOnline = typeof navigator !== 'undefined' ? navigator.onLine && payload.deviceStatus.networkStatus === 'online' : payload.deviceStatus.networkStatus === 'online';
 
     const activeTrip = ProtectedTripRepository.getActiveTrip();
     let autoDestinationRoute: string | null = null;
@@ -176,21 +189,33 @@ export class SOSRepository {
       autoDestinationRoute = `Trajet Protégé: ${activeTrip.origin.name} ➔ ${activeTrip.destination.name} (${activeTrip.distanceKm} km, Statut: ${activeTrip.status}, Perturbations: ${threatCount})`;
     }
 
+    // Strict real GPS check: never invent coordinates
+    const hasValidGps = Boolean(
+      payload.locationData.locationAvailable &&
+      typeof payload.locationData.lat === 'number' &&
+      typeof payload.locationData.lng === 'number' &&
+      Number.isFinite(payload.locationData.lat) &&
+      Number.isFinite(payload.locationData.lng) &&
+      !(payload.locationData.lat === 0 && payload.locationData.lng === 0)
+    );
+
+    const uniqueId = `sos_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
     const newSOS: SOSAlertData = {
-      id: `sos_${Date.now()}`,
+      id: uniqueId,
       userId: user.id,
       userName: user.name,
       userAvatar: user.avatar,
       userLevel: user.level,
       userPhone: user.email || '',
       city: payload.cityPreset.name,
-      location: {
+      location: hasValidGps ? {
         lat: payload.locationData.lat,
         lng: payload.locationData.lng,
         accuracy: payload.locationData.accuracy || undefined,
         addressName: payload.locationData.addressName
-      },
-      locationAvailable: payload.locationData.locationAvailable,
+      } : undefined,
+      locationAvailable: hasValidGps,
       timestamp: nowIso,
       batteryLevel: payload.deviceStatus.batteryLevel,
       batteryCharging: payload.deviceStatus.batteryCharging,
@@ -227,6 +252,15 @@ export class SOSRepository {
         cloudData.status = 'RECEIVED';
         cloudData.syncedToCloud = true;
         this.setActiveSOS(cloudData);
+
+        // Dispatch real in-app notification
+        NotificationService.dispatchNotification({
+          title: `🚨 SOS Déclenché (#${newSOS.id.slice(-6)})`,
+          message: `Alerte ${payload.emergencyType} activée et transmise avec succès au réseau d'urgence.`,
+          type: 'security',
+          severity: 'critique'
+        });
+
         return cloudData;
       } catch (err) {
         console.warn('[SOSRepository] Firestore sync failed, saved locally:', err);
@@ -242,6 +276,14 @@ export class SOSRepository {
       this.setActiveSOS(newSOS);
       this.enqueueOffline(newSOS);
     }
+
+    // Dispatch notification for local/offline trigger
+    NotificationService.dispatchNotification({
+      title: `🚨 SOS Actif (#${newSOS.id.slice(-6)})`,
+      message: `Alerte ${payload.emergencyType} enregistrée localement (en attente de réseau).`,
+      type: 'security',
+      severity: 'critique'
+    });
 
     return newSOS;
   }
@@ -290,6 +332,14 @@ export class SOSRepository {
       this.enqueueOffline(resolvedSOS);
     }
 
+    // Dispatch resolution notification
+    NotificationService.dispatchNotification({
+      title: `🟢 SOS Clôturé (#${sosId.slice(-6)})`,
+      message: `Alerte résolue. Vous êtes en sécurité.`,
+      type: 'security',
+      severity: 'faible'
+    });
+
     return resolvedSOS;
   }
 
@@ -302,13 +352,13 @@ export class SOSRepository {
     
     const alertMap = new Map<string, SOSAlertData>();
     
-    if (localActive && localActive.status !== 'RESOLVED') {
+    if (localActive && localActive.status !== 'RESOLVED' && localActive.status !== 'CANCELLED') {
       alertMap.set(localActive.id, localActive);
     }
     localHistory.forEach(h => alertMap.set(h.id, h));
 
     // Try fetching from Firestore if available
-    if (navigator.onLine && isFirebaseConfigured && db) {
+    if (typeof navigator !== 'undefined' && navigator.onLine && isFirebaseConfigured && db) {
       try {
         const sosRef = collection(db, 'sosAlerts');
         const q = query(sosRef, where('status', 'in', ['ACTIVE', 'TRANSMITTING', 'RECEIVED', 'QUEUED_OFFLINE']));

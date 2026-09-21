@@ -593,19 +593,19 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
       {/* Guest Mode Proactive Banner */}
       {!isAuthenticated && (
-        <div className="p-3.5 rounded-2xl bg-[#121216] border border-[#D4AF37]/30 text-left space-y-2 shadow-sm">
+        <div className="p-3.5 rounded-2xl bg-[#121216] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 text-left space-y-2 shadow-sm">
           <div className="flex items-center gap-2">
             <span className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5" />
             </span>
             <div>
-              <h4 className="text-xs font-black text-white font-serif">Mode Consultation Citoyenne</h4>
-              <p className="text-[10px] text-gray-400">Connectez-vous avec Google pour activer les alertes push instantanées et mémoriser vos zones personnalisées.</p>
+              <h4 className="text-xs font-black text-white light:text-[#171513] font-serif">Mode Consultation Citoyenne</h4>
+              <p className="text-[10px] text-gray-400 light:text-[#57524D]">Connectez-vous avec Google pour activer les alertes push instantanées et mémoriser vos zones personnalisées.</p>
             </div>
           </div>
           <button
             onClick={signInWithGoogle}
-            className="w-full py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-[11px] flex items-center justify-center gap-1.5"
+            className="w-full py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
           >
             <span>Connexion Google Sécurisée</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -614,13 +614,13 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
       )}
 
       {/* Top Main Navigation Tabs */}
-      <div className="flex p-1 rounded-2xl bg-[#111114] border border-gray-800 text-xs">
+      <div className="flex p-1 rounded-2xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs shadow-xs">
         <button
           onClick={() => setActiveTab('feed')}
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'feed'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
           }`}
         >
           <Radio className="w-3.5 h-3.5" />
@@ -632,7 +632,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'nearby'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
           }`}
         >
           <Navigation className="w-3.5 h-3.5" />
@@ -644,7 +644,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'preferences'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 hover:text-white'
+              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />

@@ -20,7 +20,9 @@ import {
   RefreshCw,
   CheckCircle2,
   Clock,
-  Navigation
+  Navigation,
+  Flame,
+  ShieldCheck
 } from 'lucide-react';
 import { CityPreset, SOSAlertData, EmergencyContact, SOSEmergencyType, SOSStatus } from '../types';
 import { LocationService, PositionResult } from '../services/LocationService';
@@ -30,6 +32,7 @@ import { EmergencyContactRepository } from '../repositories/EmergencyContactRepo
 import { UserRepository } from '../repositories/UserRepository';
 import { auth } from '../config/firebase';
 import { ShareLocationService } from '../services/ShareLocationService';
+import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services/TerritoryEmergencyResolver';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -49,8 +52,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [selectedEmergencyType, setSelectedEmergencyType] = useState<SOSEmergencyType>('SECURITY');
   
-  // Anti-accidental trigger countdown
+  // Anti-accidental trigger countdown & anti-double tap
   const [isCountingDown, setIsCountingDown] = useState(false);
+  const [isTriggering, setIsTriggering] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
   const [countdown, setCountdown] = useState(3);
   const countdownTimerRef = useRef<any>(null);
 
@@ -70,7 +75,15 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [copiedGps, setCopiedGps] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
 
-  // Load active SOS and initial device/position data on open
+  // Official Emergency Services resolved per territory
+  const [resolvedServices, setResolvedServices] = useState<{
+    pompiers: ResolvedEmergencyResult;
+    samu: ResolvedEmergencyResult;
+    police: ResolvedEmergencyResult;
+    gendarmerie: ResolvedEmergencyResult;
+  } | null>(null);
+
+  // Load active SOS, contacts, services resolution and initial device/position data on open
   useEffect(() => {
     if (!isOpen) return;
 
@@ -80,6 +93,15 @@ export const SOSModal: React.FC<SOSModalProps> = ({
 
     // Load contacts
     setContacts(EmergencyContactRepository.getAll());
+
+    // Resolve official verified emergency numbers for current territory
+    const territoryKey = selectedCity.id || selectedCity.name.toLowerCase();
+    setResolvedServices({
+      pompiers: TerritoryEmergencyResolver.resolve(territoryKey, 'POMPIERS'),
+      samu: TerritoryEmergencyResolver.resolve(territoryKey, 'SAMU'),
+      police: TerritoryEmergencyResolver.resolve(territoryKey, 'POLICE'),
+      gendarmerie: TerritoryEmergencyResolver.resolve(territoryKey, 'GENDARMERIE')
+    });
 
     // Fetch initial device & location status
     refreshStatus();
@@ -96,7 +118,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     setIsLoadingStatus(true);
     try {
       const [pos, dev] = await Promise.all([
-        LocationService.getCurrentPosition(selectedCity),
+        LocationService.getCurrentPosition(),
         DeviceStatusService.getDeviceStatus()
       ]);
       setPositionResult(pos);
@@ -110,36 +132,42 @@ export const SOSModal: React.FC<SOSModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Emergency phone numbers mapping per country / city (Côte d'Ivoire)
-  const emergencyNumbers = {
-    Abidjan: { ambulance: '185', police: '170 / 111', fire: '180' },
-    Yamoussoukro: { ambulance: '185', police: '170', fire: '180' }
-  }[selectedCity.name] || { ambulance: '185', police: '170 / 111', fire: '180' };
+  // Real GPS check
+  const hasRealGps = Boolean(
+    positionResult &&
+    positionResult.locationAvailable &&
+    typeof positionResult.lat === 'number' &&
+    typeof positionResult.lng === 'number' &&
+    Number.isFinite(positionResult.lat) &&
+    Number.isFinite(positionResult.lng) &&
+    !(positionResult.lat === 0 && positionResult.lng === 0)
+  );
 
-  // Generate structured SOS message string
+  const accuracyStr = hasRealGps && positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
+  const mapsUrl = hasRealGps && positionResult 
+    ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}` 
+    : 'Position GPS indisponible (Activer la géolocalisation)';
+  
   const user = UserRepository.get();
-  const hasGps = positionResult?.locationAvailable;
-  const currentLat = positionResult?.lat ?? selectedCity.lat;
-  const currentLng = positionResult?.lng ?? selectedCity.lng;
-  const accuracyStr = positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
-  const mapsUrl = hasGps ? `https://maps.google.com/?q=${currentLat.toFixed(5)},${currentLng.toFixed(5)}` : 'Non disponible (GPS désactivé ou indisponible)';
   
   const structuredMessage = `🚨 SOS AFRISOS - ALERTE D'URGENCE DE SÉCURITÉ 🚨
 
 Utilisateur : ${user.name} (${user.email || 'Membre AfriSOS'})
-Ville : ${selectedCity.name}
-📍 Position : ${positionResult?.addressName || 'Position GPS indisponible'}
-Coordonnées GPS : ${hasGps ? `${currentLat.toFixed(5)}, ${currentLng.toFixed(5)} (Précision : ${accuracyStr})` : 'Position GPS indisponible'}
+Ville/Territoire : ${selectedCity.name}
+📍 Position : ${hasRealGps ? (positionResult?.addressName || 'Position GPS') : 'Position GPS indisponible'}
+Coordonnées GPS : ${hasRealGps && positionResult ? `${positionResult.lat.toFixed(5)}, ${positionResult.lng.toFixed(5)} (Précision : ${accuracyStr})` : 'Position GPS indisponible'}
 Carte GPS : ${mapsUrl}
 
 🕒 Heure : ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-🔋 Batterie : ${deviceStatus?.batteryAvailable ? `${deviceStatus.batteryLevel}%` : 'Non disponible'}
+🔋 Batterie : ${deviceStatus?.batteryAvailable && deviceStatus.batteryLevel !== null ? `${deviceStatus.batteryLevel}%` : 'Indisponible'}
 📡 Connexion : ${deviceStatus?.networkStatus === 'online' ? 'Connecté 📡' : 'Hors Ligne 📴'}
 
 Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'intervenir ou de contacter les secours.`;
 
   // Start anti-accidental countdown
   const startTriggerCountdown = () => {
+    if (isTriggering || isCountingDown || activeSOS) return;
+
     setIsCountingDown(true);
     setCountdown(3);
 
@@ -165,11 +193,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setTimeout(() => setNoticeMessage(null), 3000);
   };
 
-  // Execute SOS Triggering
+  // Execute SOS Triggering with anti-double-tap protection
   const executeTriggerSOS = async () => {
+    if (isTriggering) return;
+    setIsTriggering(true);
     setIsLoadingStatus(true);
     try {
-      const pos = positionResult || await LocationService.getCurrentPosition(selectedCity);
+      const pos = positionResult || await LocationService.getCurrentPosition();
       const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
 
       const created = await SOSRepository.triggerSOS({
@@ -182,13 +212,37 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
       setActiveSOS(created);
       setNoticeMessage(
-        created.networkStatus === 'online'
-          ? "🚨 SOS ACTIF ! Alerte transmise au réseau et au centre de commande."
-          : "📴 SOS ACTIF EN MODE HORS LIGNE ! Alerte enregistrée localement, synchro auto dès reconnexion."
+        created.status === 'RECEIVED'
+          ? "🚨 SOS ACTIF ! Alerte transmise avec succès au réseau."
+          : "📴 SOS ACTIF (HORS LIGNE) ! Alerte enregistrée localement, synchro dès retour réseau."
       );
       setTimeout(() => setNoticeMessage(null), 5000);
     } catch (e) {
       console.error('[SOSModal] Trigger error:', e);
+      setNoticeMessage("Échec du déclenchement SOS. Veuillez réessayer.");
+      setTimeout(() => setNoticeMessage(null), 4000);
+    } finally {
+      setIsLoadingStatus(false);
+      setIsTriggering(false);
+    }
+  };
+
+  // Retry offline SOS synchronization
+  const handleRetrySync = async () => {
+    if (!navigator.onLine) {
+      setNoticeMessage("Toujours hors connexion. Synchronisation dès que le réseau sera rétabli.");
+      setTimeout(() => setNoticeMessage(null), 3000);
+      return;
+    }
+    setIsLoadingStatus(true);
+    try {
+      await SOSRepository.flushQueue();
+      const updated = SOSRepository.getActiveSOS();
+      setActiveSOS(updated);
+      setNoticeMessage("Synchronisation terminée.");
+      setTimeout(() => setNoticeMessage(null), 3000);
+    } catch (e) {
+      console.error('[SOSModal] Retry sync failed:', e);
     } finally {
       setIsLoadingStatus(false);
     }
@@ -196,55 +250,43 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
   // Resolve active SOS
   const handleResolveSOS = async () => {
-    if (!activeSOS) return;
-    const resolved = await SOSRepository.resolveSOS(activeSOS.id, "SOS clôturé par l'utilisateur (en sécurité).");
-    setActiveSOS(null);
-    setNoticeMessage("🟢 SOS clôturé avec succès. Vous êtes en sécurité.");
-    setTimeout(() => setNoticeMessage(null), 4000);
+    if (!activeSOS || isResolving) return;
+    setIsResolving(true);
+    try {
+      const resolved = await SOSRepository.resolveSOS(activeSOS.id, "SOS clôturé par l'utilisateur (en sécurité).");
+      setActiveSOS(null);
+      setNoticeMessage("🟢 SOS clôturé avec succès. Vous êtes en sécurité.");
+      setTimeout(() => setNoticeMessage(null), 4000);
+    } catch (e) {
+      console.error('[SOSModal] Resolve error:', e);
+    } finally {
+      setIsResolving(false);
+    }
   };
 
-  // Trigger Phone Call
+  // Trigger Official Phone Call
   const triggerEmergencyCall = (type: string, number: string) => {
-    const rawNumber = number.split('/')[0].trim();
-    setNoticeMessage(`Lancement de l'appel d'urgence vers ${type} (${rawNumber})...`);
+    const rawNumber = number.split('/')[0].replace(/[^0-9+]/g, '').trim();
+    setNoticeMessage(`Lancement de l'appel officiel vers ${type} (${rawNumber})...`);
     window.location.href = `tel:${rawNumber}`;
     setTimeout(() => setNoticeMessage(null), 4000);
   };
 
-  // Partage de position sécurisé AfriSOS (Phase 3)
+  // Partage de position sécurisé AfriSOS
   const handleShareGps = async () => {
-    // 1-5. Vérification stricte d'une position GPS RÉELLE et valide
-    const isRealGpsAvailable = Boolean(
-      positionResult &&
-      positionResult.locationAvailable &&
-      typeof positionResult.lat === 'number' &&
-      typeof positionResult.lng === 'number' &&
-      Number.isFinite(positionResult.lat) &&
-      Number.isFinite(positionResult.lng) &&
-      !(positionResult.lat === 0 && positionResult.lng === 0) &&
-      positionResult.lat >= -90 &&
-      positionResult.lat <= 90 &&
-      positionResult.lng >= -180 &&
-      positionResult.lng <= 180 &&
-      typeof positionResult.accuracy === 'number' &&
-      Number.isFinite(positionResult.accuracy)
-    );
-
-    if (!isRealGpsAvailable || !positionResult) {
-      setNoticeMessage("Position GPS indisponible. Activez votre localisation puis réessayez.");
+    if (!hasRealGps || !positionResult) {
+      setNoticeMessage("Position GPS indisponible. Activez votre géolocalisation pour partager votre position.");
       setTimeout(() => setNoticeMessage(null), 4000);
       return;
     }
 
-    // 7-8. Identification stricte de l'utilisateur (Firebase authentifié prioritaire)
     const currentAuthUser = auth?.currentUser;
     const userId = currentAuthUser?.uid || user.id;
-    const userName = currentAuthUser?.displayName?.trim() || undefined;
+    const userName = currentAuthUser?.displayName?.trim() || user.name;
 
     try {
       setIsSharingLocation(true);
 
-      // 6 & 9. Création du partage sécurisé avec durée 15 minutes par défaut
       const shared = await ShareLocationService.createShare(
         positionResult,
         userId,
@@ -252,7 +294,6 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         15
       );
 
-      // 10. Récupération de l'URL sécurisée AfriSOS
       const sharePath = ShareLocationService.getShareUrl(shared.shareId);
       const shareUrl = typeof window !== 'undefined' && window.location?.origin
         ? `${window.location.origin}${sharePath}`
@@ -261,7 +302,6 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       const shareTitle = "SOS AfriSOS - Position d'urgence";
       const shareText = "Position d'urgence partagée en direct via AfriSOS (valable 15 min).";
 
-      // 2. Partage Android : priorité navigator.share()
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
           await navigator.share({
@@ -272,13 +312,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           setNoticeMessage("Position partagée avec succès.");
           setTimeout(() => setNoticeMessage(null), 3000);
         } catch (shareErr: any) {
-          // Si l'utilisateur n'a pas simplement annulé la boîte de dialogue native
           if (shareErr?.name !== 'AbortError') {
             await copyShareLink(shareUrl);
           }
         }
       } else {
-        // Fallback si navigator.share n'est pas disponible : copie dans le presse-papier
         await copyShareLink(shareUrl);
       }
     } catch (err) {
@@ -353,8 +391,14 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-black tracking-wide text-white light:text-[#171513] flex items-center gap-2 font-serif truncate">
                 <span className="text-red-500">🔴</span> URGENCE AFRISOS
-                <span className="text-[9px] px-2 py-0.5 rounded-full bg-red-600 text-white uppercase font-mono font-extrabold shrink-0">
-                  {activeSOS ? '🚨 EN COURS' : 'PRÊT'}
+                <span className={`text-[9px] px-2 py-0.5 rounded-full uppercase font-mono font-extrabold shrink-0 ${
+                  activeSOS 
+                    ? activeSOS.status === 'RECEIVED'
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : 'bg-amber-600 text-white'
+                    : 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/40'
+                }`}>
+                  {activeSOS ? (activeSOS.status === 'RECEIVED' ? '🚨 TRANSMIS' : '📴 EN ATTENTE') : 'PRÊT'}
                 </span>
               </h2>
               <p className="text-xs text-gray-400 light:text-[#57524D] truncate">
@@ -395,7 +439,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
                   </span>
                   <span className="text-xs font-black text-red-400 light:text-red-700 uppercase tracking-wider font-mono">
-                    🚨 SOS ACTIF — EN MISSION
+                    {activeSOS.status === 'RECEIVED' 
+                      ? '🚨 SOS TRANSMIS (SERVEUR & RÉSEAU)' 
+                      : activeSOS.status === 'QUEUED_OFFLINE' 
+                        ? '📴 SOS EN ATTENTE DE SYNCHRONISATION'
+                        : '📡 SOS EN COURS DE TRANSMISSION'}
                   </span>
                 </div>
                 <span className="text-[10px] font-mono font-bold text-gray-300 light:text-[#57524D] bg-black/60 light:bg-white px-2 py-0.5 rounded-lg border border-red-900/40 light:border-red-200">
@@ -403,23 +451,46 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </span>
               </div>
 
-              {/* Progression Claire */}
+              {/* Progression Réelle */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono">
-                <div className="p-2 rounded-xl text-center font-bold bg-red-500/20 light:bg-red-100 text-red-300 light:text-red-900 border border-red-500/50 light:border-red-200">
-                  1. Position acquise
+                <div className={`p-2 rounded-xl text-center font-bold border ${
+                  activeSOS.locationAvailable 
+                    ? 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-200'
+                    : 'bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 border-amber-500/50 light:border-amber-200'
+                }`}>
+                  1. {activeSOS.locationAvailable ? 'GPS Réel Acquis' : 'Sans GPS'}
                 </div>
-                <div className="p-2 rounded-xl text-center font-bold bg-red-500/20 light:bg-red-100 text-red-300 light:text-red-900 border border-red-500/50 light:border-red-200">
-                  2. Alerte enregistrée
+                <div className="p-2 rounded-xl text-center font-bold bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-200">
+                  2. Alerte #{activeSOS.emergencyType}
                 </div>
                 <div className={`p-2 rounded-xl text-center font-bold border ${
-                  activeSOS.status === 'TRANSMITTING' ? 'bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 border-amber-500/50 light:border-amber-200 animate-pulse' : 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-200'
+                  activeSOS.status === 'RECEIVED' 
+                    ? 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-200'
+                    : activeSOS.status === 'TRANSMITTING'
+                      ? 'bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 border-amber-500/50 light:border-amber-200 animate-pulse'
+                      : 'bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 border-amber-500/50 light:border-amber-200'
                 }`}>
-                  3. Transmission
+                  3. {activeSOS.status === 'RECEIVED' ? 'Transmis Réseau' : activeSOS.status === 'TRANSMITTING' ? 'Envoi...' : 'Attente Réseau'}
                 </div>
-                <div className="p-2 rounded-xl text-center font-bold bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border border-emerald-500/50 light:border-emerald-200">
-                  4. Proches alertés
+                <div className="p-2 rounded-xl text-center font-bold bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-200">
+                  4. Cercle ({contacts.length})
                 </div>
               </div>
+
+              {/* Bouton de synchronisation offline si réseau revenu */}
+              {activeSOS.status === 'QUEUED_OFFLINE' && (
+                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">
+                  <span className="text-[11px]">En attente de connexion pour transmission centrale.</span>
+                  <button
+                    onClick={handleRetrySync}
+                    disabled={isLoadingStatus}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isLoadingStatus ? 'animate-spin' : ''}`} />
+                    <span>Synchroniser</span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex gap-2 pt-1">
                 {onViewOnMap && activeSOS.location && (
@@ -436,10 +507,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 )}
                 <button
                   onClick={handleResolveSOS}
-                  className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow active:scale-[0.98] transition-all cursor-pointer"
+                  disabled={isResolving}
+                  className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Clôturer (En sécurité)</span>
+                  {isResolving ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>{isResolving ? 'Clôture...' : 'Clôturer (En sécurité)'}</span>
                 </button>
               </div>
             </div>
@@ -453,7 +529,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   {countdown} s
                 </div>
                 <p className="text-xs text-gray-300">
-                  Acquisition GPS et préparation de la diffusion multi-canaux.
+                  {hasRealGps ? `GPS acquis (±${positionResult?.accuracy}m) — Diffusion d'urgence` : `GPS indisponible — Envoi de l'alerte d'urgence`}
                 </p>
               </div>
               <button
@@ -469,19 +545,22 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <span className="text-xs font-extrabold uppercase tracking-wider text-gray-300 light:text-[#171513] font-serif">
                   🚨 ALERTE SOS & TYPE D'URGENCE
                 </span>
-                <span className="text-[10px] text-gray-400 light:text-[#57524D]">Appuyer pour déclencher</span>
+                <span className="text-[10px] text-gray-400 light:text-[#57524D]">Type d'urgence réel</span>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
+              {/* Sélection du Type d'Urgence Officiel */}
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 {[
                   { id: 'SECURITY', label: '🛡 Sécurité' },
                   { id: 'MEDICAL', label: '🚑 Médical' },
                   { id: 'ACCIDENT', label: '🚗 Accident' },
+                  { id: 'FIRE', label: '🔥 Incendie' },
+                  { id: 'GENERIC', label: '⚠️ Danger' },
                 ].map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
-                    className={`min-h-[40px] p-2 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                    className={`min-h-[40px] p-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
                       selectedEmergencyType === t.id
                         ? 'border-[#D4AF37] bg-[#D4AF37]/20 light:bg-[#D4AF37]/25 text-white light:text-[#171513] font-black shadow-sm'
                         : 'border-white/10 light:border-[#E5E0D5] bg-black/30 light:bg-white text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
@@ -494,99 +573,115 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
               <button
                 onClick={startTriggerCountdown}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white font-black text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98] group uppercase tracking-wider min-h-[52px] cursor-pointer"
+                disabled={isTriggering || isCountingDown || isLoadingStatus}
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white font-black text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98] group uppercase tracking-wider min-h-[52px] cursor-pointer disabled:opacity-50"
               >
                 <AlertOctagon className="w-6 h-6 animate-pulse group-hover:scale-110 transition-transform" />
-                <span>DÉCLENCHER LE SOS INTELLIGENT</span>
+                <span>{isTriggering ? 'DÉCLENCHEMENT EN COURS...' : 'DÉCLENCHER LE SOS RÉEL'}</span>
               </button>
               <p className="text-[10px] text-gray-400 light:text-[#57524D] text-center italic">
-                Déclenche la géolocalisation, l'alerte locale/serveur et prévient le cercle de confiance.
+                {hasRealGps ? `GPS réel actif (±${positionResult?.accuracy}m).` : `⚠️ GPS indisponible. Activez la géolocalisation pour inclure vos coordonnées.`}
               </p>
             </div>
           )}
         </div>
 
-        {/* 3. APPELS D'URGENCE (SERVICES DE SECOURS) */}
-        <div className="space-y-2 mb-4">
-          <p className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider font-mono flex items-center gap-1.5">
-            <span>📞</span> SERVICES D'URGENCE (1-CLIC)
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {/* Sapeurs-Pompiers */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-orange-500/40 light:border-orange-300">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">🚒</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white light:text-[#171513]">Sapeurs-Pompiers</h4>
-                  <p className="text-xs font-mono font-black text-orange-400 light:text-orange-700">180</p>
-                </div>
-              </div>
-              <button
-                onClick={() => triggerEmergencyCall('Sapeurs-Pompiers', emergencyNumbers.fire)}
-                className="px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs hover:bg-orange-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow cursor-pointer"
-              >
-                APPELER
-              </button>
+        {/* 3. SERVICES D'URGENCE SOUVERAINS (Résolution Officielle GSPM / SAMU / Police) */}
+        {resolvedServices && (
+          <div className="space-y-2 mb-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider font-mono flex items-center gap-1.5">
+                <span>📞</span> SERVICES DE SECOURS OFFICIELS
+              </p>
+              <span className="text-[9px] text-emerald-400 font-mono flex items-center gap-1">
+                <ShieldCheck className="w-3 h-3" /> VERIFIED_OFFICIAL
+              </span>
             </div>
 
-            {/* SAMU */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-red-500/40 light:border-red-300">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">🚑</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white light:text-[#171513]">SAMU / Ambulance</h4>
-                  <p className="text-xs font-mono font-black text-red-400 light:text-red-700">{emergencyNumbers.ambulance}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Sapeurs-Pompiers */}
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-orange-500/40 light:border-orange-300">
+                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                  <span className="text-xl shrink-0">🚒</span>
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.pompiers.officialCenterName}>
+                      {resolvedServices.pompiers.officialCenterName || 'Sapeurs-Pompiers'}
+                    </h4>
+                    <p className="text-xs font-mono font-black text-orange-400 light:text-orange-700">{resolvedServices.pompiers.primaryNumber}</p>
+                  </div>
                 </div>
+                <button
+                  onClick={() => triggerEmergencyCall('Sapeurs-Pompiers', resolvedServices.pompiers.primaryNumber)}
+                  className="px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs hover:bg-orange-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                >
+                  APPELER
+                </button>
               </div>
-              <button
-                onClick={() => triggerEmergencyCall('SAMU', emergencyNumbers.ambulance)}
-                className="px-3.5 py-2 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow cursor-pointer"
-              >
-                APPELER
-              </button>
-            </div>
 
-            {/* Police Secours */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/40 light:border-[#D4AF37]/40">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">👮</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white light:text-[#171513]">Police Secours</h4>
-                  <p className="text-xs font-mono font-black text-[#D4AF37] light:text-[#A98720]">{emergencyNumbers.police}</p>
+              {/* SAMU */}
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-red-500/40 light:border-red-300">
+                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                  <span className="text-xl shrink-0">🚑</span>
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.samu.officialCenterName}>
+                      {resolvedServices.samu.officialCenterName || 'SAMU / Ambulance'}
+                    </h4>
+                    <p className="text-xs font-mono font-black text-red-400 light:text-red-700">{resolvedServices.samu.primaryNumber}</p>
+                  </div>
                 </div>
+                <button
+                  onClick={() => triggerEmergencyCall('SAMU', resolvedServices.samu.primaryNumber)}
+                  className="px-3.5 py-2 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                >
+                  APPELER
+                </button>
               </div>
-              <button
-                onClick={() => triggerEmergencyCall('Police Secours', emergencyNumbers.police)}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow-sm cursor-pointer"
-              >
-                APPELER
-              </button>
-            </div>
 
-            {/* Gendarmerie */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-blue-500/40 light:border-blue-300">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xl">🛡️</span>
-                <div>
-                  <h4 className="font-bold text-xs text-white light:text-[#171513]">Gendarmerie Nationale</h4>
-                  <p className="text-xs font-mono font-black text-blue-400 light:text-blue-700">145</p>
+              {/* Police Secours */}
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/40 light:border-[#D4AF37]/40">
+                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                  <span className="text-xl shrink-0">👮</span>
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.police.officialCenterName}>
+                      {resolvedServices.police.officialCenterName || 'Police Secours'}
+                    </h4>
+                    <p className="text-xs font-mono font-black text-[#D4AF37] light:text-[#A98720]">{resolvedServices.police.primaryNumber}</p>
+                  </div>
                 </div>
+                <button
+                  onClick={() => triggerEmergencyCall('Police Secours', resolvedServices.police.primaryNumber)}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow-sm shrink-0 cursor-pointer"
+                >
+                  APPELER
+                </button>
               </div>
-              <button
-                onClick={() => triggerEmergencyCall('Gendarmerie', '145')}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs hover:bg-blue-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow cursor-pointer"
-              >
-                APPELER
-              </button>
+
+              {/* Gendarmerie */}
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-blue-500/40 light:border-blue-300">
+                <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                  <span className="text-xl shrink-0">🛡️</span>
+                  <div className="min-w-0">
+                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.gendarmerie.officialCenterName}>
+                      {resolvedServices.gendarmerie.officialCenterName || 'Gendarmerie'}
+                    </h4>
+                    <p className="text-xs font-mono font-black text-blue-400 light:text-blue-700">{resolvedServices.gendarmerie.primaryNumber}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => triggerEmergencyCall('Gendarmerie', resolvedServices.gendarmerie.primaryNumber)}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs hover:bg-blue-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                >
+                  APPELER
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* 4. POSITION ET ÉTAT DU TÉLÉPHONE */}
+        {/* 4. POSITION RÉELLE ET ÉTAT DU TÉLÉPHONE */}
         <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] mb-4 space-y-2">
           <div className="flex items-center justify-between text-[11px] font-mono text-gray-300 light:text-[#57524D] uppercase font-bold tracking-wider">
-            <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> MA POSITION & CAPTEURS</span>
+            <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> POSITION GPS & CAPTEURS</span>
             <button onClick={refreshStatus} disabled={isLoadingStatus} className="text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-1 cursor-pointer">
               <RefreshCw className={`w-3 h-3 ${isLoadingStatus ? 'animate-spin' : ''}`} />
               <span>Actualiser</span>
@@ -595,17 +690,19 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
           <div className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs space-y-1 font-mono">
             <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
-              <span className="text-gray-400 light:text-[#857F76]">Adresse :</span>
-              <span className="font-bold text-white light:text-[#171513] truncate max-w-[200px]">
-                {positionResult?.addressName || selectedCity.name}
+              <span className="text-gray-400 light:text-[#857F76]">Statut GPS :</span>
+              <span className={`font-bold ${hasRealGps ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}`}>
+                {hasRealGps ? `GPS réel actif (±${positionResult?.accuracy}m)` : 'Position GPS indisponible'}
               </span>
             </div>
-            <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
-              <span className="text-gray-400 light:text-[#857F76]">Précision GPS :</span>
-              <span className="font-bold text-emerald-400 light:text-emerald-700">
-                {positionResult?.locationAvailable ? `±${positionResult.accuracy}m` : 'Indisponible'}
-              </span>
-            </div>
+            {hasRealGps && positionResult && (
+              <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
+                <span className="text-gray-400 light:text-[#857F76]">Coordonnées :</span>
+                <span className="font-bold text-white light:text-[#171513]">
+                  {positionResult.lat.toFixed(4)}, {positionResult.lng.toFixed(4)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
               <span className="text-gray-400 light:text-[#857F76]">Batterie :</span>
               <span className="font-bold text-white light:text-[#171513]">
@@ -621,7 +718,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           </div>
         </div>
 
-        {/* 5. CERCLE DE CONFIANCE */}
+        {/* 5. CERCLE DE CONFIANCE & DIFFUSION */}
         <div className="p-4 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] space-y-3 mb-4">
           <div className="flex items-center justify-between">
             <p className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider flex items-center gap-1.5 font-serif">

@@ -1071,9 +1071,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             <button
               onClick={() => setShowResetModal(true)}
-              className="w-full py-3 px-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors min-h-[44px]"
+              className="w-full py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-colors min-h-[44px]"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+              <RotateCcw className="w-3.5 h-3.5 text-white stroke-[2.5]" />
               <span>Réinitialiser les données de démonstration</span>
             </button>
           </div>
@@ -1591,13 +1591,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </svg>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-neutral-900/5 dark:bg-black/50 border border-gray-200 dark:border-white/10 shadow-xs flex items-center justify-center">
+        <div className="p-3.5 rounded-2xl bg-neutral-100 dark:bg-black/50 border border-gray-200 dark:border-white/10 shadow-xs flex items-center justify-center">
           <AfriSOSLogo variant="full" size="md" showTagline={true} />
         </div>
-        <p className="text-[11px] text-gray-700 dark:text-gray-300 max-w-xs leading-relaxed font-medium">
+        <p className="text-[11px] text-gray-800 dark:text-gray-200 max-w-xs leading-relaxed font-semibold">
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.
         </p>
-        <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-600 dark:text-gray-400 z-10 font-semibold">
+        <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-700 dark:text-gray-300 z-10 font-bold">
           <span>AfriSOS v1.0.0</span>
           <span>•</span>
           <span>PWA Certified</span>

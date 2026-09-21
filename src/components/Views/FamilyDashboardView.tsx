@@ -388,7 +388,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] bg-[#0A0A0C] text-gray-400 space-y-4">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] bg-[#0A0A0C] light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] space-y-4">
         <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
         <p className="text-sm font-medium font-serif">Chargement d'AfriSOS Family...</p>
       </div>
