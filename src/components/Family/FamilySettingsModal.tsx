@@ -99,7 +99,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
         {/* Invite Form */}
         {isOwner && (
           <form onSubmit={handleInvite} className="mt-6">
-            <label className="block text-xs font-medium text-gray-300 mb-2">Inviter un proche par email</label>
+            <label className="block text-xs font-medium text-gray-300 light:text-[#57524D] mb-2">Inviter un proche par email</label>
             <div className="flex space-x-2">
               <input
                 type="email"
@@ -107,7 +107,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="proche@exemple.com"
                 required
-                className="flex-1 px-4 py-2.5 rounded-xl bg-[#18181C] border border-white/10 text-white placeholder-gray-500 text-sm focus:outline-none focus:border-amber-500"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-[#18181C] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 text-sm focus:outline-none focus:border-amber-500"
               />
               <button
                 type="submit"
@@ -123,23 +123,23 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
 
         {/* Members List */}
         <div className="mt-6 space-y-4">
-          <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">
+          <h3 className="text-sm font-semibold text-gray-300 light:text-[#57524D] uppercase tracking-wider">
             Membres du cercle ({circle?.members.length || 0} / {circle ? FAMILY_PLANS[circle.plan].maxMembers : 2})
           </h3>
           <div className="space-y-3">
             {circle?.members.map((member) => (
-              <div key={member.id} className="p-4 rounded-xl bg-[#18181C] border border-white/5 space-y-3">
+              <div key={member.id} className="p-4 rounded-xl bg-[#18181C] light:bg-[#F7F4EC] border border-white/5 light:border-[#E5E0D5] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="flex items-center space-x-2">
-                      <span className="font-medium text-white">{member.name}</span>
+                      <span className="font-medium text-white light:text-[#171513]">{member.name}</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                        member.role === 'OWNER' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/10 text-gray-300'
+                        member.role === 'OWNER' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/10 light:bg-black/10 text-gray-300 light:text-[#171513]'
                       }`}>
                         {member.role}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-400 mt-0.5">{member.email}</p>
+                    <p className="text-xs text-gray-400 light:text-[#6B6661] mt-0.5">{member.email}</p>
                   </div>
                   {isOwner && member.userId !== currentUserId && (
                     <button
@@ -153,8 +153,8 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                 </div>
 
                 {/* Permissions Toggles */}
-                <div className="pt-2 border-t border-white/5 grid grid-cols-2 gap-2 text-xs">
-                  <label className="flex items-center space-x-2 text-gray-300 cursor-pointer">
+                <div className="pt-2 border-t border-white/5 light:border-[#E5E0D5] grid grid-cols-2 gap-2 text-xs">
+                  <label className="flex items-center space-x-2 text-gray-300 light:text-[#171513] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={member.permissions.locationOnSos}
@@ -163,7 +163,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                     />
                     <span>Position sur SOS</span>
                   </label>
-                  <label className="flex items-center space-x-2 text-gray-300 cursor-pointer">
+                  <label className="flex items-center space-x-2 text-gray-300 light:text-[#171513] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={member.permissions.locationOnActiveRoute}
@@ -172,7 +172,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                     />
                     <span>Position en trajet</span>
                   </label>
-                  <label className="flex items-center space-x-2 text-gray-300 cursor-pointer">
+                  <label className="flex items-center space-x-2 text-gray-300 light:text-[#171513] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={member.permissions.emergencyAlerts}
@@ -181,7 +181,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                     />
                     <span>Alertes urgence</span>
                   </label>
-                  <label className="flex items-center space-x-2 text-gray-300 cursor-pointer">
+                  <label className="flex items-center space-x-2 text-gray-300 light:text-[#171513] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={member.permissions.routeAlerts}
@@ -197,7 +197,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
         </div>
 
         {/* Leave Circle Action */}
-        <div className="mt-8 pt-4 border-t border-white/10 flex justify-between items-center">
+        <div className="mt-8 pt-4 border-t border-white/10 light:border-[#E5E0D5] flex justify-between items-center">
           <button
             onClick={() => {
               if (confirm('Voulez-vous vraiment quitter ce cercle familial ?')) {
@@ -211,7 +211,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
           </button>
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium text-sm transition-colors"
+            className="px-5 py-2 rounded-xl bg-white/10 light:bg-black/10 hover:bg-white/20 light:hover:bg-black/15 text-white light:text-[#171513] font-medium text-sm transition-colors"
           >
             Fermer
           </button>

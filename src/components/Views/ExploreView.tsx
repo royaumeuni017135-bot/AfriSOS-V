@@ -11,7 +11,14 @@ import {
   Building2,
   Ambulance,
   PhoneCall,
-  Navigation
+  Navigation,
+  X,
+  Shield,
+  Info,
+  CheckCircle2,
+  Phone,
+  Radio,
+  ExternalLink
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
@@ -38,6 +45,12 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'districts' | 'services' | 'hubs'>('all');
 
+  // Modals inside ExploreView
+  const [activeDistrict, setActiveDistrict] = useState<string | null>(null);
+  const [activeService, setActiveService] = useState<any | null>(null);
+  const [activeHub, setActiveHub] = useState<any | null>(null);
+  const [activeSentinel, setActiveSentinel] = useState<any | null>(null);
+
   // Filter districts based on search
   const filteredDistricts = selectedCity.districts.filter(d => 
     d.toLowerCase().includes(searchQuery.toLowerCase())
@@ -45,10 +58,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
   // Useful services data
   const servicesList = [
-    { name: 'Dépanneuses Auto 24/7', icon: '🚙', desc: 'Remorquage et assistance rapide', category: 'auto' },
-    { name: 'Pharmacies de Garde', icon: '💊', desc: 'Disponibilités et gardes de nuit', category: 'health' },
-    { name: 'Serruriers Agréés', icon: '🔑', desc: 'Intervention d’urgence sécurisée', category: 'home' },
-    { name: 'Gardiennage Privé', icon: '🛡️', desc: 'Protection événementielle et lieux', category: 'security' },
+    { name: 'Dépanneuses Auto 24/7', icon: '🚙', desc: 'Remorquage et assistance rapide', phone: '180 / +225 07 00 00 11' },
+    { name: 'Pharmacies de Garde', icon: '💊', desc: 'Disponibilités et gardes de nuit', phone: '+225 27 22 00 12' },
+    { name: 'Serruriers Agréés', icon: '🔑', desc: 'Intervention d’urgence sécurisée', phone: '+225 01 02 03 04' },
+    { name: 'Gardiennage Privé', icon: '🛡️', desc: 'Protection événementielle et lieux', phone: '+225 05 06 07 08' },
   ];
 
   const filteredServices = servicesList.filter(s =>
@@ -58,9 +71,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
   // Strategic hubs in the metropolis
   const strategicHubs = [
-    { name: `Centre Hospitalier de ${selectedCity.name}`, type: 'Santé Urgence', icon: Ambulance, color: 'text-red-500 light:text-red-600', badge: 'Ouvert 24h/24' },
-    { name: `Commissariat Central - ${selectedCity.name}`, type: 'Sécurité Publique', icon: ShieldCheck, color: 'text-blue-500 light:text-blue-600', badge: 'Secteur Protégé' },
-    { name: `Caserne Principale Sapeurs-Pompiers`, type: 'Secours Civils', icon: Building2, color: 'text-amber-500 light:text-amber-600', badge: 'Garde Active' },
+    { name: `Centre Hospitalier de ${selectedCity.name}`, type: 'Santé Urgence', icon: Ambulance, color: 'text-red-500 light:text-red-600', badge: 'Ouvert 24h/24', phone: '185' },
+    { name: `Commissariat Central - ${selectedCity.name}`, type: 'Sécurité Publique', icon: ShieldCheck, color: 'text-blue-500 light:text-blue-600', badge: 'Secteur Protégé', phone: '170 / 110' },
+    { name: `Caserne Principale Sapeurs-Pompiers`, type: 'Secours Civils', icon: Building2, color: 'text-amber-500 light:text-amber-600', badge: 'Garde Active', phone: '180' },
   ];
 
   return (
@@ -161,6 +174,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             {filteredDistricts.slice(0, 8).map((district) => (
               <div
                 key={district}
+                onClick={() => setActiveDistrict(district)}
                 className="p-4 sm:p-4.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between shadow-sm hover:border-[#D4AF37]/50 active:scale-[0.98] transition-all cursor-pointer min-h-[64px]"
               >
                 <div className="flex items-center gap-3 min-w-0 pr-2">
@@ -207,7 +221,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             {LEADERBOARD_SENTINELLES.map((sent) => (
               <div
                 key={sent.id}
-                className="snap-center shrink-0 w-36 sm:w-44 p-4 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2 active:scale-[0.97] transition-all min-h-[148px] flex flex-col items-center justify-center shadow-xs"
+                onClick={() => setActiveSentinel(sent)}
+                className="snap-center shrink-0 w-36 sm:w-44 p-4 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2 active:scale-[0.97] transition-all min-h-[148px] flex flex-col items-center justify-center shadow-xs cursor-pointer hover:border-[#D4AF37]"
               >
                 <div className="relative">
                   <img 
@@ -246,7 +261,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             {filteredServices.map((srv) => (
               <div
                 key={srv.name}
-                onClick={onOpenMonetization}
+                onClick={() => setActiveService(srv)}
                 className="p-4 sm:p-5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-4 min-h-[80px] shadow-sm hover:border-[#D4AF37] active:scale-[0.98] transition-all cursor-pointer group"
               >
                 <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition-transform shadow-xs">
@@ -283,7 +298,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               return (
                 <div
                   key={idx}
-                  className="p-4 sm:p-5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-4 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+                  onClick={() => setActiveHub(hub)}
+                  className="p-4 sm:p-5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-4 shadow-sm hover:border-[#D4AF37]/50 active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className={`w-11 h-11 rounded-2xl bg-gray-900 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-center shrink-0 ${hub.color}`}>
@@ -318,17 +334,251 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         >
           <div className="min-w-0 pr-2 space-y-1">
             <span className="text-[10px] font-black text-[#D4AF37] light:text-[#A98720] uppercase font-mono tracking-widest block">
-              AFRISOS MARKETPLACE
+              AFRISOS MARKETPLACE & VTC
             </span>
             <h3 className="text-sm sm:text-base font-black text-white light:text-[#171513] font-serif">
-              Chauffeurs VTC & Partenaires Pro Certifiés
+              Chauffeurs VTC & Offres Partenaires Pro
             </h3>
             <p className="text-xs text-gray-300 light:text-[#57524D]">
-              Accédez aux offres de mobilité et de sécurité professionnelle dans la métropole.
+              Découvrez les offres de mobilité et abonnements professionnels dans la métropole.
             </p>
           </div>
           <div className="px-4 py-2 rounded-xl bg-[#D4AF37] text-black text-xs font-black shrink-0 self-end sm:self-auto shadow-xs">
-            Découvrir
+            Voir les offres
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          POP-UP / MODALES DÉDIÉES (FERMETURE AVEC CROIX -> RESTE SUR LA PAGE EXPLORER)
+          ========================================================================= */}
+
+      {/* MODALE 1 : FICHE DU QUARTIER */}
+      {activeDistrict && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setActiveDistrict(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MapPin className="w-5 h-5 text-emerald-400 light:text-emerald-600 shrink-0" />
+                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                  {activeDistrict}
+                </h3>
+              </div>
+              <button 
+                onClick={() => setActiveDistrict(null)}
+                aria-label="Fermer"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-emerald-500/30 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Statut Sécurité</span>
+                  <span className="text-xs font-black text-emerald-400 light:text-emerald-700 flex items-center gap-1.5 mt-0.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Zone Sous Surveillance Active
+                  </span>
+                </div>
+                <span className="text-xs font-mono font-bold text-[#D4AF37] px-2.5 py-1 rounded-full bg-[#D4AF37]/10">
+                  {selectedCity.name}
+                </span>
+              </div>
+
+              <div className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
+                Le secteur <strong>{activeDistrict}</strong> bénéficie du réseau de sentinelles citoyennes et de la patrouille de sécurité coordonnée AfriSOS.
+              </div>
+
+              <div className="pt-2 flex flex-col gap-2">
+                <button
+                  onClick={() => {
+                    setActiveDistrict(null);
+                    onOpenMonetization();
+                  }}
+                  className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>Demander une patrouille prioritaire</span>
+                </button>
+                <button
+                  onClick={() => setActiveDistrict(null)}
+                  className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE 2 : FICHE DU SERVICE */}
+      {activeService && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setActiveService(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-2xl">{activeService.icon}</span>
+                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                  {activeService.name}
+                </h3>
+              </div>
+              <button 
+                onClick={() => setActiveService(null)}
+                aria-label="Fermer"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
+                {activeService.desc}. Réseau partenaire certifié AfriSOS disponible 24h/24 dans la métropole de {selectedCity.name}.
+              </p>
+
+              <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold">
+                <span className="text-gray-400">Assistance téléphonique :</span>
+                <span className="text-[#D4AF37] font-mono">{activeService.phone}</span>
+              </div>
+
+              <div className="pt-2 flex flex-col gap-2">
+                <button
+                  onClick={() => {
+                    setActiveService(null);
+                    onOpenMonetization();
+                  }}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#E6C65A] to-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Réserver / Voir les offres Pro</span>
+                </button>
+                <button
+                  onClick={() => setActiveService(null)}
+                  className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE 3 : FICHE LIEU STRATÉGIQUE */}
+      {activeHub && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setActiveHub(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Building2 className="w-5 h-5 text-[#D4AF37]" />
+                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                  {activeHub.name}
+                </h3>
+              </div>
+              <button 
+                onClick={() => setActiveHub(null)}
+                aria-label="Fermer"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
+                <span className="text-gray-400">Catégorie :</span>
+                <span className="font-bold text-white light:text-[#171513]">{activeHub.type}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
+                <span className="text-gray-400">Numéro direct d'urgence :</span>
+                <span className="font-mono font-bold text-red-400">{activeHub.phone}</span>
+              </div>
+
+              <div className="pt-2 flex flex-col gap-2">
+                <a
+                  href={`tel:${activeHub.phone.split('/')[0].trim()}`}
+                  className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>Appeler le Centre d'Urgence ({activeHub.phone})</span>
+                </a>
+                <button
+                  onClick={() => setActiveHub(null)}
+                  className="w-full py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] font-bold text-xs text-gray-300 light:text-[#171513]"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE 4 : FICHE SENTINELLE */}
+      {activeSentinel && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          onClick={() => setActiveSentinel(null)}
+        >
+          <div 
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button 
+              onClick={() => setActiveSentinel(null)}
+              aria-label="Fermer"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <img 
+              src={activeSentinel.avatar} 
+              alt={activeSentinel.name} 
+              className="w-16 h-16 rounded-full mx-auto object-cover border-2 border-[#D4AF37] shadow-lg"
+            />
+
+            <div>
+              <h3 className="text-base font-black text-white light:text-[#171513]">
+                {activeSentinel.name}
+              </h3>
+              <p className="text-xs text-[#D4AF37] font-bold mt-0.5">
+                Sentinelle Civile - {activeSentinel.level}
+              </p>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 text-xs text-gray-300 light:text-[#57524D]">
+              Présente en garde active dans la métropole de {selectedCity.name}. Contribution citoyenne certifiée.
+            </div>
+
+            <button
+              onClick={() => setActiveSentinel(null)}
+              className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs shadow-md"
+            >
+              Fermer la fiche
+            </button>
           </div>
         </div>
       )}

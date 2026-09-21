@@ -274,7 +274,7 @@ export class ProtectedTripRepository {
       };
 
       data.totalAnalyzed += 1;
-      const city = trip.origin.city || 'Abidjan';
+      const city = trip.origin.city || 'Non spécifié';
       data.cityCounts[city] = (data.cityCounts[city] || 0) + 1;
 
       if (trip.decisionState === 'CRITIQUE') data.criticalCount += 1;

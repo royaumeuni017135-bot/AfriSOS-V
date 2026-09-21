@@ -51,7 +51,7 @@ export const SessionLoadingScreen: React.FC = () => {
 
   return (
     <div 
-      className={`fixed inset-0 z-[9999] h-[100dvh] w-full flex flex-col justify-between p-3 sm:p-5 text-center select-none transition-colors duration-500 overflow-hidden ${
+      className={`fixed inset-0 z-[9999] h-[100dvh] w-full flex flex-col justify-between text-center select-none transition-colors duration-500 overflow-hidden pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] px-[max(8px,env(safe-area-inset-left))] px-[max(8px,env(safe-area-inset-right))] ${
         isDark ? 'text-[#FFFFFF]' : 'text-[#171513]'
       }`}
       style={{
@@ -61,10 +61,10 @@ export const SessionLoadingScreen: React.FC = () => {
       aria-busy="true"
     >
       {/* =========================================================================
-          STYLES DÉDIÉS : SCÈNE VASTE & GRANDES STRUCTURES
+          STYLES DÉDIÉS : SCÈNE VASTE & PERSPECTIVE ROUTIÈRE
           ========================================================================= */}
       <style>{`
-        /* Déplacement continu et traversée complète de l'ambulance sur 3.5s */
+        /* Déplacement continu et traversée complète de l'ambulance sur la chaussée */
         @keyframes ambulanceDriveAcross {
           0% {
             transform: translateX(-240px);
@@ -82,15 +82,15 @@ export const SessionLoadingScreen: React.FC = () => {
           }
         }
 
-        /* Suspension dynamique avec vibration des pneus */
+        /* Suspension dynamique avec léger roulement sur la chaussée */
         @keyframes ambulanceSuspension {
           0%, 100% { transform: translateY(0px); }
-          25% { transform: translateY(-1.6px); }
-          50% { transform: translateY(0.6px); }
-          75% { transform: translateY(-1.0px); }
+          25% { transform: translateY(-1.5px); }
+          50% { transform: translateY(0.5px); }
+          75% { transform: translateY(-0.8px); }
         }
 
-        /* Rotation rapide des jantes en alliage */
+        /* Rotation continue des jantes d'ambulance */
         @keyframes wheelSpokeRotation {
           0% { transform: rotate(0deg); }
           100% { transform: rotate(360deg); }
@@ -128,10 +128,10 @@ export const SessionLoadingScreen: React.FC = () => {
           50% { opacity: 1; transform: scaleX(1.02); }
         }
 
-        /* Défilement parallaxe continu des grands bâtiments */
+        /* Défilement parallaxe continu des grands bâtiments en arrière-plan */
         @keyframes citySilhouetteScroll {
           0% { transform: translateX(0px); }
-          100% { transform: translateX(-140px); }
+          100% { transform: translateX(-120px); }
         }
 
         /* Barre de chargement uniforme régulière sur 3 secondes */
@@ -182,7 +182,7 @@ export const SessionLoadingScreen: React.FC = () => {
         }
 
         .afrisos-skyline-parallax {
-          animation: citySilhouetteScroll 14s linear infinite alternate;
+          animation: citySilhouetteScroll 16s linear infinite alternate;
         }
 
         .afrisos-uniform-progress-bar {
@@ -227,8 +227,8 @@ export const SessionLoadingScreen: React.FC = () => {
         className="absolute inset-0 transition-all duration-500 pointer-events-none"
         style={{
           background: isDark
-            ? 'radial-gradient(circle at 50% 20%, #1A140B 0%, #0D0A06 50%, #050403 100%)'
-            : 'radial-gradient(circle at 50% 20%, #FFFFFF 0%, #FAF2E3 45%, #F0E2CA 80%, #E6D4B7 100%)'
+            ? 'radial-gradient(circle at 50% 25%, #1A140B 0%, #0D0A06 50%, #050403 100%)'
+            : 'radial-gradient(circle at 50% 25%, #FFFFFF 0%, #FAF2E3 45%, #F0E2CA 80%, #E6D4B7 100%)'
         }}
       />
 
@@ -252,7 +252,7 @@ export const SessionLoadingScreen: React.FC = () => {
       {/* =========================================================================
           ① EN-TÊTE : RADAR ET CONSOLE D'INTERVENTION
           ========================================================================= */}
-      <div className="relative z-20 w-full max-w-lg mx-auto pt-1 sm:pt-2 flex flex-col items-center space-y-1.5 pointer-events-none">
+      <div className="relative z-20 w-full max-w-lg mx-auto pt-1 flex flex-col items-center space-y-1.5 pointer-events-none shrink-0">
         
         {/* Signalétique officielle */}
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/10 dark:bg-[#D4AF37]/20 backdrop-blur-md shadow-xs">
@@ -276,7 +276,7 @@ export const SessionLoadingScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* RADAR INTERACTIF DE VEILLE */}
+          {/* RADAR DE VEILLE */}
           <div 
             className="relative w-10 h-10 rounded-full border border-[#D4AF37]/50 bg-black/40 dark:bg-black/70 flex items-center justify-center overflow-hidden shadow-inner afrisos-pulse-ring"
             aria-hidden="true"
@@ -314,15 +314,15 @@ export const SessionLoadingScreen: React.FC = () => {
       </div>
 
       {/* =========================================================================
-          ② ZONE CENTRALE : SCÈNE URBAINE IMMERSIVE PLEINE PAGE (GRANDS BÂTIMENTS ET ROUTE VASTE)
+          ② ZONE CENTRALE : SCÈNE URBAINE IMMERSIVE PLEINE PAGE (BÂTIMENTS VASTES ET ROUTE LARGE)
           ========================================================================= */}
-      <div className="relative z-10 w-full flex-1 my-1 sm:my-2 flex flex-col justify-end overflow-hidden border-y border-[#D4AF37]/30 shadow-2xl rounded-2xl bg-black/10 dark:bg-black/30">
+      <div className="relative z-10 w-full flex-1 my-1 flex flex-col justify-end overflow-hidden">
         
-        {/* SVG PANORAMIQUE HAUTE DÉFINITION : VILLE, LAMPADAIRES, ROUTE ET AMBULANCE */}
-        <div className="relative w-full h-full min-h-[280px] sm:min-h-[340px] flex items-end overflow-hidden">
+        {/* SVG PANORAMIQUE HAUTE DÉFINITION : VILLE, LAMPADAIRES, ROUTE VASTE ET AMBULANCE */}
+        <div className="relative w-full h-full min-h-[260px] sm:min-h-[320px] flex items-end overflow-hidden">
           <svg 
-            className="w-full h-full min-w-[800px] sm:min-w-[1100px] object-cover" 
-            viewBox="0 0 1200 320" 
+            className="w-full h-full min-w-full object-cover" 
+            viewBox="0 0 1200 380" 
             preserveAspectRatio="xMidYBottom slice"
             xmlns="http://www.w3.org/2000/svg"
           >
@@ -359,9 +359,9 @@ export const SessionLoadingScreen: React.FC = () => {
               </linearGradient>
 
               <linearGradient id="asphaltGrad" x1="0" y1="0" x2="0" y2="100%">
-                <stop offset="0%" stopColor="#27272A" />
-                <stop offset="40%" stopColor="#18181B" />
-                <stop offset="100%" stopColor="#09090B" />
+                <stop offset="0%" stopColor="#2E2E33" />
+                <stop offset="35%" stopColor="#1E1E22" />
+                <stop offset="100%" stopColor="#0C0C0E" />
               </linearGradient>
 
               {/* Sérigraphie ambulance */}
@@ -386,131 +386,131 @@ export const SessionLoadingScreen: React.FC = () => {
             </defs>
 
             {/* ========================================================
-                1. DÉCOR EN ARRIÈRE-PLAN : CRAYONNÉ DU CIEL & SILHOUETTE URBAINE
+                1. DÉCOR EN ARRIÈRE-PLAN : VASTE SILHOUETTE URBAINE RÉPARTIE
                 ======================================================== */}
             <g className="afrisos-skyline-parallax">
               
-              {/* BÂTIMENT 1 : CENTRE HOSPITALIER UNIVERSITAIRE D'URGENCE (x=10, w=150, h=190) */}
+              {/* BÂTIMENT 1 : CENTRE HOSPITALIER UNIVERSITAIRE D'URGENCE (x=0, w=180, h=205) */}
               <g>
-                <rect x="10" y="30" width="150" height="192" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
+                <rect x="0" y="25" width="180" height="205" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
                 {/* Enseigne Croix Médicale Lumineuse */}
-                <rect x="50" y="38" width="70" height="18" rx="4" fill="#0F172A" stroke="#EF4444" strokeWidth="1.2" />
-                <rect x="81" y="42" width="8" height="10" rx="1" fill="#EF4444" />
-                <rect x="75" y="45" width="20" height="4" rx="1" fill="#EF4444" />
-                <circle cx="85" cy="47" r="1.5" fill="#FFFFFF" />
+                <rect x="55" y="33" width="70" height="18" rx="4" fill="#0F172A" stroke="#EF4444" strokeWidth="1.2" />
+                <rect x="86" y="37" width="8" height="10" rx="1" fill="#EF4444" />
+                <rect x="80" y="40" width="20" height="4" rx="1" fill="#EF4444" />
+                <circle cx="90" cy="42" r="1.5" fill="#FFFFFF" />
 
                 {/* Fenêtres d'étages */}
-                {[65, 90, 115, 140, 165, 190].map((yPos, idx) => (
+                {[60, 88, 116, 144, 172, 200].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="22" y={yPos} width="22" height="14" rx="1" fill={idx % 2 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
-                    <rect x="52" y={yPos} width="22" height="14" rx="1" fill="url(#windowLitWarm)" />
-                    <rect x="98" y={yPos} width="22" height="14" rx="1" fill={idx % 3 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
-                    <rect x="128" y={yPos} width="22" height="14" rx="1" fill="url(#windowLitCyan)" />
+                    <rect x="18" y={yPos} width="26" height="15" rx="1" fill={idx % 2 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
+                    <rect x="58" y={yPos} width="26" height="15" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="98" y={yPos} width="26" height="15" rx="1" fill={idx % 3 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
+                    <rect x="138" y={yPos} width="26" height="15" rx="1" fill="url(#windowLitCyan)" />
                   </g>
                 ))}
               </g>
 
-              {/* BÂTIMENT 2 : RESIDENCE CIVIQUE AVEC BALCONS ET AUVENT (x=175, w=130, h=160) */}
+              {/* BÂTIMENT 2 : RÉSIDENCE CIVIQUE AVEC AUVENT ET BALCONS (x=175, w=175, h=170) */}
               <g>
-                <polygon points="170,62 240,32 310,62" fill="url(#roofTerracotta)" stroke="#5B2312" strokeWidth="1" />
-                <rect x="175" y="62" width="130" height="160" fill="url(#bldgGradCivic)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="1" />
+                <polygon points="165,60 262,25 360,60" fill="url(#roofTerracotta)" stroke="#5B2312" strokeWidth="1" />
+                <rect x="175" y="60" width="175" height="170" fill="url(#bldgGradCivic)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="1" />
                 
                 {/* Balcons */}
-                <rect x="185" y="80" width="110" height="3" fill="#D4AF37" />
-                <rect x="185" y="125" width="110" height="3" fill="#D4AF37" />
-                <rect x="185" y="170" width="110" height="3" fill="#D4AF37" />
+                <rect x="185" y="80" width="155" height="3" fill="#D4AF37" />
+                <rect x="185" y="130" width="155" height="3" fill="#D4AF37" />
+                <rect x="185" y="180" width="155" height="3" fill="#D4AF37" />
 
                 {/* Fenêtres */}
-                {[90, 135, 180].map((yPos, idx) => (
+                {[90, 140, 190].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="195" y={yPos} width="24" height="18" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
-                    <rect x="228" y={yPos} width="24" height="18" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
-                    <rect x="261" y={yPos} width="24" height="18" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="195" y={yPos} width="32" height="20" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="246" y={yPos} width="32" height="20" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="297" y={yPos} width="32" height="20" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} stroke="#451A03" strokeWidth="0.6" />
                   </g>
                 ))}
               </g>
 
-              {/* BÂTIMENT 3 : TOUR TÉLÉCOM ETS ET SÉCURITÉ URBAINE (x=320, w=140, h=200) */}
+              {/* BÂTIMENT 3 : TOUR TÉLÉCOM ET SÉCURITÉ URBAINE (x=345, w=165, h=215) */}
               <g>
-                <rect x="320" y="22" width="140" height="200" fill="url(#bldgGradTower)" stroke={isDark ? "#454552" : "#9B92A4"} strokeWidth="1" />
+                <rect x="345" y="15" width="165" height="215" fill="url(#bldgGradTower)" stroke={isDark ? "#454552" : "#9B92A4"} strokeWidth="1" />
                 {/* Pylône d'antenne */}
-                <line x1="390" y1="22" x2="390" y2="2" stroke="#D4AF37" strokeWidth="2" />
-                <circle cx="390" cy="2" r="3" fill="#EF4444" className="animate-ping" />
+                <line x1="427" y1="15" x2="427" y2="-10" stroke="#D4AF37" strokeWidth="2.5" />
+                <circle cx="427" cy="-10" r="3.5" fill="#EF4444" className="animate-ping" />
 
                 {/* Baies vitrées */}
-                {[35, 60, 85, 110, 135, 160, 185].map((yPos, idx) => (
+                {[30, 58, 86, 114, 142, 170, 198].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="335" y={yPos} width="28" height="15" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} />
-                    <rect x="376" y={yPos} width="28" height="15" rx="1" fill="url(#windowLitCyan)" />
-                    <rect x="417" y={yPos} width="28" height="15" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="362" y={yPos} width="34" height="16" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} />
+                    <rect x="410" y={yPos} width="34" height="16" rx="1" fill="url(#windowLitCyan)" />
+                    <rect x="458" y={yPos} width="34" height="16" rx="1" fill="url(#windowLitWarm)" />
                   </g>
                 ))}
               </g>
 
-              {/* BÂTIMENT 4 : PÔLE SÉCURITÉ CIVILE & SAPEURS-POMPIERS (x=475, w=160, h=180) */}
+              {/* BÂTIMENT 4 : PÔLE SÉCURITÉ CIVILE & SAPEURS-POMPIERS (x=500, w=190, h=195) */}
               <g>
-                <rect x="475" y="42" width="160" height="180" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
-                <rect x="510" y="48" width="90" height="16" rx="3" fill="#1E293B" stroke="#DC2626" strokeWidth="1" />
-                <text x="555" y="60" fill="#FFFFFF" fontSize="9" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">
+                <rect x="500" y="35" width="190" height="195" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
+                <rect x="545" y="42" width="100" height="18" rx="3" fill="#1E293B" stroke="#DC2626" strokeWidth="1.2" />
+                <text x="595" y="55" fill="#FFFFFF" fontSize="10" fontWeight="900" textAnchor="middle" fontFamily="sans-serif">
                   SECOURS 180
                 </text>
 
-                {[72, 98, 124, 150].map((yPos, idx) => (
+                {[68, 98, 128, 158].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="490" y={yPos} width="32" height="16" rx="1" fill="url(#windowLitWarm)" />
-                    <rect x="539" y={yPos} width="32" height="16" rx="1" fill="url(#windowLitCyan)" />
-                    <rect x="588" y={yPos} width="32" height="16" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="518" y={yPos} width="38" height="18" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="576" y={yPos} width="38" height="18" rx="1" fill="url(#windowLitCyan)" />
+                    <rect x="634" y={yPos} width="38" height="18" rx="1" fill="url(#windowLitWarm)" />
                   </g>
                 ))}
                 {/* Sas de sortie d'urgence au RDC */}
-                <rect x="500" y="180" width="110" height="42" fill="#020617" stroke="#DC2626" strokeWidth="1" />
+                <rect x="530" y="185" width="130" height="45" fill="#020617" stroke="#DC2626" strokeWidth="1.2" />
               </g>
 
-              {/* BÂTIMENT 5 : RÉSIDENCE TRADITIONNELLE TERRACOTTA (x=650, w=135, h=165) */}
+              {/* BÂTIMENT 5 : RÉSIDENCE TRADITIONNELLE TERRACOTTA (x=680, w=180, h=168) */}
               <g>
-                <polygon points="645,65 717,35 790,65" fill="url(#roofTerracotta)" stroke="#5B2312" strokeWidth="1" />
-                <rect x="650" y="65" width="135" height="157" fill="url(#bldgGradCivic)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="1" />
-                {[85, 125, 165].map((yPos, idx) => (
+                <polygon points="670,62 770,28 870,62" fill="url(#roofTerracotta)" stroke="#5B2312" strokeWidth="1" />
+                <rect x="680" y="62" width="180" height="168" fill="url(#bldgGradCivic)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="1" />
+                {[82, 128, 174].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="668" y={yPos} width="26" height="18" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
-                    <rect x="704" y={yPos} width="26" height="18" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" strokeDasharray="1 1" />
-                    <rect x="740" y={yPos} width="26" height="18" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="700" y={yPos} width="34" height="22" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="753" y={yPos} width="34" height="22" rx="1" fill="url(#windowLitWarm)" stroke="#451A03" strokeWidth="0.6" />
+                    <rect x="806" y={yPos} width="34" height="22" rx="1" fill={idx % 2 === 0 ? "url(#windowLitWarm)" : "url(#windowLitCyan)"} stroke="#451A03" strokeWidth="0.6" />
                   </g>
                 ))}
               </g>
 
-              {/* BÂTIMENT 6 : COMPLEXE SOUVERAIN DE DÉFENSE (x=800, w=150, h=195) */}
+              {/* BÂTIMENT 6 : COMPLEXE SOUVERAIN DE DÉFENSE (x=850, w=180, h=210) */}
               <g>
-                <rect x="800" y="27" width="150" height="195" fill="url(#bldgGradTower)" stroke={isDark ? "#454552" : "#9B92A4"} strokeWidth="1" />
-                {[45, 72, 99, 126, 153, 180].map((yPos, idx) => (
+                <rect x="850" y="20" width="180" height="210" fill="url(#bldgGradTower)" stroke={isDark ? "#454552" : "#9B92A4"} strokeWidth="1" />
+                {[38, 68, 98, 128, 158, 188].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="818" y={yPos} width="32" height="16" rx="1" fill={idx % 2 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
-                    <rect x="859" y={yPos} width="32" height="16" rx="1" fill="url(#windowLitWarm)" />
-                    <rect x="900" y={yPos} width="32" height="16" rx="1" fill="url(#windowLitCyan)" />
+                    <rect x="870" y={yPos} width="38" height="18" rx="1" fill={idx % 2 === 0 ? "url(#windowLitCyan)" : "url(#windowLitWarm)"} />
+                    <rect x="921" y={yPos} width="38" height="18" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="972" y={yPos} width="38" height="18" rx="1" fill="url(#windowLitCyan)" />
                   </g>
                 ))}
               </g>
 
-              {/* BÂTIMENT 7 : CLINIQUE D'INTERVENTION SECONDAIRE (x=965, w=140, h=175) */}
+              {/* BÂTIMENT 7 : CLINIQUE D'INTERVENTION SECONDAIRE (x=1020, w=180, h=190) */}
               <g>
-                <rect x="965" y="47" width="140" height="175" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
-                {[65, 95, 125, 155, 185].map((yPos, idx) => (
+                <rect x="1020" y="40" width="180" height="190" fill="url(#bldgGradHospital)" stroke={isDark ? "#3B4B5E" : "#8AA2BD"} strokeWidth="1" />
+                {[60, 92, 124, 156, 188].map((yPos, idx) => (
                   <g key={idx}>
-                    <rect x="982" y={yPos} width="28" height="16" rx="1" fill="url(#windowLitWarm)" />
-                    <rect x="1021" y={yPos} width="28" height="16" rx="1" fill="url(#windowLitCyan)" />
-                    <rect x="1060" y={yPos} width="28" height="16" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="1040" y={yPos} width="34" height="18" rx="1" fill="url(#windowLitWarm)" />
+                    <rect x="1093" y={yPos} width="34" height="18" rx="1" fill="url(#windowLitCyan)" />
+                    <rect x="1146" y={yPos} width="34" height="18" rx="1" fill="url(#windowLitWarm)" />
                   </g>
                 ))}
               </g>
 
               {/* LAMPADAIRES URBAINS HAUTS AVEC PROJECTION LUMINEUSE */}
-              {[120, 310, 460, 640, 790, 950, 1120].map((xPos, lIdx) => (
+              {[70, 240, 420, 590, 770, 940, 1120].map((xPos, lIdx) => (
                 <g key={lIdx}>
-                  <line x1={xPos} y1="222" x2={xPos} y2="130" stroke="#71717A" strokeWidth="2.2" />
-                  <path d={`M ${xPos} 130 Q ${xPos} 118, ${xPos + 12} 118 L ${xPos + 18} 118`} stroke="#71717A" strokeWidth="2" fill="none" />
-                  <ellipse cx={xPos + 18} cy="120" rx="3.5" ry="1.8" fill="#FEF08A" />
+                  <line x1={xPos} y1="230" x2={xPos} y2="125" stroke="#71717A" strokeWidth="2.5" />
+                  <path d={`M ${xPos} 125 Q ${xPos} 112, ${xPos + 14} 112 L ${xPos + 22} 112`} stroke="#71717A" strokeWidth="2.2" fill="none" />
+                  <ellipse cx={xPos + 22} cy="114" rx="4" ry="2" fill="#FEF08A" />
                   {/* Faisceau lumineux du lampadaire jusqu'à la chaussée */}
-                  <polygon points={`${xPos + 10},121 ${xPos + 26},121 ${xPos + 52},222 ${xPos - 16},222`} fill="rgba(254, 240, 138, 0.12)" />
+                  <polygon points={`${xPos + 12},115 ${xPos + 32},115 ${xPos + 65},230 ${xPos - 20},230`} fill="rgba(254, 240, 138, 0.12)" />
                 </g>
               ))}
 
@@ -519,63 +519,63 @@ export const SessionLoadingScreen: React.FC = () => {
             {/* ========================================================
                 2. TROTTOIR ET BORDURE DE SECTEUR
                 ======================================================== */}
-            {/* Trottoir supérieur */}
-            <rect x="0" y="218" width="1200" height="4" fill="#64748B" />
-            <line x1="0" y1="222" x2="1200" y2="222" stroke="#D4AF37" strokeWidth="1.2" />
+            <rect x="0" y="222" width="1200" height="8" fill="#475569" />
+            <line x1="0" y1="230" x2="1200" y2="230" stroke="#D4AF37" strokeWidth="2" />
+            <rect x="0" y="230" width="1200" height="4" fill="#1E293B" />
 
             {/* ========================================================
                 3. ROUTE VASTE EN ASPHALTE (SPACIEUSE ET PLEINE LARGEUR)
                 ======================================================== */}
-            <rect x="0" y="222" width="1200" height="98" fill="url(#asphaltGrad)" />
+            <rect x="0" y="234" width="1200" height="146" fill="url(#asphaltGrad)" />
 
-            {/* Reflets lumineux sur l'asphalte */}
-            <rect x="0" y="222" width="1200" height="2" fill="#D4AF37" opacity="0.8" />
+            {/* Ligne d'épaulement jaune */}
+            <line x1="0" y1="240" x2="1200" y2="240" stroke="#F5D061" strokeWidth="1.5" opacity="0.9" />
 
-            {/* Marquage au sol : Double ligne continue médiane dorée */}
-            <line x1="0" y1="260" x2="1200" y2="260" stroke="#F5D061" strokeWidth="2" />
-            <line x1="0" y1="264" x2="1200" y2="264" stroke="#F5D061" strokeWidth="2" />
+            {/* Double ligne continue médiane dorée */}
+            <line x1="0" y1="298" x2="1200" y2="298" stroke="#F5D061" strokeWidth="2.5" />
+            <line x1="0" y1="303" x2="1200" y2="303" stroke="#F5D061" strokeWidth="2.5" />
 
-            {/* Marquage discontinue de voie principale */}
+            {/* Marquage discontinu de voie principale */}
             <g className="afrisos-road-flow">
               <line 
-                x1="0" y1="290" x2="1200" y2="290" 
+                x1="0" y1="344" x2="1200" y2="344" 
                 stroke="#FFFFFF" 
-                strokeWidth="2.5" 
-                strokeDasharray="36 36" 
-                opacity="0.8"
+                strokeWidth="3" 
+                strokeDasharray="40 40" 
+                opacity="0.85"
               />
             </g>
 
             {/* Glissière de sécurité inférieure */}
-            <line x1="0" y1="316" x2="1200" y2="316" stroke="#52525B" strokeWidth="3" />
+            <line x1="0" y1="376" x2="1200" y2="376" stroke="#52525B" strokeWidth="4" />
 
             {/* ========================================================
-                4. VÉHICULE EN MOUVEMENT : AMBULANCE SUR LA ROUTE (PAS DANS L'AIR)
+                4. VÉHICULE EN MOUVEMENT : AMBULANCE POSITIONNÉE SUR LA ROUTE
                 ======================================================== */}
             <g className="afrisos-ambulance-traverse">
               
-              {/* GROUPE AMBULANCE + OMBRE DE CONTACT SUR L'ASPHALTE */}
+              {/* GROUPE AMBULANCE + OMBRES DE CONTACT DIRECTEMENT SUR L'ASPHALTE */}
               <g className="afrisos-ambulance-chassis">
                 
-                {/* PROJECTION DU GRAND FAISCEAU DES PHARES SUR LE SOL ET LA ROUTE */}
+                {/* PROJECTION DU GRAND FAISCEAU DES PHARES SUR L'ASPHALTE */}
                 <polygon 
-                  points="175,188 550,220 500,298 175,212" 
+                  points="175,246 550,265 510,340 175,268" 
                   fill="url(#headlightConeGrad)" 
                   className="afrisos-headlight"
-                  style={{ filter: 'drop-shadow(0 0 10px rgba(245,208,97,0.75))' }}
+                  style={{ filter: 'drop-shadow(0 0 12px rgba(245,208,97,0.8))' }}
                 />
 
-                {/* LUMIÈRE ROUGE DU GYROPHARE PROJETÉE SUR LA CHAUSSÉE */}
-                <ellipse cx="60" cy="225" rx="70" ry="10" fill="rgba(239,68,68,0.35)" className="afrisos-beacon-red" />
-                <ellipse cx="140" cy="225" rx="70" ry="10" fill="rgba(59,130,246,0.35)" className="afrisos-beacon-blue" />
+                {/* LUMIÈRES ROUGE ET BLEUE DES GYROPHARES PROJETÉES SUR LA ROUTE */}
+                <ellipse cx="60" cy="282" rx="70" ry="10" fill="rgba(239,68,68,0.35)" className="afrisos-beacon-red" />
+                <ellipse cx="140" cy="282" rx="70" ry="10" fill="rgba(59,130,246,0.35)" className="afrisos-beacon-blue" />
 
-                {/* OMBRES DE CONTACT RÉALISTES DIRECTEMENT SOUS LES PNEUS SUR L'ASPHALTE */}
-                <ellipse cx="42" cy="224" rx="18" ry="3.5" fill="#000000" opacity="0.85" />
-                <ellipse cx="150" cy="224" rx="18" ry="3.5" fill="#000000" opacity="0.85" />
-                <rect x="20" y="222" width="145" height="3" fill="#000000" opacity="0.5" />
+                {/* OMBRES DE CONTACT RÉALISTES SOUS LES PNEUS DIRECTEMENT SUR L'ASPHALTE */}
+                <ellipse cx="42" cy="282" rx="18" ry="4" fill="#000000" opacity="0.9" />
+                <ellipse cx="150" cy="282" rx="18" ry="4" fill="#000000" opacity="0.9" />
+                <rect x="20" y="278" width="145" height="4" fill="#000000" opacity="0.55" />
 
                 {/* CORPS DE L'AMBULANCE (REPOSANT EXACTEMENT SUR LES ROUES ET LA ROUTE) */}
-                <g transform="translate(0, 138)">
+                <g transform="translate(0, 196)">
                   <svg width="190" height="90" viewBox="0 0 190 90" fill="none">
                     
                     {/* GYROPHARE HAUTE VISIBILITÉ */}
@@ -644,7 +644,7 @@ export const SessionLoadingScreen: React.FC = () => {
                     <rect x="172" y="64" width="9" height="8" rx="2" fill="#1E293B" stroke="#475569" strokeWidth="1" />
                     <rect x="7" y="64" width="7" height="8" rx="2" fill="#1E293B" stroke="#475569" strokeWidth="1" />
 
-                    {/* ROUES CONTACTANT DIRECTEMENT LE BITUME (PNEUS ET JANTES DORÉES) */}
+                    {/* ROUES EN CONTACT DIRECT AVEC LA CHAUSSÉE */}
                     {/* Roue Arrière */}
                     <g transform="translate(42, 72)">
                       <circle cx="0" cy="0" r="14" fill="#0F172A" stroke="#334155" strokeWidth="2.5" />
@@ -697,7 +697,7 @@ export const SessionLoadingScreen: React.FC = () => {
       {/* =========================================================================
           ③ MODULE INFÉRIEUR : VÉRIFICATION DE SESSION & ÉTAT RÉSEAU
           ========================================================================= */}
-      <div className="relative z-20 w-full max-w-lg mx-auto pb-1 sm:pb-2 flex flex-col items-center space-y-2 pointer-events-none">
+      <div className="relative z-20 w-full max-w-lg mx-auto pb-1 flex flex-col items-center space-y-2 pointer-events-none shrink-0">
         
         <div 
           className={`w-full p-3.5 sm:p-4 rounded-2xl border backdrop-blur-md transition-all space-y-2.5 ${
@@ -714,7 +714,7 @@ export const SessionLoadingScreen: React.FC = () => {
             </span>
           </div>
 
-          {/* JAUGE DE PROGRESSION REGULIERE SUR 3 SECONDES */}
+          {/* JAUGE DE PROGRESSION RÉGULIÈRE SUR 3 SECONDES */}
           <div className="w-full h-2.5 rounded-full bg-gray-200 dark:bg-gray-800/90 overflow-hidden relative p-[1px]">
             <div 
               className="afrisos-uniform-progress-bar h-full rounded-full"

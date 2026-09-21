@@ -23,6 +23,7 @@ import { IncidentType, CityPreset } from '../../types';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { LocationService } from '../../services/LocationService';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -207,30 +208,27 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setDescription((prev) => (prev ? `${prev}. ${tag}` : tag));
   };
 
-  const handleRequestGPS = () => {
-    if (!('geolocation' in navigator)) {
-      alert('La géolocalisation n\'est pas supportée sur ce navigateur.');
-      return;
-    }
+  const handleRequestGPS = async () => {
     setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setGpsLocation({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude
-        });
-        setIsLocating(false);
-      },
-      (err) => {
-        console.warn('GPS location failed or denied:', err);
-        setIsLocating(false);
-        setGpsLocation({
-          lat: selectedCity.lat + (Math.random() * 0.01 - 0.005),
-          lng: selectedCity.lng + (Math.random() * 0.01 - 0.005)
-        });
-      },
-      { timeout: 8000, enableHighAccuracy: true }
-    );
+    const pos = await LocationService.getCurrentPosition();
+    setIsLocating(false);
+
+    if (pos.locationAvailable && pos.lat && pos.lng) {
+      setGpsLocation({
+        lat: pos.lat,
+        lng: pos.lng
+      });
+      if (pos.addressName && !addressName) {
+        setAddressName(pos.addressName);
+      }
+    } else {
+      setGpsLocation(null);
+      let msg = "Position GPS indisponible";
+      if (pos.status === 'DENIED') msg = "Accès GPS refusé par le système ou l'utilisateur.";
+      else if (pos.status === 'UNAVAILABLE') msg = "Signal GPS indisponible sur cet appareil.";
+      else if (pos.status === 'TIMEOUT') msg = "Délai d'attente GPS dépassé.";
+      alert(msg);
+    }
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

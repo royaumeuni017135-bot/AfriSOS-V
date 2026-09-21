@@ -698,17 +698,17 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   {/* Calculations Table */}
                   <div className="p-4 rounded-2xl bg-[#16140E] light:bg-[#FFFDF9] border border-[#D4AF37]/30 space-y-2.5">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-gray-400">Prix de la prestation :</span>
+                      <span className="text-gray-400 light:text-[#6B6661]">Prix de la prestation :</span>
                       <strong className="text-white light:text-gray-900 font-mono text-xs">{selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF</strong>
                     </div>
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-gray-400">Votre Crédit Disponible :</span>
+                      <span className="text-gray-400 light:text-[#6B6661]">Votre Crédit Disponible :</span>
                       <strong className="text-white light:text-gray-900 font-mono text-xs">{creditAccount.availableCredits.toLocaleString('fr-FR')} XOF</strong>
                     </div>
 
                     <div className="border-t border-gray-800/80 light:border-gray-200 my-1 pt-2 flex justify-between items-center text-xs">
-                      <span className="font-bold text-gray-300">Crédit après règlement :</span>
-                      <strong className={`font-mono text-sm font-black ${creditAccount.availableCredits >= selectedItemForCheckout.price ? 'text-emerald-400' : 'text-red-400'}`}>
+                      <span className="font-bold text-gray-300 light:text-[#171513]">Crédit après règlement :</span>
+                      <strong className={`font-mono text-sm font-black ${creditAccount.availableCredits >= selectedItemForCheckout.price ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}`}>
                         {(creditAccount.availableCredits - selectedItemForCheckout.price).toLocaleString('fr-FR')} XOF
                       </strong>
                     </div>

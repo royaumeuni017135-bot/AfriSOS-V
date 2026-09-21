@@ -387,9 +387,9 @@ export class AlertRepository {
             riskScore: data.riskScore ?? 50,
             confidenceScore: data.confidenceScore ?? 50,
             location: data.location || {
-              lat: data.latitude || 5.33,
-              lng: data.longitude || -4.02,
-              city: data.city || 'Abidjan',
+              lat: data.latitude || 0,
+              lng: data.longitude || 0,
+              city: data.city || 'Zone non définie',
               district: data.district || '',
               addressName: data.addressName || ''
             },

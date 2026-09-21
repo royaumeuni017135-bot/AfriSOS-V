@@ -701,10 +701,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           {isAnalyzing ? (
             <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 text-center space-y-3">
               <RefreshCw className="w-8 h-8 text-[#D4AF37] animate-spin mx-auto" />
-              <h4 className="text-xs font-black uppercase tracking-wider text-gray-200">
+              <h4 className="text-xs font-black uppercase tracking-wider text-gray-200 light:text-[#171513]">
                 Analyse du corridor en cours...
               </h4>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
                 Croisement du trajet avec les situations B4 et alertes B5 actives.
               </p>
             </div>

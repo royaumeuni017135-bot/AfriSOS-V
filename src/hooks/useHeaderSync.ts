@@ -179,18 +179,20 @@ export function useHeaderSync(): HeaderSyncData {
     setTerritoryChain(chain);
 
     const comm = chain.targetNode ? chain.targetNode.displayName : communeName;
-    let metro = defaultMetro || 'Abidjan';
+    let metro: string | null = null;
 
     if (chain.department) {
       metro = chain.department.displayName.replace(/^Département d'|^Département de /i, '');
     } else if (chain.region) {
       metro = chain.region.displayName.replace(/^Région du |^Région de /i, '');
+    } else if (defaultMetro) {
+      metro = defaultMetro;
     }
 
     setDetectedCommune(comm);
     setDetectedMetropole(metro);
     setLocationStatus('AVAILABLE');
-    setLocationText(`📍 ${comm} · ${metro}`);
+    setLocationText(metro ? `📍 ${comm} · ${metro}` : `📍 ${comm}`);
   };
 
   // =========================================================================
@@ -215,7 +217,7 @@ export function useHeaderSync(): HeaderSyncData {
 
     // Si la distance est inférieure ou égale à 25km d'une commune de Côte d'Ivoire
     if (closestCandidate && minDistance <= 25) {
-      applyResolvedTerritory(closestCandidate.name, closestCandidate.regionName || 'Abidjan');
+      applyResolvedTerritory(closestCandidate.name, closestCandidate.regionName || undefined);
       return;
     }
 
@@ -250,7 +252,7 @@ export function useHeaderSync(): HeaderSyncData {
           );
 
           const finalName = matchedOfficial || rawName.trim();
-          const defaultMetro = address.city || address.state || 'Abidjan';
+          const defaultMetro = address.city || address.state || undefined;
           applyResolvedTerritory(finalName, defaultMetro);
           return;
         }
@@ -377,16 +379,16 @@ export function useHeaderSync(): HeaderSyncData {
 
       if (error.code === error.PERMISSION_DENIED) {
         setLocationStatus('DENIED');
-        setLocationText('📍 Position indisponible');
+        setLocationText('📍 Accès GPS refusé');
       } else if (error.code === error.POSITION_UNAVAILABLE) {
         setLocationStatus('UNAVAILABLE');
-        setLocationText('📍 Position indisponible');
+        setLocationText('📍 GPS indisponible');
       } else if (error.code === error.TIMEOUT) {
         setLocationStatus('TIMEOUT');
-        setLocationText('📍 Position indisponible');
+        setLocationText('📍 Délai GPS dépassé');
       } else {
         setLocationStatus('ERROR');
-        setLocationText('📍 Position indisponible');
+        setLocationText('📍 Erreur de localisation');
       }
       setWeatherStatus('UNAVAILABLE');
       setWeatherText('Météo indisponible');

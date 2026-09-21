@@ -948,7 +948,7 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
         lat: avgLat,
         lng: avgLng,
         district: primary.location.district || primary.location.city || 'Secteur',
-        city: primary.location.city || 'Abidjan',
+        city: primary.location.city || '',
         addressName: primary.location.addressName || primary.location.district || 'Voie principale'
       },
       radiusMeters: cluster.length > 1 ? 350 : 200,

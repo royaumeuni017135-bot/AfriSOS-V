@@ -41,6 +41,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/locations';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
+import { LocationService } from '../../services/LocationService';
 
 
 interface MapViewProps {
@@ -702,44 +703,29 @@ export const MapView: React.FC<MapViewProps> = ({
 
   }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords]);
 
-  const handleRecenter = () => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setGpsNotification("❌ La géolocalisation n'est pas prise en charge sur cet appareil.");
-      setTimeout(() => setGpsNotification(null), 3500);
-      return;
-    }
-
+  const handleRecenter = async () => {
     setGpsNotification("📡 Recherche du signal GPS en cours…");
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        if ((lat === 0 && lng === 0) || !lat || !lng) {
-          setGpsNotification("❌ Signal GPS invalide (0,0).");
-          setTimeout(() => setGpsNotification(null), 4000);
-          return;
-        }
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.setView([lat, lng], 15);
-        }
-        setGpsNotification("📍 Position GPS synchronisée et recentrée");
-        setTimeout(() => setGpsNotification(null), 3000);
-      },
-      (err) => {
-        let msg = "Impossible de récupérer votre position GPS.";
-        if (err.code === err.PERMISSION_DENIED) {
-          msg = "❌ Accès GPS refusé par l'utilisateur ou le système.";
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          msg = "❌ Signal GPS indisponible sur cet appareil.";
-        } else if (err.code === err.TIMEOUT) {
-          msg = "❌ Délai d'attente GPS dépassé.";
-        }
-        setGpsNotification(msg);
-        setTimeout(() => setGpsNotification(null), 4000);
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-    );
+    const pos = await LocationService.getCurrentPosition();
+
+    if (pos.locationAvailable && pos.lat && pos.lng) {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.setView([pos.lat, pos.lng], 15);
+      }
+      setGpsNotification(`📍 Position GPS synchronisée (±${pos.accuracy || 15}m)`);
+      setTimeout(() => setGpsNotification(null), 3000);
+    } else {
+      let msg = "❌ Position GPS indisponible.";
+      if (pos.status === 'DENIED') {
+        msg = "❌ Accès GPS refusé par l'utilisateur ou le système.";
+      } else if (pos.status === 'UNAVAILABLE') {
+        msg = "❌ Signal GPS indisponible sur cet appareil.";
+      } else if (pos.status === 'TIMEOUT') {
+        msg = "❌ Délai d'attente GPS dépassé.";
+      }
+      setGpsNotification(msg);
+      setTimeout(() => setGpsNotification(null), 4000);
+    }
   };
 
   const filteredIncidentsForList = cityIncidents.filter(

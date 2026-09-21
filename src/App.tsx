@@ -194,10 +194,6 @@ function MainAppContent() {
     }
     if (isMonetizationOpen) {
       setIsMonetizationOpen(false);
-      const currentState = navStack[navStack.length - 1];
-      if (currentState?.fromDrawer) {
-        setIsDrawerOpen(true);
-      }
       return;
     }
 
@@ -273,11 +269,7 @@ function MainAppContent() {
 
   const openMonetizationFromDrawer = () => {
     setIsDrawerOpen(false);
-    window.history.pushState({ modal: 'monetization', fromDrawer: true }, '');
-    setNavStack((prev) => [
-      ...prev,
-      { activeTab, secondaryView, fromDrawer: true }
-    ]);
+    window.history.pushState({ modal: 'monetization' }, '');
     setIsMonetizationOpen(true);
   };
 
@@ -975,9 +967,8 @@ function MainAppContent() {
         isOpen={isMonetizationOpen}
         onClose={() => {
           setIsMonetizationOpen(false);
-          const currentState = navStack[navStack.length - 1];
-          if (currentState?.fromDrawer) {
-            setIsDrawerOpen(true);
+          if (window.history.state?.modal === 'monetization') {
+            window.history.back();
           }
         }}
       />
