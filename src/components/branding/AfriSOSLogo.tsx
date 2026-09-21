@@ -12,7 +12,7 @@ export interface AfriSOSLogoProps {
 
 /**
  * Official AfriSOS Master Brand Logo Component
- * Intégration transparente et harmonieuse aux thèmes Clair & Sombre.
+ * Intégration transparente et harmonieuse aux thèmes Clair (Ivoire & Or) & Sombre (Noir & Or).
  * Conserve 100% des détails du symbole maître : grand A doré, bouclier, cercle,
  * ondes de signal, silhouette de l'Afrique, balise rouge et reflets dorés.
  */
@@ -66,14 +66,23 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   const isLight = !activeIsDark;
 
-  // Master transparent SVG assets
+  // Master High-Resolution Transparent PNG assets for crisp direct GPU rendering
+  // (Prevents double-resampling anti-aliasing blur from SVG raster embedding)
+  const symbolSrc = isLight 
+    ? '/branding/afrisos-symbol-light.png' 
+    : '/branding/afrisos-symbol-dark.png';
+
   const logoSrc = isLight 
     ? '/branding/afrisos-logo-light.svg' 
     : '/branding/afrisos-logo.svg';
 
-  const symbolSrc = isLight 
-    ? '/branding/afrisos-symbol-light.svg' 
-    : '/branding/afrisos-symbol.svg';
+  // Fallback handler if direct PNG or SVG path needs fallback
+  const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>, fallbackSrc: string) => {
+    const target = e.currentTarget;
+    if (target.src !== fallbackSrc) {
+      target.src = fallbackSrc;
+    }
+  };
 
   // Symbol sizes (1:1 ratio)
   const symbolSizes = {
@@ -84,7 +93,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
     xl: 'w-24 h-24'
   };
 
-  // Full master logo sizes (1:1 ratio box containing emblem + AFRI[SOS] + motto)
+  // Full master logo sizes
   const fullLogoSizes = {
     xs: 'w-24 h-24 max-w-[96px]',
     sm: 'w-36 h-36 max-w-[144px]',
@@ -95,6 +104,17 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   const animClass = animated ? 'animate-pulse' : '';
 
+  // Enhanced contrast & sharpness filters for gold details and red beacon
+  const imageFilterStyle: React.CSSProperties = {
+    imageRendering: 'crisp-edges',
+    WebkitFontSmoothing: 'antialiased',
+    filter: isLight 
+      ? 'contrast(1.05) brightness(1.02) saturate(1.04)' 
+      : 'contrast(1.06) brightness(1.05) saturate(1.06) drop-shadow(0 2px 8px rgba(212,175,55,0.18))',
+    backfaceVisibility: 'hidden',
+    transform: 'translateZ(0)'
+  };
+
   // Standalone Symbol (e.g. Header bar, Small badges, Founder header)
   if (variant === 'symbol' || variant === 'icon') {
     return (
@@ -103,8 +123,10 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
           src={symbolSrc}
           alt="AfriSOS"
           className={`${symbolSizes[size] || symbolSizes.md} object-contain shrink-0 ${animClass}`}
+          style={imageFilterStyle}
           loading="eager"
           decoding="async"
+          onError={(e) => handleImageError(e, isLight ? '/branding/afrisos-symbol-light.svg' : '/branding/afrisos-symbol.svg')}
         />
       </div>
     );
@@ -118,8 +140,10 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
           src={symbolSrc}
           alt="AfriSOS"
           className={`${symbolSizes[size] || symbolSizes.sm} object-contain shrink-0 ${animClass}`}
+          style={imageFilterStyle}
           loading="eager"
           decoding="async"
+          onError={(e) => handleImageError(e, isLight ? '/branding/afrisos-symbol-light.svg' : '/branding/afrisos-symbol.svg')}
         />
         <div className="flex flex-col">
           <span className={`font-black tracking-wider font-serif leading-none ${size === 'xs' ? 'text-sm' : size === 'sm' ? 'text-base' : 'text-lg'} ${isLight ? 'text-[#171513]' : 'text-white'}`}>
@@ -139,12 +163,15 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   return (
     <div className={`inline-flex flex-col items-center justify-center text-center shrink-0 bg-transparent ${className}`}>
       <img
-        src={logoSrc}
+        src={symbolSrc}
         alt="AfriSOS — Veille. Alerte. Protège."
         className={`${fullLogoSizes[size] || fullLogoSizes.md} object-contain shrink-0 ${animClass}`}
+        style={imageFilterStyle}
         loading="eager"
         decoding="async"
+        onError={(e) => handleImageError(e, logoSrc)}
       />
     </div>
   );
 };
+

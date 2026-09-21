@@ -40,92 +40,95 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-sm bg-[#0A0A0A] text-white border border-[#D4AF37]/40 rounded-3xl p-5 shadow-2xl relative overflow-hidden"
+        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Gold Bar */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
+        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+        <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-4">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
-            <span className="font-extrabold text-sm tracking-wider uppercase text-transparent bg-clip-text bg-gradient-to-r from-[#D4AF37] to-[#F3C649]">
+            <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] flex items-center justify-center">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <span className="font-black text-xs sm:text-sm tracking-wider uppercase text-[#D4AF37] light:text-[#A98720] font-serif">
               Fiche de Partage AfriSOS
             </span>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+            className="w-8 h-8 rounded-full bg-white/5 light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-white/10 light:border-[#E5E0D5] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+            aria-label="Fermer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Elegant Share Card Visual */}
-        <div className="p-4 rounded-2xl bg-[#1A1A1A] border border-gray-800 shadow-inner mb-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-black tracking-widest text-[#D4AF37] uppercase font-serif">
+        <div className="p-4 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] shadow-inner mb-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black tracking-widest text-[#D4AF37] light:text-[#A98720] uppercase font-serif">
               AFRISOS SÉCURITÉ
             </span>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${confidenceBadge.bg}`}>
+            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${confidenceBadge.bg}`}>
               {confidenceBadge.text}
             </span>
           </div>
 
-          <h3 className="font-bold text-base text-white leading-snug">
+          <h3 className="font-serif font-black text-base text-white light:text-[#171513] leading-snug">
             {incident.title}
           </h3>
 
-          <div className="space-y-1.5 text-xs text-gray-300">
+          <div className="space-y-1.5 text-xs text-gray-300 light:text-[#57524D]">
             <div className="flex items-start gap-2">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] mt-0.5 shrink-0" />
-              <span>{incident.location.addressName}, {incident.location.city}</span>
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] mt-0.5 shrink-0" />
+              <span className="font-medium text-gray-200 light:text-[#171513]">{incident.location.addressName}, {incident.location.city}</span>
             </div>
-            <div className="flex items-center gap-2 text-gray-400">
-              <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+            <div className="flex items-center gap-2 text-gray-400 light:text-[#57524D]">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
               <span>Signalé {formatTimeAgo(incident.createdAt)} par {incident.authorName}</span>
             </div>
           </div>
 
-          <p className="text-xs text-gray-300 line-clamp-2 italic bg-black/30 p-2 rounded-xl">
+          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2 italic bg-black/40 light:bg-white/80 p-2.5 rounded-xl border border-white/5 light:border-[#E5E0D5]">
             "{incident.description}"
           </p>
 
-          <div className="pt-2 border-t border-gray-800 flex items-center justify-between text-[11px] font-semibold text-[#D4AF37]">
+          <div className="pt-2 border-t border-white/10 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold text-[#D4AF37] light:text-[#A98720]">
             <span>www.afrisos.app</span>
             <span className="underline">Voir sur AfriSOS →</span>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <a
             href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-all shadow-md active:scale-95"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-all shadow-md active:scale-[0.98] cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
             <span>Partager sur WhatsApp</span>
           </a>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               onClick={handleNativeShare}
-              className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-bold text-xs transition-all"
+              className="min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#141414] light:bg-[#F7F4EC] hover:bg-[#1A1A1A] light:hover:bg-[#EFECE3] text-gray-200 light:text-[#171513] font-bold text-xs border border-white/10 light:border-[#E5E0D5] active:scale-[0.98] transition-all cursor-pointer"
             >
-              <Share2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Share2 className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Autre App</span>
             </button>
 
             <button
               onClick={handleCopy}
-              className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-bold text-xs transition-all"
+              className="min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#141414] light:bg-[#F7F4EC] hover:bg-[#1A1A1A] light:hover:bg-[#EFECE3] text-gray-200 light:text-[#171513] font-bold text-xs border border-white/10 light:border-[#E5E0D5] active:scale-[0.98] transition-all cursor-pointer"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5 text-gray-400" />}
+              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-gray-400 light:text-[#57524D]" />}
               <span>{copied ? 'Copié !' : 'Copier texte'}</span>
             </button>
           </div>

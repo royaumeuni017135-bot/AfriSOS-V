@@ -11,7 +11,7 @@
   --afrisos-surface: #0A0A0A;
   --afrisos-surface-secondary: #101010;
   --afrisos-surface-elevated: #151515;
-  --afrisos-surface-card: #0A0A0A;
+  --afrisos-surface-card: #0E0E0E;
   
   /* Official Gold Palette */
   --afrisos-gold: #D4AF37;
@@ -25,7 +25,7 @@
   --afrisos-text: #FFFFFF;
   --afrisos-text-secondary: #A1A1AA;
   --afrisos-text-muted: #71717A;
-  --afrisos-border: rgba(212, 175, 55, 0.18);
+  --afrisos-border: rgba(212, 175, 55, 0.20);
   --afrisos-border-subtle: rgba(255, 255, 255, 0.08);
 
   /* Status Colors */
@@ -67,9 +67,9 @@
 .dark {
   --afrisos-black: #050505;
   --afrisos-bg: #050505;
-  --afrisos-surface: #0E0E0E;
-  --afrisos-surface-secondary: #141414;
-  --afrisos-surface-elevated: #1A1A1A;
+  --afrisos-surface: #0A0A0A;
+  --afrisos-surface-secondary: #101010;
+  --afrisos-surface-elevated: #151515;
   --afrisos-surface-card: #0E0E0E;
 
   --afrisos-gold: #D4AF37;
@@ -82,7 +82,7 @@
   --afrisos-text: #FFFFFF;
   --afrisos-text-secondary: #A1A1AA;
   --afrisos-text-muted: #71717A;
-  --afrisos-border: rgba(212, 175, 55, 0.22);
+  --afrisos-border: rgba(212, 175, 55, 0.20);
   --afrisos-border-subtle: rgba(255, 255, 255, 0.08);
 
   --bg: var(--afrisos-bg);
@@ -103,14 +103,14 @@
   --afrisos-surface: #F7F4EC;
   --afrisos-surface-secondary: #FBF9F4;
   --afrisos-surface-elevated: #EFECE3;
-  --afrisos-surface-card: #FFFFFF;
+  --afrisos-surface-card: #FFFDF8;
 
   --afrisos-gold: #D4AF37;
   --afrisos-gold-light: #E6C65A;
   --afrisos-gold-bright: #F3D982;
   --afrisos-gold-dark: #A98720;
-  --afrisos-gold-soft: rgba(212, 175, 55, 0.14);
-  --afrisos-gold-glow: rgba(212, 175, 55, 0.18);
+  --afrisos-gold-soft: rgba(212, 175, 55, 0.12);
+  --afrisos-gold-glow: rgba(212, 175, 55, 0.16);
 
   --afrisos-text: #171513;
   --afrisos-text-secondary: #57524D;
@@ -352,7 +352,7 @@ body {
 
 .light .luxury-card,
 .light .afrisos-card {
-  background: #FFFFFF;
+  background: #FFFDF8;
   border: 1px solid #E5E0D5;
   box-shadow: 0 4px 16px -2px rgba(23, 21, 19, 0.04);
   border-radius: 24px;
@@ -368,6 +368,114 @@ body {
   background: #F7F4EC;
   border: 1px solid #E5E0D5;
   border-radius: 16px;
+}
+
+/* AfriSOS Premium Button Classes */
+.afrisos-btn-primary {
+  min-height: 44px;
+  background: linear-gradient(135deg, #E6C65A 0%, #D4AF37 50%, #C59F2D 100%);
+  color: #050505 !important;
+  font-weight: 800;
+  border-radius: 16px;
+  padding: 10px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 2px 10px rgba(212, 175, 55, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+}
+
+.afrisos-btn-primary:active {
+  transform: scale(0.98);
+  filter: brightness(0.95);
+}
+
+.afrisos-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+}
+
+.afrisos-btn-secondary {
+  min-height: 44px;
+  background: #141414;
+  color: #FFFFFF;
+  font-weight: 700;
+  border-radius: 16px;
+  padding: 10px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+}
+
+.light .afrisos-btn-secondary {
+  background: #F7F4EC;
+  color: #171513;
+  border: 1px solid #E5E0D5;
+}
+
+.afrisos-btn-secondary:active {
+  transform: scale(0.98);
+  background: #1A1A1A;
+}
+
+.light .afrisos-btn-secondary:active {
+  background: #EFECE3;
+}
+
+/* AfriSOS Premium Modal Container */
+.afrisos-modal-container {
+  background: #0A0A0A;
+  color: #FFFFFF;
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+  border-radius: 24px;
+}
+
+.light .afrisos-modal-container {
+  background: #FFFDF8;
+  color: #171513;
+  border: 1px solid #E5E0D5;
+  box-shadow: 0 20px 40px -15px rgba(23, 21, 19, 0.12);
+}
+
+/* AfriSOS Premium Inputs */
+.afrisos-input-field {
+  min-height: 44px;
+  background: #121215;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.afrisos-input-field:focus {
+  outline: none;
+  border-color: #D4AF37;
+  box-shadow: 0 0 0 1px #D4AF37;
+}
+
+.light .afrisos-input-field {
+  background: #FFFFFF;
+  color: #171513;
+  border: 1px solid #E5E0D5;
+}
+
+.light .afrisos-input-field:focus {
+  border-color: #D4AF37;
+  box-shadow: 0 0 0 1px #D4AF37;
 }
 
 .luxury-glow-gold {

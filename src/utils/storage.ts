@@ -53,9 +53,9 @@ export function getStoredTheme(): ThemeMode {
     if (raw === 'light' || raw === 'system' || raw === 'dark') {
       return raw as ThemeMode;
     }
-    return 'light';
+    return 'system';
   } catch {
-    return 'light';
+    return 'system';
   }
 }
 
@@ -65,6 +65,50 @@ export function saveTheme(theme: ThemeMode): void {
   } catch (e) {
     console.error('Failed to save theme', e);
   }
+}
+
+export interface AppPreferences {
+  soundAlerts: boolean;
+  hapticFeedback: boolean;
+  assistanceNotifs: boolean;
+  emergencyAlerts: boolean;
+}
+
+export function getStoredPreferences(): AppPreferences {
+  try {
+    const raw = localStorage.getItem('afrisos_preferences_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        soundAlerts: parsed.soundAlerts ?? true,
+        hapticFeedback: parsed.hapticFeedback ?? true,
+        assistanceNotifs: parsed.assistanceNotifs ?? true,
+        emergencyAlerts: parsed.emergencyAlerts ?? true,
+      };
+    }
+  } catch {
+    // Fallback to defaults
+  }
+  return {
+    soundAlerts: true,
+    hapticFeedback: true,
+    assistanceNotifs: true,
+    emergencyAlerts: true,
+  };
+}
+
+export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences {
+  const current = getStoredPreferences();
+  const updated = { ...current, ...prefs };
+  try {
+    localStorage.setItem('afrisos_preferences_v1', JSON.stringify(updated));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: updated }));
+    }
+  } catch (e) {
+    console.error('Failed to save preferences', e);
+  }
+  return updated;
 }
 
 export type TextSize = 'compact' | 'standard' | 'grand';

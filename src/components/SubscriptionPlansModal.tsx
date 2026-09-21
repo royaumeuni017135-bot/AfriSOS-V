@@ -60,23 +60,23 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#0B0B0B] light:bg-white text-white light:text-gray-900 border border-[#D4AF37]/50 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Header */}
-        <div className="p-4 bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-gradient-to-r from-[#1A160A] via-[#0E0E0E] to-[#141414] light:from-[#F7F4EC] light:via-[#FFFDF8] light:to-[#F7F4EC] border-b border-white/10 light:border-[#E5E0D5] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
+            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] flex items-center justify-center shrink-0 shadow-sm">
               <Crown className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black font-serif tracking-wide text-white light:text-gray-900 flex items-center gap-2">
-                Abonnements <span className="text-[#D4AF37]">AfriSOS</span>
+              <h2 className="text-base font-black font-serif tracking-wide text-white light:text-[#171513] flex items-center gap-1.5">
+                Abonnements <span className="text-[#D4AF37] light:text-[#A98720]">AfriSOS</span>
               </h2>
-              <p className="text-[11px] text-gray-400 light:text-gray-600">
+              <p className="text-xs text-gray-400 light:text-[#57524D]">
                 Chauffeurs, Indépendants & Flottes Professionnelles
               </p>
             </div>
@@ -84,17 +84,18 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-full bg-gray-800/80 light:bg-gray-200 text-gray-400 hover:text-white light:hover:text-black transition-colors"
+            className="w-9 h-9 rounded-full bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-white/10 light:border-[#E5E0D5] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+            aria-label="Fermer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Success Banner */}
         {successMessage && (
-          <div className="mx-4 mt-3 p-3 rounded-2xl bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 text-xs flex items-center gap-2 shadow-lg animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{successMessage}</span>
+          <div className="mx-4 mt-3 p-3.5 rounded-2xl bg-emerald-950/80 light:bg-emerald-50 border border-emerald-500/50 light:border-emerald-300 text-emerald-300 light:text-emerald-800 text-xs flex items-center gap-2.5 shadow-md animate-in fade-in">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 light:text-emerald-600" />
+            <span className="font-semibold">{successMessage}</span>
           </div>
         )}
 
@@ -102,36 +103,36 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           
           {/* Current Status Box */}
-          <div className="p-3.5 rounded-2xl bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 flex items-center justify-between">
+          <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-mono text-gray-400 light:text-gray-600 uppercase tracking-wider block">Plan Actuel</span>
-              <span className="text-sm font-black text-[#D4AF37]">
+              <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">Plan Actuel</span>
+              <span className="text-sm font-black text-[#D4AF37] light:text-[#A98720]">
                 {BUSINESS_PLANS[userPlan.planId]?.name || 'Standard AfriSOS'}
               </span>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            <span className="px-3 py-1 rounded-full text-[10px] font-mono font-extrabold uppercase bg-emerald-500/20 text-emerald-400 light:bg-emerald-100 light:text-emerald-800 border border-emerald-500/30 light:border-emerald-200">
               Actif
             </span>
           </div>
 
           {/* Billing Period Switcher */}
-          <div className="flex items-center justify-center p-1 rounded-2xl bg-black/60 light:bg-gray-200 border border-gray-800 light:border-gray-300">
+          <div className="flex items-center justify-center p-1 rounded-2xl bg-black/50 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5]">
             <button
               onClick={() => setBillingPeriod('monthly')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`flex-1 min-h-[40px] rounded-xl text-xs font-black transition-all cursor-pointer ${
                 billingPeriod === 'monthly'
-                  ? 'bg-[#D4AF37] text-black shadow'
-                  : 'text-gray-400 hover:text-white light:hover:text-black'
+                  ? 'bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] shadow-sm'
+                  : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
               }`}
             >
               Mensuel
             </button>
             <button
               onClick={() => setBillingPeriod('yearly')}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`flex-1 min-h-[40px] rounded-xl text-xs font-black transition-all cursor-pointer ${
                 billingPeriod === 'yearly'
-                  ? 'bg-[#D4AF37] text-black shadow'
-                  : 'text-gray-400 hover:text-white light:hover:text-black'
+                  ? 'bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] shadow-sm'
+                  : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
               }`}
             >
               Annuel (-15% 🎁)
@@ -140,49 +141,49 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
           {/* Checkout Simulator Modal Overlay */}
           {selectedPlanForCheckout ? (
-            <div className="p-4 rounded-2xl bg-black/80 light:bg-white border border-[#D4AF37] space-y-3 animate-in fade-in">
-              <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-                <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+            <div className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFDF8] border border-[#D4AF37] light:border-[#D4AF37] space-y-3.5 shadow-lg animate-in fade-in">
+              <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-2.5">
+                <h3 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
                   <Zap className="w-4 h-4" /> Activer {BUSINESS_PLANS[selectedPlanForCheckout].name}
                 </h3>
                 <button 
                   onClick={handleCancelCheckout}
-                  className="text-xs text-gray-400 hover:text-white"
+                  className="text-xs text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] font-bold cursor-pointer"
                 >
                   Annuler
                 </button>
               </div>
-              <p className="text-xs text-gray-300 light:text-gray-700">
-                Montant : <strong className="text-[#D4AF37] font-mono font-bold text-sm">
+              <p className="text-xs text-gray-300 light:text-[#57524D]">
+                Montant : <strong className="text-[#D4AF37] light:text-[#A98720] font-mono font-extrabold text-sm">
                   {formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}
                 </strong> / {billingPeriod === 'monthly' ? 'mois' : 'an'}
               </p>
-              <p className="text-[11px] text-gray-400">Choisissez votre mode de paiement mobile ou carte :</p>
+              <p className="text-xs text-gray-400 light:text-[#57524D]">Choisissez votre mode de paiement mobile ou carte :</p>
               
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => handleConfirmCheckout('orange_money')}
-                  className="p-3 rounded-xl bg-orange-600/20 border border-orange-500/40 text-orange-300 font-bold text-xs hover:bg-orange-600/30 transition-all text-left"
+                  className="min-h-[44px] p-3 rounded-xl bg-orange-600/15 light:bg-orange-50 border border-orange-500/40 text-orange-300 light:text-orange-900 font-bold text-xs hover:bg-orange-600/25 active:scale-[0.98] transition-all text-left flex items-center gap-2 cursor-pointer"
                 >
-                  🍊 Orange Money
+                  <span>🍊</span> <span>Orange Money</span>
                 </button>
                 <button
                   onClick={() => handleConfirmCheckout('mtn_momo')}
-                  className="p-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs hover:bg-amber-500/30 transition-all text-left"
+                  className="min-h-[44px] p-3 rounded-xl bg-amber-500/15 light:bg-amber-50 border border-amber-500/40 text-amber-300 light:text-amber-900 font-bold text-xs hover:bg-amber-500/25 active:scale-[0.98] transition-all text-left flex items-center gap-2 cursor-pointer"
                 >
-                  🟡 MTN MoMo
+                  <span>🟡</span> <span>MTN MoMo</span>
                 </button>
                 <button
                   onClick={() => handleConfirmCheckout('wave')}
-                  className="p-3 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 font-bold text-xs hover:bg-cyan-500/30 transition-all text-left"
+                  className="min-h-[44px] p-3 rounded-xl bg-cyan-500/15 light:bg-cyan-50 border border-cyan-500/40 text-cyan-300 light:text-cyan-900 font-bold text-xs hover:bg-cyan-500/25 active:scale-[0.98] transition-all text-left flex items-center gap-2 cursor-pointer"
                 >
-                  🌊 Wave Money
+                  <span>🌊</span> <span>Wave Money</span>
                 </button>
                 <button
                   onClick={() => handleConfirmCheckout('card')}
-                  className="p-3 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs hover:bg-[#D4AF37]/30 transition-all text-left"
+                  className="min-h-[44px] p-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#F7F4EC] border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#A98720] font-bold text-xs hover:bg-[#D4AF37]/25 active:scale-[0.98] transition-all text-left flex items-center gap-2 cursor-pointer"
                 >
-                  💳 Carte Bancaire
+                  <span>💳</span> <span>Carte Bancaire</span>
                 </button>
               </div>
             </div>
@@ -199,10 +200,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     key={planKey}
                     className={`p-4 rounded-2xl border transition-all space-y-3 relative overflow-hidden ${
                       isCurrent
-                        ? 'bg-[#1A160A] light:bg-[#FFF8E7] border-[#D4AF37] shadow-lg ring-1 ring-[#D4AF37]/50'
+                        ? 'bg-[#1A160A] light:bg-[#FBF9F4] border-[#D4AF37] light:border-[#D4AF37] shadow-md ring-1 ring-[#D4AF37]/40'
                         : plan.popular
-                        ? 'bg-black/40 light:bg-gray-50 border-[#D4AF37]/60'
-                        : 'bg-black/20 light:bg-gray-50/50 border-gray-800 light:border-gray-200'
+                        ? 'bg-black/40 light:bg-[#FFFDF8] border-[#D4AF37]/50 light:border-[#D4AF37]/50 shadow-sm'
+                        : 'bg-black/20 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5]'
                     }`}
                   >
                     {plan.popular && !isCurrent && (
@@ -214,19 +215,19 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="font-serif font-black text-sm text-white light:text-gray-900">{plan.name}</h3>
-                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold ${plan.badgeColor}`}>
+                          <h3 className="font-serif font-black text-sm text-white light:text-[#171513]">{plan.name}</h3>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${plan.badgeColor}`}>
                             {planKey === 'FREE' ? 'Gratuit' : formatXof(price)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-gray-400 light:text-gray-600 mt-0.5">{plan.tagline}</p>
+                        <p className="text-xs text-gray-400 light:text-[#57524D] mt-0.5">{plan.tagline}</p>
                       </div>
                     </div>
 
-                    <div className="space-y-1.5 border-t border-gray-800/80 light:border-gray-200 pt-2.5">
+                    <div className="space-y-2 border-t border-white/10 light:border-[#E5E0D5] pt-2.5">
                       {plan.features.map((feat, idx) => (
-                        <div key={idx} className="flex items-center gap-2 text-[11px] text-gray-300 light:text-gray-700">
-                          <Check className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                        <div key={idx} className="flex items-center gap-2 text-xs text-gray-300 light:text-[#171513]">
+                          <Check className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
                           <span>{feat}</span>
                         </div>
                       ))}
@@ -234,16 +235,16 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
                     <div className="pt-1">
                       {isCurrent ? (
-                        <div className="w-full py-2 px-3 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs text-center flex items-center justify-center gap-1.5">
+                        <div className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#F7F4EC] border border-[#D4AF37]/40 light:border-[#D4AF37]/40 text-[#D4AF37] light:text-[#A98720] font-black text-xs text-center flex items-center justify-center gap-2">
                           <CheckCircle2 className="w-4 h-4" />
                           <span>Plan Actuel</span>
                         </div>
                       ) : (
                         <button
                           onClick={() => handleSelectPlan(planKey)}
-                          className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 hover:bg-[#E6C75A] transition-all shadow active:scale-98"
+                          className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs flex items-center justify-center gap-2 shadow-sm border border-white/20 hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
                         >
-                          <Sparkles className="w-3.5 h-3.5" />
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
                           <span>{planKey === 'FREE' ? 'Passer au Gratuit' : `Passer à ${plan.name}`}</span>
                         </button>
                       )}
@@ -257,7 +258,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3 bg-black light:bg-gray-100 border-t border-gray-800 light:border-gray-200 text-center text-[10px] text-gray-400 light:text-gray-600 shrink-0">
+        <div className="p-3.5 bg-black/60 light:bg-[#F7F4EC] border-t border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400 light:text-[#57524D] shrink-0">
           Devise officielle : XOF (FCFA) • Paiement sécurisé mobile & carte
         </div>
 
