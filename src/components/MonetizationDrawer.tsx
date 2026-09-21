@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Crown, Car, Shield, Store, Zap, Check, Sparkles } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
+import { ModuleStatusGuard } from './ModuleStatusGuard';
 
 interface MonetizationDrawerProps {
   isOpen: boolean;
@@ -19,7 +20,8 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
           className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8 font-sans"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Top bar */}
+          <ModuleStatusGuard moduleId="monetization" onBack={onClose} onGoHome={onClose}>
+            {/* Top bar */}
           <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-4">
             <div className="flex items-center gap-2">
               <Crown className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
@@ -109,6 +111,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               Fermer
             </button>
           </div>
+          </ModuleStatusGuard>
 
         </div>
       </div>

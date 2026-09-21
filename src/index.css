@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Roboto:wght@300;400;500;700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;600;700&family=Marck+Script&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700&family=Roboto:wght@400;500;700&display=swap');
 
 @variant light (&:where(.light, .light *));
 @variant dark (&:where(.dark, .dark *));
@@ -496,7 +496,51 @@ html.font-family-roboto, html.font-family-roboto * {
 html.font-family-jakarta, html.font-family-jakarta * {
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
 }
+html.font-family-caveat, html.font-family-caveat * {
+  font-family: 'Caveat', cursive, sans-serif !important;
+}
+html.font-family-dancing, html.font-family-dancing * {
+  font-family: 'Dancing Script', cursive, sans-serif !important;
+}
+html.font-family-marck, html.font-family-marck * {
+  font-family: 'Marck Script', cursive, sans-serif !important;
+}
+html.font-family-playfair, html.font-family-playfair * {
+  font-family: 'Playfair Display', Georgia, serif !important;
+}
+html.font-family-barlow, html.font-family-barlow * {
+  font-family: 'Barlow Condensed', sans-serif !important;
+}
 html.font-family-system, html.font-family-system * {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+}
+
+/* Font Selector Specific Previews - High Specificity to render options in their own font */
+html .font-preview-inter, html * .font-preview-inter, .font-preview-inter {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+html .font-preview-roboto, html * .font-preview-roboto, .font-preview-roboto {
+  font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
+}
+html .font-preview-jakarta, html * .font-preview-jakarta, .font-preview-jakarta {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+}
+html .font-preview-caveat, html * .font-preview-caveat, .font-preview-caveat {
+  font-family: 'Caveat', cursive, sans-serif !important;
+}
+html .font-preview-dancing, html * .font-preview-dancing, .font-preview-dancing {
+  font-family: 'Dancing Script', cursive, sans-serif !important;
+}
+html .font-preview-marck, html * .font-preview-marck, .font-preview-marck {
+  font-family: 'Marck Script', cursive, sans-serif !important;
+}
+html .font-preview-playfair, html * .font-preview-playfair, .font-preview-playfair {
+  font-family: 'Playfair Display', Georgia, serif !important;
+}
+html .font-preview-barlow, html * .font-preview-barlow, .font-preview-barlow {
+  font-family: 'Barlow Condensed', sans-serif !important;
+}
+html .font-preview-system, html * .font-preview-system, .font-preview-system {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 

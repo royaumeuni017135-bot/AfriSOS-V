@@ -117,6 +117,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showCopilot = isModuleVisible('copilot', 'drawer');
   const showSettings = isModuleVisible('settings', 'drawer');
   const showHelp = isModuleVisible('support', 'drawer');
+  const showMonetization = isModuleVisible('monetization', 'drawer');
   const showPwa = isSuperFounder && isModuleVisible('pwa_diagnostic', 'drawer');
   const showFounder = isSuperFounder && isModuleVisible('founder_throne', 'drawer');
 
@@ -534,30 +535,33 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               )}
 
               {/* Abonnement & Offres */}
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenMonetization();
-                }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
-                    <Crown className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-white light:text-[#171513] block">
-                        Abonnement & Offres
+              {showMonetization && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenMonetization();
+                  }}
+                  className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                      <Crown className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          Abonnement & Offres
+                        </span>
+                        <FounderStatusBadge status={getModuleStatus('monetization')} />
+                      </div>
+                      <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                        Pass Sécurité & Pro
                       </span>
                     </div>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                      Pass Sécurité & Pro
-                    </span>
                   </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
-              </button>
+                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                </button>
+              )}
 
               {/* Espace Pro */}
               {showPro && (

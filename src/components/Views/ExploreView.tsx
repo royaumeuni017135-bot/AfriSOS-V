@@ -31,6 +31,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const showSentinel = isModuleCitizenVisible('sentinel');
   const showServices = isModuleCitizenVisible('services');
   const showPro = isModuleCitizenVisible('pro_dashboard');
+  const showMonetization = isModuleCitizenVisible('monetization');
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200">
       
@@ -43,13 +44,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           </h1>
         </div>
 
-        <button
-          onClick={onOpenMonetization}
-          className="flex items-center gap-1 text-[11px] font-black px-3 py-2 rounded-xl bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/30 transition-all min-h-[44px]"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Marketplace</span>
-        </button>
+        {showMonetization && (
+          <button
+            onClick={onOpenMonetization}
+            className="flex items-center gap-1 text-[11px] font-black px-3 py-2 rounded-xl bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/30 transition-all min-h-[44px]"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Marketplace</span>
+          </button>
+        )}
       </div>
 
       {/* Search Bar */}
@@ -142,7 +145,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       )}
 
       {/* Marketplace Teaser Banner */}
-      {showPro && (
+      {showPro && showMonetization && (
         <div 
           onClick={onOpenMonetization}
           className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#1A160B] to-[#0E0E0E] light:from-[#F7F4EC] light:to-[#FFFFFF] border border-[#D4AF37]/45 shadow-lg cursor-pointer hover:scale-[1.01] transition-all flex items-center justify-between min-h-[44px]"

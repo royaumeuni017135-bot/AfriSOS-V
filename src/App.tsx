@@ -77,6 +77,15 @@ function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
 
+  // Durée minimale d'affichage de l'animation d'ouverture (1.5 seconde)
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setMinSplashDone(true);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Check if current authenticated user is the Super Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isSuperFounder = Boolean(
@@ -291,7 +300,11 @@ function MainAppContent() {
     saveTextSize(textSize);
 
     // 2. Font Family class
-    root.classList.remove('font-family-inter', 'font-family-roboto', 'font-family-jakarta', 'font-family-system');
+    Array.from(root.classList).forEach((cls) => {
+      if (cls.startsWith('font-family-')) {
+        root.classList.remove(cls);
+      }
+    });
     root.classList.add(`font-family-${fontFamily}`);
     saveFontFamily(fontFamily);
   }, [textSize, fontFamily]);
@@ -372,7 +385,7 @@ function MainAppContent() {
   };
 
   // Initial Auth Loading state check to avoid flashing interface
-  if (loading) {
+  if (loading || !minSplashDone) {
     return <SessionLoadingScreen />;
   }
 
@@ -388,11 +401,27 @@ function MainAppContent() {
 
       {/* SHARED POSITION VIEW ROUTE (/position-partagee/{shareId}) */}
       {isSharedPositionRoute && (
-        <SharedPositionView onBackToApp={() => {
-          window.history.pushState({}, '', '/');
-          setIsSharedPositionRoute(false);
-          refreshAppData();
-        }} />
+        <div className="fixed inset-0 z-50 bg-[var(--afri-bg)]">
+          <ModuleStatusGuard 
+            moduleId="shared_position" 
+            onBack={() => {
+              window.history.pushState({}, '', '/');
+              setIsSharedPositionRoute(false);
+              refreshAppData();
+            }} 
+            onGoHome={() => {
+              window.history.pushState({}, '', '/');
+              setIsSharedPositionRoute(false);
+              refreshAppData();
+            }}
+          >
+            <SharedPositionView onBackToApp={() => {
+              window.history.pushState({}, '', '/');
+              setIsSharedPositionRoute(false);
+              refreshAppData();
+            }} />
+          </ModuleStatusGuard>
+        </div>
       )}
 
       {/* Onboarding Screen (Welcome + Choice: Google vs Guest) */}
@@ -613,26 +642,30 @@ function MainAppContent() {
         {/* Secondary View: Paramètres (Full Page) */}
         {secondaryView === 'settings' && (
           <ViewScrollContainer viewKey="sec_settings" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <SettingsView
-              user={user}
-              selectedCity={selectedCity}
-              theme={theme}
-              onSelectTheme={setTheme}
-              textSize={textSize}
-              onSelectTextSize={setTextSize}
-              fontFamily={fontFamily}
-              onSelectFontFamily={setFontFamily}
-              onBack={navigateBack}
-              isSuperFounder={isSuperFounder}
-              onOpenFounderDashboard={() => changeView('founder')}
-              deferredPrompt={deferredPrompt}
-              onInstallPwa={() => {
-                if (deferredPrompt) {
-                  deferredPrompt.prompt();
-                  deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
-                }
-              }}
-            />
+            <ModuleStatusGuard moduleId="settings" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <SettingsView
+                user={user}
+                selectedCity={selectedCity}
+                theme={theme}
+                onSelectTheme={setTheme}
+                textSize={textSize}
+                onSelectTextSize={setTextSize}
+                fontFamily={fontFamily}
+                onSelectFontFamily={setFontFamily}
+                onBack={navigateBack}
+                isSuperFounder={isSuperFounder}
+                onOpenFounderDashboard={() => changeView('founder')}
+                onOpenHelp={() => changeView('help')}
+                onOpenSupportChat={() => changeView('support-chat')}
+                deferredPrompt={deferredPrompt}
+                onInstallPwa={() => {
+                  if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    deferredPrompt.userChoice.then(() => setDeferredPrompt(null));
+                  }
+                }}
+              />
+            </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
 
@@ -852,6 +885,14 @@ function MainAppContent() {
           setIsSettingsOpen(false);
           setSecondaryView('founder');
         } : undefined}
+        onOpenHelp={() => {
+          setIsSettingsOpen(false);
+          changeView('help');
+        }}
+        onOpenSupportChat={() => {
+          setIsSettingsOpen(false);
+          changeView('support-chat');
+        }}
         deferredPrompt={deferredPrompt}
         onInstallPwa={handleInstallPwa}
       />

@@ -133,12 +133,32 @@ export function saveTextSize(size: TextSize): void {
   }
 }
 
-export type FontFamily = 'inter' | 'roboto' | 'jakarta' | 'system';
+export type FontFamily = 
+  | 'inter' 
+  | 'roboto' 
+  | 'jakarta' 
+  | 'caveat' 
+  | 'dancing' 
+  | 'marck' 
+  | 'playfair' 
+  | 'barlow' 
+  | 'system';
 
 export function getStoredFontFamily(): FontFamily {
   try {
     const raw = localStorage.getItem('afrisos_font_family');
-    if (raw === 'inter' || raw === 'roboto' || raw === 'jakarta' || raw === 'system') {
+    const validFonts: FontFamily[] = [
+      'inter', 
+      'roboto', 
+      'jakarta', 
+      'caveat', 
+      'dancing', 
+      'marck', 
+      'playfair', 
+      'barlow', 
+      'system'
+    ];
+    if (raw && validFonts.includes(raw as FontFamily)) {
       return raw as FontFamily;
     }
     return 'system';
@@ -150,6 +170,10 @@ export function getStoredFontFamily(): FontFamily {
 export function saveFontFamily(font: FontFamily): void {
   try {
     localStorage.setItem('afrisos_font_family', font);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('afrisos_font_family_updated', { detail: font }));
+      window.dispatchEvent(new CustomEvent('afrisos_preferences_updated'));
+    }
   } catch (e) {
     console.error('Failed to save font family', e);
   }

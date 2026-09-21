@@ -21,7 +21,10 @@ import {
   AlertTriangle, 
   Radio, 
   X,
-  LogIn
+  LogIn,
+  ChevronRight,
+  LifeBuoy,
+  Info
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { 
@@ -46,6 +49,8 @@ export interface SettingsViewProps {
   fontFamily: FontFamily;
   onSelectFontFamily: (font: FontFamily) => void;
   onOpenFounderDashboard?: () => void;
+  onOpenHelp?: () => void;
+  onOpenSupportChat?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
   isSuperFounder?: boolean;
@@ -53,6 +58,93 @@ export interface SettingsViewProps {
 }
 
 type GpsStatusType = 'Disponible' | 'Refusée' | 'Indisponible' | 'En attente';
+
+const AVAILABLE_FONTS: { id: FontFamily; name: string; sample: string; previewClass: string }[] = [
+  { 
+    id: 'inter', 
+    name: 'Inter', 
+    sample: 'Le SOS à portée de main. Lisibilité moderne.', 
+    previewClass: 'font-preview-inter' 
+  },
+  { 
+    id: 'roboto', 
+    name: 'Roboto', 
+    sample: 'Le SOS à portée de main. Standard Android.', 
+    previewClass: 'font-preview-roboto' 
+  },
+  { 
+    id: 'jakarta', 
+    name: 'Plus Jakarta Sans', 
+    sample: 'Le SOS à portée de main. Clarté géométrique.', 
+    previewClass: 'font-preview-jakarta' 
+  },
+  { 
+    id: 'caveat', 
+    name: 'Caveat (Manuscrite)', 
+    sample: 'Le SOS à portée de main. Tracé manuscrit vivant.', 
+    previewClass: 'font-preview-caveat' 
+  },
+  { 
+    id: 'dancing', 
+    name: 'Dancing Script (Cursive)', 
+    sample: 'Le SOS à portée de main. Écriture cursive fluide.', 
+    previewClass: 'font-preview-dancing' 
+  },
+  { 
+    id: 'marck', 
+    name: 'Marck Script (Script)', 
+    sample: 'Le SOS à portée de main. Style calligraphique.', 
+    previewClass: 'font-preview-marck' 
+  },
+  { 
+    id: 'playfair', 
+    name: 'Playfair Display (Serif)', 
+    sample: 'Le SOS à portée de main. Serif haute distinction.', 
+    previewClass: 'font-preview-playfair' 
+  },
+  { 
+    id: 'barlow', 
+    name: 'Barlow Condensed (Compacte)', 
+    sample: 'Le SOS à portée de main. Densité optimisée.', 
+    previewClass: 'font-preview-barlow' 
+  },
+  { 
+    id: 'system', 
+    name: 'Système', 
+    sample: 'Le SOS à portée de main. Typographie native.', 
+    previewClass: 'font-preview-system' 
+  }
+];
+
+function getFontLabel(fontId: FontFamily): string {
+  switch (fontId) {
+    case 'inter': return 'Inter';
+    case 'roboto': return 'Roboto';
+    case 'jakarta': return 'Plus Jakarta Sans';
+    case 'caveat': return 'Caveat (Manuscrite)';
+    case 'dancing': return 'Dancing Script (Cursive)';
+    case 'marck': return 'Marck Script (Script)';
+    case 'playfair': return 'Playfair Display (Serif)';
+    case 'barlow': return 'Barlow Condensed (Compacte)';
+    case 'system': return 'Système';
+    default: return 'Système';
+  }
+}
+
+function getFontPreviewClass(fontId: FontFamily): string {
+  switch (fontId) {
+    case 'inter': return 'font-preview-inter';
+    case 'roboto': return 'font-preview-roboto';
+    case 'jakarta': return 'font-preview-jakarta';
+    case 'caveat': return 'font-preview-caveat';
+    case 'dancing': return 'font-preview-dancing';
+    case 'marck': return 'font-preview-marck';
+    case 'playfair': return 'font-preview-playfair';
+    case 'barlow': return 'font-preview-barlow';
+    case 'system': return 'font-preview-system';
+    default: return 'font-preview-system';
+  }
+}
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   onBack,
@@ -65,6 +157,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   fontFamily,
   onSelectFontFamily,
   onOpenFounderDashboard,
+  onOpenHelp,
+  onOpenSupportChat,
   deferredPrompt,
   onInstallPwa,
   isSuperFounder = false,
@@ -95,6 +189,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // État GPS réel
   const [gpsStatus, setGpsStatus] = useState<GpsStatusType>('En attente');
   const [isCheckingGps, setIsCheckingGps] = useState(false);
+  const [isFontPickerOpen, setIsFontPickerOpen] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<string>(() => {
+    return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  });
+
+  useEffect(() => {
+    if (typeof Notification !== 'undefined') {
+      setNotifPerm(Notification.permission);
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -139,7 +243,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleCheckGps = async () => {
     setIsCheckingGps(true);
     try {
-      const res = await LocationService.getCurrentPosition(selectedCity);
+      const res = await LocationService.getCurrentPosition();
       if (res.locationAvailable) {
         setGpsStatus('Disponible');
       } else if (res.status === 'DENIED') {
@@ -159,13 +263,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isConfirmingClearCache, setIsConfirmingClearCache] = useState(false);
   const [storageSize, setStorageSize] = useState<string>('0 KB');
 
-  const handlePrepareClearCache = () => {
+  const handlePrepareClearCache = async () => {
     try {
-      const bytes = new Blob([Object.values(localStorage).join('')]).size;
-      const kb = (bytes / 1024).toFixed(1);
-      setStorageSize(`${kb} KB`);
+      if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        const usageBytes = estimate.usage || 0;
+        if (usageBytes > 1024 * 1024) {
+          setStorageSize(`${(usageBytes / (1024 * 1024)).toFixed(1)} MB`);
+        } else {
+          setStorageSize(`${(usageBytes / 1024).toFixed(1)} KB`);
+        }
+      } else {
+        setStorageSize('Cache actif');
+      }
     } catch {
-      setStorageSize('< 1 KB');
+      setStorageSize('Cache actif');
     }
     setIsConfirmingClearCache(true);
   };
@@ -515,6 +627,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </button>
         </div>
+
+        {/* Pourquoi AfriSOS utilise votre position */}
+        <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1.5">
+          <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+            <MapPin className="w-4 h-4 text-[#D4AF37]" />
+            <span>Pourquoi AfriSOS utilise votre position</span>
+          </p>
+          <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
+            Votre position géographique est sollicitée pour les fonctionnalités qui dépendent d'un repère territorial précis : transmission immédiate des coordonnées d'urgence lors d'un déclenchement SOS, alerte des sentinelles à proximité et réception des bulletins officiels de vigilance propres à votre secteur. AfriSOS n'enregistre aucune position permanente à des fins commerciales.
+          </p>
+        </div>
       </div>
 
       {/* ==========================================
@@ -613,40 +736,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Typographie supportée */}
+        {/* Typographie d'Interface - Contrôle compact horizontal */}
         <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60">
-          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
             Typographie d'Interface
           </label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { id: 'inter', label: 'Inter' },
-              { id: 'roboto', label: 'Roboto' },
-              { id: 'jakarta', label: 'Plus Jakarta' },
-              { id: 'system', label: 'Système' }
-            ].map((font) => (
-              <button
-                key={font.id}
-                onClick={() => onSelectFontFamily(font.id as FontFamily)}
-                className={`py-2.5 px-2 rounded-xl border text-center transition-all text-xs font-bold min-h-[44px] flex items-center justify-center ${
-                  fontFamily === font.id
-                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#D4AF37] light:text-[#A98720]'
-                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white'
-                }`}
-              >
-                {font.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsFontPickerOpen(true)}
+            className="w-full flex items-center justify-between p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 active:scale-[0.99] transition-all min-h-[48px] text-left cursor-pointer"
+            aria-label="Changer la police d'écriture"
+          >
+            <div className="flex flex-col">
+              <span className="text-xs font-bold text-gray-200 light:text-[#171513]">
+                Police d’écriture
+              </span>
+              <span className="text-[11px] text-gray-400 light:text-[#57524D]">
+                Appliquée à l'ensemble d'AfriSOS
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className={`text-xs font-extrabold text-[#D4AF37] light:text-[#A98720] ${getFontPreviewClass(fontFamily)}`}>
+                {getFontLabel(fontFamily)}
+              </span>
+              <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D]" />
+            </div>
+          </button>
         </div>
 
-        {/* Aperçu textuel passif (AUCUN BOUTON DÉCORATIF) */}
+        {/* Aperçu textuel réel (AUCUN BOUTON DÉCORATIF) */}
         <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 space-y-1">
           <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 light:text-[#57524D]">
-            Aperçu textuel dynamique
+            Aperçu textuel réel
           </span>
-          <p className="text-xs text-gray-300 light:text-[#171513] leading-relaxed">
-            « Signal d'urgence citoyenne : assistance géolocalisée et transmission prioritaire. »
+          <p className={`text-xs text-gray-200 light:text-[#171513] leading-relaxed font-semibold ${getFontPreviewClass(fontFamily)}`}>
+            « Le SOS à portée de main. »
           </p>
         </div>
       </div>
@@ -740,10 +865,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1">
             <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
               <Lock className="w-4 h-4 text-[#D4AF37]" />
-              <span>Chiffrement en transit HTTPS (TLS 1.3)</span>
+              <span>Chiffrement en transit HTTPS (TLS)</span>
             </p>
             <p className="text-gray-400 light:text-[#57524D] leading-relaxed">
               Toutes les données échangées entre votre terminal et l'infrastructure AfriSOS sont chiffrées selon les standards de sécurité web actuels.
+            </p>
+          </div>
+
+          {/* Permissions de l'appareil (Audit temps réel) */}
+          <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+                <Smartphone className="w-4 h-4 text-[#D4AF37]" />
+                <span>Permissions de l'appareil</span>
+              </p>
+              <span className="text-[10px] text-gray-400 light:text-[#57524D] font-mono">
+                Audit système
+              </span>
+            </div>
+
+            <div className="space-y-2 text-[11px]">
+              <div className="flex items-center justify-between py-1 border-b border-gray-800/40 light:border-[#E5E0D5]/40">
+                <div>
+                  <p className="font-semibold text-gray-300 light:text-[#171513]">Localisation / GPS</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D]">SOS citoyen et alertes territoriales</p>
+                </div>
+                <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${
+                  gpsStatus === 'Disponible'
+                    ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
+                    : gpsStatus === 'Refusée'
+                    ? 'text-red-400 bg-red-500/10 border border-red-500/20'
+                    : 'text-amber-400 bg-amber-500/10 border border-amber-500/20'
+                }`}>
+                  {gpsStatus === 'Disponible' ? 'Autorisé' : gpsStatus === 'Refusée' ? 'Refusé' : 'En attente'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between py-1 border-b border-gray-800/40 light:border-[#E5E0D5]/40">
+                <div>
+                  <p className="font-semibold text-gray-300 light:text-[#171513]">Notifications d'urgence</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D]">Alertes critiques et réponses de crise</p>
+                </div>
+                <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${
+                  notifPerm === 'granted'
+                    ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
+                    : notifPerm === 'denied'
+                    ? 'text-red-400 bg-red-500/10 border border-red-500/20'
+                    : 'text-gray-400 bg-gray-500/10 border border-gray-500/20'
+                }`}>
+                  {notifPerm === 'granted' ? 'Autorisé' : notifPerm === 'denied' ? 'Refusé' : 'Non sollicité'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between py-1">
+                <div>
+                  <p className="font-semibold text-gray-300 light:text-[#171513]">Stockage local & Cache PWA</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#57524D]">Données hors-ligne et préférences</p>
+                </div>
+                <span className="font-bold px-2 py-0.5 rounded text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 shrink-0">
+                  Actif
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-relaxed pt-1 border-t border-gray-800/30 light:border-[#E5E0D5]/30">
+              Pour ajuster ou révoquer les autorisations système, consultez les paramètres d'application de votre navigateur ou de votre appareil Android.
             </p>
           </div>
         </div>
@@ -828,10 +1014,79 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
         </div>
+
+        {/* Version de l'application */}
+        <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 flex items-center justify-between">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Version de l'application</p>
+            <p className="text-[11px] text-gray-400 light:text-[#57524D]">Version de production active</p>
+          </div>
+          <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30">
+            v2.2.0
+          </span>
+        </div>
+
+        {/* À propos d'AfriSOS */}
+        <div className="p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/50 light:border-[#E5E0D5]/50 text-xs space-y-1.5">
+          <p className="font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+            <Info className="w-4 h-4 text-[#D4AF37]" />
+            <span>À propos d'AfriSOS</span>
+          </p>
+          <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
+            AfriSOS est une plateforme communautaire panafricaine d'alerte citoyenne, de localisation d'urgence et d'entraide sécurisée. Conçue avec une approche Android-first, elle fonctionne de manière résiliente même en conditions de réseau dégradé.
+          </p>
+        </div>
       </div>
 
       {/* ==========================================
-          ⑦ FONDATEUR (Strictement réservé à isSuperFounder)
+          ⑦ ASSISTANCE ET SUPPORT CITOYEN
+          ========================================== */}
+      {(onOpenHelp || onOpenSupportChat) && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
+          <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
+            <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+              <LifeBuoy className="w-4 h-4" />
+              <span>Assistance & Support</span>
+            </span>
+            <span className="text-[11px] text-gray-400 light:text-[#57524D] font-mono">
+              Accompagnement
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                className="w-full p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 active:scale-[0.99] transition-all flex items-center justify-between text-left min-h-[48px] cursor-pointer"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Centre d'Aide & Questions fréquentes</p>
+                  <p className="text-[11px] text-gray-400 light:text-[#57524D]">Documentation pratique, guides du SOS et bonnes pratiques</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D] shrink-0" />
+              </button>
+            )}
+
+            {onOpenSupportChat && (
+              <button
+                type="button"
+                onClick={onOpenSupportChat}
+                className="w-full p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 active:scale-[0.99] transition-all flex items-center justify-between text-left min-h-[48px] cursor-pointer"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Contacter l'Assistance citoyenne</p>
+                  <p className="text-[11px] text-gray-400 light:text-[#57524D]">Assistance directe avec l'équipe de coordination AfriSOS</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D] shrink-0" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          ⑧ FONDATEUR (Strictement réservé à isSuperFounder)
           ========================================== */}
       {isSuperFounder && (
         <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-b from-[#141004] to-[#0A0A0A] light:from-[#FFFDF5] light:to-[#FAF7F0] border border-[#D4AF37]/40 shadow-lg space-y-4">
@@ -883,6 +1138,93 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {copiedDomain === currentHostname ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedDomain === currentHostname ? 'Copié' : 'Copier'}</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          SÉLECTEUR DE POLICE (Bottom Sheet tactile Android)
+          ========================================== */}
+      {isFontPickerOpen && (
+        <div 
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setIsFontPickerOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="font-picker-title"
+        >
+          <div 
+            className="w-full sm:max-w-md bg-[#0D0D0D] light:bg-[#FFFFFF] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-in slide-in-from-bottom-5 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Barre de préhension tactile Android */}
+            <div className="w-12 h-1.5 rounded-full bg-gray-700 light:bg-[#D5D0C5] mx-auto mt-3 mb-1 shrink-0" />
+
+            {/* En-tête */}
+            <div className="px-5 py-3 border-b border-gray-800/80 light:border-[#E5E0D5]/80 flex items-center justify-between shrink-0">
+              <div className="space-y-0.5">
+                <h3 id="font-picker-title" className="text-sm font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
+                  Choisir la police
+                </h3>
+                <p className="text-[11px] text-gray-400 light:text-[#57524D]">
+                  S'applique immédiatement à toute l'application
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFontPickerOpen(false)}
+                className="w-9 h-9 rounded-full bg-gray-800/60 light:bg-[#EFECE3] hover:bg-gray-700 text-gray-300 light:text-[#171513] flex items-center justify-center transition-colors min-h-[44px] min-w-[44px]"
+                aria-label="Fermer le sélecteur"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Zone de défilement vertical indépendante */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-2.5">
+              {AVAILABLE_FONTS.map((font) => {
+                const isSelected = fontFamily === font.id;
+                return (
+                  <button
+                    key={font.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectFontFamily(font.id);
+                      setIsFontPickerOpen(false);
+                    }}
+                    className={`w-full p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between min-h-[56px] active:scale-[0.99] cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                        : 'bg-[#141414] light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5]/80 text-gray-300 light:text-[#171513] hover:border-gray-700'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        {isSelected ? (
+                          <span className="text-[#D4AF37] light:text-[#A98720] font-black text-xs flex items-center gap-1">
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          </span>
+                        ) : (
+                          <span className="w-4 h-4" />
+                        )}
+                        <span className={`text-sm font-bold ${font.previewClass}`}>
+                          {font.name}
+                        </span>
+                      </div>
+                      <p className={`text-xs pl-6 text-gray-400 light:text-[#57524D] ${font.previewClass}`}>
+                        {font.sample}
+                      </p>
+                    </div>
+
+                    {isSelected && (
+                      <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 shrink-0">
+                        Actif
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

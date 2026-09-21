@@ -14,6 +14,8 @@ interface SettingsModalProps {
   fontFamily: FontFamily;
   onSelectFontFamily: (font: FontFamily) => void;
   onOpenFounderDashboard?: () => void;
+  onOpenHelp?: () => void;
+  onOpenSupportChat?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
 }
@@ -28,6 +30,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   fontFamily,
   onSelectFontFamily,
   onOpenFounderDashboard,
+  onOpenHelp,
+  onOpenSupportChat,
   deferredPrompt,
   onInstallPwa
 }) => {
@@ -57,6 +61,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onBack={onClose}
             isSuperFounder={isSuperFounder}
             onOpenFounderDashboard={onOpenFounderDashboard}
+            onOpenHelp={onOpenHelp}
+            onOpenSupportChat={onOpenSupportChat}
             deferredPrompt={deferredPrompt}
             onInstallPwa={onInstallPwa}
             isModal={true}
