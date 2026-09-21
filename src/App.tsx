@@ -77,12 +77,12 @@ function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
 
-  // Durée minimale d'affichage de l'animation d'ouverture (1.5 seconde)
+  // Durée d'affichage de l'animation d'ouverture (3 secondes pour visualiser l'intervention)
   const [minSplashDone, setMinSplashDone] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => {
       setMinSplashDone(true);
-    }, 1500);
+    }, 3000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -492,13 +492,21 @@ function MainAppContent() {
             onInstallPwa={handleInstallPwa}
           />
         ) : undefined}
-        bottomNav={secondaryView === 'none' ? (
-          <BottomNav
-            activeTab={activeTab}
-            onTabChange={changeTab}
-            unreadAlertsCount={unreadNotifsCount}
-          />
-        ) : undefined}
+        bottomNav={
+          secondaryView === 'none' && (
+            activeTab === 'home' ||
+            activeTab === 'map' ||
+            activeTab === 'report' ||
+            activeTab === 'sentinel' ||
+            activeTab === 'alerts'
+          ) ? (
+            <BottomNav
+              activeTab={activeTab}
+              onTabChange={changeTab}
+              unreadAlertsCount={unreadNotifsCount}
+            />
+          ) : undefined
+        }
       >
         {/* Secondary View: Inbox */}
         {secondaryView === 'inbox' && (
@@ -866,6 +874,7 @@ function MainAppContent() {
               onOpenProDashboard={() => changeView('pro')}
               onOpenWallet={() => changeView('wallet')}
               onOpenFamily={() => changeView('family')}
+              onBack={() => changeTab('home')}
             />
           </ModuleStatusGuard>
         </ViewScrollContainer>

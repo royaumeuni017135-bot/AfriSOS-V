@@ -37,8 +37,10 @@ export const OnboardingScreen: React.FC = () => {
       <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white text-center my-auto">
         
         {/* Brand Header */}
-        <div className="space-y-3 pt-2">
-          <AfriSOSLogo variant="full" size="lg" showTagline={false} />
+        <div className="space-y-3 pt-2 flex flex-col items-center">
+          <div className="p-4 rounded-2xl bg-[#3A3A3A] border border-white/10 shadow-md flex items-center justify-center">
+            <AfriSOSLogo variant="full" size="lg" showTagline={false} />
+          </div>
           
           <div className="space-y-1">
             <h1 className="text-xl font-black font-serif text-white tracking-wide">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 
 export interface AfriSOSLogoProps {
   variant?: 'full' | 'symbol' | 'compact' | 'icon';
@@ -12,80 +12,22 @@ export interface AfriSOSLogoProps {
 
 /**
  * Official AfriSOS Master Brand Logo Component
- * Intégration transparente et harmonieuse aux thèmes Clair (Ivoire & Or) & Sombre (Noir & Or).
- * Conserve 100% des détails du symbole maître : grand A doré, bouclier, cercle,
- * ondes de signal, silhouette de l'Afrique, balise rouge et reflets dorés.
+ * Rétablit fidèlement le logo maître d'origine :
+ * - Grand « A » et « C » / bouclier protecteur noir & or
+ * - Silhouette géographique d'Afrique & ondes de transmission dorées
+ * - Balise rouge d'intervention d'urgence au sommet
+ * - Cercle extérieur doré biseauté sur fond minéral épuré
+ * - Typographie officielle AFRI (Or) SOS (Rouge) et devise "Veille • Alerte • Protège"
  */
 export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   variant = 'full',
-  theme,
   size = 'md',
   showTagline = true,
   className = '',
   animated = false
 }) => {
-  // Détection dynamique et réactive du thème actif de l'application
-  const [activeIsDark, setActiveIsDark] = useState<boolean>(() => {
-    if (theme === 'dark') return true;
-    if (theme === 'light') return false;
-    if (typeof document !== 'undefined') {
-      return document.documentElement.classList.contains('dark');
-    }
-    return false;
-  });
-
-  useEffect(() => {
-    if (theme === 'dark') {
-      setActiveIsDark(true);
-      return;
-    }
-    if (theme === 'light') {
-      setActiveIsDark(false);
-      return;
-    }
-
-    const checkTheme = () => {
-      const isDarkClass = document.documentElement.classList.contains('dark');
-      setActiveIsDark(isDarkClass);
-    };
-
-    checkTheme();
-
-    // Observer les changements de classe sur <html> pour réagir instantanément
-    const observer = new MutationObserver(() => {
-      checkTheme();
-    });
-
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class']
-    });
-
-    return () => observer.disconnect();
-  }, [theme]);
-
-  const isLight = !activeIsDark;
-
-  // Master High-Resolution Transparent PNG assets for crisp direct GPU rendering
-  // (Prevents double-resampling anti-aliasing blur from SVG raster embedding)
-  const symbolSrc = isLight 
-    ? '/branding/afrisos-symbol-light.png' 
-    : '/branding/afrisos-symbol-dark.png';
-
-  const logoSrc = isLight 
-    ? '/branding/afrisos-logo-light.svg' 
-    : '/branding/afrisos-logo.svg';
-
-  // Fallback handler if direct PNG or SVG path needs fallback
-  const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>, fallbackSrc: string) => {
-    const target = e.currentTarget;
-    if (target.src !== fallbackSrc) {
-      target.src = fallbackSrc;
-    }
-  };
-
-  // Symbol sizes (1:1 ratio)
-  const symbolSizes = {
+  // Dimensionnement du symbole (ratio 1:1)
+  const symbolSizeClasses: Record<string, string> = {
     xs: 'w-6 h-6',
     sm: 'w-9 h-9',
     md: 'w-12 h-12',
@@ -93,64 +35,75 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
     xl: 'w-24 h-24'
   };
 
-  // Full master logo sizes
-  const fullLogoSizes = {
-    xs: 'w-24 h-24 max-w-[96px]',
-    sm: 'w-36 h-36 max-w-[144px]',
-    md: 'w-48 h-48 max-w-[192px]',
-    lg: 'w-60 h-60 max-w-[240px]',
-    xl: 'w-72 h-72 max-w-[280px]'
+  // Dimensionnement du logo complet vertical
+  const fullSizeClasses: Record<string, string> = {
+    xs: 'w-20 h-20 max-w-[80px]',
+    sm: 'w-28 h-28 max-w-[112px]',
+    md: 'w-40 h-40 max-w-[160px]',
+    lg: 'w-52 h-52 max-w-[208px]',
+    xl: 'w-64 h-64 max-w-[256px]'
   };
 
   const animClass = animated ? 'animate-pulse' : '';
 
-  // Enhanced contrast & sharpness filters for gold details and red beacon
+  // Master High-Resolution Transparent Assets
+  const symbolSrc = '/branding/afrisos-symbol-dark.png';
+  const fallbackSvg = '/branding/afrisos-symbol.svg';
+
+  const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
+    const target = e.currentTarget;
+    if (target.src !== fallbackSvg) {
+      target.src = fallbackSvg;
+    }
+  };
+
+  // Image rendering filter style ensuring high fidelity
   const imageFilterStyle: React.CSSProperties = {
     imageRendering: 'crisp-edges',
     WebkitFontSmoothing: 'antialiased',
-    filter: isLight 
-      ? 'contrast(1.05) brightness(1.02) saturate(1.04)' 
-      : 'contrast(1.06) brightness(1.05) saturate(1.06) drop-shadow(0 2px 8px rgba(212,175,55,0.18))',
+    filter: 'drop-shadow(0 2px 8px rgba(212,175,55,0.22))',
     backfaceVisibility: 'hidden',
     transform: 'translateZ(0)'
   };
 
-  // Standalone Symbol (e.g. Header bar, Small badges, Founder header)
+  // Rendu du symbole officiel d'origine
+  const renderOfficialSymbol = (customClasses: string) => (
+    <img
+      src={symbolSrc}
+      alt="Symbole Officiel AfriSOS"
+      className={`${customClasses} object-contain shrink-0 select-none ${animClass}`}
+      style={imageFilterStyle}
+      loading="eager"
+      decoding="async"
+      onError={handleImageError}
+    />
+  );
+
+  // Variante 1 : Symbole seul (Header, Marqueurs, Badges, Notifications)
   if (variant === 'symbol' || variant === 'icon') {
     return (
       <div className={`inline-flex items-center justify-center shrink-0 bg-transparent ${className}`}>
-        <img
-          src={symbolSrc}
-          alt="AfriSOS"
-          className={`${symbolSizes[size] || symbolSizes.md} object-contain shrink-0 ${animClass}`}
-          style={imageFilterStyle}
-          loading="eager"
-          decoding="async"
-          onError={(e) => handleImageError(e, isLight ? '/branding/afrisos-symbol-light.svg' : '/branding/afrisos-symbol.svg')}
-        />
+        {renderOfficialSymbol(symbolSizeClasses[size] || symbolSizeClasses.md)}
       </div>
     );
   }
 
-  // Compact Horizontal format (Symbol + Text side by side)
+  // Variante 2 : Format Compact Horizontal (Symbole + Titre AFRI / SOS)
   if (variant === 'compact') {
     return (
       <div className={`inline-flex items-center gap-2.5 shrink-0 bg-transparent ${className}`}>
-        <img
-          src={symbolSrc}
-          alt="AfriSOS"
-          className={`${symbolSizes[size] || symbolSizes.sm} object-contain shrink-0 ${animClass}`}
-          style={imageFilterStyle}
-          loading="eager"
-          decoding="async"
-          onError={(e) => handleImageError(e, isLight ? '/branding/afrisos-symbol-light.svg' : '/branding/afrisos-symbol.svg')}
-        />
-        <div className="flex flex-col">
-          <span className={`font-black tracking-wider font-serif leading-none ${size === 'xs' ? 'text-sm' : size === 'sm' ? 'text-base' : 'text-lg'} ${isLight ? 'text-[#171513]' : 'text-white'}`}>
-            <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
-          </span>
+        {renderOfficialSymbol(symbolSizeClasses[size] || symbolSizeClasses.sm)}
+        <div className="flex flex-col text-left">
+          <div className="flex items-center font-black tracking-wider leading-none">
+            <span className={`text-[#D4AF37] font-black ${size === 'xs' ? 'text-xs' : size === 'sm' ? 'text-sm' : 'text-base'}`}>
+              AFRI
+            </span>
+            <span className={`text-[#EF4444] font-black ${size === 'xs' ? 'text-xs' : size === 'sm' ? 'text-sm' : 'text-base'}`}>
+              SOS
+            </span>
+          </div>
           {showTagline && (
-            <span className="text-[7.5px] font-bold tracking-widest uppercase text-gray-400 light:text-[#6B6661] mt-0.5">
+            <span className="text-[7.5px] font-bold tracking-widest uppercase text-[#D4AF37]/90 dark:text-[#D4AF37]/80 mt-0.5">
               Veille • Alerte • Protège
             </span>
           )}
@@ -159,19 +112,29 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
     );
   }
 
-  // Full Master Brand Artwork (Centered for SplashScreen, Onboarding, Modals, Profile)
+  // Variante 3 : Master Brand Logo Complet (Centré vertical pour Onboarding, Modals, Profil)
   return (
     <div className={`inline-flex flex-col items-center justify-center text-center shrink-0 bg-transparent ${className}`}>
-      <img
-        src={symbolSrc}
-        alt="AfriSOS — Veille. Alerte. Protège."
-        className={`${fullLogoSizes[size] || fullLogoSizes.md} object-contain shrink-0 ${animClass}`}
-        style={imageFilterStyle}
-        loading="eager"
-        decoding="async"
-        onError={(e) => handleImageError(e, logoSrc)}
-      />
+      {renderOfficialSymbol(fullSizeClasses[size] || fullSizeClasses.md)}
+      
+      {/* Typographie officielle de marque AfriSOS */}
+      <div className="flex items-center justify-center font-black tracking-widest mt-2 leading-none">
+        <span className={`text-[#D4AF37] font-black font-serif ${size === 'xs' ? 'text-sm' : size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl'}`}>
+          AFRI
+        </span>
+        <span className={`text-[#EF4444] font-black font-serif ${size === 'xs' ? 'text-sm' : size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl'}`}>
+          SOS
+        </span>
+      </div>
+
+      {showTagline && (
+        <span className="text-[9px] font-mono font-bold tracking-[0.22em] uppercase text-[#D4AF37]/90 dark:text-[#D4AF37]/80 mt-1">
+          VEILLE • ALERTE • PROTÈGE
+        </span>
+      )}
     </div>
   );
 };
+
+
 

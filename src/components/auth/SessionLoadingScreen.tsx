@@ -64,7 +64,7 @@ export const SessionLoadingScreen: React.FC = () => {
           STYLES DÉDIÉS : SCÈNE VECTORIELLE, AMBULANCE, GYROPHARE, MOTIFS & REDUCED-MOTION
           ========================================================================= */}
       <style>{`
-        /* Déplacement continu et traversée de l'ambulance (gauche -> centre -> droite) */
+        /* Déplacement continu et traversée de l'ambulance (gauche -> centre -> droite) sur 3s */
         @keyframes ambulanceDriveAcross {
           0% {
             transform: translateX(-140%);
@@ -144,16 +144,13 @@ export const SessionLoadingScreen: React.FC = () => {
           100% { transform: translateX(-60px); }
         }
 
-        /* Barre de chargement indéterminée (pulse continu) */
-        @keyframes indeterminateBarShimmer {
+        /* Barre de chargement uniforme, régulière et tranquille sur 3 secondes */
+        @keyframes uniformProgressBarFill {
           0% {
-            transform: translateX(-100%);
-          }
-          50% {
-            transform: translateX(30%);
+            width: 0%;
           }
           100% {
-            transform: translateX(120%);
+            width: 100%;
           }
         }
 
@@ -172,7 +169,7 @@ export const SessionLoadingScreen: React.FC = () => {
 
         /* Classes d'animation */
         .afrisos-ambulance-traverse {
-          animation: ambulanceDriveAcross 5.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          animation: ambulanceDriveAcross 3s cubic-bezier(0.35, 0.1, 0.25, 1) infinite;
         }
 
         .afrisos-ambulance-chassis {
@@ -213,8 +210,8 @@ export const SessionLoadingScreen: React.FC = () => {
           animation: citySilhouetteScroll 8s linear infinite alternate;
         }
 
-        .afrisos-indeterminate-bar {
-          animation: indeterminateBarShimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        .afrisos-uniform-progress-bar {
+          animation: uniformProgressBarFill 3s linear forwards;
         }
 
         .afrisos-pulse-ring {
@@ -240,12 +237,15 @@ export const SessionLoadingScreen: React.FC = () => {
           .afrisos-guardrail-flow,
           .afrisos-radar-sweep,
           .afrisos-skyline-parallax,
-          .afrisos-indeterminate-bar,
           .afrisos-pulse-ring,
           .afrisos-speedline-1,
           .afrisos-speedline-2,
           .afrisos-speedline-3 {
             animation: none !important;
+          }
+          .afrisos-uniform-progress-bar {
+            animation: none !important;
+            width: 100% !important;
           }
           .afrisos-ambulance-traverse {
             transform: translateX(0%) !important;
@@ -434,26 +434,329 @@ export const SessionLoadingScreen: React.FC = () => {
           {/* ARÈNE VISUELLE : AMBULANCE VECTORIELLE RÉALISTE EN TRAVERSÉE */}
           <div className="relative w-full h-[155px] sm:h-[170px] overflow-hidden flex flex-col justify-end">
             
-            {/* 1. Silhouette urbaine discrète d'arrière-plan avec défilement subtil */}
-            <div className="afrisos-skyline-parallax absolute top-2 left-0 right-0 h-16 pointer-events-none opacity-20 dark:opacity-25 flex items-end" aria-hidden="true">
-              <svg className="w-[560px] h-full" viewBox="0 0 560 60" fill="currentColor">
-                <rect x="10" y="24" width="18" height="36" />
-                <rect x="34" y="14" width="24" height="46" />
-                <rect x="64" y="28" width="18" height="32" />
-                <rect x="88" y="10" width="32" height="50" />
-                <rect x="126" y="22" width="22" height="38" />
-                <rect x="154" y="8" width="34" height="52" />
-                <rect x="194" y="26" width="20" height="34" />
-                <rect x="220" y="12" width="30" height="48" />
-                <rect x="256" y="28" width="18" height="32" />
-                <rect x="280" y="16" width="32" height="44" />
-                <rect x="318" y="24" width="22" height="36" />
-                <rect x="346" y="10" width="36" height="50" />
-                <rect x="388" y="20" width="24" height="40" />
-                <rect x="418" y="14" width="30" height="46" />
-                <rect x="454" y="26" width="22" height="34" />
-                <rect x="482" y="8" width="34" height="52" />
-                <rect x="522" y="22" width="26" height="38" />
+            {/* 1. Façades architecturales réalistes et silhouette urbaine détaillée */}
+            <div className="afrisos-skyline-parallax absolute top-0 left-0 right-0 h-20 pointer-events-none opacity-85 dark:opacity-75 flex items-end overflow-hidden" aria-hidden="true">
+              <svg className="w-[840px] h-full shrink-0" viewBox="0 0 840 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  {/* Dégradés pour façades réalistes */}
+                  <linearGradient id="bldgGrad1" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor={isDark ? "#2C2B30" : "#D4CDC5"} />
+                    <stop offset="100%" stopColor={isDark ? "#1E1D22" : "#B8AFA5"} />
+                  </linearGradient>
+                  <linearGradient id="bldgGrad2" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor={isDark ? "#3A3428" : "#E2D2BC"} />
+                    <stop offset="100%" stopColor={isDark ? "#242018" : "#C4B298"} />
+                  </linearGradient>
+                  <linearGradient id="bldgGrad3" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor={isDark ? "#252B33" : "#C7D3DF"} />
+                    <stop offset="100%" stopColor={isDark ? "#171B20" : "#A6B4C4"} />
+                  </linearGradient>
+                  <linearGradient id="bldgGrad4" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor={isDark ? "#382924" : "#DEC0B5"} />
+                    <stop offset="100%" stopColor={isDark ? "#231916" : "#BF9C90"} />
+                  </linearGradient>
+                  <linearGradient id="roofTileGrad" x1="0" y1="0" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#C25E3E" />
+                    <stop offset="50%" stopColor="#A34628" />
+                    <stop offset="100%" stopColor="#7E311A" />
+                  </linearGradient>
+                  <linearGradient id="windowLitGrad" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor="#FEF08A" />
+                    <stop offset="100%" stopColor="#F59E0B" />
+                  </linearGradient>
+                  <linearGradient id="windowBlueGrad" x1="0" y1="0" x2="0" y2="100%">
+                    <stop offset="0%" stopColor="#93C5FD" />
+                    <stop offset="100%" stopColor="#3B82F6" />
+                  </linearGradient>
+                  <linearGradient id="awningStripes" x1="0" y1="0" x2="20" y2="0" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#DC2626" />
+                    <stop offset="50%" stopColor="#DC2626" />
+                    <stop offset="50.1%" stopColor="#F5D061" />
+                    <stop offset="100%" stopColor="#F5D061" />
+                  </linearGradient>
+                </defs>
+
+                {/* ========================================================
+                    BÂTIMENT 1 : Immeuble contemporain 3 niveaux (x=10, w=68)
+                    ======================================================== */}
+                <g>
+                  {/* Corps principal */}
+                  <rect x="10" y="16" width="68" height="64" fill="url(#bldgGrad1)" stroke={isDark ? "#4B4852" : "#9C9286"} strokeWidth="0.8" />
+                  {/* Acrotère & Toit terrasse avec garde-corps */}
+                  <rect x="8" y="14" width="72" height="3" fill={isDark ? "#3E3C45" : "#A89E90"} />
+                  <line x1="12" y1="12" x2="76" y2="12" stroke={isDark ? "#63606E" : "#7A7062"} strokeWidth="0.8" />
+                  <line x1="20" y1="14" x2="20" y2="12" stroke={isDark ? "#63606E" : "#7A7062"} strokeWidth="0.6" />
+                  <line x1="44" y1="14" x2="44" y2="12" stroke={isDark ? "#63606E" : "#7A7062"} strokeWidth="0.6" />
+                  <line x1="68" y1="14" x2="68" y2="12" stroke={isDark ? "#63606E" : "#7A7062"} strokeWidth="0.6" />
+                  {/* Antenne technique */}
+                  <line x1="28" y1="14" x2="28" y2="4" stroke="#D4AF37" strokeWidth="0.8" />
+                  <circle cx="28" cy="4" r="1" fill="#EF4444" />
+
+                  {/* Étage 2 : Fenêtres avec volets & éclairage chaud */}
+                  <rect x="16" y="22" width="14" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <line x1="23" y1="22" x2="23" y2="33" stroke="#451A03" strokeWidth="0.5" />
+                  <line x1="16" y1="27.5" x2="30" y2="27.5" stroke="#451A03" strokeWidth="0.5" />
+
+                  <rect x="37" y="22" width="14" height="11" rx="0.5" fill={isDark ? "#1A1A22" : "#5A6578"} stroke="#334155" strokeWidth="0.5" />
+                  <line x1="44" y1="22" x2="44" y2="33" stroke="#334155" strokeWidth="0.5" />
+
+                  <rect x="58" y="22" width="14" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <line x1="65" y1="22" x2="65" y2="33" stroke="#451A03" strokeWidth="0.5" />
+
+                  {/* Étage 1 : Balcon filant & fenêtres */}
+                  <rect x="14" y="38" width="60" height="2" fill={isDark ? "#4B4852" : "#9C9286"} />
+                  <line x1="14" y1="36" x2="74" y2="36" stroke="#D4AF37" strokeWidth="0.8" />
+                  <line x1="24" y1="38" x2="24" y2="36" stroke="#D4AF37" strokeWidth="0.5" />
+                  <line x1="44" y1="38" x2="44" y2="36" stroke="#D4AF37" strokeWidth="0.5" />
+                  <line x1="64" y1="38" x2="64" y2="36" stroke="#D4AF37" strokeWidth="0.5" />
+
+                  <rect x="18" y="42" width="12" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="38" y="42" width="12" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="58" y="42" width="12" height="11" rx="0.5" fill={isDark ? "#1A1A22" : "#5A6578"} stroke="#334155" strokeWidth="0.5" />
+
+                  {/* Rez-de-chaussée : Entrée & Boutique */}
+                  <rect x="18" y="58" width="18" height="18" fill="#1E293B" stroke="#D4AF37" strokeWidth="0.6" />
+                  <line x1="27" y1="58" x2="27" y2="76" stroke="#D4AF37" strokeWidth="0.5" />
+                  <rect x="42" y="60" width="30" height="16" fill={isDark ? "#111827" : "#475569"} stroke="#64748B" strokeWidth="0.6" />
+                  <rect x="44" y="62" width="26" height="12" fill="url(#windowLitGrad)" opacity="0.85" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 2 : Maison de ville avec toit en tuiles (x=88, w=62)
+                    ======================================================== */}
+                <g>
+                  {/* Toit en pente en tuiles terracotta */}
+                  <polygon points="86,24 119,8 152,24" fill="url(#roofTileGrad)" stroke="#5B2312" strokeWidth="0.8" />
+                  {/* Lignes de tuiles */}
+                  <line x1="94" y1="20" x2="144" y2="20" stroke="#E07A5F" strokeWidth="0.5" opacity="0.6" />
+                  <line x1="104" y1="14" x2="134" y2="14" stroke="#E07A5F" strokeWidth="0.5" opacity="0.6" />
+                  {/* Façade ocre/terracotta */}
+                  <rect x="90" y="24" width="60" height="56" fill="url(#bldgGrad2)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="0.8" />
+
+                  {/* Fenêtres à arc cintré au 1er étage */}
+                  <path d="M 98 40 L 98 34 A 6 6 0 0 1 110 34 L 110 40 Z" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.6" />
+                  <path d="M 130 40 L 130 34 A 6 6 0 0 1 142 34 L 142 40 Z" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.6" />
+                  {/* Volets ouverts décoratifs */}
+                  <rect x="94" y="32" width="3.5" height="9" fill="#78350F" rx="0.5" />
+                  <rect x="110.5" y="32" width="3.5" height="9" fill="#78350F" rx="0.5" />
+                  <rect x="126" y="32" width="3.5" height="9" fill="#78350F" rx="0.5" />
+                  <rect x="142.5" y="32" width="3.5" height="9" fill="#78350F" rx="0.5" />
+
+                  {/* Auvent rayé rouge/or au rez-de-chaussée */}
+                  <polygon points="94,54 146,54 150,60 90,60" fill="url(#awningStripes)" stroke="#78350F" strokeWidth="0.6" />
+                  {/* Devanture / Porte */}
+                  <rect x="100" y="60" width="16" height="16" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="122" y="60" width="18" height="16" fill="#291A10" stroke="#D4AF37" strokeWidth="0.6" />
+                  <circle cx="134" cy="68" r="1" fill="#D4AF37" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 3 : Clinique / Pôle d'Urgence Médical (x=160, w=84)
+                    ======================================================== */}
+                <g>
+                  {/* Bâtiment bleu-acier moderne */}
+                  <rect x="160" y="8" width="84" height="72" fill="url(#bldgGrad3)" stroke={isDark ? "#384554" : "#8A9BAE"} strokeWidth="0.8" />
+                  {/* Enseigne avec Croix Médicale d'urgence */}
+                  <rect x="186" y="11" width="32" height="9" rx="2" fill="#0F172A" stroke="#DC2626" strokeWidth="0.8" />
+                  <rect x="199" y="13" width="6" height="5" rx="0.5" fill="#EF4444" />
+                  <rect x="200.5" y="12" width="3" height="7" rx="0.5" fill="#EF4444" />
+                  <circle cx="202" cy="15.5" r="1.2" fill="#FFFFFF" />
+
+                  {/* Grandes baies vitrées bleutées / reflets de verre */}
+                  {/* Étage 3 */}
+                  <rect x="168" y="24" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+                  <rect x="192" y="24" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+                  <rect x="216" y="24" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+
+                  {/* Étage 2 */}
+                  <rect x="168" y="38" width="20" height="10" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="192" y="38" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+                  <rect x="216" y="38" width="20" height="10" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  {/* Étage 1 */}
+                  <rect x="168" y="52" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+                  <rect x="192" y="52" width="20" height="10" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="216" y="52" width="20" height="10" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" opacity="0.9" />
+
+                  {/* Rez-de-chaussée : Sas d'ambulance automatique */}
+                  <rect x="180" y="66" width="44" height="14" fill="#020617" stroke="#DC2626" strokeWidth="0.8" />
+                  <line x1="202" y1="66" x2="202" y2="80" stroke="#DC2626" strokeWidth="0.6" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 4 : Maison urbaine chaleureuse brique & terre (x=254, w=58)
+                    ======================================================== */}
+                <g>
+                  {/* Toit plat avec pergola & végétaux */}
+                  <rect x="254" y="20" width="58" height="60" fill="url(#bldgGrad4)" stroke={isDark ? "#4A332B" : "#B08A7C"} strokeWidth="0.8" />
+                  <rect x="252" y="18" width="62" height="3" fill={isDark ? "#5C4137" : "#C7A193"} />
+                  {/* Petits arbustes de toit */}
+                  <ellipse cx="262" cy="16" rx="4" ry="3" fill="#15803D" />
+                  <ellipse cx="272" cy="15" rx="5" ry="3.5" fill="#16A34A" />
+                  <ellipse cx="300" cy="16" rx="4" ry="3" fill="#15803D" />
+
+                  {/* Fenêtres avec encadrements détaillés */}
+                  <rect x="262" y="28" width="16" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.6" />
+                  <rect x="286" y="28" width="16" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.6" />
+
+                  <rect x="262" y="45" width="16" height="12" rx="0.5" fill={isDark ? "#171B20" : "#5A6578"} stroke="#334155" strokeWidth="0.5" />
+                  <rect x="286" y="45" width="16" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.6" />
+
+                  {/* Porte d'entrée bois & fenêtre rdc */}
+                  <rect x="262" y="62" width="14" height="16" fill="#451A03" stroke="#D4AF37" strokeWidth="0.6" />
+                  <circle cx="272" cy="70" r="1" fill="#D4AF37" />
+                  <rect x="284" y="64" width="20" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 5 : Tour d'affaires & Télécoms (x=320, w=76)
+                    ======================================================== */}
+                <g>
+                  {/* Tour haute 4 étages */}
+                  <rect x="320" y="4" width="76" height="76" fill="url(#bldgGrad1)" stroke={isDark ? "#4B4852" : "#9C9286"} strokeWidth="0.8" />
+                  {/* Pylône télécoms */}
+                  <line x1="358" y1="4" x2="358" y2="-6" stroke="#D4AF37" strokeWidth="1" />
+                  <polygon points="358,-6 354,-2 362,-2" fill="#EF4444" />
+
+                  {/* Matrice de fenêtres architecturales */}
+                  {[12, 26, 40, 54].map((yPos, rowIdx) => (
+                    <g key={rowIdx}>
+                      <rect x="328" y={yPos} width="16" height="9" rx="0.5" fill={rowIdx % 2 === 0 ? "url(#windowLitGrad)" : "url(#windowBlueGrad)"} stroke="#1E293B" strokeWidth="0.5" />
+                      <rect x="350" y={yPos} width="16" height="9" rx="0.5" fill={(rowIdx + 1) % 2 === 0 ? "url(#windowLitGrad)" : "url(#windowBlueGrad)"} stroke="#1E293B" strokeWidth="0.5" />
+                      <rect x="372" y={yPos} width="16" height="9" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                    </g>
+                  ))}
+
+                  {/* Hall d'accueil au RDC */}
+                  <rect x="330" y="66" width="56" height="14" fill="#0F172A" stroke="#D4AF37" strokeWidth="0.8" />
+                  <rect x="334" y="68" width="48" height="10" fill="url(#windowLitGrad)" opacity="0.9" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 6 : Résidence avec toit en tuiles & balcons (x=404, w=70)
+                    ======================================================== */}
+                <g>
+                  <polygon points="400,22 439,6 478,22" fill="url(#roofTileGrad)" stroke="#5B2312" strokeWidth="0.8" />
+                  <rect x="404" y="22" width="70" height="58" fill="url(#bldgGrad2)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="0.8" />
+
+                  {/* Fenêtres d'étage */}
+                  <rect x="414" y="30" width="14" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="434" y="30" width="14" height="11" rx="0.5" fill={isDark ? "#171B20" : "#5A6578"} stroke="#334155" strokeWidth="0.5" />
+                  <rect x="454" y="30" width="14" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  {/* Balcon étage 1 */}
+                  <rect x="410" y="45" width="58" height="2" fill="#D4AF37" />
+                  <rect x="416" y="48" width="12" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="436" y="48" width="12" height="11" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="456" y="48" width="12" height="11" rx="0.5" fill={isDark ? "#171B20" : "#5A6578"} stroke="#334155" strokeWidth="0.5" />
+
+                  {/* RDC Boutique & porte */}
+                  <polygon points="412,62 466,62 470,68 408,68" fill="url(#awningStripes)" stroke="#78350F" strokeWidth="0.5" />
+                  <rect x="418" y="68" width="16" height="12" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="442" y="68" width="18" height="12" fill="#291A10" stroke="#D4AF37" strokeWidth="0.6" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 7 : Bâtiment Moderne d'angle (x=482, w=82)
+                    ======================================================== */}
+                <g>
+                  <rect x="482" y="12" width="82" height="68" fill="url(#bldgGrad3)" stroke={isDark ? "#384554" : "#8A9BAE"} strokeWidth="0.8" />
+                  <rect x="480" y="10" width="86" height="3" fill="#D4AF37" />
+
+                  {/* Fenêtres verticales */}
+                  <rect x="492" y="20" width="18" height="14" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+                  <rect x="518" y="20" width="18" height="14" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="542" y="20" width="18" height="14" rx="0.5" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+
+                  <rect x="492" y="38" width="18" height="14" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="518" y="38" width="18" height="14" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="542" y="38" width="18" height="14" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  <rect x="500" y="58" width="48" height="18" fill="#0A0F1D" stroke="#D4AF37" strokeWidth="0.8" />
+                  <rect x="506" y="60" width="36" height="12" fill="url(#windowLitGrad)" opacity="0.9" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 8 : Immeuble résidentiel d'arrière-plan (x=572, w=90)
+                    ======================================================== */}
+                <g>
+                  <rect x="572" y="18" width="90" height="62" fill="url(#bldgGrad1)" stroke={isDark ? "#4B4852" : "#9C9286"} strokeWidth="0.8" />
+                  <rect x="580" y="26" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="602" y="26" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="624" y="26" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="646" y="26" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  <rect x="580" y="42" width="14" height="10" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+                  <rect x="602" y="42" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="624" y="42" width="14" height="10" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+                  <rect x="646" y="42" width="14" height="10" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  <rect x="590" y="60" width="54" height="18" fill="#1E293B" stroke="#64748B" strokeWidth="0.6" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 9 : Maison traditionnelle ocre (x=670, w=66)
+                    ======================================================== */}
+                <g>
+                  <polygon points="666,24 703,8 740,24" fill="url(#roofTileGrad)" stroke="#5B2312" strokeWidth="0.8" />
+                  <rect x="670" y="24" width="66" height="56" fill="url(#bldgGrad2)" stroke={isDark ? "#4D3D28" : "#B59E7C"} strokeWidth="0.8" />
+                  <rect x="680" y="34" width="16" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="708" y="34" width="16" height="12" rx="0.5" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="692" y="56" width="22" height="20" fill="#291A10" stroke="#D4AF37" strokeWidth="0.6" />
+                </g>
+
+                {/* ========================================================
+                    BÂTIMENT 10 : Centre Civique et Sécurisé (x=744, w=84)
+                    ======================================================== */}
+                <g>
+                  <rect x="744" y="10" width="84" height="70" fill="url(#bldgGrad3)" stroke={isDark ? "#384554" : "#8A9BAE"} strokeWidth="0.8" />
+                  <rect x="742" y="8" width="88" height="3" fill="#D4AF37" />
+                  <rect x="754" y="18" width="18" height="12" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="780" y="18" width="18" height="12" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+                  <rect x="804" y="18" width="18" height="12" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+
+                  <rect x="754" y="36" width="18" height="12" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="780" y="36" width="18" height="12" fill="url(#windowLitGrad)" stroke="#451A03" strokeWidth="0.5" />
+                  <rect x="804" y="36" width="18" height="12" fill="url(#windowBlueGrad)" stroke="#1E293B" strokeWidth="0.5" />
+
+                  <rect x="764" y="56" width="50" height="20" fill="#0F172A" stroke="#D4AF37" strokeWidth="0.8" />
+                </g>
+
+                {/* ========================================================
+                    LAMPADAIRES URBAINS & FAISCEAUX DE LUMIÈRE
+                    ======================================================== */}
+                {/* Lampadaire 1 (x=80) */}
+                <g>
+                  <line x1="82" y1="78" x2="82" y2="40" stroke="#71717A" strokeWidth="1" />
+                  <path d="M 82 40 Q 82 35, 87 35 L 89 35" stroke="#71717A" strokeWidth="1" fill="none" />
+                  <ellipse cx="89" cy="36" rx="2" ry="1" fill="#FEF08A" />
+                  <polygon points="86,37 92,37 98,78 80,78" fill="rgba(254, 240, 138, 0.12)" />
+                </g>
+
+                {/* Lampadaire 2 (x=248) */}
+                <g>
+                  <line x1="250" y1="78" x2="250" y2="40" stroke="#71717A" strokeWidth="1" />
+                  <path d="M 250 40 Q 250 35, 255 35 L 257 35" stroke="#71717A" strokeWidth="1" fill="none" />
+                  <ellipse cx="257" cy="36" rx="2" ry="1" fill="#FEF08A" />
+                  <polygon points="254,37 260,37 266,78 248,78" fill="rgba(254, 240, 138, 0.12)" />
+                </g>
+
+                {/* Lampadaire 3 (x=398) */}
+                <g>
+                  <line x1="400" y1="78" x2="400" y2="40" stroke="#71717A" strokeWidth="1" />
+                  <path d="M 400 40 Q 400 35, 405 35 L 407 35" stroke="#71717A" strokeWidth="1" fill="none" />
+                  <ellipse cx="407" cy="36" rx="2" ry="1" fill="#FEF08A" />
+                  <polygon points="404,37 410,37 416,78 398,78" fill="rgba(254, 240, 138, 0.12)" />
+                </g>
+
+                {/* Lampadaire 4 (x=664) */}
+                <g>
+                  <line x1="666" y1="78" x2="666" y2="40" stroke="#71717A" strokeWidth="1" />
+                  <path d="M 666 40 Q 666 35, 671 35 L 673 35" stroke="#71717A" strokeWidth="1" fill="none" />
+                  <ellipse cx="673" cy="36" rx="2" ry="1" fill="#FEF08A" />
+                  <polygon points="670,37 676,37 682,78 664,78" fill="rgba(254, 240, 138, 0.12)" />
+                </g>
+
               </svg>
             </div>
 
@@ -735,10 +1038,10 @@ export const SessionLoadingScreen: React.FC = () => {
             </span>
           </div>
 
-          {/* Jauge de progression INDÉTERMINÉE (AUCUN FAUX POURCENTAGE 0%, 25%, 50%, 100%) */}
+          {/* Jauge de progression UNIFORME SUR 3 SECONDES (REMPLISSAGE RÉGULIER ET TRANQUILLE SANS PRÉCIPITATION) */}
           <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-800/80 overflow-hidden relative p-[1px]">
             <div 
-              className="afrisos-indeterminate-bar h-full w-1/2 rounded-full"
+              className="afrisos-uniform-progress-bar h-full rounded-full"
               style={{
                 background: 'linear-gradient(90deg, #A98720 0%, #D4AF37 50%, #F5D061 100%)',
                 boxShadow: isDark 

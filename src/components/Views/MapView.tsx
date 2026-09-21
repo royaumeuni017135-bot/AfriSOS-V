@@ -766,7 +766,7 @@ export const MapView: React.FC<MapViewProps> = ({
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           {/* Category Filter Pill Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 backdrop-blur-md rounded-2xl border border-gray-800 shadow-lg flex-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/90 backdrop-blur-md rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg flex-1">
             {CATEGORY_FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -774,7 +774,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
                   activeFilter === f.id
                     ? 'bg-[#D4AF37] text-black shadow'
-                    : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
+                    : 'bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:bg-gray-700 light:hover:bg-[#DCD7CD]'
                 }`}
               >
                 <span>{f.icon}</span>
@@ -784,11 +784,11 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {/* Map vs List Mode Switcher */}
-          <div className="flex items-center gap-1 bg-[#0A0A0A]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 shadow-lg shrink-0">
+          <div className="flex items-center gap-1 bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg shrink-0">
             <button
               onClick={() => setDisplayMode('map')}
               className={`p-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all ${
-                displayMode === 'map' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 hover:text-white'
+                displayMode === 'map' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 light:text-[#57524D] hover:text-white light:hover:text-black'
               }`}
               title="Vue Carte"
             >
@@ -798,7 +798,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <button
               onClick={() => setDisplayMode('list')}
               className={`p-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all ${
-                displayMode === 'list' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 hover:text-white'
+                displayMode === 'list' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 light:text-[#57524D] hover:text-white light:hover:text-black'
               }`}
               title="Vue Liste Proximité"
             >
@@ -829,7 +829,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'incidents'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les incidents bruts"
             >
@@ -840,7 +840,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'situations'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les clusters d'intelligence"
             >
@@ -851,7 +851,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'alerts'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les alertes de sécurité"
             >
@@ -862,7 +862,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'publications'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
-                  : 'bg-[#0A0A0A]/90 text-white border-gray-800 hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les publications citoyennes"
             >
@@ -871,27 +871,27 @@ export const MapView: React.FC<MapViewProps> = ({
 
             <button
               onClick={handleRecenter}
-              className="p-3 rounded-2xl bg-[#0A0A0A]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+              className="p-3 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
               title="Recentrer ma position"
             >
-              <Navigation className="w-5 h-5" />
+              <Navigation className="w-5 h-5 text-[#D4AF37]" />
             </button>
 
             <button
               onClick={() => setShowLegend(!showLegend)}
-              className="p-3 rounded-2xl bg-[#0A0A0A]/90 text-white border border-gray-800 shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+              className="p-3 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
               title="Légende de la carte"
             >
-              <Layers className="w-5 h-5" />
+              <Layers className="w-5 h-5 text-[#D4AF37]" />
             </button>
           </div>
 
           {/* Map Legend Popup Drawer */}
           {showLegend && (
-            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 border border-gray-800 text-white text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
-              <div className="flex items-center justify-between border-b border-gray-800 pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37]">
+            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
                 <span>Légende des Risques</span>
-                <button onClick={() => setShowLegend(false)}><X className="w-3.5 h-3.5" /></button>
+                <button onClick={() => setShowLegend(false)}><X className="w-3.5 h-3.5 text-gray-400 light:text-[#7A746E]" /></button>
               </div>
               <div className="space-y-1.5 text-[11px]">
                 <div className="flex items-center gap-2">
@@ -915,37 +915,37 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
 
           {/* Conteneur Territorial Restitué sur la Carte */}
-          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 border border-gray-800/90 text-white text-[11px] shadow-2xl backdrop-blur-md space-y-1">
-            <div className="flex items-center justify-between border-b border-gray-800/80 pb-1 font-bold text-[10.5px] text-[#D4AF37] font-mono">
+          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 light:bg-[#FAF8F5]/95 border border-gray-800/90 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-1">
+            <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-1 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
               <div className="flex items-center gap-1 min-w-0">
-                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
                 <span className="truncate">📍 Position & Hiérarchie</span>
               </div>
-              <span className="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
+              <span className="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 shrink-0">
                 11I CERTIFIÉ
               </span>
             </div>
 
-            <div className="space-y-0.5 font-mono text-[10px] text-gray-300">
+            <div className="space-y-0.5 font-mono text-[10px] text-gray-300 light:text-[#57524D]">
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 shrink-0">Commune :</span>
-                <span className="font-bold text-white truncate">{displayedCommune}</span>
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Commune :</span>
+                <span className="font-bold text-white light:text-[#171513] truncate">{displayedCommune}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 shrink-0">Métropole :</span>
-                <span className="font-bold text-white truncate">{displayedMetro}</span>
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
+                <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 shrink-0">Département :</span>
-                <span className="font-bold text-amber-300 truncate">{displayedDept}</span>
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Département :</span>
+                <span className="font-bold text-amber-300 light:text-amber-800 truncate">{displayedDept}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 shrink-0">Région :</span>
-                <span className="font-bold text-emerald-300 truncate">{displayedRegion}</span>
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Région :</span>
+                <span className="font-bold text-emerald-300 light:text-emerald-800 truncate">{displayedRegion}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 shrink-0">Pays :</span>
-                <span className="font-bold text-white truncate">République de Côte d'Ivoire 🇨🇮</span>
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Pays :</span>
+                <span className="font-bold text-white light:text-[#171513] truncate">République de Côte d'Ivoire 🇨🇮</span>
               </div>
             </div>
           </div>
@@ -955,26 +955,26 @@ export const MapView: React.FC<MapViewProps> = ({
         </>
       ) : (
         /* VIEW MODE: LIST OF INCIDENTS PROXIMITY */
-        <div className="w-full h-full bg-[#08080A] pt-16 px-4 overflow-y-auto space-y-3 pb-24">
-          <div className="flex items-center justify-between pb-2 border-b border-gray-800">
-            <h2 className="text-xs font-black uppercase text-[#D4AF37] font-mono tracking-wider">
+        <div className="w-full h-full bg-[#08080A] light:bg-[#FAF8F5] pt-16 px-4 overflow-y-auto space-y-3 pb-24">
+          <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
+            <h2 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] font-mono tracking-wider">
               📋 Incidents à Proximité ({filteredIncidentsForList.length})
             </h2>
-            <span className="text-[10px] text-gray-400 font-mono">Zone : {selectedCity.name}</span>
+            <span className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">Zone : {selectedCity.name}</span>
           </div>
 
           {filteredIncidentsForList.length === 0 ? (
-            <div className="text-center py-16 space-y-3 text-gray-400">
+            <div className="text-center py-16 space-y-3 text-gray-400 light:text-[#7A746E]">
               <span className="text-3xl">📭</span>
-              <p className="text-xs font-semibold text-gray-300">
+              <p className="text-xs font-semibold text-gray-300 light:text-[#171513]">
                 Aucun incident signalé pour {selectedCity.name} actuellement.
               </p>
-              <p className="text-[11px] text-gray-500 max-w-xs mx-auto">
+              <p className="text-[11px] text-gray-500 light:text-[#7A746E] max-w-xs mx-auto">
                 Le secteur est calme. Vous pouvez signaler tout nouvel événement ou passer sur la vue carte.
               </p>
               <button
                 onClick={() => setDisplayMode('map')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171717] border border-gray-700 text-xs text-[#D4AF37] hover:border-[#D4AF37]/50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171717] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#D4AF37] light:text-[#A98720] hover:border-[#D4AF37]/50 shadow-xs"
               >
                 <MapIcon className="w-3.5 h-3.5" />
                 <span>Voir la carte de {selectedCity.name}</span>
@@ -988,7 +988,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   <div
                     key={inc.id}
                     onClick={() => setSelectedIncident(inc)}
-                    className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800 hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2"
+                    className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2 shadow-xs"
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-2">
@@ -996,9 +996,9 @@ export const MapView: React.FC<MapViewProps> = ({
                           {inc.type === 'accident' ? '🚗' : inc.type === 'inondation' ? '🌧️' : inc.type === 'incendie' ? '🔥' : inc.type === 'route_bloquee' ? '🚧' : '⚡'}
                         </span>
                         <div>
-                          <h3 className="text-xs font-bold text-white">{inc.title}</h3>
-                          <span className="text-[10px] text-gray-400 flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-[#D4AF37]" /> {inc.location.addressName || selectedCity.name}
+                          <h3 className="text-xs font-bold text-white light:text-[#171513]">{inc.title}</h3>
+                          <span className="text-[10px] text-gray-400 light:text-[#7A746E] flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" /> {inc.location.addressName || selectedCity.name}
                           </span>
                         </div>
                       </div>
@@ -1007,9 +1007,9 @@ export const MapView: React.FC<MapViewProps> = ({
                       </span>
                     </div>
 
-                    <p className="text-xs text-gray-300 line-clamp-2">{inc.description}</p>
+                    <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2">{inc.description}</p>
 
-                    <div className="flex items-center justify-between text-[10px] text-gray-400 pt-1 border-t border-gray-800/80">
+                    <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
                       <span className="font-mono text-emerald-400 font-bold">
                         👥 {inc.confirmationsCount} confirmation{inc.confirmationsCount > 1 ? 's' : ''} • {trust.score}% Confiance
                       </span>
@@ -1025,26 +1025,26 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Selected Incident Sheet Popup */}
       {selectedIncident && (
-        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 backdrop-blur-md border border-[#D4AF37]/50 text-white shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-in slide-in-from-bottom duration-200">
           
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase font-mono">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 uppercase font-mono">
                 {selectedIncident.type}
               </span>
-              <h3 className="text-sm font-bold text-white mt-1 leading-snug">
+              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1 leading-snug">
                 {selectedIncident.title}
               </h3>
             </div>
             <button
               onClick={() => setSelectedIncident(null)}
-              className="p-1.5 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+              className="p-1.5 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <p className="text-xs text-gray-300 line-clamp-2 mb-2">
+          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2 mb-2">
             {selectedIncident.description}
           </p>
 
@@ -1052,13 +1052,13 @@ export const MapView: React.FC<MapViewProps> = ({
           {(() => {
             const trust = calculateIncidentTrust(selectedIncident);
             return (
-              <div className="mb-2.5 p-2.5 rounded-2xl bg-black/60 border border-gray-800 flex items-center justify-between text-xs">
+              <div className="mb-2.5 p-2.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-xs shadow-xs">
                 <div className="flex items-center gap-2">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${trust.color}`}>
                     {trust.statusLabel}
                   </span>
-                  <span className="text-[11px] text-gray-400 font-mono">
-                    Confiance : <strong className="text-white">{trust.score}%</strong>
+                  <span className="text-[11px] text-gray-400 light:text-[#7A746E] font-mono">
+                    Confiance : <strong className="text-white light:text-[#171513]">{trust.score}%</strong>
                   </span>
                 </div>
                 <span className="text-[10px] text-emerald-400 font-bold">
@@ -1072,23 +1072,23 @@ export const MapView: React.FC<MapViewProps> = ({
           {(() => {
             const impact = analyzeIncidentImpact(selectedIncident);
             return (
-              <div className="my-2.5 p-2.5 rounded-2xl bg-black/60 border border-[#D4AF37]/30 text-xs space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#D4AF37]">
+              <div className="my-2.5 p-2.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] text-xs space-y-1 shadow-xs">
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
                   <span>🧠 ANALYSE INTELLIGENCE AFRISOS</span>
-                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">
+                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 light:bg-red-50 text-red-300 light:text-red-700">
                     Retard : +{impact.estimatedDelayMinutes.formatted}
                   </span>
                 </div>
-                <p className="text-[11px] text-gray-300 font-medium">
+                <p className="text-[11px] text-gray-300 light:text-[#57524D] font-medium">
                   {impact.recommendation}
                 </p>
               </div>
             );
           })()}
 
-          <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-800">
-            <span className="text-[11px] text-gray-400 flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-[#D4AF37]" />
+          <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
+            <span className="text-[11px] text-gray-400 light:text-[#7A746E] flex items-center gap-1">
+              <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
               {selectedIncident.location.addressName}
             </span>
 
@@ -1098,7 +1098,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
                   selectedIncident.userVoted === 'confirm'
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-gray-800 text-gray-300 hover:text-emerald-400'
+                    : 'bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-emerald-400'
                 }`}
               >
                 <ThumbsUp className="w-3 h-3" />
@@ -1107,7 +1107,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               <button
                 onClick={() => onShareIncident(selectedIncident)}
-                className="p-1.5 rounded-xl bg-gray-800 text-gray-300 hover:text-[#D4AF37]"
+                className="p-1.5 rounded-xl bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-[#D4AF37]"
               >
                 <Share2 className="w-3.5 h-3.5" />
               </button>
@@ -1123,12 +1123,12 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 backdrop-blur-md border border-[#D4AF37]/60 text-white shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
         >
           {/* Entête Auteur & Statut & Bouton Fermer */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-[#1A1A1A] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] overflow-hidden shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#1A1A1A] light:bg-[#E8E4DB] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] light:text-[#A98720] overflow-hidden shrink-0">
                 {selectedPublication.authorAvatar ? (
                   <img src={selectedPublication.authorAvatar} alt="" className="w-full h-full object-cover" />
                 ) : (
@@ -1137,15 +1137,15 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-xs font-bold text-white leading-none">
+                  <span className="text-xs font-bold text-white light:text-[#171513] leading-none">
                     {selectedPublication.authorName}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 text-[9px] font-mono font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 text-[9px] font-mono font-bold">
                     {selectedPublication.mediaType === 'VIDEO' ? '🎥 VIDÉO' : '📷 PHOTO'}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 text-[10px] text-gray-400 mt-0.5">
-                  <Clock className="w-3 h-3 text-gray-400" />
+                <div className="flex items-center gap-1 text-[10px] text-gray-400 light:text-[#7A746E] mt-0.5">
+                  <Clock className="w-3 h-3 text-gray-400 light:text-[#7A746E]" />
                   <span>{formatTimeAgo(selectedPublication.createdAt)}</span>
                   <span>•</span>
                   <span className="text-emerald-400 font-bold uppercase">{selectedPublication.status || 'PUBLIÉ'}</span>
@@ -1155,7 +1155,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             <button
               onClick={() => setSelectedPublication(null)}
-              className="p-1.5 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+              className="p-1.5 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white"
               title="Fermer la fiche"
             >
               <X className="w-4 h-4" />
@@ -1163,7 +1163,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {/* Média compact (Aperçu photo ou vidéo avec preload metadata) */}
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 max-h-48 flex items-center justify-center">
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center">
             {selectedPublication.mediaType === 'PHOTO' ? (
               <img
                 src={selectedPublication.mediaUrl}
@@ -1184,26 +1184,26 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* Légende / Description si disponible */}
           {selectedPublication.caption && (
-            <p className="text-xs text-gray-200 line-clamp-2 leading-relaxed">
+            <p className="text-xs text-gray-200 light:text-[#57524D] line-clamp-2 leading-relaxed">
               {selectedPublication.caption}
             </p>
           )}
 
           {/* Localisation précise */}
-          <div className="p-2.5 rounded-xl bg-black/50 border border-gray-800/80 flex items-center justify-between text-[11px] text-gray-300">
+          <div className="p-2.5 rounded-xl bg-black/50 light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[11px] text-gray-300 light:text-[#57524D] shadow-2xs">
             <div className="flex items-center gap-1.5 truncate">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
               <span className="truncate">{selectedPublication.location?.addressName || selectedCity.name}</span>
             </div>
             {typeof selectedPublication.location?.lat === 'number' && (
-              <span className="font-mono text-[9px] text-[#D4AF37] shrink-0 ml-1">
+              <span className="font-mono text-[9px] text-[#D4AF37] light:text-[#A98720] shrink-0 ml-1">
                 {selectedPublication.location.lat.toFixed(4)}, {selectedPublication.location.lng?.toFixed(4)}
               </span>
             )}
           </div>
 
           {/* Actions : [ Centrer sur la carte ]  [ Voir la publication ] */}
-          <div className="flex items-center gap-2 pt-1 border-t border-gray-800">
+          <div className="flex items-center gap-2 pt-1 border-t border-gray-800 light:border-[#E5E0D5]">
             {/* Recentrer / Centrer sur la carte */}
             <button
               type="button"
@@ -1214,9 +1214,9 @@ export const MapView: React.FC<MapViewProps> = ({
                   mapInstanceRef.current.flyTo([lat, lng], 17, { duration: 1 });
                 }
               }}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-[#D4AF37]/40 text-gray-200 text-xs font-bold flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 transition-all"
+              className="flex-1 py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 text-gray-200 light:text-[#171513] text-xs font-bold flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 transition-all shadow-2xs"
             >
-              <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <Navigation className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
               <span>Centrer sur la carte</span>
             </button>
 

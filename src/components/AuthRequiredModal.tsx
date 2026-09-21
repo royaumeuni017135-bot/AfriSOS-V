@@ -52,8 +52,10 @@ export const AuthRequiredModal: React.FC = () => {
         </div>
 
         {/* Brand & Title */}
-        <div className="space-y-1">
-          <AfriSOSLogo variant="compact" size="sm" className="justify-center" />
+        <div className="space-y-1 flex flex-col items-center">
+          <div className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-[#3A3A3A] border border-white/10 shadow-xs mx-auto">
+            <AfriSOSLogo variant="compact" size="sm" className="justify-center" />
+          </div>
           <h2 className="text-base sm:text-lg font-black font-serif text-white light:text-[#171513] pt-1">
             Compte AfriSOS Requis
           </h2>

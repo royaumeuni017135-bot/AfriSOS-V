@@ -59,6 +59,7 @@ interface ProfileViewProps {
   onOpenProDashboard?: () => void;
   onOpenWallet?: () => void;
   onOpenFamily?: () => void;
+  onBack?: () => void;
 }
 
 const PRESET_AVATARS = [
@@ -76,7 +77,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenSentinelHub, 
   onOpenProDashboard, 
   onOpenWallet, 
-  onOpenFamily 
+  onOpenFamily,
+  onBack 
 }) => {
   const { isGuest, isAuthenticated, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
@@ -654,6 +656,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div className="w-full pb-24 space-y-4 animate-in fade-in duration-200">
       
+      {/* Top Header with Android-First Back Button */}
+      {onBack && (
+        <div className="flex items-center justify-between pb-1 border-b border-gray-200 dark:border-gray-800">
+          <AndroidBackButton onClick={onBack} label="Retour" />
+          <h1 className="text-xs font-serif font-black tracking-wide text-gray-900 dark:text-white uppercase">
+            Mon Profil Citoyen
+          </h1>
+          <div className="w-10" />
+        </div>
+      )}
+
       {/* 0. Progressive Profile Completion Banner (if bio or pseudo is empty) */}
       {isProfileIncomplete && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-3 shadow-sm">
@@ -1058,9 +1071,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             <button
               onClick={() => setShowResetModal(true)}
-              className="w-full py-2.5 px-3 rounded-xl bg-red-500/5 border border-red-500/20 text-red-600 dark:text-red-400 font-bold text-[11px] flex items-center justify-center gap-2 hover:bg-red-500/10 transition-colors min-h-[44px]"
+              className="w-full py-3 px-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 font-bold text-xs flex items-center justify-center gap-2 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors min-h-[44px]"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
               <span>Réinitialiser les données de démonstration</span>
             </button>
           </div>
@@ -1569,7 +1582,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* AfriSOS Brand Identity Footer Card */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 shadow-sm flex flex-col items-center text-center space-y-3 relative overflow-hidden">
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 shadow-sm flex flex-col items-center text-center space-y-3 relative overflow-hidden text-gray-900 dark:text-white">
         
         {/* Subtle Map of Africa decorative background */}
         <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none flex items-center justify-center">
@@ -1578,11 +1591,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </svg>
         </div>
 
-        <AfriSOSLogo variant="full" size="md" showTagline={true} />
-        <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs leading-relaxed">
+        <div className="p-3.5 rounded-2xl bg-neutral-900/5 dark:bg-black/50 border border-gray-200 dark:border-white/10 shadow-xs flex items-center justify-center">
+          <AfriSOSLogo variant="full" size="md" showTagline={true} />
+        </div>
+        <p className="text-[11px] text-gray-700 dark:text-gray-300 max-w-xs leading-relaxed font-medium">
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.
         </p>
-        <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-400 dark:text-gray-500 z-10">
+        <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-600 dark:text-gray-400 z-10 font-semibold">
           <span>AfriSOS v1.0.0</span>
           <span>•</span>
           <span>PWA Certified</span>

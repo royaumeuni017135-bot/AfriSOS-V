@@ -333,21 +333,21 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       )}
       
       {/* Top Banner fast report */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1F190B] border border-[#D4AF37]/40 flex items-center justify-between shadow-md">
+      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1F190B] light:from-[#F5F0E6] light:via-[#FFFDF8] light:to-[#F5F0E6] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 flex items-center justify-between shadow-md text-white light:text-[#171513]">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-[#D4AF37]" />
+          <Sparkles className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
           <div>
-            <h1 className="text-sm font-extrabold text-white">Signalement Voix & Photo</h1>
-            <p className="text-[11px] text-gray-300">Alimentation directe carte & AfriSOS Intelligence</p>
+            <h1 className="text-sm font-extrabold text-white light:text-[#171513]">Signalement Voix & Photo</h1>
+            <p className="text-[11px] text-gray-300 light:text-[#6B6661]">Alimentation directe carte & AfriSOS Intelligence</p>
           </div>
         </div>
 
         {isOffline ? (
-          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-amber-500/20 light:bg-amber-50 text-amber-300 light:text-amber-800 border border-amber-500/40 light:border-amber-300 flex items-center gap-1">
             <WifiOff className="w-3 h-3" /> HORS LIGNE (File d'attente)
           </span>
         ) : (
-          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-[#D4AF37] text-black">
+          <span className="text-[10px] font-mono font-bold px-2 py-1 rounded-lg bg-[#D4AF37] text-black shadow-xs">
             ⚡ TEMPS RÉEL
           </span>
         )}
@@ -364,14 +364,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             className={`p-3 rounded-2xl border flex items-center justify-center gap-2 text-xs font-extrabold transition-all shadow-md active:scale-95 ${
               isListening 
                 ? 'bg-red-600 text-white border-red-400 animate-pulse' 
-                : 'bg-red-500/15 text-red-300 border-red-500/40 hover:bg-red-500/25'
+                : 'bg-red-500/15 light:bg-red-50 text-red-300 light:text-red-700 border-red-500/40 light:border-red-200 hover:bg-red-500/25'
             }`}
           >
             <Mic className="w-4 h-4" />
             <span>{isListening ? 'Écoute en cours...' : '🎙️ Décrire par la voix'}</span>
           </button>
 
-          <label className="p-3 rounded-2xl border bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 flex items-center justify-center gap-2 text-xs font-extrabold transition-all cursor-pointer shadow-md active:scale-95">
+          <label className="p-3 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#8C6D14] border-[#D4AF37]/40 light:border-[#D4AF37]/30 hover:bg-[#D4AF37]/25 flex items-center justify-center gap-2 text-xs font-extrabold transition-all cursor-pointer shadow-md active:scale-95">
             <Camera className="w-4 h-4" />
             <span>📷 Photo / Galerie</span>
             <input
@@ -385,21 +385,21 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         {/* TRANSCRIPTION REVIEW MODAL */}
         {showTranscriptReview && (
-          <div className="p-4 rounded-2xl bg-[#1A1A1E] border border-sky-500/60 space-y-3 shadow-2xl">
+          <div className="p-4 rounded-2xl bg-[#1A1A1E] light:bg-[#FFFFFF] border border-sky-500/60 light:border-sky-300 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-sky-400 uppercase font-mono flex items-center gap-1.5">
+              <span className="text-xs font-black text-sky-400 light:text-sky-700 uppercase font-mono flex items-center gap-1.5">
                 <Mic className="w-4 h-4" /> Description Vocale Détectée
               </span>
               <button
                 type="button"
                 onClick={() => setShowTranscriptReview(false)}
-                className="text-xs text-gray-400 hover:text-white"
+                className="text-xs text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
               >
                 ✕
               </button>
             </div>
 
-            <p className="text-xs text-white bg-black/50 p-3 rounded-xl italic border border-gray-800">
+            <p className="text-xs text-white light:text-[#171513] bg-black/50 light:bg-[#FAF7F0] p-3 rounded-xl italic border border-gray-800 light:border-[#E5E0D5]">
               "{transcriptDraft}"
             </p>
 
@@ -418,7 +418,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <button
                 type="button"
                 onClick={() => startSpeechRecognition()}
-                className="py-2 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700"
+                className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] text-gray-300 light:text-[#171513] font-bold text-xs hover:bg-gray-700 light:hover:bg-[#E8E4DB] border border-transparent light:border-[#E5E0D5]"
               >
                 Réessayer
               </button>
@@ -428,8 +428,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         {/* Step 2: Type Selection Grid */}
         <div className="space-y-2">
-          <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
-            1. Type d'incident <span className="text-red-400">*</span>
+          <label className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider block">
+            1. Type d'incident <span className="text-red-400 light:text-red-600">*</span>
           </label>
           <div className="grid grid-cols-2 gap-2">
             {INCIDENT_TYPES.map((t) => (
@@ -439,8 +439,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 onClick={() => setType(t.type)}
                 className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all ${
                   type === t.type
-                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-white font-bold scale-[1.02]'
-                    : `${t.bg} ${t.border} text-gray-300 hover:bg-gray-800`
+                    ? 'bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-white light:text-[#171513] font-bold scale-[1.02] shadow-sm'
+                    : `${t.bg} ${t.border} text-gray-300 light:text-[#57524D] hover:bg-gray-800 light:hover:bg-[#F2EFE8]`
                 }`}
               >
                 <span className="text-xl">{t.icon}</span>
@@ -451,17 +451,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 3: Location with GPS */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" /> 2. Localisation ({selectedCity.name})
+            <label className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> 2. Localisation ({selectedCity.name})
             </label>
 
             <button
               type="button"
               onClick={handleRequestGPS}
               disabled={isLocating}
-              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1 hover:bg-[#D4AF37]/30"
+              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 flex items-center gap-1 hover:bg-[#D4AF37]/30"
             >
               <Navigation className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
               <span>{isLocating ? 'Fixation GPS...' : gpsLocation ? 'GPS OK ✓' : 'Utiliser GPS'}</span>
@@ -470,11 +470,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <span className="text-[10px] text-gray-400 block mb-1">Quartier</span>
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] block mb-1">Quartier</span>
               <select
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white focus:border-[#D4AF37]"
+                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37]"
               >
                 {selectedCity.districts.map((d) => (
                   <option key={d} value={d}>{d}</option>
@@ -483,37 +483,37 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </div>
 
             <div>
-              <span className="text-[10px] text-gray-400 block mb-1">Repère précis</span>
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] block mb-1">Repère précis</span>
               <input
                 type="text"
                 placeholder="Ex: Carrefour, Face Pharmacie..."
                 value={addressName}
                 onChange={(e) => setAddressName(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
+                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37]"
               />
             </div>
           </div>
         </div>
 
         {/* Step 4: Severity Level */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
-          <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
+          <label className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider block">
             3. Niveau de gravité
           </label>
           
           <div className="grid grid-cols-4 gap-1.5">
             {[
-              { id: 'faible', label: 'Faible', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500' },
-              { id: 'modere', label: 'Modéré', color: 'bg-amber-500/20 text-amber-400 border-amber-500' },
-              { id: 'eleve', label: 'Élevé', color: 'bg-orange-500/20 text-orange-400 border-orange-500' },
-              { id: 'critique', label: 'Critique', color: 'bg-red-500/20 text-red-400 border-red-500' }
+              { id: 'faible', label: 'Faible', color: 'bg-emerald-500/20 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border-emerald-500 light:border-emerald-300' },
+              { id: 'modere', label: 'Modéré', color: 'bg-amber-500/20 light:bg-amber-50 text-amber-400 light:text-amber-800 border-amber-500 light:border-amber-300' },
+              { id: 'eleve', label: 'Élevé', color: 'bg-orange-500/20 light:bg-orange-50 text-orange-400 light:text-orange-800 border-orange-500 light:border-orange-300' },
+              { id: 'critique', label: 'Critique', color: 'bg-red-500/20 light:bg-red-50 text-red-400 light:text-red-800 border-red-500 light:border-red-300' }
             ].map((s) => (
               <button
                 type="button"
                 key={s.id}
                 onClick={() => setSeverity(s.id as any)}
                 className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-all ${
-                  severity === s.id ? `${s.color} ring-2` : 'bg-gray-900 border-gray-800 text-gray-400'
+                  severity === s.id ? `${s.color} ring-2` : 'bg-gray-900 light:bg-[#F7F4EC] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
                 }`}
               >
                 {s.label}
@@ -523,9 +523,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 5: Description & AfriSOS Intelligence Assistant */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800">
+        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-gray-300 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider block">
               4. Description & Analyse IA
             </label>
 
@@ -533,7 +533,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               type="button"
               onClick={handleRunAiAnalysis}
               disabled={isAnalyzingAi || !description.trim()}
-              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50"
+              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-50 text-sky-300 light:text-sky-800 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50"
             >
               <Sparkles className="w-3 h-3" />
               <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
@@ -546,7 +546,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 type="button"
                 key={tag}
                 onClick={() => handleAddTag(tag)}
-                className="text-[10px] px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-300 border border-gray-700 transition-colors"
+                className="text-[10px] px-2.5 py-1 rounded-lg bg-gray-800 light:bg-[#F2EFE8] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-300 light:text-[#171513] border border-gray-700 light:border-[#E5E0D5] transition-colors"
               >
                 + {tag}
               </button>
@@ -558,18 +558,18 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             placeholder="Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37]"
+            className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37]"
           />
 
           {aiAnalysis && (
-            <div className="p-3 rounded-xl bg-sky-950/30 border border-sky-500/40 text-xs space-y-1">
-              <div className="flex items-center justify-between text-sky-300 font-bold font-mono">
+            <div className="p-3 rounded-xl bg-sky-950/30 light:bg-sky-50 border border-sky-500/40 light:border-sky-300 text-xs space-y-1">
+              <div className="flex items-center justify-between text-sky-300 light:text-sky-800 font-bold font-mono">
                 <span className="flex items-center gap-1">
                   <Sparkles className="w-3.5 h-3.5" /> Suggestion AfriSOS Intelligence
                 </span>
                 <span>Cohérence: {aiAnalysis.confidence}%</span>
               </div>
-              <p className="text-gray-300 text-[11px]">{aiAnalysis.explanation}</p>
+              <p className="text-gray-300 light:text-[#57524D] text-[11px]">{aiAnalysis.explanation}</p>
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
@@ -589,20 +589,20 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         {/* Step 6: Photo Preview */}
         {mediaPreview && (
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/50 space-y-2">
+          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 space-y-2 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Camera className="w-4 h-4 text-[#D4AF37]" /> Photo jointe (Preuve visuelle)
+              <span className="text-xs font-bold text-white light:text-[#171513] flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Photo jointe (Preuve visuelle)
               </span>
               <button
                 type="button"
                 onClick={() => setMediaPreview(null)}
-                className="text-xs text-red-400 hover:text-red-300 font-bold"
+                className="text-xs text-red-400 light:text-red-600 hover:text-red-300 font-bold"
               >
                 Supprimer
               </button>
             </div>
-            <div className="relative rounded-xl overflow-hidden border border-gray-800 max-h-40 bg-black">
+            <div className="relative rounded-xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] max-h-40 bg-black light:bg-gray-100">
               <img src={mediaPreview} alt="Aperçu" className="w-full h-40 object-cover" />
             </div>
           </div>
@@ -629,53 +629,53 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* CONFIRMATION SUMMARY MODAL (Section 9) */}
       {showConfirmationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] text-white border border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
+          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-[#D4AF37] light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
-            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
-                <span className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37]">
+                <ShieldCheck className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
+                <span className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
                   📢 Résumé du Signalement
                 </span>
               </div>
               <button
                 onClick={() => setShowConfirmationModal(false)}
-                className="p-1 rounded-full bg-gray-800 text-gray-400 hover:text-white"
+                className="p-1 rounded-full bg-gray-800 light:bg-[#F2EFE8] text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
               >
                 ✕
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-2.5 text-xs">
+            <div className="p-3.5 rounded-2xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2.5 text-xs text-white light:text-[#171513]">
               <div className="flex justify-between">
-                <span className="text-gray-400">Type :</span>
-                <span className="font-extrabold text-white capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
+                <span className="text-gray-400 light:text-[#6B6661]">Type :</span>
+                <span className="font-extrabold text-white light:text-[#171513] capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-400">Gravité :</span>
+                <span className="text-gray-400 light:text-[#6B6661]">Gravité :</span>
                 <span className={`font-extrabold uppercase ${
-                  severity === 'critique' ? 'text-red-400' :
-                  severity === 'eleve' ? 'text-orange-400' :
-                  severity === 'modere' ? 'text-amber-400' : 'text-emerald-400'
+                  severity === 'critique' ? 'text-red-400 light:text-red-700' :
+                  severity === 'eleve' ? 'text-orange-400 light:text-orange-700' :
+                  severity === 'modere' ? 'text-amber-400 light:text-amber-700' : 'text-emerald-400 light:text-emerald-700'
                 }`}>{severity}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-400">Lieu :</span>
-                <span className="font-extrabold text-white">{addressName || district}, {selectedCity.name}</span>
+                <span className="text-gray-400 light:text-[#6B6661]">Lieu :</span>
+                <span className="font-extrabold text-white light:text-[#171513]">{addressName || district}, {selectedCity.name}</span>
               </div>
               <div>
-                <span className="text-gray-400 block mb-1">Description :</span>
-                <p className="italic text-gray-200 bg-gray-900/80 p-2 rounded-xl">"{description || 'Signalement rapide'}"</p>
+                <span className="text-gray-400 light:text-[#6B6661] block mb-1">Description :</span>
+                <p className="italic text-gray-200 light:text-[#57524D] bg-gray-900/80 light:bg-[#F2EFE8] p-2 rounded-xl">"{description || 'Signalement rapide'}"</p>
               </div>
               {mediaPreview && (
-                <div className="flex items-center gap-2 text-emerald-400 font-bold">
+                <div className="flex items-center gap-2 text-emerald-400 light:text-emerald-700 font-bold">
                   <Camera className="w-3.5 h-3.5" /> <span>Photo jointe incluse</span>
                 </div>
               )}
             </div>
 
-            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300">
+            <div className="p-3 rounded-xl bg-amber-500/15 light:bg-amber-50 border border-amber-500/30 light:border-amber-300 text-[11px] text-amber-300 light:text-amber-900">
               ⚠️ Statut après envoi : <strong>🟡 En attente de vérification</strong> (soumis à la modération communautaire).
             </div>
 
@@ -683,7 +683,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <button
                 type="button"
                 onClick={() => setShowConfirmationModal(false)}
-                className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700"
+                className="py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] text-gray-300 light:text-[#171513] font-bold text-xs hover:bg-gray-700 light:hover:bg-[#E8E4DB] border border-transparent light:border-[#E5E0D5]"
               >
                 Annuler
               </button>
@@ -703,22 +703,22 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Success XP Modal */}
       {lastReportResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] text-white border border-[#D4AF37] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-[#D4AF37] light:border-[#E5E0D5] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>
 
             <div>
-              <h2 className="text-lg font-black text-white font-serif">Signalement Transmis !</h2>
-              <p className="text-xs text-gray-300 mt-1">
+              <h2 className="text-lg font-black text-white light:text-[#171513] font-serif">Signalement Transmis !</h2>
+              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1">
                 🟡 En attente de vérification par la communauté et le modérateur.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-xs font-bold text-[#D4AF37] space-y-1">
+            <div className="p-3.5 rounded-2xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-xs font-bold text-[#D4AF37] light:text-[#8C6D14] space-y-1">
               <span className="block text-sm">🏆 +{lastReportResult.pointsEarned} XP Gagnés !</span>
               {lastReportResult.hasLeveledUp && (
-                <span className="block text-emerald-400 font-extrabold flex items-center justify-center gap-1">
+                <span className="block text-emerald-400 light:text-emerald-700 font-extrabold flex items-center justify-center gap-1">
                   <Award className="w-4 h-4" /> Passé au niveau {lastReportResult.newLevel} !
                 </span>
               )}

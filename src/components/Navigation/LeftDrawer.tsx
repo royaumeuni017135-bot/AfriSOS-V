@@ -152,15 +152,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       >
         
         {/* Drawer Header */}
-        <div className="p-4 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between bg-[#050505] light:bg-[#FFFFFF]">
+        <div className="p-4 border-b border-gray-800/80 light:border-[#3A3A3A] flex items-center justify-between bg-[#050505] light:bg-[#1E1E1E]">
           <div className="flex items-center gap-2">
-            <AfriSOSLogo 
-              variant="symbol" 
-              theme={theme} 
-              size="sm" 
-              animated={false} 
-            />
-            <span className="font-serif font-black tracking-wider text-sm">
+            <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+              <AfriSOSLogo 
+                variant="symbol" 
+                theme={theme} 
+                size="sm" 
+                animated={false} 
+              />
+            </div>
+            <span className="font-serif font-black tracking-wider text-sm text-white">
               <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
             </span>
           </div>

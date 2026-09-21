@@ -393,27 +393,27 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
       
       {/* Alert Detail View Overlay (Modal / Fullsheet) */}
       {selectedAlert && (
-        <div className="fixed inset-0 z-50 bg-[#070709] overflow-y-auto px-4 py-5 flex flex-col font-sans text-[#F5F1E6]">
+        <div className="fixed inset-0 z-50 bg-[#070709] light:bg-[#FAF8F5] overflow-y-auto px-4 py-5 flex flex-col font-sans text-[#F5F1E6] light:text-[#171513]">
           
           {/* Header Bar */}
-          <div className="flex items-center justify-between border-b border-gray-800 pb-3 mb-4 max-w-lg mx-auto w-full">
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3 mb-4 max-w-lg mx-auto w-full">
             <button 
               onClick={closeAlertDetail}
-              className="flex items-center gap-1.5 text-xs font-bold text-gray-300 hover:text-white px-2.5 py-1 rounded-xl bg-gray-900 border border-gray-800"
+              className="flex items-center gap-1.5 text-xs font-bold text-gray-300 light:text-[#171513] hover:text-white px-2.5 py-1 rounded-xl bg-gray-900 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5]"
             >
-              <X className="w-4 h-4 text-[#D4AF37]" />
+              <X className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Fermer</span>
             </button>
             
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleShareAlert(selectedAlert)}
-                className="p-1.5 rounded-xl bg-gray-900 border border-gray-800 text-gray-300 hover:text-[#D4AF37]"
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37]"
                 title="Partager l'alerte"
               >
                 <Share2 className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-2.5 py-1 rounded-full border border-[#D4AF37]/30">
+              <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#8C6D14] bg-[#D4AF37]/10 light:bg-[#D4AF37]/15 px-2.5 py-1 rounded-full border border-[#D4AF37]/30">
                 {selectedAlert.alertId}
               </span>
             </div>
@@ -433,58 +433,58 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
             {/* Alert Headline & Description */}
             <div className="space-y-2 text-left">
-              <h2 className="text-base sm:text-lg font-black font-serif text-white tracking-tight leading-snug">
+              <h2 className="text-base sm:text-lg font-black font-serif text-white light:text-[#171513] tracking-tight leading-snug">
                 {selectedAlert.title}
               </h2>
-              <div className="text-xs text-gray-300 leading-relaxed bg-[#111114] p-4 rounded-2xl border border-gray-800/80 space-y-2">
+              <div className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed bg-[#111114] light:bg-[#FFFFFF] p-4 rounded-2xl border border-gray-800/80 light:border-[#E5E0D5] space-y-2 shadow-xs">
                 <p>{selectedAlert.description}</p>
-                <div className="pt-2 border-t border-gray-800 text-[10px] text-gray-400 flex items-center gap-1.5 font-mono">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] text-[10px] text-gray-400 light:text-[#7A746E] flex items-center gap-1.5 font-mono">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
                   <span>Consigne de sécurité : Évitez le périmètre et privilégiez les axes secondaires sécurisés.</span>
                 </div>
               </div>
             </div>
 
             {/* Impact Zone & Geodetic Distance */}
-            <div className="p-3.5 bg-[#111114] border border-gray-800/80 rounded-2xl flex items-start gap-3 text-left">
-              <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center shrink-0 border border-[#D4AF37]/30">
-                <MapPin className="w-4 h-4 text-[#D4AF37]" />
+            <div className="p-3.5 bg-[#111114] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] rounded-2xl flex items-start gap-3 text-left shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 flex items-center justify-center shrink-0 border border-[#D4AF37]/30">
+                <MapPin className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               </div>
               <div className="space-y-0.5 flex-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-white">Zone d'Impact & Localisation</h4>
-                  <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded-full border border-sky-800/50">
+                  <h4 className="text-xs font-bold text-white light:text-[#171513]">Zone d'Impact & Localisation</h4>
+                  <span className="text-[10px] font-mono font-bold text-sky-400 light:text-sky-800 bg-sky-950/40 light:bg-sky-50 px-2 py-0.5 rounded-full border border-sky-800/50 light:border-sky-300">
                     {getDistanceToAlert(selectedAlert).text}
                   </span>
                 </div>
-                <p className="text-[11px] text-gray-300 font-medium">
+                <p className="text-[11px] text-gray-300 light:text-[#57524D] font-medium">
                   {selectedAlert.location.addressName || 'Secteur Local'} • {selectedAlert.location.district}, {selectedAlert.location.city}
                 </p>
-                <p className="text-[10px] font-mono text-gray-400">
+                <p className="text-[10px] font-mono text-gray-400 light:text-[#7A746E]">
                   GPS: {selectedAlert.location.lat.toFixed(4)}, {selectedAlert.location.lng.toFixed(4)} • Rayon de danger: {selectedAlert.radius}m
                 </p>
               </div>
             </div>
 
             {/* Intelligence Engine Evaluation Bar */}
-            <div className="p-4 bg-gradient-to-b from-[#141418] to-[#0D0D10] border border-gray-800 rounded-2xl space-y-3 text-left">
-              <div className="flex items-center justify-between border-b border-gray-800/80 pb-2">
+            <div className="p-4 bg-gradient-to-b from-[#141418] to-[#0D0D10] light:from-[#FFFFFF] light:to-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] rounded-2xl space-y-3 text-left shadow-xs">
+              <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-2">
                 <div className="flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-[#D4AF37]" />
-                  <h3 className="text-xs font-black text-white uppercase tracking-wider font-serif">Facteurs de Décision AfriSOS</h3>
+                  <Activity className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+                  <h3 className="text-xs font-black text-white light:text-[#171513] uppercase tracking-wider font-serif">Facteurs de Décision AfriSOS</h3>
                 </div>
-                <span className="text-[9px] font-mono text-gray-400">
+                <span className="text-[9px] font-mono text-gray-400 light:text-[#7A746E]">
                   {selectedAlert.sourceEventIds.length} source(s)
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1 bg-black/40 p-2.5 rounded-xl border border-gray-800/60">
+                <div className="space-y-1 bg-black/40 light:bg-[#FAF7F0] p-2.5 rounded-xl border border-gray-800/60 light:border-[#E5E0D5]">
                   <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-red-400 font-mono">SCORE DE RISQUE</span>
-                    <span className="text-white font-mono font-black">{selectedAlert.riskScore}/100</span>
+                    <span className="text-red-400 light:text-red-700 font-mono">SCORE DE RISQUE</span>
+                    <span className="text-white light:text-[#171513] font-mono font-black">{selectedAlert.riskScore}/100</span>
                   </div>
-                  <div className="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-gray-800 light:bg-gray-200 h-1.5 rounded-full overflow-hidden">
                     <div 
                       className="bg-gradient-to-r from-orange-500 to-red-500 h-full rounded-full transition-all" 
                       style={{ width: `${Math.min(100, selectedAlert.riskScore)}%` }}
@@ -492,12 +492,12 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                   </div>
                 </div>
 
-                <div className="space-y-1 bg-black/40 p-2.5 rounded-xl border border-gray-800/60">
+                <div className="space-y-1 bg-black/40 light:bg-[#FAF7F0] p-2.5 rounded-xl border border-gray-800/60 light:border-[#E5E0D5]">
                   <div className="flex justify-between items-center text-[10px] font-bold">
-                    <span className="text-sky-400 font-mono">CONFIANCE INTELLIGENCE</span>
-                    <span className="text-white font-mono font-black">{selectedAlert.confidenceScore}%</span>
+                    <span className="text-sky-400 light:text-sky-700 font-mono">CONFIANCE INTELLIGENCE</span>
+                    <span className="text-white light:text-[#171513] font-mono font-black">{selectedAlert.confidenceScore}%</span>
                   </div>
-                  <div className="w-full bg-gray-800 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-gray-800 light:bg-gray-200 h-1.5 rounded-full overflow-hidden">
                     <div 
                       className="bg-gradient-to-r from-blue-500 to-sky-400 h-full rounded-full transition-all" 
                       style={{ width: `${Math.min(100, selectedAlert.confidenceScore)}%` }}
@@ -506,8 +506,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 </div>
               </div>
 
-              <div className="p-2.5 bg-black/30 rounded-xl border border-gray-800/50 text-[10px] text-gray-400 flex items-start gap-2">
-                <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
+              <div className="p-2.5 bg-black/30 light:bg-[#F2EFE8] rounded-xl border border-gray-800/50 light:border-[#E5E0D5] text-[10px] text-gray-400 light:text-[#57524D] flex items-start gap-2">
+                <Info className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0 mt-0.5" />
                 <span>
                   Cette alerte a été consolidée par l'algorithme déterministe Sentinel à partir des signalements corroborés du secteur.
                 </span>
@@ -517,23 +517,23 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
             {/* Audit & Timeline Events */}
             <div className="space-y-2 text-left">
               <div className="flex items-center gap-1.5 px-1">
-                <History className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span className="text-[10px] font-bold text-white uppercase tracking-wider font-mono">Chronologie des faits & Audits</span>
+                <History className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
+                <span className="text-[10px] font-bold text-white light:text-[#171513] uppercase tracking-wider font-mono">Chronologie des faits & Audits</span>
               </div>
               
-              <div className="bg-[#111114] border border-gray-800 rounded-2xl p-3 divide-y divide-gray-800/60 max-h-36 overflow-y-auto no-scrollbar font-mono text-[10px]">
+              <div className="bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-2xl p-3 divide-y divide-gray-800/60 light:divide-[#E5E0D5] max-h-36 overflow-y-auto no-scrollbar font-mono text-[10px] shadow-xs">
                 {audits.filter(aud => aud.alertId === selectedAlert.alertId).length === 0 ? (
-                  <p className="text-[10px] text-gray-500 italic p-2 text-center">Aucun audit historique supplémentaire.</p>
+                  <p className="text-[10px] text-gray-500 light:text-[#7A746E] italic p-2 text-center">Aucun audit historique supplémentaire.</p>
                 ) : (
                   audits
                     .filter(aud => aud.alertId === selectedAlert.alertId)
                     .map(aud => (
                       <div key={aud.auditId} className="py-2 first:pt-0 last:pb-0 space-y-0.5">
-                        <div className="flex justify-between text-gray-400">
-                          <span className="font-bold text-[#D4AF37]">[{aud.action}] - {aud.actorRole}</span>
+                        <div className="flex justify-between text-gray-400 light:text-[#6B6661]">
+                          <span className="font-bold text-[#D4AF37] light:text-[#8C6D14]">[{aud.action}] - {aud.actorRole}</span>
                           <span>{new Date(aud.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
                         </div>
-                        <p className="text-gray-300">{aud.reason}</p>
+                        <p className="text-gray-300 light:text-[#57524D]">{aud.reason}</p>
                       </div>
                     ))
                 )}
@@ -542,11 +542,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
             {/* Community Live Feedback Actions */}
             {selectedAlert.status === 'ACTIVE' && (
-              <div className="pt-2 border-t border-gray-800 space-y-2.5">
-                <h3 className="text-xs font-bold text-center text-white font-serif">Êtes-vous sur place ? Contribuez à la vérification :</h3>
+              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2.5">
+                <h3 className="text-xs font-bold text-center text-white light:text-[#171513] font-serif">Êtes-vous sur place ? Contribuez à la vérification :</h3>
                 
                 {actionSuccessMsg && (
-                  <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-xl text-center animate-in fade-in">
+                  <div className="p-2.5 bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/30 light:border-emerald-300 text-emerald-300 light:text-emerald-800 text-xs font-bold rounded-xl text-center animate-in fade-in">
                     {actionSuccessMsg}
                   </div>
                 )}
@@ -554,24 +554,24 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => handleAcknowledge(selectedAlert.alertId)}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-white transition-all space-y-1"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-white light:text-[#171513] transition-all space-y-1"
                   >
-                    <ThumbsUp className="w-4 h-4 text-[#D4AF37]" />
+                    <ThumbsUp className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
                     <span className="text-[10px] font-bold">Je confirme</span>
-                    <span className="text-[9px] text-gray-400 font-mono">+{selectedAlert.acknowledgedCount || 0}</span>
+                    <span className="text-[9px] text-gray-400 light:text-[#7A746E] font-mono">+{selectedAlert.acknowledgedCount || 0}</span>
                   </button>
 
                   <button
                     onClick={() => handleRejectAlert(selectedAlert.alertId, 'no_longer_exists')}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-gray-300 transition-all space-y-1 text-center"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-gray-900 light:bg-[#F2EFE8] hover:bg-gray-800 border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] transition-all space-y-1 text-center"
                   >
-                    <Eye className="w-4 h-4 text-sky-400" />
+                    <Eye className="w-4 h-4 text-sky-400 light:text-sky-600" />
                     <span className="text-[10px] font-bold">Non constaté</span>
                   </button>
 
                   <button
                     onClick={() => handleRejectAlert(selectedAlert.alertId, 'incorrect')}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-red-950/20 hover:bg-red-950/30 border border-red-500/30 text-red-400 transition-all space-y-1 text-center"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-red-950/20 light:bg-red-50 hover:bg-red-950/30 border border-red-500/30 light:border-red-200 text-red-400 light:text-red-700 transition-all space-y-1 text-center"
                   >
                     <ThumbsDown className="w-4 h-4 text-red-500" />
                     <span className="text-[10px] font-bold">Incorrect</span>
@@ -582,7 +582,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
             <button
               onClick={closeAlertDetail}
-              className="w-full py-3 rounded-2xl bg-gray-900 hover:bg-gray-800 border border-gray-800 text-white font-bold text-xs tracking-wide transition-all mt-4"
+              className="w-full py-3 rounded-2xl bg-gray-900 light:bg-[#F2EFE8] hover:bg-gray-800 light:hover:bg-[#E8E4DB] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] font-bold text-xs tracking-wide transition-all mt-4"
             >
               Fermer la fiche d'Alerte
             </button>
@@ -657,7 +657,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
         <div className="space-y-3.5">
           
           {/* Search and Filters Drawer */}
-          <div className="p-3.5 rounded-3xl bg-[#111114] border border-gray-800/90 space-y-3 text-left">
+          <div className="p-3.5 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800/90 light:border-[#E5E0D5] space-y-3 text-left shadow-xs">
             <div className="relative">
               <Search className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -665,7 +665,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 placeholder={`Rechercher une alerte (${selectedCity.name}, quartier, incident)...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-xs text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900/90 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -683,8 +683,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                   onClick={() => setSeverityFilter(s.id as any)}
                   className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap border transition-all ${
                     severityFilter === s.id
-                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-sm'
-                      : 'bg-gray-900 text-gray-400 border-gray-800 hover:text-white'
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-xs'
+                      : 'bg-gray-900 light:bg-[#F2EFE8] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5] hover:text-white light:hover:text-black'
                   }`}
                 >
                   {s.label}
@@ -693,8 +693,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
             </div>
 
             {/* Status Quick Filters */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-gray-800/80 pt-2 text-[10px] text-gray-400 font-mono">
-              <span className="shrink-0 font-bold text-gray-500">Statut :</span>
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-gray-800/80 light:border-[#E5E0D5] pt-2 text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
+              <span className="shrink-0 font-bold text-gray-500 light:text-[#7A746E]">Statut :</span>
               {[
                 { id: 'all', label: 'Tous' },
                 { id: 'ACTIVE', label: 'En cours' },
@@ -706,8 +706,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                   onClick={() => setStatusFilter(st.id as any)}
                   className={`px-2.5 py-1 rounded-lg transition-all ${
                     statusFilter === st.id
-                      ? 'bg-gray-800 text-white font-extrabold underline decoration-[#D4AF37] decoration-2 underline-offset-4'
-                      : 'hover:text-white'
+                      ? 'bg-gray-800 light:bg-[#E8E4DB] text-white light:text-[#171513] font-extrabold underline decoration-[#D4AF37] decoration-2 underline-offset-4'
+                      : 'hover:text-white light:hover:text-black'
                   }`}
                 >
                   {st.label}
@@ -718,10 +718,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
           {/* Location Proximity Status Bar */}
           {activeTab === 'nearby' && (
-            <div className="p-3 bg-[#111114] border border-[#D4AF37]/30 rounded-2xl flex items-center justify-between text-xs text-left">
+            <div className="p-3 bg-[#111114] light:bg-[#FFFFFF] border border-[#D4AF37]/30 rounded-2xl flex items-center justify-between text-xs text-left shadow-xs">
               <div className="flex items-center gap-2">
                 <Navigation className="w-3.5 h-3.5 text-[#D4AF37] animate-pulse" />
-                <span className="text-[11px] text-gray-300">
+                <span className="text-[11px] text-gray-300 light:text-[#57524D]">
                   Périmètre de veille : <strong>{alertRadiusKm} km</strong> autour de {userLocation ? 'votre position GPS' : selectedCity.name}
                 </span>
               </div>
@@ -733,7 +733,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                     className={`px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold border ${
                       alertRadiusKm === r
                         ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                        : 'bg-gray-900 text-gray-400 border-gray-800'
+                        : 'bg-gray-900 light:bg-[#F2EFE8] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5]'
                     }`}
                   >
                     {r}km
@@ -745,10 +745,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
           {/* Alerts List */}
           {processedAlerts.length === 0 ? (
-            <div className="p-10 text-center bg-[#111114] rounded-3xl border border-gray-800 text-gray-500 space-y-2">
+            <div className="p-10 text-center bg-[#111114] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-500 light:text-[#7A746E] space-y-2 shadow-xs">
               <ShieldAlert className="w-8 h-8 text-[#D4AF37] mx-auto opacity-40 animate-pulse" />
               <div className="space-y-0.5">
-                <p className="text-xs font-black text-gray-300">Aucune alerte active dans ce périmètre</p>
+                <p className="text-xs font-black text-gray-300 light:text-[#171513]">Aucune alerte active dans ce périmètre</p>
                 <p className="text-[10px]">La situation est calme. Restez connecté pour recevoir les notifications intelligentes.</p>
               </div>
             </div>
@@ -762,10 +762,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                   <div
                     key={alert.alertId}
                     onClick={() => openAlertDetail(alert)}
-                    className={`p-4 rounded-2xl bg-[#111114] border cursor-pointer transition-all space-y-2.5 text-left active:scale-[0.99] ${
+                    className={`p-4 rounded-2xl bg-[#111114] light:bg-[#FFFFFF] border cursor-pointer transition-all space-y-2.5 text-left active:scale-[0.99] shadow-xs ${
                       isCritical
                         ? 'border-red-500/50 shadow-md shadow-red-950/30 ring-1 ring-red-500/30'
-                        : 'border-gray-800/90 hover:border-[#D4AF37]/50'
+                        : 'border-gray-800/90 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -773,26 +773,26 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                         {getSeverityBadge(alert.severity)}
                         {getStatusBadge(alert.status)}
                       </div>
-                      <span className="text-[10px] font-mono font-bold text-sky-400 bg-sky-950/30 px-2 py-0.5 rounded-full border border-sky-800/40 shrink-0">
+                      <span className="text-[10px] font-mono font-bold text-sky-400 light:text-sky-800 bg-sky-950/30 light:bg-sky-50 px-2 py-0.5 rounded-full border border-sky-800/40 light:border-sky-300 shrink-0">
                         {distInfo.text}
                       </span>
                     </div>
 
                     <div className="space-y-1">
-                      <h3 className="text-xs sm:text-sm font-black text-white leading-snug">
+                      <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] leading-snug">
                         {alert.title}
                       </h3>
-                      <p className="text-xs text-gray-300 line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2 leading-relaxed">
                         {alert.description}
                       </p>
                     </div>
 
-                    <div className="pt-2 border-t border-gray-800/80 flex items-center justify-between text-[10px] text-gray-400 font-mono">
-                      <span className="flex items-center gap-1 text-gray-300">
-                        <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                    <div className="pt-2 border-t border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
+                      <span className="flex items-center gap-1 text-gray-300 light:text-[#57524D]">
+                        <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
                         {alert.location.district || alert.location.city}
                       </span>
-                      <span className="flex items-center gap-1 text-[#D4AF37]">
+                      <span className="flex items-center gap-1 text-[#D4AF37] light:text-[#8C6D14]">
                         <TrendingUp className="w-3 h-3" />
                         Confiance : {alert.confidenceScore}%
                       </span>
@@ -811,11 +811,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
         <div className="space-y-4 text-left">
           
           {/* Places Section */}
-          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-800 pb-2.5">
+          <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
               <div>
-                <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
-                <p className="text-[10px] text-gray-400">Recevez des alertes ciblées dès qu'un danger touche vos adresses clés.</p>
+                <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
+                <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Recevez des alertes ciblées dès qu'un danger touche vos adresses clés.</p>
               </div>
               <button
                 onClick={() => setShowAddFavModal(true)}
@@ -828,29 +828,29 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
             <div className="space-y-2.5">
               {favorites.length === 0 ? (
-                <div className="p-6 text-center bg-black/40 rounded-2xl border border-gray-800 text-gray-500 text-xs">
+                <div className="p-6 text-center bg-black/40 light:bg-[#FAF7F0] rounded-2xl border border-gray-800 light:border-[#E5E0D5] text-gray-500 light:text-[#7A746E] text-xs">
                   Aucun lieu configuré. Ajoutez votre domicile ou lieu de travail pour une surveillance personnalisée.
                 </div>
               ) : (
                 favorites.map((fav) => (
                   <div
                     key={fav.id}
-                    className="p-3.5 rounded-2xl bg-black/40 border border-gray-800/80 space-y-2.5"
+                    className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2.5"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-xl bg-gray-900 border border-gray-800">
+                        <div className="p-2 rounded-xl bg-gray-900 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5]">
                           {getFavIcon(fav.label)}
                         </div>
                         <div>
-                          <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <h4 className="text-xs font-bold text-white light:text-[#171513] flex items-center gap-1.5">
                             {fav.customName}
-                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-gray-800 text-gray-400">
+                            <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D]">
                               {fav.label}
                             </span>
                           </h4>
-                          <p className="text-[10px] text-gray-400 flex items-center gap-1 mt-0.5">
-                            <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                          <p className="text-[10px] text-gray-400 light:text-[#7A746E] flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
                             <span>{fav.address}</span>
                           </p>
                         </div>
@@ -859,7 +859,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                       <button
                         onClick={() => toggleFavActive(fav.id)}
                         className={`w-10 h-5.5 rounded-full p-0.5 transition-colors ${
-                          fav.active ? 'bg-emerald-500' : 'bg-gray-800'
+                          fav.active ? 'bg-emerald-500' : 'bg-gray-800 light:bg-gray-300'
                         }`}
                       >
                         <div className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
@@ -868,8 +868,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                       </button>
                     </div>
 
-                    <div className="pt-2 border-t border-gray-800/60 flex items-center justify-between text-[10px] text-gray-400 font-mono">
-                      <span>Rayon : <strong className="text-white">{fav.alertRadiusKm} km</strong></span>
+                    <div className="pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
+                      <span>Rayon : <strong className="text-white light:text-[#171513]">{fav.alertRadiusKm} km</strong></span>
                       <div className="flex items-center gap-1">
                         {[1, 2, 3, 5].map((r) => (
                           <button
@@ -878,7 +878,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                             className={`px-2 py-0.5 rounded-lg border ${
                               fav.alertRadiusKm === r
                                 ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-bold'
-                                : 'bg-gray-900 text-gray-400 border-gray-800'
+                                : 'bg-gray-900 light:bg-[#F2EFE8] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5]'
                             }`}
                           >
                             {r}km
@@ -900,8 +900,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
           </div>
 
           {/* Categories Filters Preferences */}
-          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 space-y-3">
-            <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider border-b border-gray-800 pb-2">
+          <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
+            <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider border-b border-gray-800 light:border-[#E5E0D5] pb-2">
               Types d'alertes autorisés
             </h3>
             
@@ -921,12 +921,12 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                     onClick={() => setCategoryPreferences(prev => ({ ...prev, [cat.id]: !isEnabled }))}
                     className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
                       isEnabled
-                        ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-white'
-                        : 'bg-black/40 border-gray-800 text-gray-500'
+                        ? 'bg-[#D4AF37]/10 light:bg-[#D4AF37]/15 border-[#D4AF37]/40 text-white light:text-[#171513]'
+                        : 'bg-black/40 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-500 light:text-[#7A746E]'
                     }`}
                   >
                     <span className="text-[11px] font-medium leading-tight">{cat.label}</span>
-                    <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-[#D4AF37]' : 'bg-gray-700'}`} />
+                    <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-gray-300'}`} />
                   </button>
                 );
               })}
@@ -934,14 +934,14 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
           </div>
 
           {/* Sound & Physical Notification toggles */}
-          <div className="p-4 rounded-3xl bg-[#111114] border border-gray-800 flex items-center justify-between">
+          <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-gray-900 border border-gray-800 text-[#D4AF37]">
+              <div className="p-2 rounded-xl bg-gray-900 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] light:text-[#A98720]">
                 {soundVibrationEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-gray-500" />}
               </div>
               <div>
-                <h4 className="text-xs font-bold text-white">Vibrations & Alertes Sonores</h4>
-                <p className="text-[10px] text-gray-400">Émettre une impulsion haptique pour les urgences critiques.</p>
+                <h4 className="text-xs font-bold text-white light:text-[#171513]">Vibrations & Alertes Sonores</h4>
+                <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Émettre une impulsion haptique pour les urgences critiques.</p>
               </div>
             </div>
 
@@ -954,7 +954,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 }
               }}
               className={`w-10 h-5.5 rounded-full p-0.5 transition-colors ${
-                soundVibrationEnabled ? 'bg-emerald-500' : 'bg-gray-800'
+                soundVibrationEnabled ? 'bg-emerald-500' : 'bg-gray-800 light:bg-gray-300'
               }`}
             >
               <div className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
@@ -968,17 +968,17 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
 
       {/* Add Favorite Place Modal */}
       {showAddFavModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-sm bg-[#121216] border border-[#D4AF37]/50 rounded-3xl p-5 space-y-4 text-left">
-            <h3 className="text-sm font-black text-white font-serif">Ajouter un Lieu Surveillé</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-sm bg-[#121216] light:bg-[#FAF8F5] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 text-left shadow-xl">
+            <h3 className="text-sm font-black text-white light:text-[#171513] font-serif">Ajouter un Lieu Surveillé</h3>
             
             <form onSubmit={handleAddFavorite} className="space-y-3">
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Catégorie</label>
+                <label className="text-[11px] text-gray-400 light:text-[#7A746E] block mb-1">Catégorie</label>
                 <select
                   value={newFavLabel}
                   onChange={(e) => setNewFavLabel(e.target.value as any)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513]"
                 >
                   <option value="Maison">Maison</option>
                   <option value="Travail">Travail</option>
@@ -989,29 +989,29 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Nom du lieu</label>
+                <label className="text-[11px] text-gray-400 light:text-[#7A746E] block mb-1">Nom du lieu</label>
                 <input
                   type="text"
                   placeholder="Ex: Domicile Cocody, Bureau Plateau..."
                   value={newFavName}
                   onChange={(e) => setNewFavName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Quartier ou Adresse</label>
+                <label className="text-[11px] text-gray-400 light:text-[#7A746E] block mb-1">Quartier ou Adresse</label>
                 <input
                   type="text"
                   placeholder="Ex: Riviera Palmeraie, Rue Ministre..."
                   value={newFavAddress}
                   onChange={(e) => setNewFavAddress(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 border border-gray-700 text-xs text-white placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] text-gray-400 block mb-1">Rayon de surveillance</label>
+                <label className="text-[11px] text-gray-400 light:text-[#7A746E] block mb-1">Rayon de surveillance</label>
                 <div className="flex gap-2">
                   {[1, 2, 3, 5].map(r => (
                     <button
@@ -1021,7 +1021,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                       className={`flex-1 py-2 rounded-xl text-xs font-mono font-bold border ${
                         newFavRadius === r
                           ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                          : 'bg-gray-900 text-gray-400 border-gray-700'
+                          : 'bg-gray-900 light:bg-[#F2EFE8] text-gray-400 light:text-[#57524D] border-gray-700 light:border-[#E5E0D5]'
                       }`}
                     >
                       {r} km
@@ -1034,13 +1034,13 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                 <button
                   type="button"
                   onClick={() => setShowAddFavModal(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-800 text-gray-300 text-xs font-bold"
+                  className="px-4 py-2 rounded-xl bg-gray-800 light:bg-[#F2EFE8] text-gray-300 light:text-[#171513] border light:border-[#E5E0D5] text-xs font-bold"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-extrabold"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-extrabold shadow-sm"
                 >
                   Enregistrer
                 </button>

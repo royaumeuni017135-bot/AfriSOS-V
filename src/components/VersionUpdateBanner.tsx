@@ -16,7 +16,9 @@ export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
     <div className="sticky top-[53px] z-30 w-full bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37] text-black px-3 py-2 shadow-lg animate-in slide-in-from-top duration-300">
       <div className="flex items-center justify-between max-w-lg mx-auto text-xs font-semibold">
         <div className="flex items-center gap-2 pr-2">
-          <AfriSOSLogo variant="symbol" size="sm" animated={true} />
+          <div className="p-0.5 rounded-md bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0">
+            <AfriSOSLogo variant="symbol" size="sm" animated={true} />
+          </div>
           <div>
             <span className="font-extrabold block text-[11px]">🚀 AfriSOS {versionData.version} est disponible</span>
             <span className="text-[10px] text-gray-900 opacity-90 line-clamp-1">Cliquez pour appliquer la mise à jour instantanée.</span>

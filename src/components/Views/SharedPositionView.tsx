@@ -255,7 +255,9 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
       <header className="sticky top-0 z-30 bg-[#FFFFFF]/90 dark:bg-[#0A0A0A]/90 backdrop-blur border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-3 shrink-0">
         <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <AfriSOSLogo variant="symbol" size="sm" animated={false} />
+            <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+              <AfriSOSLogo variant="symbol" size="sm" animated={false} />
+            </div>
             <div>
               <div className="text-sm font-black tracking-tight text-[#171513] dark:text-white">
                 AfriSOS

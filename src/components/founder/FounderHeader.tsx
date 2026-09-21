@@ -25,7 +25,9 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   return (
     <header className="w-full bg-gradient-to-r from-[#0C0F17] via-[#161B27] to-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-3 sm:px-4 py-2.5 flex items-center justify-between shrink-0 shadow-[0_4px_20px_rgba(0,0,0,0.8)] light:shadow-sm z-30">
       <div className="flex items-center gap-2.5 min-w-0">
-        <AfriSOSLogo variant="symbol" size="sm" />
+        <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+          <AfriSOSLogo variant="symbol" size="sm" />
+        </div>
         <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#2D220E] via-[#1C160B] to-[#0A0D14] border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0">
           <Crown className="w-4 h-4 text-[#D4AF37]" />
         </div>

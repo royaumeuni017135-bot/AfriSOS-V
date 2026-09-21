@@ -22,7 +22,9 @@ export const OfflineBanner: React.FC = () => {
 
   return (
     <div className="bg-[#1A140B] text-white text-[11px] font-semibold px-3 py-1.5 flex items-center justify-center gap-2 border-b border-[#D4AF37]/40 shadow-sm animate-in fade-in">
-      <AfriSOSLogo variant="symbol" size="sm" />
+      <div className="p-0.5 rounded-md bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0">
+        <AfriSOSLogo variant="symbol" size="sm" />
+      </div>
       <WifiOff className="w-3.5 h-3.5 text-[#D4AF37]" />
       <span>AfriSOS Mode Hors Connexion — Données locales sécurisées</span>
     </div>

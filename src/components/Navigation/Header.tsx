@@ -127,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
             {onOpenDrawer && (
               <button
                 onClick={onOpenDrawer}
-                className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
+                className="p-2 rounded-xl bg-[#101010] light:bg-[#202020] border border-gray-800 light:border-[#3A3A3A] text-gray-300 light:text-gray-200 hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
                 title="Ouvrir le menu principal"
                 aria-label="Menu"
               >
@@ -141,12 +141,14 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center gap-1.5 min-w-0 text-left hover:opacity-90 active:scale-[0.99]"
                 title="AfriSOS"
               >
-                <AfriSOSLogo 
-                  variant="symbol" 
-                  theme={theme} 
-                  size="sm" 
-                  animated={false} 
-                />
+                <div className="p-1 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+                  <AfriSOSLogo 
+                    variant="symbol" 
+                    theme={theme} 
+                    size="sm" 
+                    animated={false} 
+                  />
+                </div>
 
                 <span className="font-black text-base sm:text-lg tracking-wider font-serif shrink-0">
                   <span className="text-[#D4AF37]">AFRI</span><span className="text-[#FF3B30]">SOS</span>
