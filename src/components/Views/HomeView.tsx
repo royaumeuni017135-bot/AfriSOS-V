@@ -1279,7 +1279,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   setQuickMediaType('TEXT');
                   setQuickError(null);
                 }}
-                className="p-1 rounded-xl text-gray-400 hover:text-white"
+                className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1448,7 +1448,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </span>
               <button
                 onClick={() => setReportingPubId(null)}
-                className="p-1 text-gray-400 hover:text-white"
+                className="p-1 text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1482,7 +1482,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="grid grid-cols-2 gap-2 pt-2">
               <button
                 onClick={() => setReportingPubId(null)}
-                className="py-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-xs font-bold text-gray-400"
+                className="py-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-xs font-bold text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-transparent light:border-[#E5E0D5]"
               >
                 Annuler
               </button>

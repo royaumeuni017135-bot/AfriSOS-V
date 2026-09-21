@@ -1432,7 +1432,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               </div>
               <button
                 onClick={() => setReportingPubId(null)}
-                className="p-1 rounded-full text-gray-400 hover:text-white"
+                className="p-1 rounded-full text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1476,7 +1476,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setReportingPubId(null)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-gray-400 hover:text-white min-h-[44px]"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] min-h-[44px]"
                   >
                     Annuler
                   </button>
