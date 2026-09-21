@@ -263,16 +263,16 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
   const isSwValid = swStatus === 200 && (swMime.includes('javascript') || swMime.includes('text'));
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#04060B] text-white flex flex-col overflow-hidden font-sans">
+    <div className="fixed inset-0 z-50 bg-[#04060B] light:bg-[#FAF7F0] text-white light:text-[#171513] flex flex-col overflow-hidden font-sans">
       
       {/* Header */}
-      <header className="bg-[#0C0F17] border-b border-[#D4AF37]/40 px-4 py-3 flex items-center justify-between shrink-0 shadow-lg">
+      <header className="bg-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between shrink-0 shadow-lg">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4AF37] to-[#F5D061] text-black flex items-center justify-center font-bold">
             <Smartphone className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-sm sm:text-base font-black font-serif text-white uppercase tracking-wider">
+            <h1 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
               Diagnostic PWA AfriSOS
             </h1>
             <p className="text-[10px] text-[#D4AF37] font-mono">
@@ -285,7 +285,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
           <button
             onClick={runAllDiagnostics}
             disabled={loading}
-            className="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-bold flex items-center gap-1.5 transition-all"
+            className="px-3 py-1.5 rounded-xl bg-gray-800 light:bg-[#FAF7F0] hover:bg-gray-700 light:hover:bg-[#E5E0D5] text-gray-200 light:text-[#171513] border border-transparent light:border-[#E5E0D5] text-xs font-bold flex items-center gap-1.5 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#D4AF37] ${loading ? 'animate-spin' : ''}`} />
             <span>Actualiser</span>
@@ -307,14 +307,14 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full pb-28">
         
         {/* Top Control Action Card */}
-        <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/30 space-y-3 shadow-xl">
+        <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] space-y-3 shadow-xl">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black uppercase font-serif text-[#D4AF37] flex items-center gap-2">
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
               <span>Console d'Installation Native</span>
             </span>
             <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${
-              isStandalone ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+              isStandalone ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 light:text-amber-700 border border-amber-500/30'
             }`}>
               {isStandalone ? 'Mode Standalone (Installé)' : 'Mode Navigateur Web'}
             </span>
@@ -327,7 +327,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
               className={`py-3 px-3 rounded-xl font-mono font-extrabold text-xs flex items-center justify-center gap-1.5 shadow transition-all ${
                 deferredPromptState 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black hover:brightness-110 active:scale-95' 
-                  : 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                  : 'bg-gray-800 light:bg-gray-200 text-gray-500 light:text-gray-400 cursor-not-allowed'
               }`}
             >
               <Smartphone className="w-4 h-4" />
@@ -336,7 +336,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
 
             <button
               onClick={copyFullReport}
-              className="py-3 px-3 rounded-xl bg-gray-900 hover:bg-gray-800 text-white border border-gray-700 font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
+              className="py-3 px-3 rounded-xl bg-gray-900 light:bg-[#FAF7F0] hover:bg-gray-800 light:hover:bg-[#E5E0D5] text-white light:text-[#171513] border border-gray-700 light:border-[#E5E0D5] font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
             >
               <Copy className="w-4 h-4 text-[#D4AF37]" />
               <span>{copied ? 'Rapport Copié !' : 'Copier Rapport'}</span>
@@ -344,7 +344,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
           </div>
 
           {promptResult && (
-            <div className="p-2.5 rounded-xl bg-black/60 border border-[#D4AF37]/40 text-xs font-mono text-[#D4AF37]">
+            <div className="p-2.5 rounded-xl bg-black/60 light:bg-black/5 border border-[#D4AF37]/40 text-xs font-mono text-[#D4AF37]">
               {promptResult}
             </div>
           )}
@@ -353,53 +353,53 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
         {loading ? (
           <div className="py-20 text-center space-y-3">
             <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs text-gray-400 font-mono">Chargement du diagnostic PWA...</p>
+            <p className="text-xs text-gray-400 light:text-[#57524D] font-mono">Chargement du diagnostic PWA...</p>
           </div>
         ) : (
           <div className="space-y-3 text-xs font-mono">
             
             {/* 1. SECURE CONTEXT & HTTPS */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
                   <span>HTTPS & Contexte Sécurisé</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${httpsOk ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${httpsOk ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-red-500/20 text-red-400 light:text-red-700'}`}>
                   {httpsOk ? '🟢 OK' : '🔴 ERREUR'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
-                <p>• URL Actuelle : <strong className="text-white">{currentUrl}</strong></p>
-                <p>• isSecureContext : <strong className={secureContext ? 'text-emerald-400' : 'text-red-400'}>{secureContext ? 'OUI' : 'NON'}</strong></p>
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <p>• URL Actuelle : <strong className="text-white light:text-[#171513]">{currentUrl}</strong></p>
+                <p>• isSecureContext : <strong className={secureContext ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{secureContext ? 'OUI' : 'NON'}</strong></p>
               </div>
             </div>
 
             {/* 2. MANIFEST DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <FileText className="w-4 h-4 text-[#D4AF37]" />
                   <span>Manifest.json (/manifest.json)</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isManifestValid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isManifestValid ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-red-500/20 text-red-400 light:text-red-700'}`}>
                   {isManifestValid ? '🟢 OK' : '🔴 ERREUR'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
-                <p>• HTTP Status : <strong className={manifestStatus === 200 ? 'text-emerald-400' : 'text-red-400'}>{manifestStatus || 'N/A'}</strong></p>
-                <p>• Content-Type (MIME) : <strong className={manifestMime.includes('json') ? 'text-emerald-400' : 'text-red-400'}>{manifestMime || 'N/A'}</strong></p>
-                <p>• URL Finale : <strong className="text-gray-200">{manifestUrlFinal}</strong></p>
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={manifestStatus === 200 ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{manifestStatus || 'N/A'}</strong></p>
+                <p>• Content-Type (MIME) : <strong className={manifestMime.includes('json') ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{manifestMime || 'N/A'}</strong></p>
+                <p>• URL Finale : <strong className="text-gray-200 light:text-[#171513]">{manifestUrlFinal}</strong></p>
                 {manifestJson && !manifestJson.error ? (
-                  <div className="mt-2 pt-2 border-t border-gray-800 space-y-0.5 text-[10px]">
+                  <div className="mt-2 pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-0.5 text-[10px]">
                     <p>• name : <span className="text-[#D4AF37] font-bold">{manifestJson.name}</span></p>
                     <p>• short_name : <span className="text-[#D4AF37] font-bold">{manifestJson.short_name}</span></p>
-                    <p>• start_url : <span className="text-white">{manifestJson.start_url}</span></p>
-                    <p>• scope : <span className="text-white">{manifestJson.scope}</span></p>
-                    <p>• display : <span className="text-white">{manifestJson.display}</span></p>
-                    <p>• background_color : <span className="text-white">{manifestJson.background_color}</span></p>
-                    <p>• theme_color : <span className="text-white">{manifestJson.theme_color}</span></p>
-                    <p>• Nombre d'icônes : <span className="text-emerald-400 font-bold">{manifestJson.icons?.length || 0}</span></p>
+                    <p>• start_url : <span className="text-white light:text-[#171513]">{manifestJson.start_url}</span></p>
+                    <p>• scope : <span className="text-white light:text-[#171513]">{manifestJson.scope}</span></p>
+                    <p>• display : <span className="text-white light:text-[#171513]">{manifestJson.display}</span></p>
+                    <p>• background_color : <span className="text-white light:text-[#171513]">{manifestJson.background_color}</span></p>
+                    <p>• theme_color : <span className="text-white light:text-[#171513]">{manifestJson.theme_color}</span></p>
+                    <p>• Nombre d'icônes : <span className="text-emerald-400 light:text-emerald-700 font-bold">{manifestJson.icons?.length || 0}</span></p>
                   </div>
                 ) : (
                   <p className="text-red-400 font-bold mt-1">⚠️ Erreur manifest JSON : {manifestJson?.error || manifestText.substring(0, 80)}</p>
@@ -408,78 +408,78 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 3. SERVICE WORKER DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <Cpu className="w-4 h-4 text-[#D4AF37]" />
                   <span>Service Worker (/sw.js)</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isSwValid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${isSwValid ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-red-500/20 text-red-400 light:text-red-700'}`}>
                   {isSwValid ? '🟢 OK' : '🔴 ERREUR'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
-                <p>• HTTP Status : <strong className={swStatus === 200 ? 'text-emerald-400' : 'text-red-400'}>{swStatus || 'N/A'}</strong></p>
-                <p>• Content-Type (MIME) : <strong className={swMime.includes('javascript') ? 'text-emerald-400' : 'text-red-400'}>{swMime || 'N/A'}</strong></p>
-                <p>• URL Finale : <strong className="text-gray-200">{swUrlFinal}</strong></p>
-                <p>• Enregistré : <strong className={swRegistrationsCount > 0 ? 'text-emerald-400' : 'text-red-400'}>{swRegistrationsCount > 0 ? `OUI (${swRegistrationsCount})` : 'NON'}</strong></p>
-                <p>• Scope : <strong className="text-white">{swScope || 'Aucun'}</strong></p>
-                <p>• Actif : <strong className={swActive ? 'text-emerald-400' : 'text-amber-400'}>{swActive ? 'OUI' : 'NON'}</strong></p>
-                <p>• Controller : <strong className={swControllerUrl ? 'text-emerald-400' : 'text-red-400'}>{swControllerUrl ? swControllerUrl : '🔴 AUCUN (Page non contrôlée)'}</strong></p>
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={swStatus === 200 ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swStatus || 'N/A'}</strong></p>
+                <p>• Content-Type (MIME) : <strong className={swMime.includes('javascript') ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swMime || 'N/A'}</strong></p>
+                <p>• URL Finale : <strong className="text-gray-200 light:text-[#171513]">{swUrlFinal}</strong></p>
+                <p>• Enregistré : <strong className={swRegistrationsCount > 0 ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swRegistrationsCount > 0 ? `OUI (${swRegistrationsCount})` : 'NON'}</strong></p>
+                <p>• Scope : <strong className="text-white light:text-[#171513]">{swScope || 'Aucun'}</strong></p>
+                <p>• Actif : <strong className={swActive ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}>{swActive ? 'OUI' : 'NON'}</strong></p>
+                <p>• Controller : <strong className={swControllerUrl ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swControllerUrl ? swControllerUrl : '🔴 AUCUN (Page non contrôlée)'}</strong></p>
               </div>
             </div>
 
             {/* 4. ICONS DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-red-500/60 bg-red-950/20'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <Image className="w-4 h-4 text-[#D4AF37]" />
                   <span>Icônes PWA (Fetch Réel)</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-red-500/20 text-red-400 light:text-red-700'}`}>
                   {(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? '🟢 OK' : '🔴 ERREUR'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1.5 bg-black/50 p-2 rounded-xl">
-                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1.5 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <div className="flex items-center justify-between py-1 border-b border-gray-800 light:border-[#E5E0D5]">
                   <span>/icons/icon-192.png</span>
-                  <span className={icon192.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{icon192.ok ? `OK (${icon192.size})` : `Erreur (${icon192.status})`}</span>
+                  <span className={icon192.ok ? 'text-emerald-400 light:text-emerald-700 font-bold' : 'text-red-400 light:text-red-700 font-bold'}>{icon192.ok ? `OK (${icon192.size})` : `Erreur (${icon192.status})`}</span>
                 </div>
-                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+                <div className="flex items-center justify-between py-1 border-b border-gray-800 light:border-[#E5E0D5]">
                   <span>/icons/icon-512.png</span>
-                  <span className={icon512.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{icon512.ok ? `OK (${icon512.size})` : `Erreur (${icon512.status})`}</span>
+                  <span className={icon512.ok ? 'text-emerald-400 light:text-emerald-700 font-bold' : 'text-red-400 light:text-red-700 font-bold'}>{icon512.ok ? `OK (${icon512.size})` : `Erreur (${icon512.status})`}</span>
                 </div>
-                <div className="flex items-center justify-between py-1 border-b border-gray-800">
+                <div className="flex items-center justify-between py-1 border-b border-gray-800 light:border-[#E5E0D5]">
                   <span>/icons/icon-maskable-192.png</span>
-                  <span className={iconMask192.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{iconMask192.ok ? `OK (${iconMask192.size})` : `Erreur (${iconMask192.status})`}</span>
+                  <span className={iconMask192.ok ? 'text-emerald-400 light:text-emerald-700 font-bold' : 'text-red-400 light:text-red-700 font-bold'}>{iconMask192.ok ? `OK (${iconMask192.size})` : `Erreur (${iconMask192.status})`}</span>
                 </div>
                 <div className="flex items-center justify-between py-1">
                   <span>/icons/icon-maskable-512.png</span>
-                  <span className={iconMask512.ok ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>{iconMask512.ok ? `OK (${iconMask512.size})` : `Erreur (${iconMask512.status})`}</span>
+                  <span className={iconMask512.ok ? 'text-emerald-400 light:text-emerald-700 font-bold' : 'text-red-400 light:text-red-700 font-bold'}>{iconMask512.ok ? `OK (${iconMask512.size})` : `Erreur (${iconMask512.status})`}</span>
                 </div>
               </div>
             </div>
 
             {/* 5. TWA DIGITAL ASSET LINKS DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${assetLinksStatus === 200 ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${assetLinksStatus === 200 ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-amber-500/40 bg-amber-950/10 light:bg-amber-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <Globe className="w-4 h-4 text-[#D4AF37]" />
                   <span>Digital Asset Links TWA (/.well-known/assetlinks.json)</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${assetLinksStatus === 200 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${assetLinksStatus === 200 ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-amber-500/20 text-amber-400 light:text-amber-700'}`}>
                   {assetLinksStatus === 200 ? '🟢 ACCESSIBLE' : '🟠 NON TROUVÉ'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
-                <p>• HTTP Status : <strong className={assetLinksStatus === 200 ? 'text-emerald-400' : 'text-amber-400'}>{assetLinksStatus || 'N/A'}</strong></p>
-                <p>• Content-Type : <strong className={assetLinksMime.includes('json') ? 'text-emerald-400' : 'text-amber-400'}>{assetLinksMime || 'N/A'}</strong></p>
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <p>• HTTP Status : <strong className={assetLinksStatus === 200 ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}>{assetLinksStatus || 'N/A'}</strong></p>
+                <p>• Content-Type : <strong className={assetLinksMime.includes('json') ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}>{assetLinksMime || 'N/A'}</strong></p>
                 {assetLinksJson && Array.isArray(assetLinksJson) && assetLinksJson.length > 0 ? (
-                  <div className="mt-1 pt-1 border-t border-gray-800 space-y-0.5 text-[10px]">
+                  <div className="mt-1 pt-1 border-t border-gray-800 light:border-[#E5E0D5] space-y-0.5 text-[10px]">
                     <p>• Target Package : <span className="text-[#D4AF37] font-bold">{assetLinksJson[0]?.target?.package_name}</span></p>
-                    <p>• Relation : <span className="text-white">{assetLinksJson[0]?.relation?.join(', ')}</span></p>
+                    <p>• Relation : <span className="text-white light:text-[#171513]">{assetLinksJson[0]?.relation?.join(', ')}</span></p>
                     <p>• SHA-256 Fingerprint : <span className="text-amber-400 font-bold truncate block">{assetLinksJson[0]?.target?.sha256_cert_fingerprints?.[0]}</span></p>
-                    <p className="text-[9px] text-gray-400 italic">Structure TWA prête pour intégration du certificat Android réel.</p>
+                    <p className="text-[9px] text-gray-400 light:text-[#6B6661] italic">Structure TWA prête pour intégration du certificat Android réel.</p>
                   </div>
                 ) : (
                   <p className="text-amber-400 text-[10px]">Structure assetlinks.json absente ou mal formatée.</p>
@@ -488,26 +488,26 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 6. CHROME PROMPT & STANDALONE */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-amber-500/40 bg-amber-950/10'}`}>
+            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-amber-500/40 bg-amber-950/10 light:bg-amber-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Événement Chrome beforeinstallprompt</span>
                 </span>
-                <span className={`px-2 py-0.5 rounded-full text-[9px] ${beforeInstallPromptReceived ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                <span className={`px-2 py-0.5 rounded-full text-[9px] ${beforeInstallPromptReceived ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700' : 'bg-amber-500/20 text-amber-400 light:text-amber-700'}`}>
                   {beforeInstallPromptReceived ? '🟢 REÇU' : '🟠 NON REÇU'}
                 </span>
               </div>
-              <div className="text-[11px] text-gray-300 space-y-1 bg-black/50 p-2 rounded-xl">
-                <p>• État beforeinstallprompt : <strong className={beforeInstallPromptReceived ? 'text-emerald-400' : 'text-amber-400'}>{beforeInstallPromptReceived ? 'REÇU (Chrome autorise l\'installation)' : 'NON REÇU (Chrome n\'a pas émis l\'événement)'}</strong></p>
-                <p className="text-[10px] text-gray-400 mt-1">Note : Si l'application est déjà installée ou ouverte dans certains conteneurs tiers, Chrome ne déclenche pas cet événement.</p>
+              <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
+                <p>• État beforeinstallprompt : <strong className={beforeInstallPromptReceived ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}>{beforeInstallPromptReceived ? 'REÇU (Chrome autorise l\'installation)' : 'NON REÇU (Chrome n\'a pas émis l\'événement)'}</strong></p>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661] mt-1">Note : Si l'application est déjà installée ou ouverte dans certains conteneurs tiers, Chrome ne déclenche pas cet événement.</p>
               </div>
             </div>
 
           </div>
         )}
 
-        <div className="text-center pt-4 pb-8 text-[11px] text-gray-500 font-mono">
+        <div className="text-center pt-4 pb-8 text-[11px] text-gray-500 light:text-[#8C867E] font-mono">
           AfriSOS Diagnostic PWA • Mobile-First Diagnostic Suite
         </div>
 

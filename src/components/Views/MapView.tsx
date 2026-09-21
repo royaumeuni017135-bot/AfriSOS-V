@@ -1025,7 +1025,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Selected Incident Sheet Popup */}
       {selectedIncident && (
-        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet">
           
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
@@ -1123,7 +1123,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-in slide-in-from-bottom duration-200 space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
         >
           {/* Entête Auteur & Statut & Bouton Fermer */}
           <div className="flex items-start justify-between gap-2">

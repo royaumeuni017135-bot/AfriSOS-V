@@ -203,10 +203,51 @@
 .light [class*="from-\[\#0A0A0A\]"],
 .light [class*="from-\[\#0E0E0E\]"],
 .light [class*="from-\[\#101010\]"],
+.light [class*="from-\[\#121215\]"],
 .light [class*="from-\[\#141418\]"],
-.light [class*="from-\[\#121215\]"] {
-  background: linear-gradient(135deg, #FFFFFF 0%, #F7F4EC 100%) !important;
+.light [class*="from-\[\#161208\]"],
+.light [class*="from-\[\#1A1509\]"],
+.light [class*="from-\[\#1A150B\]"],
+.light [class*="from-\[\#1A160A\]"],
+.light [class*="from-\[\#1A160B\]"],
+.light [class*="from-\[\#1C160B\]"],
+.light [class*="from-\[\#1F190B\]"],
+.light [class*="from-\[\#2A200A\]"],
+.light [class*="from-\[\#2D220E\]"] {
+  background: linear-gradient(135deg, #FFFDF7 0%, #FAF7F0 50%, #F5F2EB 100%) !important;
   color: #171513 !important;
+  border-color: rgba(212, 175, 55, 0.35) !important;
+}
+
+/* Ensure text elements inside promo/gradient cards adapt in Light Mode */
+.light [class*="from-\[\#1A150B\]"] h1,
+.light [class*="from-\[\#1A150B\]"] h2,
+.light [class*="from-\[\#1A150B\]"] h3,
+.light [class*="from-\[\#1A150B\]"] p,
+.light [class*="from-\[\#1F190B\]"] h1,
+.light [class*="from-\[\#1F190B\]"] h2,
+.light [class*="from-\[\#1F190B\]"] h3,
+.light [class*="from-\[\#1F190B\]"] p {
+  color: #171513 !important;
+}
+
+/* Premium Smooth Bottom Sheet & Popup Entrance Animation */
+@keyframes premiumBottomSheetUp {
+  0% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-bottom-sheet {
+  animation: premiumBottomSheetUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
 }
 
 /* Dark border conversions to subtle contrast border #E5E0D5 */

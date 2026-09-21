@@ -177,7 +177,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
       id="location-map-picker-modal"
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-lg rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-bottom-sheet">
         
         {/* Header */}
         <div className="p-3.5 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between">

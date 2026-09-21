@@ -396,19 +396,19 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
         {/* ==================== TAB B: USER PREFERENCES ==================== */}
         {activeTab === 'preferences' && (
           <form onSubmit={handleSavePrefs} className="space-y-4 animate-in fade-in duration-150 text-left">
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-gray-800 space-y-4">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
               
-              <div className="border-b border-gray-800 pb-2">
-                <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+              <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                   <Sliders className="w-4 h-4 text-[#D4AF37]" />
                   <span>Seuils & Heures Calmes</span>
                 </h3>
-                <p className="text-[10px] text-gray-400">Configurez l'Intelligence Engine pour réduire le bruit.</p>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Configurez l'Intelligence Engine pour réduire le bruit.</p>
               </div>
 
               {/* Gravity Threshold */}
               <div className="space-y-1.5">
-                <label className="text-[11px] text-gray-300 font-bold block">Gravité minimale des Alertes</label>
+                <label className="text-[11px] text-gray-300 light:text-[#171513] font-bold block">Gravité minimale des Alertes</label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {(['faible', 'modere', 'eleve', 'critique'] as const).map((sev) => (
                     <button
@@ -418,30 +418,30 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                       className={`py-2 px-1 rounded-xl text-[10px] font-mono font-bold uppercase border transition-all ${
                         prefs.minSeverity === sev
                           ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
-                          : 'bg-black/30 text-gray-400 border-gray-800 hover:text-white'
+                          : 'bg-black/30 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border-gray-800 light:border-[#E5E0D5] hover:text-white light:hover:text-black'
                       }`}
                     >
                       {sev}
                     </button>
                   ))}
                 </div>
-                <p className="text-[9px] text-gray-500 font-mono">
+                <p className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono">
                   Seules les alertes égales ou supérieures à ce seuil déclencheront des alertes In-App.
                 </p>
               </div>
 
               {/* Quiet hours switch */}
-              <div className="space-y-3 pt-2 border-t border-gray-800/60">
+              <div className="space-y-3 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] text-gray-300 font-bold block">Heures Calmes (Mode Sommeil)</span>
-                    <span className="text-[9px] text-gray-500 font-mono">Masquer les alertes secondaires la nuit.</span>
+                    <span className="text-[11px] text-gray-300 light:text-[#171513] font-bold block">Heures Calmes (Mode Sommeil)</span>
+                    <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono">Masquer les alertes secondaires la nuit.</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, enabled: !prefs.quietHours.enabled } })}
                     className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                      prefs.quietHours.enabled ? 'bg-emerald-500' : 'bg-gray-800'
+                      prefs.quietHours.enabled ? 'bg-emerald-500' : 'bg-gray-800 light:bg-gray-300'
                     }`}
                   >
                     <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
@@ -451,23 +451,23 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                 </div>
 
                 {prefs.quietHours.enabled && (
-                  <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-black/40 border border-gray-800/80 animate-in slide-in-from-top-1">
+                  <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] animate-in slide-in-from-top-1">
                     <div>
-                      <label className="text-[9px] text-gray-500 font-mono block mb-1">Début</label>
+                      <label className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono block mb-1">Début</label>
                       <input
                         type="time"
                         value={prefs.quietHours.start}
                         onChange={(e) => setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, start: e.target.value } })}
-                        className="w-full bg-[#10141D] border border-gray-800 rounded-lg p-1.5 text-xs text-white"
+                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-white light:text-[#171513]"
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] text-gray-500 font-mono block mb-1">Fin</label>
+                      <label className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono block mb-1">Fin</label>
                       <input
                         type="time"
                         value={prefs.quietHours.end}
                         onChange={(e) => setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, end: e.target.value } })}
-                        className="w-full bg-[#10141D] border border-gray-800 rounded-lg p-1.5 text-xs text-white"
+                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-white light:text-[#171513]"
                       />
                     </div>
                   </div>
@@ -475,13 +475,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
               </div>
             </div>
 
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-gray-800 space-y-4">
-              <div className="border-b border-gray-800 pb-2">
-                <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
+              <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Canaux Physiques autorisés</span>
                 </h3>
-                <p className="text-[10px] text-gray-400">Canaux actifs pour vos alertes de proximité.</p>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Canaux actifs pour vos alertes de proximité.</p>
               </div>
 
               <div className="space-y-3.5">
@@ -493,8 +493,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                 ].map((chan) => (
                   <div key={chan.key} className="flex items-center justify-between">
                     <div>
-                      <span className="text-[11px] text-gray-300 font-bold block">{chan.label}</span>
-                      <span className="text-[9px] text-gray-500 font-mono">{chan.desc}</span>
+                      <span className="text-[11px] text-gray-300 light:text-[#171513] font-bold block">{chan.label}</span>
+                      <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono">{chan.desc}</span>
                     </div>
                     <button
                       type="button"
@@ -503,7 +503,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                         channels: { ...prefs.channels, [chan.key]: !((prefs.channels as any)[chan.key]) } 
                       })}
                       className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                        (prefs.channels as any)[chan.key] ? 'bg-emerald-500' : 'bg-gray-800'
+                        (prefs.channels as any)[chan.key] ? 'bg-emerald-500' : 'bg-gray-800 light:bg-gray-300'
                       }`}
                     >
                       <div className={`w-5 h-5 rounded-full bg-white transition-transform ${
@@ -515,13 +515,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
               </div>
             </div>
 
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-gray-800 space-y-4">
-              <div className="border-b border-gray-800 pb-2">
-                <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
+              <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                   <Settings className="w-4 h-4 text-[#D4AF37]" />
                   <span>Catégories d'Intérêt</span>
                 </h3>
-                <p className="text-[10px] text-gray-400">Sélectionnez les flux d'information à surveiller.</p>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Sélectionnez les flux d'information à surveiller.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -548,15 +548,15 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                     })}
                     className={`py-2 px-2.5 rounded-xl text-[10px] font-bold text-left border flex items-center justify-between transition-all ${
                       prefs.categories[cat.key]
-                        ? 'bg-[#1A2234]/40 border-[#D4AF37]/50 text-white'
-                        : 'bg-black/30 border-gray-900 text-gray-500'
+                        ? 'bg-[#1A2234]/40 light:bg-[#FAF7F0] border-[#D4AF37]/50 text-white light:text-[#171513]'
+                        : 'bg-black/30 light:bg-[#FAF7F0]/50 border-gray-900 light:border-[#E5E0D5] text-gray-500 light:text-[#6B6661]'
                     }`}
                   >
                     <span>{cat.label}</span>
                     {prefs.categories[cat.key] ? (
                       <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
                     ) : (
-                      <X className="w-3.5 h-3.5 text-gray-700" />
+                      <X className="w-3.5 h-3.5 text-gray-700 light:text-gray-400" />
                     )}
                   </button>
                 ))}
@@ -583,43 +583,43 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
           <div className="space-y-4 animate-in fade-in duration-150 text-left">
             
             {/* Infrastructure Health Card */}
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-gray-800 space-y-3.5">
-              <div className="border-b border-gray-800 pb-2">
-                <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3.5 shadow-sm">
+              <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Statut de l'Infrastructure Périphérique</span>
                 </h3>
-                <p className="text-[10px] text-gray-400">Connexion aux serveurs de distribution push.</p>
+                <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Connexion aux serveurs de distribution push.</p>
               </div>
 
-              <div className="space-y-2 font-mono text-[11px] bg-black/40 p-3 rounded-2xl border border-gray-900">
-                <div className="flex items-center justify-between py-1 border-b border-gray-900">
-                  <span className="text-gray-400">Mode Sandbox Iframe :</span>
-                  <span className="text-amber-400 font-bold">{infraStatus.iframeBlocked ? 'ACTIF (Restreint)' : 'INACTIF (Libre)'}</span>
+              <div className="space-y-2 font-mono text-[11px] bg-black/40 light:bg-[#FAF7F0] p-3 rounded-2xl border border-gray-900 light:border-[#E5E0D5]">
+                <div className="flex items-center justify-between py-1 border-b border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-gray-400 light:text-[#6B6661]">Mode Sandbox Iframe :</span>
+                  <span className="text-amber-400 light:text-amber-600 font-bold">{infraStatus.iframeBlocked ? 'ACTIF (Restreint)' : 'INACTIF (Libre)'}</span>
                 </div>
-                <div className="flex items-center justify-between py-1 border-b border-gray-900">
-                  <span className="text-gray-400">Permission Push Browser :</span>
-                  <span className={infraStatus.pushEnabled ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+                <div className="flex items-center justify-between py-1 border-b border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-gray-400 light:text-[#6B6661]">Permission Push Browser :</span>
+                  <span className={infraStatus.pushEnabled ? 'text-emerald-400 light:text-emerald-600 font-bold' : 'text-amber-400 light:text-amber-600 font-bold'}>
                     {infraStatus.pushEnabled ? 'AUTORISÉE' : 'NON ACCORDÉE / IMPOSSIBLE'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between py-1 border-b border-gray-900">
-                  <span className="text-gray-400">Service Worker Register :</span>
-                  <span className={infraStatus.serviceWorkerActive ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'}>
+                <div className="flex items-center justify-between py-1 border-b border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-gray-400 light:text-[#6B6661]">Service Worker Register :</span>
+                  <span className={infraStatus.serviceWorkerActive ? 'text-emerald-400 light:text-emerald-600 font-bold' : 'text-red-400 light:text-red-600 font-bold'}>
                     {infraStatus.serviceWorkerActive ? 'DÉTECTÉ & ACTIF' : 'NON SUPPORTÉ'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1">
-                  <span className="text-gray-400">Firebase Messaging (FCM) :</span>
-                  <span className="text-red-400 font-bold">BLOQUÉ PAR INFRASTRUCTURE</span>
+                  <span className="text-gray-400 light:text-[#6B6661]">Firebase Messaging (FCM) :</span>
+                  <span className="text-red-400 light:text-red-600 font-bold">BLOQUÉ PAR INFRASTRUCTURE</span>
                 </div>
               </div>
 
-              <div className="p-3 bg-red-950/10 border border-red-500/20 rounded-2xl flex items-start gap-2.5 text-xs text-red-300">
+              <div className="p-3 bg-red-950/10 light:bg-red-50 border border-red-500/20 light:border-red-300 rounded-2xl flex items-start gap-2.5 text-xs text-red-300 light:text-red-800">
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#D4AF37]" />
                 <div className="space-y-1">
-                  <strong className="text-white block font-serif">Avis technique de non-disponibilité</strong>
-                  <p className="text-[10px] leading-relaxed text-gray-300 font-sans">
+                  <strong className="text-white light:text-[#171513] block font-serif">Avis technique de non-disponibilité</strong>
+                  <p className="text-[10px] leading-relaxed text-gray-300 light:text-[#57524D] font-sans">
                     L'application fonctionne en <strong>Vigilance Locale</strong>. L'infrastructure push distante Firebase Cloud Messaging n'est pas branchée afin d'éviter d'exposer des secrets dans le navigateur de prévisualisation. Les notifications sont distribuées via la file d'attente d'arrière-plan synchrone.
                   </p>
                 </div>
@@ -627,14 +627,14 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
             </div>
 
             {/* Diagnostic Scenario Runner (C6.3 Programmatic 19-scenario tests) */}
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-[#D4AF37]/30 space-y-4">
-              <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] space-y-4 shadow-sm">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
                 <div>
-                  <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+                  <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                     <Terminal className="w-4 h-4 text-[#D4AF37]" />
                     <span>Moteur d'Intégration Programatique</span>
                   </h3>
-                  <p className="text-[10px] text-gray-400">Vérification de la conformité du pipeline de distribution.</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Vérification de la conformité du pipeline de distribution.</p>
                 </div>
                 <button
                   onClick={handleRunSuite}
@@ -649,72 +649,72 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
               {isRunningTests ? (
                 <div className="py-10 text-center space-y-2.5 font-mono">
                   <div className="w-8 h-8 border-3 border-[#D4AF37] border-t-transparent rounded-full animate-spin mx-auto" />
-                  <p className="text-[10px] text-gray-400">Évaluation des 20 Scénarios de conformité en direct...</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Évaluation des 20 Scénarios de conformité en direct...</p>
                 </div>
               ) : testResults.length > 0 ? (
                 <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 no-scrollbar font-mono text-[10px]">
-                  <div className="p-2.5 bg-black/50 rounded-xl border border-emerald-500/30 text-emerald-400 font-bold flex items-center justify-between">
+                  <div className="p-2.5 bg-black/50 light:bg-[#FAF7F0] rounded-xl border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-bold flex items-center justify-between">
                     <span>SUITE COMPILATION VALIDÉE (20/20)</span>
                     <span className="text-xs">💯</span>
                   </div>
                   {testResults.map((t) => (
-                    <div key={t.id} className="p-2 rounded-xl bg-black/30 border border-gray-900 space-y-1">
+                    <div key={t.id} className="p-2 rounded-xl bg-black/30 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5] space-y-1">
                       <div className="flex items-center justify-between font-bold">
-                        <span className="text-white text-[11px] font-sans">{t.name}</span>
-                        <span className={`px-1.5 py-0.2 rounded text-[8px] ${t.status === 'PASSED' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                        <span className="text-white light:text-[#171513] text-[11px] font-sans">{t.name}</span>
+                        <span className={`px-1.5 py-0.2 rounded text-[8px] ${t.status === 'PASSED' ? 'bg-emerald-500/10 text-emerald-400 light:text-emerald-700' : 'bg-red-500/10 text-red-400 light:text-red-700'}`}>
                           {t.status}
                         </span>
                       </div>
-                      <p className="text-gray-400 text-[10px] font-sans leading-relaxed">{t.details}</p>
+                      <p className="text-gray-400 light:text-[#6B6661] text-[10px] font-sans leading-relaxed">{t.details}</p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="p-6 text-center text-gray-500 bg-black/20 rounded-2xl border border-gray-900 text-xs font-mono space-y-1">
+                <div className="p-6 text-center text-gray-500 light:text-[#6B6661] bg-black/20 light:bg-[#FAF7F0] rounded-2xl border border-gray-900 light:border-[#E5E0D5] text-xs font-mono space-y-1">
                   <p>Aucun test exécuté pour cette session.</p>
-                  <p className="text-[10px] text-gray-600">Cliquez sur RUN TESTS pour auditer les 20 cas de distribution de sécurité d'Abidjan.</p>
+                  <p className="text-[10px] text-gray-600 light:text-gray-400">Cliquez sur RUN TESTS pour auditer les 20 cas de distribution de sécurité d'Abidjan.</p>
                 </div>
               )}
             </div>
 
             {/* Delivery Logs Console */}
-            <div className="p-4 rounded-3xl bg-[#10141D] border border-gray-800 space-y-3">
-              <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+            <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-sm">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
                 <div>
-                  <h3 className="text-xs font-black uppercase text-white font-serif tracking-wider flex items-center gap-1.5">
+                  <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
                     <Activity className="w-4 h-4 text-[#D4AF37]" />
                     <span>Console de Traçabilité de Livraison</span>
                   </h3>
-                  <p className="text-[10px] text-gray-400">Historique d'émission des alertes.</p>
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Historique d'émission des alertes.</p>
                 </div>
                 <button
                   onClick={handleClearLogs}
                   disabled={deliveryLogs.length === 0}
-                  className="text-[10px] text-gray-500 hover:text-red-400 font-bold disabled:opacity-30"
+                  className="text-[10px] text-gray-500 light:text-[#6B6661] hover:text-red-400 font-bold disabled:opacity-30"
                 >
                   Vider Logs
                 </button>
               </div>
 
-              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 text-[10px] font-mono leading-relaxed bg-black/60 p-3 rounded-2xl border border-gray-900">
+              <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1 text-[10px] font-mono leading-relaxed bg-black/60 light:bg-[#FAF7F0] p-3 rounded-2xl border border-gray-900 light:border-[#E5E0D5]">
                 {deliveryLogs.length === 0 ? (
-                  <p className="text-gray-600 italic p-4 text-center">Aucune trace d'émission disponible dans la console.</p>
+                  <p className="text-gray-600 light:text-[#8C867E] italic p-4 text-center">Aucune trace d'émission disponible dans la console.</p>
                 ) : (
                   deliveryLogs.map((log) => (
-                    <div key={log.id} className="py-2 border-b border-gray-900/60 last:border-b-0 space-y-1 flex flex-col text-left">
-                      <div className="flex justify-between items-start gap-1 font-bold text-gray-400">
-                        <span className="text-white truncate">[{log.channel.toUpperCase()}] - {log.title}</span>
-                        <span className="shrink-0 text-gray-600">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                    <div key={log.id} className="py-2 border-b border-gray-900/60 light:border-[#E5E0D5] last:border-b-0 space-y-1 flex flex-col text-left">
+                      <div className="flex justify-between items-start gap-1 font-bold text-gray-400 light:text-[#6B6661]">
+                        <span className="text-white light:text-[#171513] truncate">[{log.channel.toUpperCase()}] - {log.title}</span>
+                        <span className="shrink-0 text-gray-600 light:text-gray-400">{new Date(log.timestamp).toLocaleTimeString()}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`px-1 rounded text-[8px] ${
-                          log.status === 'DELIVERED' ? 'bg-emerald-500/15 text-emerald-400' :
-                          log.status === 'MUTED' ? 'bg-amber-500/15 text-amber-400' : 'bg-red-500/15 text-red-400'
+                          log.status === 'DELIVERED' ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700' :
+                          log.status === 'MUTED' ? 'bg-amber-500/15 text-amber-400 light:text-amber-700' : 'bg-red-500/15 text-red-400 light:text-red-700'
                         }`}>
                           {log.status}
                         </span>
-                        {log.reason && <span className="text-gray-400 text-[9px] truncate">{log.reason}</span>}
-                        <span className="text-gray-500 ml-auto font-mono text-[9px]">Pertinence: {log.relevanceScore}/100</span>
+                        {log.reason && <span className="text-gray-400 light:text-[#6B6661] text-[9px] truncate">{log.reason}</span>}
+                        <span className="text-gray-500 light:text-gray-400 ml-auto font-mono text-[9px]">Pertinence: {log.relevanceScore}/100</span>
                       </div>
                     </div>
                   ))
@@ -730,60 +730,60 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
       {/* ==================== 4. DETAIL OVERLAY MODAL ==================== */}
       <AnimatePresence>
         {selectedNotif && (
-          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 bg-black/85 light:bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
-              className="w-full max-w-sm bg-[#10141D] border border-[#D4AF37]/50 rounded-3xl p-5 shadow-2xl relative"
+              className="w-full max-w-sm bg-[#10141D] light:bg-[#FFFFFF] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 shadow-2xl relative"
             >
               <button
                 onClick={() => setSelectedNotif(null)}
-                className="absolute top-4 right-4 p-1 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+                className="absolute top-4 right-4 p-1 rounded-lg text-gray-400 light:text-gray-600 hover:text-white light:hover:text-black hover:bg-gray-800 light:hover:bg-gray-100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
 
               <div className="space-y-4 text-left">
-                <div className="flex items-center gap-2.5 border-b border-gray-800 pb-3">
-                  <div className="p-2 rounded-xl bg-gray-900 border border-gray-800 text-[#D4AF37]">
+                <div className="flex items-center gap-2.5 border-b border-gray-800 light:border-[#E5E0D5] pb-3">
+                  <div className="p-2 rounded-xl bg-gray-900 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37]">
                     {getNotifIcon(selectedNotif.type, selectedNotif.severity)}
                   </div>
                   <div>
-                    <span className="text-[9px] font-mono font-black uppercase bg-gray-900 px-1.5 py-0.2 rounded text-[#D4AF37]">
+                    <span className="text-[9px] font-mono font-black uppercase bg-gray-900 light:bg-[#FAF7F0] px-1.5 py-0.2 rounded text-[#D4AF37]">
                       {selectedNotif.type}
                     </span>
-                    <h4 className="text-[10px] text-gray-500 font-mono mt-0.5">
+                    <h4 className="text-[10px] text-gray-500 light:text-[#6B6661] font-mono mt-0.5">
                       {selectedNotif.timeAgo || 'À l\'instant'}
                     </h4>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="text-sm font-serif font-black text-white leading-snug">
+                  <h3 className="text-sm font-serif font-black text-white light:text-[#171513] leading-snug">
                     {selectedNotif.title}
                   </h3>
-                  <p className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap bg-black/40 p-3.5 rounded-xl border border-gray-900">
+                  <p className="text-xs text-gray-300 light:text-[#4A4642] leading-relaxed whitespace-pre-wrap bg-black/40 light:bg-[#FAF7F0] p-3.5 rounded-xl border border-gray-900 light:border-[#E5E0D5]">
                     {selectedNotif.message}
                   </p>
                 </div>
 
                 {/* Additional diagnostic / routing details inside modal */}
-                <div className="p-3 bg-[#1A2234]/30 border border-gray-800/80 rounded-xl space-y-1.5 font-mono text-[9px] text-gray-400">
-                  <p>• ID Notification : <span className="text-white">{selectedNotif.id}</span></p>
-                  <p>• Statut de lecture : <span className="text-emerald-400 font-bold">LU / CONFIRMÉ</span></p>
+                <div className="p-3 bg-[#1A2234]/30 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] rounded-xl space-y-1.5 font-mono text-[9px] text-gray-400 light:text-[#6B6661]">
+                  <p>• ID Notification : <span className="text-white light:text-[#171513]">{selectedNotif.id}</span></p>
+                  <p>• Statut de lecture : <span className="text-emerald-400 light:text-emerald-700 font-bold">LU / CONFIRMÉ</span></p>
                   {selectedNotif.incidentId && (
-                    <p>• Incident rattaché : <span className="text-sky-400 underline cursor-pointer">#{selectedNotif.incidentId}</span></p>
+                    <p>• Incident rattaché : <span className="text-sky-400 light:text-sky-700 underline cursor-pointer">#{selectedNotif.incidentId}</span></p>
                   )}
                   {selectedNotif.severity && (
-                    <p>• Indice de Gravité : <span className="text-red-400 uppercase font-bold">{selectedNotif.severity}</span></p>
+                    <p>• Indice de Gravité : <span className="text-red-400 light:text-red-700 uppercase font-bold">{selectedNotif.severity}</span></p>
                   )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
                     onClick={() => setSelectedNotif(null)}
-                    className="py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold text-center transition-all"
+                    className="py-2.5 rounded-xl bg-gray-800 light:bg-gray-200 hover:bg-gray-700 light:hover:bg-gray-300 text-gray-300 light:text-gray-800 text-xs font-bold text-center transition-all"
                   >
                     Fermer
                   </button>

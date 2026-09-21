@@ -113,6 +113,7 @@ function MainAppContent() {
   interface NavState {
     activeTab: MainTab;
     secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications';
+    fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -149,13 +150,13 @@ function MainAppContent() {
   };
 
   // Push a new navigation state
-  const pushNavigation = (tab: MainTab, view: typeof secondaryView) => {
+  const pushNavigation = (tab: MainTab, view: typeof secondaryView, fromDrawer: boolean = false) => {
     setNavStack((prev) => {
       const last = prev[prev.length - 1];
-      if (last && last.activeTab === tab && last.secondaryView === view) {
+      if (last && last.activeTab === tab && last.secondaryView === view && last.fromDrawer === fromDrawer) {
         return prev;
       }
-      return [...prev, { activeTab: tab, secondaryView: view }];
+      return [...prev, { activeTab: tab, secondaryView: view, fromDrawer }];
     });
     setSecondaryView(view);
   };
@@ -193,6 +194,10 @@ function MainAppContent() {
     }
     if (isMonetizationOpen) {
       setIsMonetizationOpen(false);
+      const currentState = navStack[navStack.length - 1];
+      if (currentState?.fromDrawer) {
+        setIsDrawerOpen(true);
+      }
       return;
     }
 
@@ -200,6 +205,9 @@ function MainAppContent() {
       window.history.pushState({}, '', '/');
       setIsFounderRoute(false);
     }
+
+    const currentState = navStack[navStack.length - 1];
+    const wasFromDrawer = currentState?.fromDrawer;
 
     if (navStack.length > 1) {
       const newStack = [...navStack];
@@ -217,12 +225,24 @@ function MainAppContent() {
         setNavStack([{ activeTab: 'home', secondaryView: 'none' }]);
       }
     }
+
+    // If this page was opened from the lateral menu, immediately open the lateral menu upon return!
+    if (wasFromDrawer) {
+      setIsDrawerOpen(true);
+    }
+
     refreshAppData();
   };
 
   const changeView = (view: typeof secondaryView) => {
     window.history.pushState({ view }, '');
-    pushNavigation(activeTab, view);
+    pushNavigation(activeTab, view, false);
+  };
+
+  const openViewFromDrawer = (view: typeof secondaryView) => {
+    setIsDrawerOpen(false);
+    window.history.pushState({ view, fromDrawer: true }, '');
+    pushNavigation(activeTab, view, true);
   };
 
   const changeTab = (tab: MainTab) => {
@@ -232,11 +252,33 @@ function MainAppContent() {
       if (last && last.activeTab === tab && last.secondaryView === 'none') {
         return prev;
       }
-      return [...prev, { activeTab: tab, secondaryView: 'none' }];
+      return [...prev, { activeTab: tab, secondaryView: 'none', fromDrawer: false }];
     });
     setSecondaryView('none');
     setActiveTab(tab);
     refreshAppData();
+  };
+
+  const openTabFromDrawer = (tab: MainTab) => {
+    setIsDrawerOpen(false);
+    window.history.pushState({ tab, fromDrawer: true }, '');
+    setNavStack((prev) => [
+      ...prev,
+      { activeTab: tab, secondaryView: 'none', fromDrawer: true }
+    ]);
+    setSecondaryView('none');
+    setActiveTab(tab);
+    refreshAppData();
+  };
+
+  const openMonetizationFromDrawer = () => {
+    setIsDrawerOpen(false);
+    window.history.pushState({ modal: 'monetization', fromDrawer: true }, '');
+    setNavStack((prev) => [
+      ...prev,
+      { activeTab, secondaryView, fromDrawer: true }
+    ]);
+    setIsMonetizationOpen(true);
   };
 
   useEffect(() => {
@@ -252,7 +294,14 @@ function MainAppContent() {
   const openFounderDashboard = () => {
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
     setIsFounderRoute(true);
-    setSecondaryView('founder');
+    pushNavigation(activeTab, 'founder', false);
+  };
+
+  const openFounderDashboardFromDrawer = () => {
+    setIsDrawerOpen(false);
+    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    setIsFounderRoute(true);
+    pushNavigation(activeTab, 'founder', true);
   };
 
   const closeFounderDashboard = () => {
@@ -865,7 +914,7 @@ function MainAppContent() {
           scrollable={true}
           padding={true}
         >
-          <ModuleStatusGuard moduleId="profile" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+          <ModuleStatusGuard moduleId="profile" onBack={navigateBack} onGoHome={() => changeTab('home')}>
             <ProfileView 
               user={user} 
               onUserDataChanged={refreshAppData} 
@@ -874,7 +923,7 @@ function MainAppContent() {
               onOpenProDashboard={() => changeView('pro')}
               onOpenWallet={() => changeView('wallet')}
               onOpenFamily={() => changeView('family')}
-              onBack={() => changeTab('home')}
+              onBack={navigateBack}
             />
           </ModuleStatusGuard>
         </ViewScrollContainer>
@@ -920,7 +969,13 @@ function MainAppContent() {
 
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
-        onClose={() => setIsMonetizationOpen(false)}
+        onClose={() => {
+          setIsMonetizationOpen(false);
+          const currentState = navStack[navStack.length - 1];
+          if (currentState?.fromDrawer) {
+            setIsDrawerOpen(true);
+          }
+        }}
       />
 
       <LeftDrawer
@@ -929,29 +984,26 @@ function MainAppContent() {
         user={user}
         selectedCity={selectedCity}
         theme={theme}
-        onOpenProfile={() => changeTab('profile')}
-        onOpenWallet={() => changeView('wallet')}
-        onOpenMonetization={() => {
-          window.history.pushState({ modal: 'monetization' }, '');
-          setIsMonetizationOpen(true);
-        }}
-        onOpenPro={() => changeView('pro')}
-        onOpenSentinelHub={() => changeView('sentinel')}
-        onOpenIntelligence={() => changeView('intelligence')}
-        onOpenInbox={() => changeView('inbox')}
-        onOpenExplore={() => changeView('explore')}
-        onOpenPublications={() => changeView('publications')}
-        onOpenTripProtection={() => changeView('trip-protection')}
-        onOpenFamily={() => changeView('family')}
-        onOpenServices={() => changeView('services')}
-        onOpenCopilot={() => changeView('copilot')}
-        onOpenSettings={() => changeView('settings')}
-        onOpenHelp={() => changeView('help')}
-        onOpenSupportChat={() => changeView('support-chat')}
+        onOpenProfile={() => openTabFromDrawer('profile')}
+        onOpenWallet={() => openViewFromDrawer('wallet')}
+        onOpenMonetization={openMonetizationFromDrawer}
+        onOpenPro={() => openViewFromDrawer('pro')}
+        onOpenSentinelHub={() => openViewFromDrawer('sentinel')}
+        onOpenIntelligence={() => openViewFromDrawer('intelligence')}
+        onOpenInbox={() => openViewFromDrawer('inbox')}
+        onOpenExplore={() => openViewFromDrawer('explore')}
+        onOpenPublications={() => openViewFromDrawer('publications')}
+        onOpenTripProtection={() => openViewFromDrawer('trip-protection')}
+        onOpenFamily={() => openViewFromDrawer('family')}
+        onOpenServices={() => openViewFromDrawer('services')}
+        onOpenCopilot={() => openViewFromDrawer('copilot')}
+        onOpenSettings={() => openViewFromDrawer('settings')}
+        onOpenHelp={() => openViewFromDrawer('help')}
+        onOpenSupportChat={() => openViewFromDrawer('support-chat')}
         onOpenPwaDiagnostic={() => {
           window.location.href = '/pwa-diagnostic';
         }}
-        onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+        onOpenFounderDashboard={isSuperFounder ? openFounderDashboardFromDrawer : undefined}
         isSuperFounder={isSuperFounder}
       />
 

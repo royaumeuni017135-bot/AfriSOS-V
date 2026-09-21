@@ -29,21 +29,21 @@ export const OnboardingScreen: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000] p-4 overflow-y-auto animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/90 light:bg-black/40 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-300">
       
       {/* Background radial gold glow */}
       <div className="absolute inset-0 bg-radial from-[#D4AF37]/10 via-transparent to-transparent pointer-events-none" />
 
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white text-center my-auto">
+      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white light:text-[#171513] text-center my-auto animate-bottom-sheet">
         
         {/* Brand Header */}
         <div className="space-y-3 pt-2 flex flex-col items-center">
-          <div className="p-4 rounded-2xl bg-[#3A3A3A] border border-white/10 shadow-md flex items-center justify-center">
+          <div className="p-4 rounded-2xl bg-[#3A3A3A] light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] shadow-md flex items-center justify-center">
             <AfriSOSLogo variant="full" size="lg" showTagline={false} />
           </div>
           
           <div className="space-y-1">
-            <h1 className="text-xl font-black font-serif text-white tracking-wide">
+            <h1 className="text-xl font-black font-serif text-white light:text-[#171513] tracking-wide">
               Bienvenue sur AfriSOS
             </h1>
             <p className="text-xs text-[#D4AF37] font-extrabold uppercase tracking-widest">
@@ -53,24 +53,24 @@ export const OnboardingScreen: React.FC = () => {
         </div>
 
         {/* Value Proposition Highlights */}
-        <div className="p-3.5 rounded-2xl bg-black/50 border border-gray-800 text-left space-y-2.5 text-xs text-gray-300">
+        <div className="p-3.5 rounded-2xl bg-black/50 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-left space-y-2.5 text-xs text-gray-300 light:text-[#57524D]">
           <div className="flex items-center gap-2.5">
             <Shield className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <span>Alertes géolocalisées en temps réel</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <UserCheck className="w-4 h-4 text-emerald-400 light:text-emerald-700 shrink-0" />
             <span>Réseau de Sentinelles de quartier</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+            <Sparkles className="w-4 h-4 text-amber-400 light:text-amber-700 shrink-0" />
             <span>Assistance intelligente et mode hors-ligne</span>
           </div>
         </div>
 
         {/* Display Auth Error if any */}
         {authError && (
-          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[10px] font-medium">
+          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 light:text-red-700 text-[10px] font-medium">
             {authError}
           </div>
         )}
@@ -82,11 +82,11 @@ export const OnboardingScreen: React.FC = () => {
           <button
             onClick={handleGoogleSignIn}
             disabled={isSigningInGoogle}
-            className="w-full py-3.5 px-4 rounded-2xl bg-white text-gray-900 font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-100 active:scale-98 transition-all disabled:opacity-60"
+            className="w-full py-3.5 px-4 rounded-2xl bg-white light:bg-[#FAF7F0] text-gray-900 light:text-[#171513] border border-transparent light:border-[#E5E0D5] font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-100 light:hover:bg-[#E5E0D5] active:scale-98 transition-all disabled:opacity-60"
           >
             {isSigningInGoogle ? (
               <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin" />
+                <span className="w-4 h-4 border-2 border-gray-900 light:border-black border-t-transparent rounded-full animate-spin" />
                 Connexion Google...
               </span>
             ) : (
@@ -118,7 +118,7 @@ export const OnboardingScreen: React.FC = () => {
           <button
             onClick={handleAppleSignIn}
             disabled={isSigningInApple}
-            className="w-full py-3.5 px-4 rounded-2xl bg-black text-white border border-gray-700 font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-900 active:scale-98 transition-all disabled:opacity-60"
+            className="w-full py-3.5 px-4 rounded-2xl bg-black light:bg-[#171513] text-white border border-gray-700 light:border-black font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-900 active:scale-98 transition-all disabled:opacity-60"
           >
             {isSigningInApple ? (
               <span className="flex items-center gap-2">
@@ -138,13 +138,13 @@ export const OnboardingScreen: React.FC = () => {
           {/* Secondary: Guest Mode */}
           <button
             onClick={continueAsGuest}
-            className="w-full py-3 px-4 rounded-2xl bg-black/40 hover:bg-gray-900 text-[#D4AF37] border border-[#D4AF37]/50 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-98"
+            className="w-full py-3 px-4 rounded-2xl bg-black/40 light:bg-black/5 hover:bg-gray-900 light:hover:bg-black/10 text-[#D4AF37] border border-[#D4AF37]/50 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-98"
           >
             <span>Continuer en tant qu'invité</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 
-          <p className="text-[10px] text-gray-400 italic pt-1">
+          <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic pt-1">
             Vous pourrez créer votre profil plus tard.
           </p>
 

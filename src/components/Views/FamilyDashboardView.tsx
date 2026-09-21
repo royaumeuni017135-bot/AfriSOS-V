@@ -456,29 +456,29 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           <div className="space-y-4 pt-2">
             
             {/* Elegant Promo Card */}
-            <div className="p-6 rounded-3xl bg-gradient-to-br from-[#1A150B] via-[#0E0E10] to-[#050505] border border-[#D4AF37]/40 shadow-xl space-y-4 relative overflow-hidden">
+            <div className="p-6 rounded-3xl bg-gradient-to-br from-[#1A150B] via-[#0E0E10] to-[#050505] light:from-[#FFFDF7] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-xl space-y-4 relative overflow-hidden">
               <Shield className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
               
-              <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
+              <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/20 w-fit">
                 <Users className="w-7 h-7" />
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="text-lg font-black font-serif text-white leading-tight">
+                <h2 className="text-lg font-black font-serif text-white light:text-[#171513] leading-tight">
                   Protégez Votre Cercle Familial
                 </h2>
-                <p className="text-xs text-gray-400 leading-relaxed">
+                <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
                   Liez vos enfants, parents et conjoints dans un réseau privé ultra-sécurisé. Suivez leurs trajets à risque en direct et recevez des alertes immédiates en cas d'urgence.
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-2 text-[10px] text-gray-300">
-                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 border border-white/5">
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <div className="grid grid-cols-2 gap-2 pt-2 text-[10px] text-gray-300 light:text-[#4A4642]">
+                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 light:bg-black/5 border border-white/5 light:border-black/5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400 light:text-amber-600 shrink-0" />
                   <span>Alerte SOS en 1-clic</span>
                 </div>
-                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 border border-white/5">
-                  <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-white/5 light:bg-black/5 border border-white/5 light:border-black/5">
+                  <Compass className="w-3.5 h-3.5 text-sky-400 light:text-sky-600 shrink-0" />
                   <span>Suivi Trajet Actif</span>
                 </div>
               </div>
@@ -486,16 +486,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
             {/* Simulated Pending Invitations (Increases Interactive Testing Value) */}
             {simulatedInvitations.length > 0 && (
-              <div className="p-4 rounded-3xl bg-amber-500/5 border border-amber-500/20 space-y-3">
+              <div className="p-4 rounded-3xl bg-amber-500/5 light:bg-amber-50/50 border border-amber-500/20 light:border-amber-300 space-y-3">
                 <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-[#D4AF37]" />
-                  <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Invitation reçue</h3>
+                  <Mail className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+                  <h3 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider">Invitation reçue</h3>
                 </div>
                 {simulatedInvitations.map((inv) => (
-                  <div key={inv.id} className="p-3 rounded-2xl bg-black/40 border border-white/5 flex items-center justify-between gap-3">
+                  <div key={inv.id} className="p-3 rounded-2xl bg-black/40 light:bg-white border border-white/5 light:border-[#E5E0D5] flex items-center justify-between gap-3 shadow-xs">
                     <div>
-                      <p className="text-xs font-bold text-white">{inv.circleName}</p>
-                      <p className="text-[10px] text-gray-400">Invité par : {inv.invitedBy}</p>
+                      <p className="text-xs font-bold text-white light:text-[#171513]">{inv.circleName}</p>
+                      <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Invité par : {inv.invitedBy}</p>
                     </div>
                     <button
                       onClick={() => handleAcceptDemoInvitation(inv)}
@@ -646,21 +646,21 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
               {/* Circle Metrics Row */}
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
-                  <span className="text-xs text-gray-500 font-bold block leading-none">Membres</span>
-                  <span className="text-md font-mono font-black text-white mt-1 block">
+                <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Membres</span>
+                  <span className="text-md font-mono font-black text-white light:text-[#171513] mt-1 block">
                     {circle.members.length} / {currentPlanInfo?.maxMembers}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
-                  <span className="text-xs text-gray-500 font-bold block leading-none">Abonnement</span>
-                  <span className="text-[10px] uppercase font-black text-amber-400 mt-1.5 block truncate">
+                <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Abonnement</span>
+                  <span className="text-[10px] uppercase font-black text-amber-400 light:text-[#A98720] mt-1.5 block truncate">
                     {currentPlanInfo?.name}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-black/40 border border-gray-900">
-                  <span className="text-xs text-gray-500 font-bold block leading-none">Invitations</span>
-                  <span className="text-md font-mono font-black text-gray-300 mt-1 block">
+                <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Invitations</span>
+                  <span className="text-md font-mono font-black text-gray-300 light:text-[#171513] mt-1 block">
                     {circle.invitations?.filter(i => i.status === 'PENDING').length || 0}
                   </span>
                 </div>
@@ -675,16 +675,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'sos' ? 'none' : 'sos')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'sos'
-                    ? 'bg-red-950/40 border-red-500/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-red-500/30'
+                    ? 'bg-red-950/40 light:bg-red-50 border-red-500/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-red-500/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-red-500/10 text-red-400 border border-red-500/20 w-fit">
                   <ShieldAlert className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">SOS Familial</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Déclencher l'alerte d'urgence</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">SOS Familial</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Déclencher l'alerte d'urgence</span>
                 </div>
               </button>
 
@@ -693,16 +693,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'localisation' ? 'none' : 'localisation')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'localisation'
-                    ? 'bg-amber-500/10 border-[#D4AF37]/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-[#D4AF37]/30'
+                    ? 'bg-amber-500/10 light:bg-amber-50 border-[#D4AF37]/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-[#D4AF37]/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">Localisation</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Position des membres en direct</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">Localisation</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Position des membres en direct</span>
                 </div>
               </button>
 
@@ -711,16 +711,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'trips' ? 'none' : 'trips')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'trips'
-                    ? 'bg-sky-950/40 border-sky-500/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-sky-500/30'
+                    ? 'bg-sky-950/40 light:bg-sky-50 border-sky-500/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-sky-500/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20 w-fit">
                   <Compass className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">Trajets Protégés</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Trajets en cours de surveillance</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">Trajets Protégés</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Trajets en cours de surveillance</span>
                 </div>
               </button>
 
@@ -729,16 +729,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'alerts' ? 'none' : 'alerts')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'alerts'
-                    ? 'bg-purple-950/20 border-purple-500/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-purple-500/30'
+                    ? 'bg-purple-950/20 light:bg-purple-50 border-purple-500/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-purple-500/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20 w-fit">
                   <Bell className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">Alertes & Activité</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Historique des évènements</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">Alertes & Activité</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Historique des évènements</span>
                 </div>
               </button>
 
@@ -747,16 +747,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'members' ? 'none' : 'members')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'members'
-                    ? 'bg-emerald-950/20 border-emerald-500/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-emerald-500/30'
+                    ? 'bg-emerald-950/20 light:bg-emerald-50 border-emerald-500/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-emerald-500/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 w-fit">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">Membres & Rôles</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Permissions, Invitations & Rôles</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">Membres & Rôles</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Permissions, Invitations & Rôles</span>
                 </div>
               </button>
 
@@ -765,16 +765,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 onClick={() => setActivePanel(activePanel === 'billing' ? 'none' : 'billing')}
                 className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
                   activePanel === 'billing'
-                    ? 'bg-amber-500/5 border-[#D4AF37]/50 shadow-md'
-                    : 'bg-[#121215] border-gray-900 hover:border-[#D4AF37]/30'
+                    ? 'bg-amber-500/5 light:bg-amber-50 border-[#D4AF37]/50 shadow-md'
+                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-[#D4AF37]/30'
                 }`}
               >
                 <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
                   <Crown className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white block">Abonnement</span>
-                  <span className="text-[9px] text-gray-400 block truncate">Tarifs & recharges avec Wallet</span>
+                  <span className="text-xs font-black text-white light:text-[#171513] block">Abonnement</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Tarifs & recharges avec Wallet</span>
                 </div>
               </button>
             </div>
@@ -783,22 +783,22 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 1: INTERACTIVE SOS FAMILIAL */}
             {/* ========================================================= */}
             {activePanel === 'sos' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-red-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-red-500/20 light:border-red-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <ShieldAlert className="w-4 h-4 text-red-500" />
                     <h3 className="text-xs font-black uppercase text-red-500 tracking-wider">SOS Familial</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 {myActiveSOS ? (
-                  <div className="p-4 rounded-2xl bg-red-950/40 border border-red-500/30 space-y-3">
+                  <div className="p-4 rounded-2xl bg-red-950/40 light:bg-red-50 border border-red-500/30 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-red-400">🚨 SOS ACTIF — EN COURS</span>
-                      <span className="text-[10px] font-mono text-gray-400">{formatTimeAgo(myActiveSOS.timestamp)}</span>
+                      <span className="text-[10px] font-mono text-gray-400 light:text-gray-600">{formatTimeAgo(myActiveSOS.timestamp)}</span>
                     </div>
-                    <div className="text-xs space-y-1.5 text-gray-300">
+                    <div className="text-xs space-y-1.5 text-gray-300 light:text-[#171513]">
                       <p><strong>Type d'urgence :</strong> {myActiveSOS.emergencyType}</p>
                       <p><strong>Position :</strong> {myActiveSOS.location.addressName}</p>
                       {myActiveSOS.destinationRoute && <p className="text-[10px] text-red-400"><strong>Route surveillée :</strong> {myActiveSOS.destinationRoute}</p>}
@@ -813,7 +813,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <p className="text-xs text-gray-400 leading-relaxed">
+                    <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
                       Sélectionnez le type d'alerte pour diffuser instantanément une notification rouge sonore à tous les membres de votre cercle familial.
                     </p>
 
@@ -822,12 +822,12 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         <button
                           key={type}
                           onClick={() => handleTriggerFamilySOS(type)}
-                          className="p-3 rounded-2xl bg-black/40 border border-gray-800 hover:border-red-500/30 transition-all text-center flex flex-col items-center gap-1.5 active:scale-95 group"
+                          className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] hover:border-red-500/30 transition-all text-center flex flex-col items-center gap-1.5 active:scale-95 group"
                         >
                           <span className="text-lg">
                             {type === 'SECURITY' ? '🛡️' : type === 'ACCIDENT' ? '🚗' : type === 'MEDICAL' ? '🏥' : '🔔'}
                           </span>
-                          <span className="text-[11px] font-bold text-white group-hover:text-red-400 transition-colors">{type}</span>
+                          <span className="text-[11px] font-bold text-white light:text-[#171513] group-hover:text-red-400 transition-colors">{type}</span>
                         </button>
                       ))}
                     </div>
@@ -840,13 +840,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 2: LOCALISATION EN DIRECT */}
             {/* ========================================================= */}
             {activePanel === 'localisation' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-[#D4AF37]/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-[#D4AF37]/20 light:border-[#D4AF37]/40 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-[#D4AF37]" />
                     <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">Localisation des Membres</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 <div className="space-y-2.5">
@@ -861,24 +861,24 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     const battery = isSelf ? "88% ⚡" : "74%";
                     
                     return (
-                      <div key={member.id} className="p-3 rounded-2xl bg-black/40 border border-gray-800 flex items-center justify-between gap-3">
+                      <div key={member.id} className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-8 h-8 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] text-xs font-black shrink-0">
                             {member.name.substring(0, 2).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <span className="text-xs font-bold text-white block">
+                            <span className="text-xs font-bold text-white light:text-[#171513] block">
                               {member.name} {isSelf && "(Vous)"}
                             </span>
                             
                             {member.permissions.locationOnSos || member.permissions.locationOnActiveRoute ? (
-                              <span className="text-[10px] text-gray-400 block truncate flex items-center gap-1 mt-0.5">
+                              <span className="text-[10px] text-gray-400 light:text-[#57524D] block truncate flex items-center gap-1 mt-0.5">
                                 <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
                                 {neighborhood}
                               </span>
                             ) : (
-                              <span className="text-[10px] text-gray-500 block truncate flex items-center gap-1 mt-0.5">
-                                <Lock className="w-3 h-3 text-gray-600 shrink-0" />
+                              <span className="text-[10px] text-gray-500 light:text-[#8C867E] block truncate flex items-center gap-1 mt-0.5">
+                                <Lock className="w-3 h-3 text-gray-600 light:text-gray-400 shrink-0" />
                                 Localisation masquée (Permissions)
                               </span>
                             )}
@@ -887,10 +887,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
                         {(member.permissions.locationOnSos || member.permissions.locationOnActiveRoute) && (
                           <div className="text-right shrink-0">
-                            <span className="text-[9px] font-mono font-bold bg-white/5 text-gray-400 px-1.5 py-0.5 rounded border border-white/5">
+                            <span className="text-[9px] font-mono font-bold bg-white/5 light:bg-black/5 text-gray-400 light:text-[#57524D] px-1.5 py-0.5 rounded border border-white/5 light:border-black/5">
                               🔋 {battery}
                             </span>
-                            <span className="text-[9px] text-[#D4AF37] block mt-1 font-mono font-bold">À l'arrêt</span>
+                            <span className="text-[9px] text-[#D4AF37] light:text-[#A98720] block mt-1 font-mono font-bold">À l'arrêt</span>
                           </div>
                         )}
                       </div>
@@ -904,36 +904,36 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 3: PROTECTION DES TRAJETS */}
             {/* ========================================================= */}
             {activePanel === 'trips' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-sky-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-sky-500/20 light:border-sky-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Compass className="w-4 h-4 text-sky-400" />
                     <h3 className="text-xs font-black uppercase text-sky-400 tracking-wider">Trajets Protégés du Cercle</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 {myActiveTrip ? (
-                  <div className="p-4 rounded-2xl bg-sky-950/20 border border-sky-500/20 space-y-3">
+                  <div className="p-4 rounded-2xl bg-sky-950/20 light:bg-sky-50 border border-sky-500/20 light:border-sky-300 space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-sky-400">🛡️ VOTRE TRAJET PROTÉGÉ ACTIF</span>
-                      <span className="text-[10px] font-mono text-sky-400">En cours</span>
+                      <span className="text-xs font-black text-sky-400 light:text-sky-600">🛡️ VOTRE TRAJET PROTÉGÉ ACTIF</span>
+                      <span className="text-[10px] font-mono text-sky-400 light:text-sky-600">En cours</span>
                     </div>
-                    <div className="text-xs space-y-1 text-gray-300">
+                    <div className="text-xs space-y-1 text-gray-300 light:text-[#171513]">
                       <p><strong>Itinéraire :</strong> {myActiveTrip.origin.name} ➔ {myActiveTrip.destination.name}</p>
                       <p><strong>Distance :</strong> {myActiveTrip.distanceKm} km | <strong>Prévu :</strong> {myActiveTrip.durationMinutes} min</p>
                       <p><strong>Facteurs de risques :</strong> {myActiveTrip.activeImpacts.length} perturbations détectées</p>
                     </div>
-                    <p className="text-[10px] text-gray-400 italic">Pour modifier ou clôturer votre trajet, rendez-vous sur l'onglet standard "Protéger Mon Trajet".</p>
+                    <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">Pour modifier ou clôturer votre trajet, rendez-vous sur l'onglet standard "Protéger Mon Trajet".</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <p className="text-xs text-gray-400 leading-relaxed">
+                    <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
                       Aucun membre du cercle familial n'effectue de trajet protégé actuellement.
                     </p>
                     
                     {/* Link to standard Trip Protection simulation */}
-                    <div className="p-3.5 rounded-2xl bg-[#18181C] border border-gray-800 text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="p-3.5 rounded-2xl bg-[#18181C] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-white light:text-[#171513]">
                       <div className="flex items-center gap-2">
                         <Compass className="w-4 h-4 text-sky-400 shrink-0" />
                         <span>Vous partez en voyage ou vous vous déplacez ?</span>
@@ -954,28 +954,28 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 4: ALERTES DU CERCLE */}
             {/* ========================================================= */}
             {activePanel === 'alerts' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-purple-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-purple-500/20 light:border-purple-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-purple-400" />
                     <h3 className="text-xs font-black uppercase text-purple-400 tracking-wider">Journal d'Alertes</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 <div className="space-y-2">
                   {simulatedAlerts.map((alert) => (
-                    <div key={alert.id} className="p-3 rounded-2xl bg-black/40 border border-gray-800 text-xs flex justify-between items-start gap-2">
+                    <div key={alert.id} className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex justify-between items-start gap-2">
                       <div className="flex items-start gap-2.5">
                         <span className="text-sm mt-0.5">
                           {alert.type === 'sos' ? '🚨' : alert.type === 'trip' ? '🛡️' : '🔔'}
                         </span>
                         <div>
-                          <p className="text-white font-medium">{alert.text}</p>
-                          <p className="text-[10px] text-gray-500 mt-0.5">Notification familiale</p>
+                          <p className="text-white light:text-[#171513] font-medium">{alert.text}</p>
+                          <p className="text-[10px] text-gray-500 light:text-[#6B6661] mt-0.5">Notification familiale</p>
                         </div>
                       </div>
-                      <span className="text-[9px] text-gray-500 shrink-0">{alert.time}</span>
+                      <span className="text-[9px] text-gray-500 light:text-[#8C867E] shrink-0">{alert.time}</span>
                     </div>
                   ))}
                 </div>
@@ -986,19 +986,19 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 5: MEMBRES & INVITATIONS */}
             {/* ========================================================= */}
             {activePanel === 'members' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-emerald-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-emerald-500/20 light:border-emerald-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-emerald-400" />
                     <h3 className="text-xs font-black uppercase text-emerald-400 tracking-wider">Membres & Rôles</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 {/* Invite Member form (only if owner/admin and limits are respected) */}
                 {isOwner && (
-                  <div className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-3">
-                    <span className="text-[10px] uppercase font-bold text-gray-400 block">Inviter un nouveau membre</span>
+                  <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
+                    <span className="text-[10px] uppercase font-bold text-gray-400 light:text-[#6B6661] block">Inviter un nouveau membre</span>
                     
                     {panelErrorMessage && (
                       <div className="p-2.5 rounded-xl bg-red-950/30 border border-red-500/20 text-red-400 text-xs">
@@ -1013,7 +1013,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         onChange={(e) => setInviteEmail(e.target.value)}
                         placeholder="Adresse email du membre"
                         required
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white placeholder-gray-600 text-xs focus:outline-none focus:border-[#D4AF37]"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-[#8C867E] text-xs focus:outline-none focus:border-[#D4AF37]"
                       />
                       <button
                         type="submit"
@@ -1032,13 +1032,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   {circle.members.map((member) => {
                     const isSelf = member.userId === userId;
                     return (
-                      <div key={member.id} className="p-3.5 rounded-2xl bg-black/40 border border-gray-800 space-y-3">
+                      <div key={member.id} className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
-                            <span className="text-xs font-black text-white block">
+                            <span className="text-xs font-black text-white light:text-[#171513] block">
                               {member.name} {isSelf && "(Vous)"}
                             </span>
-                            <span className="text-[10px] text-gray-400">{member.email}</span>
+                            <span className="text-[10px] text-gray-400 light:text-[#6B6661]">{member.email}</span>
                           </div>
                           
                           <div className="flex items-center space-x-1.5">
@@ -1051,7 +1051,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                                     ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' 
                                     : member.role === 'ADMIN' 
                                     ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' 
-                                    : 'bg-white/10 text-gray-300 border-white/5'
+                                    : 'bg-white/10 light:bg-black/5 text-gray-300 light:text-[#57524D] border-white/5 light:border-black/5'
                                 }`}
                               >
                                 {member.role}
@@ -1062,7 +1062,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                                   ? 'bg-amber-500/20 text-amber-400 border-amber-500/30' 
                                   : member.role === 'ADMIN' 
                                   ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' 
-                                  : 'bg-white/10 text-gray-300 border-white/5'
+                                  : 'bg-white/10 light:bg-black/5 text-gray-300 light:text-[#57524D] border-white/5 light:border-black/5'
                               }`}>
                                 {member.role}
                               </span>
@@ -1082,16 +1082,16 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         </div>
 
                         {/* Interactive Privacy Permissions editing inside the card */}
-                        <div className="pt-2 border-t border-gray-900 flex flex-col gap-2">
-                          <span className="text-[9px] uppercase font-bold text-gray-500 block">Autorisations du membre</span>
+                        <div className="pt-2 border-t border-gray-900 light:border-[#E5E0D5] flex flex-col gap-2">
+                          <span className="text-[9px] uppercase font-bold text-gray-500 light:text-[#6B6661] block">Autorisations du membre</span>
                           <div className="flex flex-wrap gap-2">
                             <button
                               disabled={!isOwner && !isSelf}
                               onClick={() => handleTogglePermission(member.userId, 'locationOnSos')}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
                                 member.permissions.locationOnSos 
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
-                                  : 'bg-white/5 text-gray-500 border-white/5'
+                                  ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border-emerald-500/30' 
+                                  : 'bg-white/5 light:bg-black/5 text-gray-500 light:text-[#8C867E] border-white/5 light:border-black/5'
                               }`}
                             >
                               📍 GPS Urgent : {member.permissions.locationOnSos ? 'OUI' : 'NON'}
@@ -1102,8 +1102,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                               onClick={() => handleTogglePermission(member.userId, 'locationOnActiveRoute')}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
                                 member.permissions.locationOnActiveRoute 
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
-                                  : 'bg-white/5 text-gray-500 border-white/5'
+                                  ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border-emerald-500/30' 
+                                  : 'bg-white/5 light:bg-black/5 text-gray-500 light:text-[#8C867E] border-white/5 light:border-black/5'
                               }`}
                             >
                               🛡️ GPS Trajet : {member.permissions.locationOnActiveRoute ? 'OUI' : 'NON'}
@@ -1114,8 +1114,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                               onClick={() => handleTogglePermission(member.userId, 'emergencyAlerts')}
                               className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all border ${
                                 member.permissions.emergencyAlerts 
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
-                                  : 'bg-white/5 text-gray-500 border-white/5'
+                                  ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border-emerald-500/30' 
+                                  : 'bg-white/5 light:bg-black/5 text-gray-500 light:text-[#8C867E] border-white/5 light:border-black/5'
                               }`}
                             >
                               🔔 Urgences : {member.permissions.emergencyAlerts ? 'OUI' : 'NON'}
@@ -1144,23 +1144,23 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* PANEL 6: ABONNEMENT & CONFIGURATIONS */}
             {/* ========================================================= */}
             {activePanel === 'billing' && (
-              <div className="p-4 rounded-3xl bg-[#0F0F12] border border-amber-500/20 animate-in slide-in-from-top-4 duration-200 space-y-4">
+              <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-amber-500/20 light:border-amber-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Crown className="w-4 h-4 text-amber-400" />
                     <h3 className="text-xs font-black uppercase text-amber-400 tracking-wider">Abonnements Family</h3>
                   </div>
-                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white"><X className="w-4 h-4" /></button>
+                  <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
                 {/* Billing toggle */}
-                <div className="flex items-center justify-between gap-3 bg-black/40 p-2 rounded-2xl border border-gray-900">
-                  <span className="text-xs text-gray-300 font-bold">Cycle de facturation</span>
-                  <div className="flex p-0.5 bg-black/60 rounded-xl border border-white/5">
+                <div className="flex items-center justify-between gap-3 bg-black/40 light:bg-[#FAF7F0] p-2 rounded-2xl border border-gray-900 light:border-[#E5E0D5]">
+                  <span className="text-xs text-gray-300 light:text-[#171513] font-bold">Cycle de facturation</span>
+                  <div className="flex p-0.5 bg-black/60 light:bg-[#ECE8DF] rounded-xl border border-white/5 light:border-black/5">
                     <button
                       onClick={() => setBillingCycle('monthly')}
                       className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all ${
-                        billingCycle === 'monthly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400'
+                        billingCycle === 'monthly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400 light:text-gray-600'
                       }`}
                     >
                       Mensuel
@@ -1168,7 +1168,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     <button
                       onClick={() => setBillingCycle('yearly')}
                       className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all flex items-center gap-1 ${
-                        billingCycle === 'yearly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400'
+                        billingCycle === 'yearly' ? 'bg-[#D4AF37] text-stone-950' : 'text-gray-400 light:text-gray-600'
                       }`}
                     >
                       Annuel <span className="text-[8px] bg-emerald-500 text-white font-bold px-1 rounded">-16%</span>
@@ -1177,10 +1177,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
 
                 {/* Wallet Balance Info Widget */}
-                <div className="p-3.5 rounded-2xl bg-black/50 border border-amber-500/20 flex justify-between items-center gap-2">
+                <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-amber-500/20 light:border-amber-300 flex justify-between items-center gap-2">
                   <div className="flex items-center gap-2">
                     <Wallet className="w-4 h-4 text-[#D4AF37]" />
-                    <span className="text-xs text-gray-300 font-medium">Solde Wallet AfriSOS</span>
+                    <span className="text-xs text-gray-300 light:text-[#171513] font-medium">Solde Wallet AfriSOS</span>
                   </div>
                   <span className="text-xs font-mono font-black text-[#D4AF37]">{walletBalance.toLocaleString()} FCFA</span>
                 </div>
@@ -1212,8 +1212,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         key={planKey}
                         className={`p-4 rounded-2xl border transition-all space-y-3 relative ${
                           isCurrent
-                            ? 'bg-[#D4AF37]/5 border-[#D4AF37]'
-                            : 'bg-black/30 border-gray-900 hover:border-gray-800'
+                            ? 'bg-[#D4AF37]/5 light:bg-amber-50 border-[#D4AF37]'
+                            : 'bg-black/30 light:bg-[#FAF7F0] border-gray-900 light:border-[#E5E0D5] hover:border-gray-800'
                         }`}
                       >
                         {planInfo.isRecommended && (
@@ -1224,17 +1224,17 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
                         <div className="flex items-start justify-between">
                           <div>
-                            <h4 className="text-xs font-black text-white">{planInfo.name}</h4>
+                            <h4 className="text-xs font-black text-white light:text-[#171513]">{planInfo.name}</h4>
                             <p className="text-[10px] text-[#D4AF37] font-semibold">{planInfo.tagline}</p>
                           </div>
-                          <span className="text-[10px] font-mono font-bold text-right text-white">
+                          <span className="text-[10px] font-mono font-bold text-right text-white light:text-[#171513]">
                             {price.toLocaleString()} FCFA / {billingCycle === 'monthly' ? 'm' : 'an'}
                           </span>
                         </div>
 
                         {/* Features bullet points summary */}
-                        <div className="text-[10px] text-gray-400 space-y-1">
-                          <p className="font-bold text-white">Limite : {planInfo.maxMembers} membres maximum</p>
+                        <div className="text-[10px] text-gray-400 light:text-[#57524D] space-y-1">
+                          <p className="font-bold text-white light:text-[#171513]">Limite : {planInfo.maxMembers} membres maximum</p>
                           <ul className="list-disc list-inside space-y-0.5">
                             {planInfo.features.slice(0, 3).map((f, i) => (
                               <li key={i} className="truncate">{f}</li>
@@ -1243,7 +1243,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         </div>
 
                         {/* Actions inside the panel card */}
-                        <div className="pt-2.5 border-t border-gray-900 flex justify-between items-center gap-3">
+                        <div className="pt-2.5 border-t border-gray-900 light:border-[#E5E0D5] flex justify-between items-center gap-3">
                           {!isCurrent && !isSufficient && isOwner && (
                             <span className="text-[9px] text-red-400 font-bold">Solde insuffisant</span>
                           )}
@@ -1261,7 +1261,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                               disabled={!isOwner || updatingPlan !== null || !isSufficient}
                               className={`w-full py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
                                 !isOwner
-                                  ? 'bg-white/5 text-gray-600 border border-white/5 cursor-not-allowed'
+                                  ? 'bg-white/5 light:bg-black/5 text-gray-600 light:text-gray-400 border border-white/5 light:border-black/5 cursor-not-allowed'
                                   : !isSufficient
                                   ? 'bg-red-500/5 text-red-400 border border-red-500/15 cursor-not-allowed'
                                   : 'bg-[#D4AF37] text-stone-900 hover:bg-amber-400'

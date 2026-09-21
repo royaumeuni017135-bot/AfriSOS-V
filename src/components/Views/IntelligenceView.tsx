@@ -287,7 +287,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       )}
       
       {/* Header Banner */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#000000] border border-[#D4AF37]/40 shadow-2xl relative overflow-hidden">
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#000000] light:from-[#FFFDF7] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-6 opacity-10 pointer-events-none">
           <Sparkles className="w-32 h-32 text-[#D4AF37]" />
         </div>
@@ -299,17 +299,17 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 <Sparkles className="w-5 h-5 animate-spin-slow" />
               </div>
               <div>
-                <h1 className="text-base font-black text-white font-serif uppercase tracking-wider">
+                <h1 className="text-base font-black text-white light:text-[#171513] font-serif uppercase tracking-wider">
                   AfriSOS Intelligence
                 </h1>
-                <p className="text-[11px] text-[#D4AF37] font-mono">Moteur de Corrélation & Analyse Temps Réel</p>
+                <p className="text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">Moteur de Corrélation & Analyse Temps Réel</p>
               </div>
             </div>
 
             {onOpenFounderDashboard && (
               <button
                 onClick={onOpenFounderDashboard}
-                className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black transition-all text-xs font-black flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] hover:bg-[#D4AF37] hover:text-black transition-all text-xs font-black flex items-center gap-1.5"
               >
                 <ShieldAlert className="w-3.5 h-3.5" />
                 <span>The Throne</span>
@@ -317,7 +317,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             )}
           </div>
 
-          <p className="text-xs text-gray-300 leading-relaxed">
+          <p className="text-xs text-gray-300 light:text-[#4A4642] leading-relaxed">
             AfriSOS regroupe et valide automatiquement les signalements indépendants pour fournir des recommandations de sécurité sans hallucination.
           </p>
         </div>
@@ -404,12 +404,12 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
       {/* NEW: Premium Chauffeur specialized module (Step 23) */}
       {isPremiumChauffeur && (
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#0E0E0E] border border-[#D4AF37]/50 space-y-3">
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF7] light:to-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#E5E0D5] space-y-3 shadow-sm">
           <div className="flex items-center gap-2">
-            <Compass className="w-5 h-5 text-[#D4AF37]" />
+            <Compass className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
             <div>
-              <span className="text-[9px] uppercase font-bold tracking-wider text-[#D4AF37] font-mono block">Premium Chauffeur Toolkit</span>
-              <h3 className="text-xs font-extrabold text-white">Analyse de Trajet Intelligent & Risque Routier</h3>
+              <span className="text-[9px] uppercase font-bold tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono block">Premium Chauffeur Toolkit</span>
+              <h3 className="text-xs font-extrabold text-white light:text-[#171513]">Analyse de Trajet Intelligent & Risque Routier</h3>
             </div>
           </div>
 
@@ -420,7 +420,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 placeholder="Ex: Cocody Riviera"
                 value={routeStart}
                 onChange={(e) => setRouteStart(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-black/60 border border-gray-800 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
                 required
               />
               <input
@@ -428,7 +428,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 placeholder="Ex: Plateau Bd de la République"
                 value={routeEnd}
                 onChange={(e) => setRouteEnd(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-black/60 border border-gray-800 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
                 required
               />
             </div>

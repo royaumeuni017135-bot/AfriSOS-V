@@ -1262,7 +1262,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* -------------------------------------------------- */}
       {isPublishModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-bottom-sheet">
             <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
               <div className="flex items-center gap-2">
                 <span className="text-base">📝</span>
@@ -1440,7 +1440,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* -------------------------------------------------- */}
       {reportingPubId && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-[#0F0F0F] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#0F0F0F] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl animate-bottom-sheet">
             <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
               <span className="text-xs font-black uppercase text-red-500 tracking-wider">
                 Signaler cette publication

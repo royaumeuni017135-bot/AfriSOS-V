@@ -1155,7 +1155,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           aria-labelledby="font-picker-title"
         >
           <div 
-            className="w-full sm:max-w-md bg-[#0D0D0D] light:bg-[#FFFFFF] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-in slide-in-from-bottom-5 duration-200"
+            className="w-full sm:max-w-md bg-[#0D0D0D] light:bg-[#FFFFFF] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-bottom-sheet"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Barre de préhension tactile Android */}

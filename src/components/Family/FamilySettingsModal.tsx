@@ -62,21 +62,21 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
   const isOwner = circle?.ownerId === currentUserId;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-[#121215] border border-amber-500/20 shadow-2xl p-6 text-white max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 light:bg-black/40 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#121215] light:bg-[#FFFDF8] border border-amber-500/20 light:border-[#E5E0D5] shadow-2xl p-6 text-white light:text-[#171513] max-h-[90vh] overflow-y-auto animate-bottom-sheet">
+        <div className="flex items-center justify-between pb-4 border-b border-white/10 light:border-[#E5E0D5]">
           <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 light:text-[#A98720]">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-bold font-serif">{circle?.name || 'Mon Cercle Familial'}</h2>
-              <p className="text-xs text-gray-400">Gestion des membres et des permissions de sécurité</p>
+              <h2 className="text-xl font-bold font-serif text-white light:text-[#171513]">{circle?.name || 'Mon Cercle Familial'}</h2>
+              <p className="text-xs text-gray-400 light:text-[#6B6661]">Gestion des membres et des permissions de sécurité</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+            className="p-2 text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] rounded-lg hover:bg-white/5 light:hover:bg-black/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
