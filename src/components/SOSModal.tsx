@@ -33,6 +33,7 @@ import { UserRepository } from '../repositories/UserRepository';
 import { auth } from '../config/firebase';
 import { ShareLocationService } from '../services/ShareLocationService';
 import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services/TerritoryEmergencyResolver';
+import { NotificationService } from '../services/NotificationService';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -293,6 +294,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         userName,
         15
       );
+
+      NotificationService.dispatchNotification({
+        title: '📍 Partage de Position Créé',
+        message: 'Lien de position sécurisé généré et prêt à être partagé (valable 15 min).',
+        type: 'security',
+        severity: 'modere'
+      });
 
       const sharePath = ShareLocationService.getShareUrl(shared.shareId);
       const shareUrl = typeof window !== 'undefined' && window.location?.origin

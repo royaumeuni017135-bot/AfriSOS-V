@@ -960,6 +960,10 @@ function MainAppContent() {
         isOpen={isSOSOpen}
         onClose={() => setIsSOSOpen(false)}
         selectedCity={selectedCity}
+        onViewOnMap={(lat, lng) => {
+          setFocusedMapLocation({ lat, lng, addressName: "Position SOS Urgence" });
+          changeView('map');
+        }}
       />
 
       <ShareIncidentModal

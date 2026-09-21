@@ -3,23 +3,6 @@ import { UserRepository } from './UserRepository';
 
 const CONTACTS_STORAGE_KEY = 'afrisos_emergency_contacts_v1';
 
-const DEFAULT_DEMO_CONTACTS: EmergencyContact[] = [
-  {
-    id: 'cnt_001',
-    name: 'Maman',
-    relation: 'Mère',
-    phone: '+225 07 00 11 22 33',
-    whatsappEnabled: true
-  },
-  {
-    id: 'cnt_002',
-    name: 'Papa',
-    relation: 'Père',
-    phone: '+225 05 44 55 66 77',
-    whatsappEnabled: true
-  }
-];
-
 export class EmergencyContactRepository {
   static getAll(): EmergencyContact[] {
     try {
@@ -30,12 +13,11 @@ export class EmergencyContactRepository {
       
       const raw = localStorage.getItem(CONTACTS_STORAGE_KEY);
       if (!raw) {
-        this.saveAll(DEFAULT_DEMO_CONTACTS);
-        return DEFAULT_DEMO_CONTACTS;
+        return [];
       }
       return JSON.parse(raw);
     } catch {
-      return DEFAULT_DEMO_CONTACTS;
+      return [];
     }
   }
 

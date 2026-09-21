@@ -199,7 +199,10 @@ export class SOSRepository {
       !(payload.locationData.lat === 0 && payload.locationData.lng === 0)
     );
 
-    const uniqueId = `sos_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const randomSuffix = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).substring(2, 9);
+    const uniqueId = `sos_${Date.now()}_${randomSuffix}`;
 
     const newSOS: SOSAlertData = {
       id: uniqueId,
