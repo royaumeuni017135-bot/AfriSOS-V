@@ -896,7 +896,15 @@ function MainAppContent() {
           padding={true}
         >
           <ModuleStatusGuard moduleId="alerts" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
-            <AlertsView selectedCity={selectedCity} />
+            <AlertsView 
+              selectedCity={selectedCity} 
+              onNavigateToMap={(location) => {
+                if (location && (location.lat !== 0 || location.lng !== 0)) {
+                  setFocusedMapLocation(location);
+                }
+                changeTab('map');
+              }}
+            />
           </ModuleStatusGuard>
         </ViewScrollContainer>
 

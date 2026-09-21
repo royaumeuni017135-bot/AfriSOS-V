@@ -56,6 +56,7 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -272,7 +273,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         status: isResolved ? 'RESOLVED' : 'ACTIVE',
         isCritical,
         isNearby: true,
-        locationName: `${alt.location?.addressName || 'Secteur'} (${alt.location?.district || alt.location?.city || selectedCity.name})`,
+        locationName: formatAlertTerritory(alt),
         alertData: alt
       });
     });
@@ -875,7 +876,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <span className="truncate">{item.locationName}</span>
                     </div>
 
-                    {showMap && (
+                    {showMap && hasValidCoordinates(alt) && (
                       <button
                         onClick={() => onNavigateTab('map')}
                         className="px-3 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] font-bold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition-all"

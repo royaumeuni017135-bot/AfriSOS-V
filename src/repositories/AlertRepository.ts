@@ -76,7 +76,7 @@ const INITIAL_ALERTS: Alert[] = [
     expiresAt: new Date(Date.now() + 3.5 * 60 * 60 * 1000).toISOString(),
     createdBy: 'system',
     engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
-    simulation: false,
+    simulation: true,
     acknowledgedCount: 14
   },
   {
@@ -103,7 +103,7 @@ const INITIAL_ALERTS: Alert[] = [
     expiresAt: new Date(Date.now() + 3.75 * 60 * 60 * 1000).toISOString(),
     createdBy: 'user_sentinel_12',
     engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
-    simulation: false,
+    simulation: true,
     acknowledgedCount: 0
   },
   {
@@ -131,7 +131,7 @@ const INITIAL_ALERTS: Alert[] = [
     createdBy: 'system',
     resolvedBy: 'jhs.kmj7@gmail.com',
     engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
-    simulation: false,
+    simulation: true,
     acknowledgedCount: 22
   },
   {
@@ -158,7 +158,7 @@ const INITIAL_ALERTS: Alert[] = [
     expiresAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     createdBy: 'system',
     engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
-    simulation: false,
+    simulation: true,
     acknowledgedCount: 5
   }
 ];

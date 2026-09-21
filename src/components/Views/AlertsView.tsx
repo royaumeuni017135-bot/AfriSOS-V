@@ -42,12 +42,14 @@ import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
 import { filterAlertsForCity } from '../../data/locations';
+import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
 interface AlertsViewProps {
   selectedCity: CityPreset;
+  onNavigateToMap?: (location?: { lat: number; lng: number }) => void;
 }
 
-export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
+export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity, onNavigateToMap }) => {
   const { user, isAuthenticated, signInWithGoogle } = useAuth();
 
   const [favorites, setFavorites] = useState<FavoritePlace[]>(getStoredFavorites());
@@ -425,6 +427,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
             <div className="flex flex-wrap items-center gap-2">
               {getSeverityBadge(selectedAlert.severity)}
               {getStatusBadge(selectedAlert.status)}
+              {selectedAlert.simulation && (
+                <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-600/60">
+                  DÉMONSTRATION
+                </span>
+              )}
               <span className="text-[10px] text-gray-400 font-mono flex items-center gap-1 ml-auto">
                 <Clock className="w-3 h-3 text-[#D4AF37]" />
                 {new Date(selectedAlert.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -458,11 +465,32 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                   </span>
                 </div>
                 <p className="text-[11px] text-gray-300 light:text-[#57524D] font-medium">
-                  {selectedAlert.location.addressName || 'Secteur Local'} • {selectedAlert.location.district}, {selectedAlert.location.city}
+                  {formatAlertTerritory(selectedAlert)}
                 </p>
-                <p className="text-[10px] font-mono text-gray-400 light:text-[#7A746E]">
-                  GPS: {selectedAlert.location.lat.toFixed(4)}, {selectedAlert.location.lng.toFixed(4)} • Rayon de danger: {selectedAlert.radius}m
-                </p>
+                {hasValidCoordinates(selectedAlert) ? (
+                  <div className="flex items-center justify-between pt-1">
+                    <p className="text-[10px] font-mono text-gray-400 light:text-[#7A746E]">
+                      GPS: {selectedAlert.location.lat.toFixed(4)}, {selectedAlert.location.lng.toFixed(4)} • Rayon: {selectedAlert.radius}m
+                    </p>
+                    {onNavigateToMap && (
+                      <button
+                        onClick={() => {
+                          const coords = { lat: selectedAlert.location.lat, lng: selectedAlert.location.lng };
+                          closeAlertDetail();
+                          onNavigateToMap(coords);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-black font-extrabold text-[10px] hover:bg-[#E6C65A] transition-all shrink-0 flex items-center gap-1"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>Voir sur la carte</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[10px] font-mono text-gray-400 light:text-[#7A746E] italic">
+                    Position géographique exacte non disponible
+                  </p>
+                )}
               </div>
             </div>
 
@@ -772,6 +800,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                       <div className="flex flex-wrap items-center gap-1.5">
                         {getSeverityBadge(alert.severity)}
                         {getStatusBadge(alert.status)}
+                        {alert.simulation && (
+                          <span className="text-[9px] font-mono font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-600/60">
+                            DÉMONSTRATION
+                          </span>
+                        )}
                       </div>
                       <span className="text-[10px] font-mono font-bold text-sky-400 light:text-sky-800 bg-sky-950/30 light:bg-sky-50 px-2 py-0.5 rounded-full border border-sky-800/40 light:border-sky-300 shrink-0">
                         {distInfo.text}
@@ -788,14 +821,27 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity }) => {
                     </div>
 
                     <div className="pt-2 border-t border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
-                      <span className="flex items-center gap-1 text-gray-300 light:text-[#57524D]">
-                        <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
-                        {alert.location.district || alert.location.city}
+                      <span className="flex items-center gap-1 text-gray-300 light:text-[#57524D] truncate max-w-[65%]">
+                        <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                        <span className="truncate">{formatAlertTerritory(alert)}</span>
                       </span>
-                      <span className="flex items-center gap-1 text-[#D4AF37] light:text-[#8C6D14]">
-                        <TrendingUp className="w-3 h-3" />
-                        Confiance : {alert.confidenceScore}%
-                      </span>
+                      {hasValidCoordinates(alert) && onNavigateToMap ? (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToMap({ lat: alert.location.lat, lng: alert.location.lng });
+                          }}
+                          className="px-2 py-0.5 rounded-lg bg-[#D4AF37] text-black font-extrabold text-[9px] hover:bg-[#E6C65A] transition-all shrink-0 flex items-center gap-1"
+                        >
+                          <MapPin className="w-2.5 h-2.5" />
+                          <span>Voir carte</span>
+                        </button>
+                      ) : (
+                        <span className="flex items-center gap-1 text-[#D4AF37] light:text-[#8C6D14]">
+                          <TrendingUp className="w-3 h-3" />
+                          Confiance : {alert.confidenceScore}%
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
