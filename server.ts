@@ -1,7 +1,10 @@
 import express from "express";
 import path from "path";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const app = express();
 const PORT = 3000;
@@ -28,14 +31,126 @@ function getGeminiClient(): GoogleGenAI | null {
   return aiClient;
 }
 
+// Lazy initialization of Cloudflare R2 S3 Client
+let r2Client: S3Client | null = null;
+function getR2Client(): S3Client | null {
+  const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID;
+  const accessKeyId = process.env.CLOUDFLARE_R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY;
+
+  if (!accountId || !accessKeyId || !secretAccessKey) {
+    return null;
+  }
+
+  if (!r2Client) {
+    r2Client = new S3Client({
+      region: "auto",
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId,
+        secretAccessKey,
+      },
+    });
+  }
+  return r2Client;
+}
+
+// Allowed folders and MIME types for Cloudflare R2 uploads
+const ALLOWED_R2_FOLDERS = new Set([
+  "reports/images",
+  "reports/videos",
+  "publications/images",
+  "publications/videos",
+]);
+
+const ALLOWED_R2_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "video/3gpp",
+]);
+
 // Health check endpoint
 app.get("/api/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "AfriSOS Territorial Intelligence Server",
     version: "2.2.0",
-    geminiAvailable: Boolean(process.env.GEMINI_API_KEY)
+    geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
+    r2Available: Boolean(
+      process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
+      process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
+      process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY
+    )
   });
+});
+
+// Cloudflare R2 Presigned URL Generation Endpoint
+app.post("/api/storage/presigned-url", async (req, res) => {
+  try {
+    const { fileName, contentType, folder } = req.body || {};
+
+    if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
+      res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
+      return;
+    }
+
+    if (!contentType || typeof contentType !== "string" || !ALLOWED_R2_MIME_TYPES.has(contentType.toLowerCase())) {
+      res.status(400).json({ 
+        error: "Type MIME invalide ou non supporté. Types autorisés : images (jpeg, png, webp, gif, heic) et vidéos (mp4, webm, quicktime, 3gpp)." 
+      });
+      return;
+    }
+
+    if (!folder || typeof folder !== "string" || !ALLOWED_R2_FOLDERS.has(folder)) {
+      res.status(400).json({ 
+        error: "Dossier cible invalide. Dossiers autorisés : reports/images, reports/videos, publications/images, publications/videos." 
+      });
+      return;
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      res.status(503).json({
+        error: "Service de stockage Cloudflare R2 non configuré sur le serveur (variables d'environnement manquantes)."
+      });
+      return;
+    }
+
+    // Sanitize file name to prevent path traversal and special character injection
+    const sanitizedFileName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const objectKey = `${folder}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+
+    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+
+    const command = new PutObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+      ContentType: contentType,
+    });
+
+    const expiresIn = 600; // 10 minutes (600 seconds)
+    const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
+
+    res.json({
+      success: true,
+      uploadUrl,
+      objectKey,
+      expiresIn,
+    });
+  } catch (error: any) {
+    console.error("[R2 Presigned URL Error]:", error);
+    res.status(500).json({
+      error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
+    });
+  }
 });
 
 // AfriSOS Copilot Territorial Intelligence API Endpoint
