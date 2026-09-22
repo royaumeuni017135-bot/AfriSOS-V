@@ -1055,13 +1055,14 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* FICHE COMPACTE : INCIDENT SÉLECTIONNÉ SUR LA CARTE                 */}
+      {/* FICHE COMPACTE : INCIDENT SÉLECTIONNÉ SUR LA CARTE (PHASE 3)      */}
       {/* ------------------------------------------------------------------ */}
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto overscroll-contain"
         >
+          {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1074,17 +1075,17 @@ export const MapView: React.FC<MapViewProps> = ({
                   selectedIncident.severity === 'modere' ? 'bg-amber-500/20 text-amber-400 light:text-amber-700 border-amber-500/40' :
                   'bg-emerald-500/20 text-emerald-400 light:text-emerald-700 border-emerald-500/40'
                 }`}>
-                  {selectedIncident.severity || 'faible'}
+                  Gravité : {selectedIncident.severity || 'faible'}
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1 leading-snug">
+              <h3 className="text-sm font-black text-white light:text-[#171513] mt-1.5 leading-snug">
                 {selectedIncident.title}
               </h3>
             </div>
             <button
               onClick={() => setSelectedIncident(null)}
-              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
-              title="Fermer"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
+              title="Fermer la fiche"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1096,30 +1097,57 @@ export const MapView: React.FC<MapViewProps> = ({
               {selectedIncident.authorAvatar && (
                 <img src={selectedIncident.authorAvatar} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
               )}
-              <span className="truncate">Auteur : <strong className="text-white light:text-[#171513]">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
+              <span className="truncate">Signalé par : <strong className="text-white light:text-[#171513]">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
             </div>
-            <span className="shrink-0">{formatTimeAgo(selectedIncident.createdAt)}</span>
+            <span className="shrink-0 flex items-center gap-1">
+              <Clock className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
+              {formatTimeAgo(selectedIncident.createdAt)}
+            </span>
           </div>
 
-          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-3 mb-2">
+          {/* Description */}
+          <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed mb-3">
             {selectedIncident.description}
           </p>
 
+          {/* Localisation du Signalement */}
+          <div className="my-2.5 p-3 rounded-2xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-left space-y-1 shadow-xs">
+            <div className="flex items-center gap-1.5 text-[#D4AF37] light:text-[#A98720] font-mono text-[10px] font-bold uppercase">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span>📍 Lieu du signalement</span>
+            </div>
+            <p className="text-xs font-bold text-white light:text-[#171513]">
+              {selectedIncident.location.addressName || selectedIncident.location.district || selectedIncident.location.city}
+            </p>
+            {(selectedIncident.location.district || selectedIncident.location.city) && (
+              <p className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
+                Quartier / Commune : {selectedIncident.location.district ? `${selectedIncident.location.district}, ` : ''}{selectedIncident.location.city}
+              </p>
+            )}
+          </div>
+
           {/* Real Media Preview (Photo / Video) */}
           {selectedIncident.mediaUrl && (
-            <div className="my-2.5 rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-52 flex items-center justify-center">
-              {/\.(mp4|webm|mov|ogg)($|\?)/i.test(selectedIncident.mediaUrl) || selectedIncident.mediaUrl.includes('video') ? (
+            <div className="my-3 rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-56 flex items-center justify-center relative shadow-xs">
+              {/\.(mp4|webm|mov|m4v|ogg)($|\?)/i.test(selectedIncident.mediaUrl) || 
+               selectedIncident.mediaUrl.startsWith('data:video/') || 
+               selectedIncident.mediaUrl.includes('video') ? (
                 <video 
                   src={selectedIncident.mediaUrl} 
                   controls 
                   playsInline 
-                  className="w-full max-h-52 object-contain"
+                  preload="metadata"
+                  className="w-full max-h-56 object-contain rounded-xl"
                 />
               ) : (
                 <img 
                   src={selectedIncident.mediaUrl} 
                   alt={selectedIncident.title} 
-                  className="w-full max-h-52 object-cover"
+                  className="w-full max-h-56 object-cover rounded-xl"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    target.style.display = 'none';
+                  }}
                 />
               )}
             </div>
@@ -1163,11 +1191,20 @@ export const MapView: React.FC<MapViewProps> = ({
             );
           })()}
 
-          <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
-            <span className="text-[11px] text-gray-400 light:text-[#7A746E] flex items-center gap-1 truncate">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-              <span className="truncate">{selectedIncident.location.addressName}</span>
-            </span>
+          {/* Action Bar (Voir sur la carte / Voter / Partager) */}
+          <div className="flex items-center justify-between text-xs pt-2.5 border-t border-gray-800 light:border-[#E5E0D5] gap-2">
+            <button
+              onClick={() => {
+                if (mapInstanceRef.current && selectedIncident.location.lat && selectedIncident.location.lng) {
+                  mapInstanceRef.current.flyTo([selectedIncident.location.lat, selectedIncident.location.lng], 16, { duration: 1.0 });
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40 font-extrabold hover:bg-[#D4AF37]/30 transition-all min-h-[44px]"
+              title="Recentrer la carte sur les coordonnées exactes"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Voir sur la carte</span>
+            </button>
 
             <div className="flex items-center gap-2">
               <button
