@@ -1165,6 +1165,7 @@ export interface CitizenPublication {
   comments?: CitizenPublicationComment[];
   emergencyEventId?: string; // Association facultative à un incident de sécurité
   emergencyTitle?: string;
+  incidentId?: string; // Phase 6 - reference to original incident source of truth
 }
 
 export interface CreatePublicationInput {

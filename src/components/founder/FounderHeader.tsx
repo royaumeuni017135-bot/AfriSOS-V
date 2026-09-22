@@ -25,7 +25,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
     <header className="w-full bg-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-md light:shadow-sm z-30 transition-colors">
       {/* Brand & Identity (No decorative crown, title naturally adjacent to logo) */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 mr-2">
-        <div className="p-1 sm:p-1.5 rounded-xl bg-black/40 light:bg-[#F7F4EC] border border-[#D4AF37]/40 light:border-[#E5E0D5] flex items-center justify-center shrink-0 shadow-sm">
+        <div className="p-1 sm:p-1.5 rounded-lg bg-[#3A3A3A] border border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
           <AfriSOSLogo variant="symbol" size="sm" />
         </div>
 

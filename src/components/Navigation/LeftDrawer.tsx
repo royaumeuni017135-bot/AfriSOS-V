@@ -147,14 +147,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       
       {/* 1. Backdrop Overlay */}
       <div 
-        className="drawer-backdrop fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
+        className="drawer-backdrop fixed inset-0 bg-black/75 transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* 2. Left Slide-out Panel (Occupies ~82% of screen width, max 320px) */}
       <aside 
-        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-10 overflow-hidden animate-in slide-in-from-left duration-300 ease-out text-white light:text-[#171513]"
+        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden animate-in slide-in-from-left duration-300 ease-out text-white light:text-[#171513]"
         aria-label="Menu principal"
       >
         

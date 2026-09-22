@@ -345,7 +345,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
           
           {/* 1. Avatar Selector */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3">
+          <div className="p-4 sm:p-5 rounded-3xl bg-[#FBF9F4] dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1591,8 +1591,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </svg>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-neutral-100 dark:bg-black/50 border border-gray-200 dark:border-white/10 shadow-xs flex items-center justify-center">
-          <AfriSOSLogo variant="full" size="md" showTagline={true} />
+        <div className="p-3.5 rounded-2xl bg-[#3A3A3A] border border-white/10 shadow-md flex flex-col items-center justify-center gap-2">
+          <AfriSOSLogo variant="symbol" theme="dark" size="md" animated={false} />
+          <div className="flex items-center justify-center font-black tracking-widest mt-1 leading-none">
+            <span className="text-[#D4AF37] font-black font-serif text-xs">
+              AFRI
+            </span>
+            <span className="text-[#EF4444] font-black font-serif text-xs">
+              SOS
+            </span>
+          </div>
+          <span className="text-[8px] font-mono font-bold tracking-[0.22em] uppercase text-[#D4AF37]/90 mt-0.5">
+            VEILLE • ALERTE • PROTÈGE
+          </span>
         </div>
         <p className="text-[11px] text-gray-800 dark:text-gray-200 max-w-xs leading-relaxed font-semibold">
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.

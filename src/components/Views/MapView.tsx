@@ -235,10 +235,20 @@ export const MapView: React.FC<MapViewProps> = ({
       if (typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng)) {
         mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
 
-        // Si un ID de publication est associé, ouvrir sa fiche
+        // Si un ID de publication est associé, ouvrir sa fiche ou l'incident correspondant
         if (focusedPublicationId) {
           const matchPub = publications.find(p => p.id === focusedPublicationId);
           if (matchPub) {
+            if (matchPub.incidentId) {
+              const matchInc = incidents.find(i => i.id === matchPub.incidentId);
+              if (matchInc) {
+                setSelectedIncident(matchInc);
+                setSelectedPublication(null);
+                setSelectedAlert(null);
+                setSelectedSOS(null);
+                return;
+              }
+            }
             setSelectedPublication(matchPub);
             setSelectedIncident(null);
             setSelectedAlert(null);
@@ -247,7 +257,7 @@ export const MapView: React.FC<MapViewProps> = ({
         }
       }
     }
-  }, [focusedLocation, focusedPublicationId, publications, displayMode]);
+  }, [focusedLocation, focusedPublicationId, publications, incidents, displayMode]);
 
   // Handle invalidateSize when container resizes or tab becomes active
   useEffect(() => {
@@ -1346,18 +1356,35 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* Action Bar (Voir sur la carte / Voter / Partager) */}
           <div className="flex items-center justify-between text-xs pt-2.5 border-t border-gray-800 light:border-[#E5E0D5] gap-2">
-            <button
-              onClick={() => {
-                if (mapInstanceRef.current && selectedIncident.location.lat && selectedIncident.location.lng) {
-                  mapInstanceRef.current.flyTo([selectedIncident.location.lat, selectedIncident.location.lng], 16, { duration: 1.0 });
-                }
-              }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40 font-extrabold hover:bg-[#D4AF37]/30 transition-all min-h-[44px]"
-              title="Recentrer la carte sur les coordonnées exactes"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>Voir sur la carte</span>
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={() => {
+                  if (mapInstanceRef.current && selectedIncident.location.lat && selectedIncident.location.lng) {
+                    mapInstanceRef.current.flyTo([selectedIncident.location.lat, selectedIncident.location.lng], 16, { duration: 1.0 });
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 text-gray-200 light:text-[#171513] font-bold hover:bg-white/10 transition-all min-h-[44px]"
+                title="Recentrer la carte sur les coordonnées exactes"
+              >
+                <Navigation className="w-3.5 h-3.5" />
+                <span>Voir sur la carte</span>
+              </button>
+
+              {onOpenPublication && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenPublication(`pub_inc_${selectedIncident.id}`);
+                    setSelectedIncident(null);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold hover:bg-[#b5952f] transition-all min-h-[44px] shadow-sm"
+                  title="Voir ce signalement dans le fil d'actualité"
+                >
+                  <span>Voir dans le fil</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
             <div className="flex items-center gap-2">
               <button

@@ -746,6 +746,12 @@ a[href*="wa.me"],
     z-index: 9999 !important; /* Force le menu à passer devant tout le reste */
 }
 
+/* 1b. S'assurer que le contenu du menu latéral passe devant son propre backdrop */
+.drawer aside,
+[class*="drawer"] aside {
+    z-index: 9995 !important;
+}
+
 /* 2. Assurer que le fond sombre d'arrière-plan (backdrop) passe au-dessus des boutons de la carte */
 .drawer-backdrop,
 .modal-backdrop,

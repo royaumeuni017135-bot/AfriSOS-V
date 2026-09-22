@@ -114,7 +114,7 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
 
         {/* AfriSOS Central Symbol */}
         <div 
-          className={`p-4 rounded-3xl bg-gradient-to-br from-[#1C160B] via-[#0A0D14] to-[#050505] border border-[#D4AF37]/60 shadow-[0_0_30px_rgba(212,175,55,0.4)] flex items-center justify-center transition-all duration-500 z-10 ${
+          className={`p-4 rounded-2xl bg-[#3A3A3A] border border-white/10 shadow-md flex items-center justify-center transition-all duration-500 z-10 ${
             stage >= 1 ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
           }`}
         >

@@ -1,4 +1,5 @@
 import { CitizenPublication } from '../types';
+import { IncidentRepository } from './IncidentRepository';
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
@@ -130,19 +131,74 @@ export class PublicationRepository {
   static getAll(): CitizenPublication[] {
     try {
       const raw = localStorage.getItem(PUBLICATIONS_STORAGE_KEY);
+      let parsed: CitizenPublication[] = [];
       if (!raw) {
-        // Enregistrer la graine canonique initiale
         localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(INITIAL_PUBLICATIONS));
-        return INITIAL_PUBLICATIONS;
+        parsed = INITIAL_PUBLICATIONS;
+      } else {
+        const temp = JSON.parse(raw);
+        if (Array.isArray(temp)) {
+          parsed = temp;
+        } else {
+          parsed = INITIAL_PUBLICATIONS;
+        }
       }
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) {
-        return INITIAL_PUBLICATIONS;
-      }
-      return parsed.map((pub: CitizenPublication) => ({
+
+      const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => ({
         ...pub,
         comments: Array.isArray(pub.comments) ? pub.comments : []
       }));
+
+      // Fusionner dynamiquement les incidents depuis IncidentRepository (source unique de vérité)
+      const incidents = IncidentRepository.getAll();
+      const mergedList: CitizenPublication[] = [...userPubs];
+
+      incidents.forEach((inc) => {
+        const alreadyHasPub = mergedList.some(
+          (p) => p.incidentId === inc.id || p.emergencyEventId === inc.id || p.id === `pub_inc_${inc.id}`
+        );
+        if (!alreadyHasPub) {
+          const isVideo = inc.mediaUrl && (
+            inc.mediaUrl.endsWith('.mp4') || 
+            inc.mediaUrl.includes('video') || 
+            inc.mediaUrl.includes('data:video/')
+          );
+          const virtualPub: CitizenPublication = {
+            id: `pub_inc_${inc.id}`,
+            authorId: inc.authorId || 'sentinel_guest',
+            authorName: inc.authorName || 'Citoyen Sentinelle',
+            authorAvatar: inc.authorAvatar,
+            authorLevel: inc.authorLevel || '🛡️ SENTINELLE',
+            caption: inc.description || inc.title,
+            mediaType: inc.mediaUrl ? (isVideo ? 'VIDEO' : 'PHOTO') : 'PHOTO',
+            mediaUrl: inc.mediaUrl,
+            createdAt: inc.createdAt || new Date().toISOString(),
+            location: {
+              lat: inc.location.lat,
+              lng: inc.location.lng,
+              latitude: inc.location.lat,
+              longitude: inc.location.lng,
+              city: inc.location.city,
+              district: inc.location.district || inc.location.addressName,
+              addressName: inc.location.addressName,
+              isGpsConfirmed: true
+            },
+            status: 'PUBLISHED',
+            visibility: 'PUBLIC',
+            reportCount: 0,
+            reportedBy: [],
+            likesCount: inc.confirmationsCount || 0,
+            likedBy: [],
+            comments: [],
+            incidentId: inc.id,
+            emergencyEventId: inc.id,
+            emergencyTitle: inc.title
+          };
+          mergedList.push(virtualPub);
+        }
+      });
+
+      return mergedList;
     } catch (e) {
       console.error('Erreur lors de la lecture des publications depuis localStorage:', e);
       return INITIAL_PUBLICATIONS;

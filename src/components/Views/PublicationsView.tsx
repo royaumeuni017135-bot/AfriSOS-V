@@ -1213,15 +1213,25 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   </div>
                 )}
 
-                {/* Badge d'urgence liée (si rattachée à un événement de sécurité) */}
-                {pub.emergencyEventId && (
+                {/* Badge d'urgence liée (si rattachée à un événement de sécurité ou signalement d'incident) */}
+                {pub.incidentId ? (
+                  <div className="p-3 rounded-2xl bg-red-500/10 light:bg-red-500/15 border border-red-500/30 text-red-500 light:text-red-800 text-[11px] flex flex-col gap-1 shadow-2xs">
+                    <div className="flex items-center gap-1.5 font-black">
+                      <ShieldAlert className="w-4 h-4 text-red-500" />
+                      <span>⚠️ SIGNALEMENT D'INCIDENT CITOYEN</span>
+                    </div>
+                    <div className="text-[10px] text-gray-300 light:text-gray-700">
+                      Type d'événement : <strong className="text-white light:text-black uppercase">{pub.emergencyTitle || 'Incident'}</strong>
+                    </div>
+                  </div>
+                ) : pub.emergencyEventId ? (
                   <div className="p-2 rounded-xl bg-amber-500/10 light:bg-amber-500/15 border border-amber-500/30 text-amber-400 light:text-amber-800 text-[11px] flex items-center gap-2">
                     <span>🚨</span>
                     <span className="font-bold truncate">
                       Lié à la vigilance : {pub.emergencyTitle || 'Alerte active'}
                     </span>
                   </div>
-                )}
+                ) : null}
 
                 {/* Localisation précise */}
                 {pub.location?.addressName && (
