@@ -119,6 +119,32 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!moduleRegistryContext) return true;
     return moduleRegistryContext.isModuleActive(moduleId);
   };
+  const canAccessModule = (moduleId: string) => {
+    if (!moduleRegistryContext) return { allowed: true, status: 'ACTIVE' as const };
+    return moduleRegistryContext.canAccessModule(moduleId);
+  };
+  const isModuleCitizenVisible = (moduleId: string): boolean => {
+    if (!moduleRegistryContext) return true;
+    return moduleRegistryContext.isModuleCitizenVisible(moduleId);
+  };
+
+  // Synchronisation dynamique du mode d'affichage selon le statut des calques
+  useEffect(() => {
+    const viewModeModuleMap: Record<string, string> = {
+      situations: 'map_situations_ai',
+      incidents: 'map_incidents',
+      alerts: 'map_alerts_official',
+      publications: 'map_publications',
+    };
+    const currentModuleId = viewModeModuleMap[viewMode];
+    if (currentModuleId && !isModuleActive(currentModuleId)) {
+      const candidates: ('situations' | 'incidents' | 'alerts' | 'publications')[] = ['situations', 'incidents', 'alerts', 'publications'];
+      const activeCandidate = candidates.find(mode => isModuleActive(viewModeModuleMap[mode]));
+      if (activeCandidate && activeCandidate !== viewMode) {
+        setViewMode(activeCandidate);
+      }
+    }
+  }, [viewMode, moduleRegistryContext?.modules]);
 
   // Recalcul du dimensionnement de la carte Leaflet lors de l'ouverture/fermeture de panneaux
   useEffect(() => {
@@ -301,7 +327,7 @@ export const MapView: React.FC<MapViewProps> = ({
     group.clearLayers();
 
     // 1. CLUSTERS D'INTELLIGENCE
-    if (viewMode === 'situations') {
+    if (viewMode === 'situations' && isModuleActive('map_situations_ai')) {
       const filteredSituations = situations.filter(
         (sit) => activeFilter === 'all' || sit.type === activeFilter
       );
@@ -389,7 +415,7 @@ export const MapView: React.FC<MapViewProps> = ({
       });
 
     // 2. INCIDENTS BRUTS
-    } else if (viewMode === 'incidents') {
+    } else if (viewMode === 'incidents' && isModuleActive('map_incidents')) {
       const filtered = cityIncidents.filter(
         (inc) => activeFilter === 'all' || inc.type === activeFilter
       );
@@ -457,7 +483,7 @@ export const MapView: React.FC<MapViewProps> = ({
       });
 
     // 3. ALERTES OFFICIELLES (Validation stricte coordonnées réelles)
-    } else if (viewMode === 'alerts') {
+    } else if (viewMode === 'alerts' && isModuleActive('map_alerts_official')) {
       const activeAlerts = AlertRepository.getActive().filter(
         (a) => a && a.location && 
                typeof a.location.lat === 'number' && 
@@ -528,67 +554,69 @@ export const MapView: React.FC<MapViewProps> = ({
     }
 
     // 4. ALERTES SOS ACTIVES (Balises de détresse avec localisation certifiée)
-    SOSRepository.getAllActiveAlerts().then((activeSOSList) => {
-      const validSOSList = activeSOSList.filter(
-        (sos) => sos && sos.location && 
-                 typeof sos.location.lat === 'number' && 
-                 typeof sos.location.lng === 'number' && 
-                 !isNaN(sos.location.lat) && 
-                 !isNaN(sos.location.lng) && 
-                 (sos.location.lat !== 0 || sos.location.lng !== 0) &&
-                 sos.status !== 'RESOLVED' && 
-                 sos.status !== 'CANCELLED'
-      );
+    if (isModuleActive('map_sos_radar')) {
+      SOSRepository.getAllActiveAlerts().then((activeSOSList) => {
+        const validSOSList = activeSOSList.filter(
+          (sos) => sos && sos.location && 
+                   typeof sos.location.lat === 'number' && 
+                   typeof sos.location.lng === 'number' && 
+                   !isNaN(sos.location.lat) && 
+                   !isNaN(sos.location.lng) && 
+                   (sos.location.lat !== 0 || sos.location.lng !== 0) &&
+                   sos.status !== 'RESOLVED' && 
+                   sos.status !== 'CANCELLED'
+        );
 
-      validSOSList.forEach((sos) => {
-        const sosColor = '#DC2626';
-        const sosHtml = `
-          <div style="
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
-            background: #000000;
-            border: 3px solid ${sosColor};
-            box-shadow: 0 0 24px ${sosColor};
-            cursor: pointer;
-            animation: pulse 1.5s infinite;
-          ">
-            <span style="font-size: 22px;">🚨</span>
-          </div>
-        `;
+        validSOSList.forEach((sos) => {
+          const sosColor = '#DC2626';
+          const sosHtml = `
+            <div style="
+              position: relative;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              width: 48px;
+              height: 48px;
+              border-radius: 50%;
+              background: #000000;
+              border: 3px solid ${sosColor};
+              box-shadow: 0 0 24px ${sosColor};
+              cursor: pointer;
+              animation: pulse 1.5s infinite;
+            ">
+              <span style="font-size: 22px;">🚨</span>
+            </div>
+          `;
 
-        const sosIcon = L.divIcon({
-          html: sosHtml,
-          className: 'custom-map-marker-sos',
-          iconSize: [48, 48],
-          iconAnchor: [24, 24]
-        });
+          const sosIcon = L.divIcon({
+            html: sosHtml,
+            className: 'custom-map-marker-sos',
+            iconSize: [48, 48],
+            iconAnchor: [24, 24]
+          });
 
-        L.circle([sos.location!.lat, sos.location!.lng], {
-          radius: Math.max(50, sos.location!.accuracy || 150),
-          color: sosColor,
-          fillColor: sosColor,
-          fillOpacity: 0.25,
-          weight: 2
-        }).addTo(group);
+          L.circle([sos.location!.lat, sos.location!.lng], {
+            radius: Math.max(50, sos.location!.accuracy || 150),
+            color: sosColor,
+            fillColor: sosColor,
+            fillOpacity: 0.25,
+            weight: 2
+          }).addTo(group);
 
-        const sosMarker = L.marker([sos.location!.lat, sos.location!.lng], { icon: sosIcon }).addTo(group);
+          const sosMarker = L.marker([sos.location!.lat, sos.location!.lng], { icon: sosIcon }).addTo(group);
 
-        sosMarker.on('click', () => {
-          setSelectedSOS(sos);
-          setSelectedAlert(null);
-          setSelectedIncident(null);
-          setSelectedPublication(null);
-          if (mapInstanceRef.current) {
-            mapInstanceRef.current.panTo([sos.location!.lat, sos.location!.lng]);
-          }
+          sosMarker.on('click', () => {
+            setSelectedSOS(sos);
+            setSelectedAlert(null);
+            setSelectedIncident(null);
+            setSelectedPublication(null);
+            if (mapInstanceRef.current) {
+              mapInstanceRef.current.panTo([sos.location!.lat, sos.location!.lng]);
+            }
+          });
         });
       });
-    });
+    }
 
     // 5. TRACÉ DES TRAJETS PROTÉGÉS EN COURS
     const activeTrip = ProtectedTripRepository.getActiveTrip();
@@ -642,7 +670,7 @@ export const MapView: React.FC<MapViewProps> = ({
     }
 
     // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES
-    if (viewMode === 'publications' || activeFilter === 'publications') {
+    if ((viewMode === 'publications' || activeFilter === 'publications') && isModuleActive('map_publications')) {
       cityPublications.forEach((pub) => {
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
@@ -773,22 +801,30 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
 
         {/* Bouton de Sélection du Filtre Catégorie */}
-        <button
-          onClick={() => {
-            setShowFilterMenu(!showFilterMenu);
-            setShowLayersMenu(false);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold min-h-[40px] transition-all cursor-pointer ${
-            activeFilter !== 'all'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-200 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
-          }`}
-        >
-          <Filter className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate max-w-[85px] xs:max-w-[110px]">
-            {CATEGORY_FILTERS.find(f => f.id === activeFilter)?.label || 'Filtres'}
-          </span>
-        </button>
+        {isModuleCitizenVisible('map_traffic_filter') && (
+          <button
+            onClick={() => {
+              const access = canAccessModule('map_traffic_filter');
+              if (!access.allowed) {
+                setGpsNotification(access.reason || "Filtres trafic indisponibles");
+                setTimeout(() => setGpsNotification(null), 4000);
+                return;
+              }
+              setShowFilterMenu(!showFilterMenu);
+              setShowLayersMenu(false);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold min-h-[40px] transition-all cursor-pointer ${
+              activeFilter !== 'all'
+                ? 'bg-[#D4AF37] text-black shadow-md'
+                : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-200 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate max-w-[85px] xs:max-w-[110px]">
+              {CATEGORY_FILTERS.find(f => f.id === activeFilter)?.label || 'Filtres'}
+            </span>
+          </button>
+        )}
 
         {/* Commutateur Mode Carte / Liste */}
         <div className="flex items-center gap-1 bg-black/40 light:bg-[#EAE6DD] p-1 rounded-xl shrink-0">
@@ -875,13 +911,23 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* CONTRÔLES FLOTTANTS CONCENTRÉS (A droite) */}
           <div className="absolute top-16 right-3 z-[410] flex flex-col gap-2">
             {/* Recentrage GPS */}
-            <button
-              onClick={handleRecenter}
-              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-              title="Recentrer ma position GPS"
-            >
-              <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-            </button>
+            {isModuleCitizenVisible('map_location_picker') && (
+              <button
+                onClick={() => {
+                  const access = canAccessModule('map_location_picker');
+                  if (!access.allowed) {
+                    setGpsNotification(access.reason || "Géolocalisation indisponible");
+                    setTimeout(() => setGpsNotification(null), 4000);
+                    return;
+                  }
+                  handleRecenter();
+                }}
+                className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                title="Recentrer ma position GPS"
+              >
+                <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
+              </button>
+            )}
 
             {/* Menu Calques & Légende */}
             <button
@@ -921,61 +967,49 @@ export const MapView: React.FC<MapViewProps> = ({
                   Mode d'affichage des données
                 </span>
                 <div className="grid grid-cols-1 gap-1.5">
-                  {isModuleActive('map_incidents') && (
-                    <button
-                      onClick={() => { setViewMode('incidents'); setShowLayersMenu(false); }}
-                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
-                        viewMode === 'incidents'
-                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
-                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
-                      }`}
-                    >
-                      <span>🚨 Incidents Bruts</span>
-                      {viewMode === 'incidents' && <span className="text-[10px]">✓</span>}
-                    </button>
-                  )}
+                  {[
+                    { id: 'map_incidents', mode: 'incidents', label: '🚨 Incidents Bruts' },
+                    { id: 'map_situations_ai', mode: 'situations', label: '🧠 Clusters Intelligence' },
+                    { id: 'map_alerts_official', mode: 'alerts', label: '📣 Alertes Officielles' },
+                    { id: 'map_publications', mode: 'publications', label: '💬 Publications Citoyennes' },
+                  ].map((item) => {
+                    if (!isModuleCitizenVisible(item.id)) return null;
+                    const access = canAccessModule(item.id);
+                    const isSelected = viewMode === item.mode;
+                    const isAllowed = access.allowed;
 
-                  {isModuleActive('map_situations_ai') && (
-                    <button
-                      onClick={() => { setViewMode('situations'); setShowLayersMenu(false); }}
-                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
-                        viewMode === 'situations'
-                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
-                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
-                      }`}
-                    >
-                      <span>🧠 Clusters Intelligence</span>
-                      {viewMode === 'situations' && <span className="text-[10px]">✓</span>}
-                    </button>
-                  )}
-
-                  {isModuleActive('map_alerts_official') && (
-                    <button
-                      onClick={() => { setViewMode('alerts'); setShowLayersMenu(false); }}
-                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
-                        viewMode === 'alerts'
-                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
-                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
-                      }`}
-                    >
-                      <span>📣 Alertes Officielles</span>
-                      {viewMode === 'alerts' && <span className="text-[10px]">✓</span>}
-                    </button>
-                  )}
-
-                  {isModuleActive('map_publications') && (
-                    <button
-                      onClick={() => { setViewMode('publications'); setShowLayersMenu(false); }}
-                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
-                        viewMode === 'publications'
-                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
-                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
-                      }`}
-                    >
-                      <span>💬 Publications Citoyennes</span>
-                      {viewMode === 'publications' && <span className="text-[10px]">✓</span>}
-                    </button>
-                  )}
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => {
+                          if (!isAllowed) {
+                            setGpsNotification(access.reason || `Le calque ${item.label} n'est pas accessible.`);
+                            setTimeout(() => setGpsNotification(null), 4000);
+                            return;
+                          }
+                          setViewMode(item.mode as any);
+                          setShowLayersMenu(false);
+                        }}
+                        className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                          !isAllowed
+                            ? 'opacity-60 bg-gray-900/40 border-gray-800 text-gray-400'
+                            : isSelected
+                            ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
+                            : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {isSelected && isAllowed && <span className="text-[10px]">✓</span>}
+                        {!isAllowed && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-sans font-normal shrink-0">
+                            {access.status === 'MAINTENANCE' ? '🔧 Maint.' :
+                             access.status === 'COMING_SOON' ? '⏳ Bientôt' :
+                             access.status === 'ERROR' ? '⚠️ Erreur' : '⚪ Off'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -997,10 +1031,12 @@ export const MapView: React.FC<MapViewProps> = ({
                     <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
                     <span>🟠 Probable / Élevé</span>
                   </div>
-                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
-                    <span>🔴 Critique / Urgence SOS</span>
-                  </div>
+                  {isModuleActive('map_sos_radar') && (
+                    <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
+                      <span>🔴 Critique / Urgence SOS</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
