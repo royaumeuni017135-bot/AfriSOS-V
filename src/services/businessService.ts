@@ -1,8 +1,200 @@
 import { SubscriptionPlanId, UserPlan, Payment, Transaction } from '../types';
 import { BUSINESS_PLANS } from '../config/businessPlans';
+import { db } from '../config/firebase';
+import { doc, setDoc, collection, onSnapshot } from 'firebase/firestore';
+import { AuditLogRepository } from '../repositories/AuditLogRepository';
 
 const USER_PLAN_STORAGE_KEY = 'afrisos_user_plan_v1';
 const PAYMENTS_STORAGE_KEY = 'afrisos_payments_v1';
+const PAYMENT_METHODS_STORAGE_KEY = 'afrisos_payment_methods_v1';
+
+export type PaymentMethodStatus = 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE' | 'COMING_SOON';
+export type PaymentMethodId = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
+
+export interface PaymentMethodConfig {
+  id: PaymentMethodId;
+  name: string;
+  operatorCode: 'WAVE' | 'ORANGE_MONEY' | 'MTN_MOMO' | 'MOOV_MONEY';
+  phoneNumber: string; // Numéro officiel ou vide si non configuré
+  status: PaymentMethodStatus;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const CANONICAL_PAYMENT_METHODS: Record<PaymentMethodId, PaymentMethodConfig> = {
+  wave: {
+    id: 'wave',
+    name: 'Wave',
+    operatorCode: 'WAVE',
+    phoneNumber: '', // Aucun numéro fictif -> affiche « Non configuré »
+    status: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  orange_money: {
+    id: 'orange_money',
+    name: 'Orange Money',
+    operatorCode: 'ORANGE_MONEY',
+    phoneNumber: '',
+    status: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  mtn_momo: {
+    id: 'mtn_momo',
+    name: 'MTN Mobile Money',
+    operatorCode: 'MTN_MOMO',
+    phoneNumber: '',
+    status: 'ACTIVE',
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  moov_money: {
+    id: 'moov_money',
+    name: 'Moov Money',
+    operatorCode: 'MOOV_MONEY',
+    phoneNumber: '',
+    status: 'COMING_SOON',
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  }
+};
+
+function loadInitialPaymentMethods(): Record<PaymentMethodId, PaymentMethodConfig> {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(PAYMENT_METHODS_STORAGE_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        ...CANONICAL_PAYMENT_METHODS,
+        ...parsed
+      };
+    }
+  } catch (e) {
+    console.error('Failed to parse payment methods from localStorage', e);
+  }
+  return { ...CANONICAL_PAYMENT_METHODS };
+}
+
+let inMemoryPaymentMethods: Record<PaymentMethodId, PaymentMethodConfig> = loadInitialPaymentMethods();
+type PaymentMethodsListener = (configs: Record<PaymentMethodId, PaymentMethodConfig>) => void;
+const paymentListeners: Set<PaymentMethodsListener> = new Set();
+
+function notifyPaymentListeners(): void {
+  const snapshot = { ...inMemoryPaymentMethods };
+  paymentListeners.forEach(cb => {
+    try {
+      cb(snapshot);
+    } catch (err) {
+      console.error('Error in payment method listener', err);
+    }
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('afrisos_payment_methods_updated', { detail: snapshot }));
+  }
+}
+
+// Attach remote Firestore sync if available
+if (typeof window !== 'undefined' && db) {
+  try {
+    const colRef = collection(db, 'systemPaymentMethods');
+    onSnapshot(colRef, (snapshot) => {
+      let changed = false;
+      snapshot.forEach(docSnap => {
+        const id = docSnap.id as PaymentMethodId;
+        if (CANONICAL_PAYMENT_METHODS[id]) {
+          inMemoryPaymentMethods[id] = {
+            ...inMemoryPaymentMethods[id],
+            ...(docSnap.data() as Partial<PaymentMethodConfig>)
+          };
+          changed = true;
+        }
+      });
+      if (changed) {
+        try {
+          localStorage.setItem(PAYMENT_METHODS_STORAGE_KEY, JSON.stringify(inMemoryPaymentMethods));
+        } catch (e) {
+          console.warn('[BusinessService] LocalStorage sync warning:', e);
+        }
+        notifyPaymentListeners();
+      }
+    }, (err) => {
+      console.warn('[BusinessService] Firestore onSnapshot warning:', err);
+    });
+  } catch (err) {
+    console.warn('[BusinessService] Error attaching snapshot listener:', err);
+  }
+}
+
+export function getPaymentMethodsConfig(): Record<PaymentMethodId, PaymentMethodConfig> {
+  return { ...inMemoryPaymentMethods };
+}
+
+export function getPaymentMethodById(id: PaymentMethodId): PaymentMethodConfig {
+  return inMemoryPaymentMethods[id] || CANONICAL_PAYMENT_METHODS[id];
+}
+
+export function subscribePaymentMethods(callback: PaymentMethodsListener): () => void {
+  paymentListeners.add(callback);
+  callback({ ...inMemoryPaymentMethods });
+  return () => {
+    paymentListeners.delete(callback);
+  };
+}
+
+export async function savePaymentMethodConfig(
+  id: PaymentMethodId,
+  updates: Partial<Pick<PaymentMethodConfig, 'phoneNumber' | 'status'>>,
+  founderEmail: string = 'jhs.kmj7@gmail.com'
+): Promise<boolean> {
+  const current = inMemoryPaymentMethods[id] || CANONICAL_PAYMENT_METHODS[id];
+  const updated: PaymentMethodConfig = {
+    ...current,
+    ...updates,
+    id,
+    updatedAt: new Date().toISOString(),
+    updatedBy: founderEmail
+  };
+
+  inMemoryPaymentMethods = {
+    ...inMemoryPaymentMethods,
+    [id]: updated
+  };
+
+  try {
+    localStorage.setItem(PAYMENT_METHODS_STORAGE_KEY, JSON.stringify(inMemoryPaymentMethods));
+  } catch (e) {
+    console.error('Failed to save payment methods to localStorage', e);
+  }
+
+  // Audit trail log for sovereign deployment tracking
+  try {
+    await AuditLogRepository.logDeploymentAction({
+      targetType: 'MODULE',
+      targetId: `payment_${id}`,
+      targetName: updated.name,
+      action: `Mise à jour moyen de paiement (${updated.name}): statut=${updated.status}, numéro=${updated.phoneNumber || 'Non configuré'}`,
+      previousValue: { status: current.status, phoneNumber: current.phoneNumber },
+      newValue: { status: updated.status, phoneNumber: updated.phoneNumber },
+      founderEmail
+    });
+  } catch (auditErr) {
+    console.warn('[BusinessService] Audit logging error:', auditErr);
+  }
+
+  // Firestore sync if available
+  if (db) {
+    try {
+      const docRef = doc(db, 'systemPaymentMethods', id);
+      await setDoc(docRef, updated, { merge: true });
+    } catch (err) {
+      console.warn('[BusinessService] Firestore save error:', err);
+    }
+  }
+
+  notifyPaymentListeners();
+  return true;
+}
 
 export function getStoredUserPlan(): UserPlan {
   try {

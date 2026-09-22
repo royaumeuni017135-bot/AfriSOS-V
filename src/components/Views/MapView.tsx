@@ -27,9 +27,20 @@ import {
   ArrowRight,
   ExternalLink,
   MessageSquare,
-  Clock
+  Clock,
+  Radio,
+  Phone
 } from 'lucide-react';
-import { Incident, IncidentType, CityPreset, SOSAlertData, CitizenPublication, CitizenPublicationLocation, SentinelleUser } from '../../types';
+import { 
+  Incident, 
+  IncidentType, 
+  CityPreset, 
+  SOSAlertData, 
+  CitizenPublication, 
+  CitizenPublicationLocation, 
+  SentinelleUser,
+  Alert
+} from '../../types';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
 import { formatTimeAgo } from '../../utils/storage';
@@ -42,7 +53,6 @@ import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/lo
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
-
 
 interface MapViewProps {
   incidents: Incident[];
@@ -91,6 +101,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+  const [selectedSOS, setSelectedSOS] = useState<SOSAlertData | null>(null);
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showLegend, setShowLegend] = useState(false);
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
@@ -98,9 +110,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
 
-  // Synchronisation dynamique partagée de la position GPS et de la hiérarchie
+  // Synchronisation dynamique partagée de la position GPS et de la hiérarchie officielle
   const syncData = useHeaderSyncContext();
-
   const {
     detectedCommune,
     detectedMetropole,
@@ -108,24 +119,22 @@ export const MapView: React.FC<MapViewProps> = ({
     coords
   } = syncData;
 
-  // Résolution certifiée de la hiérarchie territoriale (GPS ou Ville sélectionnée)
+  // Résolution certifiée de la hiérarchie territoriale réelle
   const resolvedHierarchy = React.useMemo(() => {
-    const targetName = detectedCommune || selectedCity.name;
+    const targetName = (locationStatus === 'AVAILABLE' && detectedCommune) ? detectedCommune : selectedCity.name;
     return TerritoryRegistryRepository.getHierarchyChain(targetName);
-  }, [detectedCommune, selectedCity.name]);
+  }, [detectedCommune, locationStatus, selectedCity.name]);
 
   const displayedCommune = locationStatus === 'AVAILABLE'
-    ? (resolvedHierarchy.targetNode?.displayName || detectedCommune || 'Non identifiée')
-    : 'Non identifiée';
+    ? (resolvedHierarchy.targetNode?.displayName || detectedCommune || 'En détection')
+    : selectedCity.name;
+
   const displayedMetro = locationStatus === 'AVAILABLE'
-    ? (detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : 'Non identifiée'))
-    : 'Non identifiée';
-  const displayedDept = locationStatus === 'AVAILABLE'
-    ? (resolvedHierarchy.department?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? `District Autonome d'${displayedMetro}` : 'Département non défini'))
-    : 'Non identifié';
-  const displayedRegion = locationStatus === 'AVAILABLE'
-    ? (resolvedHierarchy.region?.displayName || (resolvedHierarchy.isAutonomousDistrictCase ? 'District Autonome (Hors Région)' : 'Région non définie'))
-    : 'Non identifiée';
+    ? (detectedMetropole || (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : null))
+    : (resolvedHierarchy.department ? resolvedHierarchy.department.displayName.replace(/^Département d'|^Département de /i, '') : null);
+
+  const displayedDept = resolvedHierarchy.department?.displayName || null;
+  const displayedRegion = resolvedHierarchy.region?.displayName || null;
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
@@ -138,20 +147,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const situations = React.useMemo(() => correlateIncidentsIntoSituations(cityIncidents), [cityIncidents]);
 
-  // Synchronisation des publications citoyennes géolocalisées en temps réel
+  // Chargement en temps réel des publications citoyennes
   useEffect(() => {
     const loadPubs = () => {
       try {
-        const geolocated = PublicationService.getGeolocatedPublications(user?.id || '', user?.email);
-        setPublications(geolocated);
+        const feed = PublicationRepository.getAll();
+        setPublications(feed);
       } catch (err) {
-        console.warn('[MapView] Erreur chargement publications géolocalisées:', err);
+        console.error("MapView: Erreur chargement publications", err);
       }
     };
 
     loadPubs();
-    const unsubscribe = PublicationRepository.subscribe(() => {
-      loadPubs();
+    const unsubscribe = PublicationRepository.subscribe((updatedPubs) => {
+      setPublications(updatedPubs);
     });
 
     return () => unsubscribe();
@@ -169,7 +178,7 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, []);
 
-  // Gestion du ciblage automatique (depuis « Voir sur la carte » du fil de publications)
+  // Gestion du ciblage automatique (depuis « Voir sur la carte » du fil de publications ou SOS)
   useEffect(() => {
     if (!mapInstanceRef.current || displayMode !== 'map') return;
 
@@ -177,7 +186,7 @@ export const MapView: React.FC<MapViewProps> = ({
       const targetLat = focusedLocation.lat ?? focusedLocation.latitude;
       const targetLng = focusedLocation.lng ?? focusedLocation.longitude;
 
-      if (typeof targetLat === 'number' && typeof targetLng === 'number') {
+      if (typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng)) {
         mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
 
         // Si un ID de publication est associé, ouvrir sa fiche
@@ -186,6 +195,8 @@ export const MapView: React.FC<MapViewProps> = ({
           if (matchPub) {
             setSelectedPublication(matchPub);
             setSelectedIncident(null);
+            setSelectedAlert(null);
+            setSelectedSOS(null);
           }
         }
       }
@@ -217,10 +228,14 @@ export const MapView: React.FC<MapViewProps> = ({
     if (!mapContainerRef.current || displayMode !== 'map') return;
 
     if (!mapInstanceRef.current) {
-      // Create map
+      const initialLat = (focusedLocation && (focusedLocation.lat ?? focusedLocation.latitude)) || 
+                         (coords && typeof coords.latitude === 'number' ? coords.latitude : selectedCity.lat);
+      const initialLng = (focusedLocation && (focusedLocation.lng ?? focusedLocation.longitude)) || 
+                         (coords && typeof coords.longitude === 'number' ? coords.longitude : selectedCity.lng);
+
       const map = L.map(mapContainerRef.current, {
-        center: [selectedCity.lat, selectedCity.lng],
-        zoom: selectedCity.zoom,
+        center: [initialLat, initialLng],
+        zoom: focusedLocation ? 16 : selectedCity.zoom,
         zoomControl: false
       });
 
@@ -240,14 +255,12 @@ export const MapView: React.FC<MapViewProps> = ({
 
       cartoTile.addTo(map);
 
-      // Create group for incident markers
       const markersGroup = L.layerGroup().addTo(map);
       markersGroupRef.current = markersGroup;
       mapInstanceRef.current = map;
 
-      // Initial invalidate size check
       setTimeout(() => map.invalidateSize(), 200);
-    } else {
+    } else if (!focusedLocation) {
       mapInstanceRef.current.setView([selectedCity.lat, selectedCity.lng], selectedCity.zoom);
       setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
     }
@@ -260,19 +273,22 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [selectedCity, displayMode]);
 
-  // Update map markers when incidents, situations or active filter changes
+  // Update map markers when incidents, situations, alerts, or SOS change
   useEffect(() => {
     if (!mapInstanceRef.current || !markersGroupRef.current || displayMode !== 'map') return;
 
     const group = markersGroupRef.current;
     group.clearLayers();
 
+    // 1. CLUSTERS D'INTELLIGENCE
     if (viewMode === 'situations') {
       const filteredSituations = situations.filter(
         (sit) => activeFilter === 'all' || sit.type === activeFilter
       );
 
       filteredSituations.forEach((sit) => {
+        if (!sit.center || typeof sit.center.lat !== 'number' || typeof sit.center.lng !== 'number') return;
+
         const isCritical = sit.severity === 'critique' || sit.severity === 'eleve';
         const color = isCritical ? '#EF4444' : sit.severity === 'modere' ? '#F59E0B' : '#10B981';
 
@@ -282,20 +298,15 @@ export const MapView: React.FC<MapViewProps> = ({
             display: flex;
             align-items: center;
             justify-content: center;
-            min-width: 42px;
-            height: 42px;
-            padding: 0 8px;
-            border-radius: 20px;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
             background: #0A0A0A;
             border: 3px solid ${color};
-            box-shadow: 0 0 18px ${color}A0;
+            box-shadow: 0 0 16px ${color}90;
             cursor: pointer;
-            color: #FFFFFF;
-            font-family: monospace;
-            font-weight: 900;
-            font-size: 12px;
           ">
-            <span style="margin-right: 4px;">
+            <span style="font-size: 20px;">
               ${
                 sit.type === 'accident' ? '🚗' :
                 sit.type === 'inondation' ? '🌧️' :
@@ -304,22 +315,36 @@ export const MapView: React.FC<MapViewProps> = ({
                 sit.type === 'route_bloquee' ? '🚧' : '🚨'
               }
             </span>
-            <span>${sit.reportCount > 1 ? sit.reportCount : sit.confidenceScore + '%'}</span>
+            <span style="
+              position: absolute;
+              bottom: -6px;
+              right: -6px;
+              background: ${color};
+              color: #000000;
+              font-size: 10px;
+              font-weight: 900;
+              padding: 1px 5px;
+              border-radius: 10px;
+              border: 1px solid #FFFFFF;
+              font-family: monospace;
+            ">
+              ${sit.incidentIds.length}
+            </span>
           </div>
         `;
 
         const icon = L.divIcon({
           html: customHtml,
-          className: 'custom-map-marker',
-          iconSize: [42, 42],
-          iconAnchor: [21, 21]
+          className: 'custom-map-marker-cluster',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22]
         });
 
         L.circle([sit.center.lat, sit.center.lng], {
-          radius: sit.radiusMeters,
+          radius: sit.radius || 400,
           color: color,
           fillColor: color,
-          fillOpacity: 0.2,
+          fillOpacity: 0.18,
           weight: 1.5
         }).addTo(group);
 
@@ -333,6 +358,9 @@ export const MapView: React.FC<MapViewProps> = ({
               title: sit.title,
               description: `${sit.recommendation} (${sit.independentSourcesCount} sources indépendantes • Confiance ${sit.confidenceScore}/100)`
             });
+            setSelectedAlert(null);
+            setSelectedSOS(null);
+            setSelectedPublication(null);
           }
           if (mapInstanceRef.current) {
             mapInstanceRef.current.panTo([sit.center.lat, sit.center.lng]);
@@ -340,12 +368,15 @@ export const MapView: React.FC<MapViewProps> = ({
         });
       });
 
+    // 2. INCIDENTS BRUTS
     } else if (viewMode === 'incidents') {
       const filtered = cityIncidents.filter(
         (inc) => activeFilter === 'all' || inc.type === activeFilter
       );
 
       filtered.forEach((incident) => {
+        if (!incident.location || typeof incident.location.lat !== 'number' || typeof incident.location.lng !== 'number') return;
+
         const isCritical = incident.severity === 'critique' || incident.severity === 'eleve';
         const color = isCritical ? '#EF4444' : incident.severity === 'modere' ? '#F97316' : '#EAB308';
 
@@ -355,15 +386,15 @@ export const MapView: React.FC<MapViewProps> = ({
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 36px;
-            height: 36px;
+            width: 38px;
+            height: 38px;
             border-radius: 50%;
             background: #0A0A0A;
             border: 3px solid ${color};
-            box-shadow: 0 0 15px ${color}80;
+            box-shadow: 0 0 14px ${color}80;
             cursor: pointer;
           ">
-            <span style="font-size: 16px;">
+            <span style="font-size: 17px;">
               ${
                 incident.type === 'accident' ? '🚗' :
                 incident.type === 'inondation' ? '🌧️' :
@@ -378,8 +409,8 @@ export const MapView: React.FC<MapViewProps> = ({
         const icon = L.divIcon({
           html: customHtml,
           className: 'custom-map-marker',
-          iconSize: [36, 36],
-          iconAnchor: [18, 18]
+          iconSize: [38, 38],
+          iconAnchor: [19, 19]
         });
 
         if (isCritical) {
@@ -387,7 +418,7 @@ export const MapView: React.FC<MapViewProps> = ({
             radius: 350,
             color: color,
             fillColor: color,
-            fillOpacity: 0.18,
+            fillOpacity: 0.16,
             weight: 1
           }).addTo(group);
         }
@@ -396,15 +427,30 @@ export const MapView: React.FC<MapViewProps> = ({
 
         marker.on('click', () => {
           setSelectedIncident(incident);
+          setSelectedAlert(null);
+          setSelectedSOS(null);
+          setSelectedPublication(null);
           if (mapInstanceRef.current) {
             mapInstanceRef.current.panTo([incident.location.lat, incident.location.lng]);
           }
         });
       });
+
+    // 3. ALERTES OFFICIELLES (Validation stricte coordonnées réelles)
     } else if (viewMode === 'alerts') {
-      const activeAlerts = AlertRepository.getActive();
+      const activeAlerts = AlertRepository.getActive().filter(
+        (a) => a && a.location && 
+               typeof a.location.lat === 'number' && 
+               typeof a.location.lng === 'number' && 
+               !isNaN(a.location.lat) && 
+               !isNaN(a.location.lng) && 
+               (a.location.lat !== 0 || a.location.lng !== 0)
+      );
+
       activeAlerts.forEach((alert) => {
-        const color = '#D4AF37';
+        const isDemo = alert.simulation === true || alert.alertId.includes('demo') || (alert.createdBy && alert.createdBy.includes('DÉMONSTRATION'));
+        const color = isDemo ? '#F59E0B' : '#EF4444';
+
         const customHtml = `
           <div style="
             position: relative;
@@ -413,20 +459,21 @@ export const MapView: React.FC<MapViewProps> = ({
             justify-content: center;
             min-width: 44px;
             height: 44px;
-            padding: 0 6px;
+            padding: 0 8px;
             border-radius: 22px;
-            background: #000000;
+            background: #0A0A0A;
             border: 3px solid ${color};
-            box-shadow: 0 0 20px ${color};
+            box-shadow: 0 0 16px ${color}90;
             cursor: pointer;
             color: #FFFFFF;
-            font-family: serif;
-            font-weight: 900;
-            font-size: 11px;
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 10px;
             text-transform: uppercase;
+            gap: 4px;
           ">
-            <span style="margin-right: 3px;">🚨</span>
-            <span>Alerte</span>
+            <span>${isDemo ? '🟡' : '🚨'}</span>
+            <span>${alert.type.slice(0, 5)}</span>
           </div>
         `;
 
@@ -441,31 +488,18 @@ export const MapView: React.FC<MapViewProps> = ({
           radius: alert.radius || 300,
           color: color,
           fillColor: color,
-          fillOpacity: 0.22,
+          fillOpacity: 0.18,
           weight: 2,
-          dashArray: '5, 5'
+          dashArray: isDemo ? '4, 4' : undefined
         }).addTo(group);
 
         const marker = L.marker([alert.location.lat, alert.location.lng], { icon }).addTo(group);
 
         marker.on('click', () => {
-          setSelectedIncident({
-            id: alert.alertId,
-            type: alert.type,
-            severity: alert.severity,
-            title: alert.title,
-            description: `[Alerte Officielle AfriSOS]\n${alert.description}\n\nConfiance : ${alert.confidenceScore}% | Risque : ${alert.riskScore}/100`,
-            location: alert.location,
-            createdAt: alert.createdAt,
-            updatedAt: alert.updatedAt,
-            confidenceStatus: 'confirme',
-            confirmationsCount: alert.acknowledgedCount || 0,
-            contestationsCount: 0,
-            userVoted: undefined,
-            authorName: alert.createdBy,
-            authorAvatar: '',
-            authorLevel: 'Alerte Officielle'
-          });
+          setSelectedAlert(alert);
+          setSelectedSOS(null);
+          setSelectedIncident(null);
+          setSelectedPublication(null);
           if (mapInstanceRef.current) {
             mapInstanceRef.current.panTo([alert.location.lat, alert.location.lng]);
           }
@@ -473,10 +507,20 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
+    // 4. ALERTES SOS ACTIVES (Balises de détresse avec localisation certifiée)
     SOSRepository.getAllActiveAlerts().then((activeSOSList) => {
-      activeSOSList.forEach((sos) => {
-        if (!sos.location || sos.status === 'RESOLVED' || sos.status === 'CANCELLED') return;
+      const validSOSList = activeSOSList.filter(
+        (sos) => sos && sos.location && 
+                 typeof sos.location.lat === 'number' && 
+                 typeof sos.location.lng === 'number' && 
+                 !isNaN(sos.location.lat) && 
+                 !isNaN(sos.location.lng) && 
+                 (sos.location.lat !== 0 || sos.location.lng !== 0) &&
+                 sos.status !== 'RESOLVED' && 
+                 sos.status !== 'CANCELLED'
+      );
 
+      validSOSList.forEach((sos) => {
         const sosColor = '#DC2626';
         const sosHtml = `
           <div style="
@@ -484,79 +528,63 @@ export const MapView: React.FC<MapViewProps> = ({
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 46px;
-            height: 46px;
+            width: 48px;
+            height: 48px;
             border-radius: 50%;
             background: #000000;
             border: 3px solid ${sosColor};
-            box-shadow: 0 0 22px ${sosColor};
+            box-shadow: 0 0 24px ${sosColor};
             cursor: pointer;
             animation: pulse 1.5s infinite;
           ">
-            <span style="font-size: 20px;">🚨</span>
+            <span style="font-size: 22px;">🚨</span>
           </div>
         `;
 
         const sosIcon = L.divIcon({
           html: sosHtml,
           className: 'custom-map-marker-sos',
-          iconSize: [46, 46],
-          iconAnchor: [23, 23]
+          iconSize: [48, 48],
+          iconAnchor: [24, 24]
         });
 
-        L.circle([sos.location.lat, sos.location.lng], {
-          radius: sos.location.accuracy || 250,
+        L.circle([sos.location!.lat, sos.location!.lng], {
+          radius: Math.max(50, sos.location!.accuracy || 150),
           color: sosColor,
           fillColor: sosColor,
           fillOpacity: 0.25,
           weight: 2
         }).addTo(group);
 
-        const sosMarker = L.marker([sos.location.lat, sos.location.lng], { icon: sosIcon }).addTo(group);
+        const sosMarker = L.marker([sos.location!.lat, sos.location!.lng], { icon: sosIcon }).addTo(group);
 
         sosMarker.on('click', () => {
-          setSelectedIncident({
-            id: sos.id,
-            type: 'danger',
-            severity: 'critique',
-            title: `🚨 SOS URGENCE ACTIF - ${sos.userName}`,
-            description: `Alerte SOS déclenchée à ${sos.city}.\nPosition : ${sos.location?.addressName || 'Coordonnées GPS'}\nStatut : ${sos.status}\nBatterie : ${sos.batteryAvailable && sos.batteryLevel !== null ? sos.batteryLevel + '%' : 'Indisponible'}\nRéseau : ${sos.networkStatus === 'online' ? 'Connecté' : 'Hors Ligne'}\nHeure : ${new Date(sos.timestamp).toLocaleTimeString()}`,
-            location: {
-              lat: sos.location.lat,
-              lng: sos.location.lng,
-              addressName: sos.location.addressName || sos.city,
-              city: sos.city
-            },
-            createdAt: sos.createdAt,
-            updatedAt: sos.updatedAt,
-            confidenceStatus: 'confirme',
-            confirmationsCount: 1,
-            contestationsCount: 0,
-            userVoted: undefined,
-            authorName: sos.userName,
-            authorAvatar: sos.userAvatar || '',
-            authorLevel: 'SOS Urgence'
-          });
+          setSelectedSOS(sos);
+          setSelectedAlert(null);
+          setSelectedIncident(null);
+          setSelectedPublication(null);
           if (mapInstanceRef.current) {
-            mapInstanceRef.current.panTo([sos.location.lat, sos.location.lng]);
+            mapInstanceRef.current.panTo([sos.location!.lat, sos.location!.lng]);
           }
         });
       });
-    }).catch((err) => console.warn('[MapView] SOS overlay error:', err));
-    // Draw active protected trip if available
+    });
+
+    // 5. TRACÉ DES TRAJETS PROTÉGÉS EN COURS
     const activeTrip = ProtectedTripRepository.getActiveTrip();
+
     if (activeTrip && activeTrip.origin && activeTrip.destination) {
-      const routeColor = activeTrip.decisionState === 'CRITIQUE' ? '#DC2626' : (
+      const routeColor = (
+        activeTrip.decisionState === 'CRITIQUE' ? '#EF4444' :
         activeTrip.decisionState === 'FORTEMENT_PERTURBE' || activeTrip.decisionState === 'PERTURBE' ? '#F59E0B' : '#D4AF37'
       );
 
-      // 1. Draw route polyline
       const latlngs: [number, number][] = activeTrip.analysis?.routeGeometry || [
         [activeTrip.origin.lat, activeTrip.origin.lng],
         [activeTrip.destination.lat, activeTrip.destination.lng]
       ];
 
-      const polyline = L.polyline(latlngs, {
+      L.polyline(latlngs, {
         color: routeColor,
         weight: 5,
         opacity: 0.85,
@@ -564,7 +592,6 @@ export const MapView: React.FC<MapViewProps> = ({
         lineJoin: 'round'
       }).addTo(group);
 
-      // 2. Draw corridor buffer
       const corridorKm = activeTrip.corridorRadiusKm || 1.5;
       latlngs.forEach(pt => {
         L.circle(pt, {
@@ -577,7 +604,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }).addTo(group);
       });
 
-      // 3. Origin Marker
       const originIcon = L.divIcon({
         html: `<div style="background:#10B981; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(16,185,129,0.8); font-size:12px;">🟢</div>`,
         className: 'custom-trip-origin',
@@ -586,7 +612,6 @@ export const MapView: React.FC<MapViewProps> = ({
       });
       L.marker([activeTrip.origin.lat, activeTrip.origin.lng], { icon: originIcon }).addTo(group);
 
-      // 4. Destination Marker
       const destIcon = L.divIcon({
         html: `<div style="background:#EF4444; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(239,68,68,0.8); font-size:12px;">🏁</div>`,
         className: 'custom-trip-dest',
@@ -596,66 +621,49 @@ export const MapView: React.FC<MapViewProps> = ({
       L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon }).addTo(group);
     }
 
-    // ----------------------------------------------------
-    // TRACÉ DES MARQUEURS DE PUBLICATIONS CITOYENNES (ZONE ACTIVE)
-    // (Visible si activeFilter === 'all' || activeFilter === 'publications' || viewMode === 'publications')
-    // ----------------------------------------------------
-    if (activeFilter === 'all' || activeFilter === 'publications' || viewMode === 'publications') {
+    // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES
+    if (viewMode === 'publications' || activeFilter === 'publications') {
       cityPublications.forEach((pub) => {
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
 
-        if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng)) {
-          return;
-        }
+        if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng)) return;
 
         const isVideo = pub.mediaType === 'VIDEO';
-        const mediaIcon = isVideo ? '🎥' : '📷';
+        const pubColor = isVideo ? '#8B5CF6' : '#D4AF37';
 
-        const pubIconHtml = `
+        const customHtml = `
           <div style="
             position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 38px;
-            height: 38px;
-            background: #0A0A0A;
-            border: 2px solid #D4AF37;
+            width: 40px;
+            height: 40px;
             border-radius: 50%;
-            box-shadow: 0 4px 14px rgba(212, 175, 55, 0.45);
+            background: #0A0A0A;
+            border: 2.5px solid ${pubColor};
+            box-shadow: 0 0 15px ${pubColor}80;
             cursor: pointer;
-            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-          " class="hover:scale-110">
-            <span style="font-size: 16px; line-height: 1;">${mediaIcon}</span>
-            <div style="
-              position: absolute;
-              bottom: -4px;
-              right: -4px;
-              background: #D4AF37;
-              color: #000000;
-              font-size: 8px;
-              font-weight: 900;
-              padding: 1px 3px;
-              border-radius: 4px;
-              border: 1px solid #0A0A0A;
-              font-family: monospace;
-            ">PUB</div>
+          ">
+            <span style="font-size: 18px;">${isVideo ? '🎥' : '📷'}</span>
           </div>
         `;
 
-        const pubMarkerIcon = L.divIcon({
-          html: pubIconHtml,
-          className: 'custom-citizen-pub-marker',
-          iconSize: [38, 38],
-          iconAnchor: [19, 19]
+        const icon = L.divIcon({
+          html: customHtml,
+          className: 'custom-map-marker-pub',
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
         });
 
-        const pubMarker = L.marker([pLat, pLng], { icon: pubMarkerIcon }).addTo(group);
+        const marker = L.marker([pLat, pLng], { icon }).addTo(group);
 
-        pubMarker.on('click', () => {
-          setSelectedIncident(null);
+        marker.on('click', () => {
           setSelectedPublication(pub);
+          setSelectedIncident(null);
+          setSelectedAlert(null);
+          setSelectedSOS(null);
           if (mapInstanceRef.current) {
             mapInstanceRef.current.panTo([pLat, pLng]);
           }
@@ -663,39 +671,37 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
-    // Dessiner le marqueur et le cercle de précision de l'utilisateur en temps réel
-    if (locationStatus === 'AVAILABLE' && coords) {
+    // 7. POSITION GPS RÉELLE DE L'UTILISATEUR (Strictement aucune coordonnée inventée)
+    if (locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number' && !isNaN(coords.latitude) && !isNaN(coords.longitude)) {
       const uLat = coords.latitude;
       const uLng = coords.longitude;
 
-      // Cercle de précision transparent bleu
       L.circle([uLat, uLng], {
-        radius: 35,
+        radius: 25,
         color: '#2563EB',
         fillColor: '#2563EB',
-        fillOpacity: 0.12,
+        fillOpacity: 0.15,
         weight: 1.5,
         interactive: false
       }).addTo(group);
 
-      // Marqueur bleu Android
       const userDotHtml = `
         <div style="
           position: relative;
-          width: 18px;
-          height: 18px;
+          width: 20px;
+          height: 20px;
           border-radius: 50%;
           background: #2563EB;
           border: 3px solid #FFFFFF;
-          box-shadow: 0 0 10px rgba(37,99,235,0.85);
+          box-shadow: 0 0 12px rgba(37,99,235,0.9);
         "></div>
       `;
 
       const userDotIcon = L.divIcon({
         html: userDotHtml,
         className: 'custom-user-gps-dot',
-        iconSize: [18, 18],
-        iconAnchor: [9, 9]
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
       });
 
       L.marker([uLat, uLng], { icon: userDotIcon, zIndexOffset: 1000 }).addTo(group);
@@ -703,16 +709,17 @@ export const MapView: React.FC<MapViewProps> = ({
 
   }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords]);
 
+  // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {
     setGpsNotification("📡 Recherche du signal GPS en cours…");
 
     const pos = await LocationService.getCurrentPosition();
 
-    if (pos.locationAvailable && pos.lat && pos.lng) {
+    if (pos.locationAvailable && typeof pos.lat === 'number' && typeof pos.lng === 'number' && !isNaN(pos.lat) && !isNaN(pos.lng)) {
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.setView([pos.lat, pos.lng], 15);
+        mapInstanceRef.current.flyTo([pos.lat, pos.lng], 16, { duration: 1.2 });
       }
-      setGpsNotification(`📍 Position GPS synchronisée (±${pos.accuracy || 15}m)`);
+      setGpsNotification(`📍 Position GPS synchronisée (±${Math.round(pos.accuracy || 15)}m)`);
       setTimeout(() => setGpsNotification(null), 3000);
     } else {
       let msg = "❌ Position GPS indisponible.";
@@ -732,17 +739,12 @@ export const MapView: React.FC<MapViewProps> = ({
     (inc) => activeFilter === 'all' || inc.type === activeFilter
   );
 
-  const filteredPublicationsForList = cityPublications.filter((p) => {
-    if (activeFilter === 'publications') return true;
-    return true;
-  });
-
   return (
-    <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 shadow-2xl flex flex-col">
+    <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
       
       {/* Notification Toast GPS Android-First */}
       {gpsNotification && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[500] px-4 py-2.5 rounded-2xl bg-[#0A0A0A]/95 border border-[#D4AF37]/40 shadow-2xl text-[11px] font-mono font-bold text-white tracking-wide flex items-center gap-2 animate-in fade-in slide-in-from-top duration-150 backdrop-blur-md">
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[500] px-4 py-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/40 light:border-[#D4AF37]/60 shadow-2xl text-[11px] font-mono font-bold text-white light:text-[#171513] tracking-wide flex items-center gap-2 animate-in fade-in slide-in-from-top duration-150 backdrop-blur-md">
           <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
           <span>{gpsNotification}</span>
         </div>
@@ -752,15 +754,15 @@ export const MapView: React.FC<MapViewProps> = ({
       <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           {/* Category Filter Pill Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/90 backdrop-blur-md rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg flex-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg flex-1">
             {CATEGORY_FILTERS.map((f) => (
               <button
                 key={f.id}
                 onClick={() => setActiveFilter(f.id)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
+                className={`flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
                   activeFilter === f.id
-                    ? 'bg-[#D4AF37] text-black shadow'
-                    : 'bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:bg-gray-700 light:hover:bg-[#DCD7CD]'
+                    ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                    : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-300 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
                 }`}
               >
                 <span>{f.icon}</span>
@@ -773,8 +775,8 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="flex items-center gap-1 bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg shrink-0">
             <button
               onClick={() => setDisplayMode('map')}
-              className={`p-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all ${
-                displayMode === 'map' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 light:text-[#57524D] hover:text-white light:hover:text-black'
+              className={`p-2.5 min-h-[44px] min-w-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
+                displayMode === 'map' ? 'bg-[#D4AF37] text-black font-black' : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-black'
               }`}
               title="Vue Carte"
             >
@@ -783,8 +785,8 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
             <button
               onClick={() => setDisplayMode('list')}
-              className={`p-2 rounded-xl text-xs font-bold flex items-center gap-1 transition-all ${
-                displayMode === 'list' ? 'bg-[#D4AF37] text-black' : 'text-gray-300 light:text-[#57524D] hover:text-white light:hover:text-black'
+              className={`p-2.5 min-h-[44px] min-w-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
+                displayMode === 'list' ? 'bg-[#D4AF37] text-black font-black' : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-black'
               }`}
               title="Vue Liste Proximité"
             >
@@ -797,11 +799,11 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Network Offline Banner */}
       {isOffline && (
-        <div className="absolute top-16 left-3 right-3 z-[400] bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-mono px-3 py-1.5 rounded-xl flex items-center justify-between backdrop-blur-md">
-          <span className="flex items-center gap-1.5">
-            <WifiOff className="w-3.5 h-3.5" /> Mode Hors Ligne — Données en cache ({selectedCity.name})
+        <div className="absolute top-16 left-3 right-3 z-[400] bg-amber-500/20 light:bg-amber-100/95 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-900 text-[11px] font-mono px-3 py-2 rounded-xl flex items-center justify-between backdrop-blur-md shadow-md">
+          <span className="flex items-center gap-1.5 font-bold">
+            <WifiOff className="w-4 h-4" /> Mode Hors Ligne — Données en cache ({selectedCity.name})
           </span>
-          <span className="font-bold">SYNCHRO EN ATTENTE</span>
+          <span className="font-bold text-[10px]">SYNCHRO EN ATTENTE</span>
         </div>
       )}
 
@@ -812,9 +814,9 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="absolute top-20 right-3 z-[400] flex flex-col gap-2">
             <button
               onClick={() => setViewMode('incidents')}
-              className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'incidents'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
                   : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les incidents bruts"
@@ -823,9 +825,9 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
             <button
               onClick={() => setViewMode('situations')}
-              className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'situations'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
                   : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les clusters d'intelligence"
@@ -834,9 +836,9 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
             <button
               onClick={() => setViewMode('alerts')}
-              className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'alerts'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
                   : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les alertes de sécurité"
@@ -845,9 +847,9 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
             <button
               onClick={() => setViewMode('publications')}
-              className={`p-2 px-2.5 rounded-xl border text-[9px] font-mono font-bold shadow-xl transition-all ${
+              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
                 viewMode === 'publications'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold'
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
                   : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Afficher les publications citoyennes"
@@ -857,78 +859,116 @@ export const MapView: React.FC<MapViewProps> = ({
 
             <button
               onClick={handleRecenter}
-              className="p-3 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
-              title="Recentrer ma position"
+              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center"
+              title="Recentrer ma position GPS"
             >
-              <Navigation className="w-5 h-5 text-[#D4AF37]" />
+              <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
             </button>
 
             <button
               onClick={() => setShowLegend(!showLegend)}
-              className="p-3 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all"
+              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center"
               title="Légende de la carte"
             >
-              <Layers className="w-5 h-5 text-[#D4AF37]" />
+              <Layers className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
             </button>
           </div>
 
           {/* Map Legend Popup Drawer */}
           {showLegend && (
-            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl space-y-2 w-48 backdrop-blur-md animate-in fade-in">
+            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl space-y-2 w-52 backdrop-blur-md animate-in fade-in">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
                 <span>Légende des Risques</span>
-                <button onClick={() => setShowLegend(false)}><X className="w-3.5 h-3.5 text-gray-400 light:text-[#7A746E]" /></button>
+                <button 
+                  onClick={() => setShowLegend(false)}
+                  className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1 rounded-full hover:bg-white/10"
+                >
+                  <X className="w-4 h-4 text-gray-400 light:text-[#7A746E]" />
+                </button>
               </div>
               <div className="space-y-1.5 text-[11px]">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
                   <span>🟢 Confirmé / Normal</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span>🟡 À vérifier</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                  <span>🟡 À vérifier / Modéré</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
-                  <span>🟠 Probable</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
+                  <span>🟠 Probable / Élevé</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                  <span>🔴 Critique</span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
+                  <span>🔴 Critique / Urgence SOS</span>
                 </div>
               </div>
             </div>
           )}
 
           {/* Conteneur Territorial Restitué sur la Carte */}
-          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 light:bg-[#FAF8F5]/95 border border-gray-800/90 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-1">
+          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 light:bg-[#FAF8F5]/98 border border-gray-800/90 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-1.5">
             <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-1 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
               <div className="flex items-center gap-1 min-w-0">
                 <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                <span className="truncate">📍 Position & Hiérarchie</span>
+                <span className="truncate">📍 Hiérarchie Territoriale</span>
               </div>
-              <span className="text-[8.5px] font-mono px-1.5 py-0.2 rounded bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 shrink-0">
+              <span className="text-[8.5px] font-mono px-1.5 py-0.5 rounded bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 shrink-0 font-bold">
                 11I CERTIFIÉ
               </span>
             </div>
 
             <div className="space-y-0.5 font-mono text-[10px] text-gray-300 light:text-[#57524D]">
+              {/* Statut GPS Réel (Matrice des 5 états) */}
+              <div className="flex justify-between items-center gap-2">
+                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Signal GPS :</span>
+                <span className={`font-bold truncate ${
+                  locationStatus === 'AVAILABLE' ? 'text-emerald-400 light:text-emerald-700' :
+                  locationStatus === 'DENIED' ? 'text-red-400 light:text-red-700' :
+                  locationStatus === 'TIMEOUT' ? 'text-amber-400 light:text-amber-700' :
+                  locationStatus === 'LOCATING' ? 'text-yellow-400 light:text-yellow-700 animate-pulse' :
+                  'text-gray-400 light:text-gray-600'
+                }`}>
+                  {locationStatus === 'AVAILABLE' ? '🟢 Actif (Certifié)' :
+                   locationStatus === 'DENIED' ? '🔴 Accès refusé' :
+                   locationStatus === 'UNAVAILABLE' ? '⚪ Indisponible' :
+                   locationStatus === 'TIMEOUT' ? '⏱️ Délai dépassé' :
+                   '🟡 En recherche…'}
+                </span>
+              </div>
+
+              {/* Commune */}
               <div className="flex justify-between items-center gap-2">
                 <span className="text-gray-400 light:text-[#7A746E] shrink-0">Commune :</span>
                 <span className="font-bold text-white light:text-[#171513] truncate">{displayedCommune}</span>
               </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
-                <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Département :</span>
-                <span className="font-bold text-amber-300 light:text-amber-800 truncate">{displayedDept}</span>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Région :</span>
-                <span className="font-bold text-emerald-300 light:text-emerald-800 truncate">{displayedRegion}</span>
-              </div>
+
+              {/* Métropole si applicable */}
+              {displayedMetro && (
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
+                  <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
+                </div>
+              )}
+
+              {/* Département si résolu */}
+              {displayedDept && (
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Département :</span>
+                  <span className="font-bold text-amber-300 light:text-amber-800 truncate">{displayedDept}</span>
+                </div>
+              )}
+
+              {/* Région si applicable (omise sans fabrication si district autonome) */}
+              {displayedRegion && (
+                <div className="flex justify-between items-center gap-2">
+                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Région :</span>
+                  <span className="font-bold text-emerald-300 light:text-emerald-800 truncate">{displayedRegion}</span>
+                </div>
+              )}
+
+              {/* Pays */}
               <div className="flex justify-between items-center gap-2">
                 <span className="text-gray-400 light:text-[#7A746E] shrink-0">Pays :</span>
                 <span className="font-bold text-white light:text-[#171513] truncate">République de Côte d'Ivoire 🇨🇮</span>
@@ -937,14 +977,14 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {/* Leaflet Map Canvas */}
-          <div ref={mapContainerRef} className="w-full h-full bg-[#000000] z-0 pt-16" />
+          <div ref={mapContainerRef} className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0 pt-16" />
         </>
       ) : (
         /* VIEW MODE: LIST OF INCIDENTS PROXIMITY */
-        <div className="w-full h-full bg-[#08080A] light:bg-[#FAF8F5] pt-16 px-4 overflow-y-auto space-y-3 pb-24">
+        <div className="w-full h-full bg-[#08080A] light:bg-[#FAF8F5] pt-16 px-4 overflow-y-auto space-y-3 pb-28">
           <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
             <h2 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] font-mono tracking-wider">
-              📋 Incidents à Proximité ({filteredIncidentsForList.length})
+              📋 Incidents & Alertes ({filteredIncidentsForList.length})
             </h2>
             <span className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">Zone : {selectedCity.name}</span>
           </div>
@@ -956,13 +996,13 @@ export const MapView: React.FC<MapViewProps> = ({
                 Aucun incident signalé pour {selectedCity.name} actuellement.
               </p>
               <p className="text-[11px] text-gray-500 light:text-[#7A746E] max-w-xs mx-auto">
-                Le secteur est calme. Vous pouvez signaler tout nouvel événement ou passer sur la vue carte.
+                Le secteur est calme. Vous pouvez signaler tout nouvel événement ou repasser sur la vue carte.
               </p>
               <button
                 onClick={() => setDisplayMode('map')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171717] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#D4AF37] light:text-[#A98720] hover:border-[#D4AF37]/50 shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#171717] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:border-[#D4AF37]/50 shadow-xs"
               >
-                <MapIcon className="w-3.5 h-3.5" />
+                <MapIcon className="w-4 h-4" />
                 <span>Voir la carte de {selectedCity.name}</span>
               </button>
             </div>
@@ -973,7 +1013,12 @@ export const MapView: React.FC<MapViewProps> = ({
                 return (
                   <div
                     key={inc.id}
-                    onClick={() => setSelectedIncident(inc)}
+                    onClick={() => {
+                      setSelectedIncident(inc);
+                      setSelectedAlert(null);
+                      setSelectedSOS(null);
+                      setSelectedPublication(null);
+                    }}
                     className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2 shadow-xs"
                   >
                     <div className="flex items-start justify-between">
@@ -996,7 +1041,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2">{inc.description}</p>
 
                     <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                      <span className="font-mono text-emerald-400 font-bold">
+                      <span className="font-mono text-emerald-400 light:text-emerald-700 font-bold">
                         👥 {inc.confirmationsCount} confirmation{inc.confirmationsCount > 1 ? 's' : ''} • {trust.score}% Confiance
                       </span>
                       <span>{formatTimeAgo(inc.createdAt)}</span>
@@ -1009,10 +1054,14 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       )}
 
-      {/* Selected Incident Sheet Popup */}
+      {/* ------------------------------------------------------------------ */}
+      {/* FICHE COMPACTE : INCIDENT SÉLECTIONNÉ SUR LA CARTE                 */}
+      {/* ------------------------------------------------------------------ */}
       {selectedIncident && (
-        <div className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet">
-          
+        <div 
+          id="map-selected-incident-sheet"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet"
+        >
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 uppercase font-mono">
@@ -1024,7 +1073,8 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
             <button
               onClick={() => setSelectedIncident(null)}
-              className="p-1.5 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
+              title="Fermer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1047,14 +1097,14 @@ export const MapView: React.FC<MapViewProps> = ({
                     Confiance : <strong className="text-white light:text-[#171513]">{trust.score}%</strong>
                   </span>
                 </div>
-                <span className="text-[10px] text-emerald-400 font-bold">
+                <span className="text-[10px] text-emerald-400 light:text-emerald-700 font-bold">
                   {selectedIncident.confirmationsCount} confirmation{selectedIncident.confirmationsCount > 1 ? 's' : ''}
                 </span>
               </div>
             );
           })()}
 
-          {/* AfriSOS Intelligence Impact Analysis Badge */}
+          {/* Impact Analysis */}
           {(() => {
             const impact = analyzeIncidentImpact(selectedIncident);
             return (
@@ -1073,33 +1123,202 @@ export const MapView: React.FC<MapViewProps> = ({
           })()}
 
           <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
-            <span className="text-[11px] text-gray-400 light:text-[#7A746E] flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
-              {selectedIncident.location.addressName}
+            <span className="text-[11px] text-gray-400 light:text-[#7A746E] flex items-center gap-1 truncate">
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+              <span className="truncate">{selectedIncident.location.addressName}</span>
             </span>
 
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onVoteIncident(selectedIncident.id, 'confirm')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[44px] flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                   selectedIncident.userVoted === 'confirm'
                     ? 'bg-emerald-600 text-white'
                     : 'bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-emerald-400'
                 }`}
               >
-                <ThumbsUp className="w-3 h-3" />
+                <ThumbsUp className="w-3.5 h-3.5" />
                 <span>{selectedIncident.confirmationsCount}</span>
               </button>
 
               <button
                 onClick={() => onShareIncident(selectedIncident)}
-                className="p-1.5 rounded-xl bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-[#D4AF37]"
+                className="min-h-[44px] min-w-[44px] p-2.5 rounded-xl bg-gray-800 light:bg-[#E8E4DB] text-gray-300 light:text-[#57524D] hover:text-[#D4AF37] flex items-center justify-center"
+                title="Partager"
               >
-                <Share2 className="w-3.5 h-3.5" />
+                <Share2 className="w-4 h-4" />
               </button>
             </div>
           </div>
+        </div>
+      )}
 
+      {/* ------------------------------------------------------------------ */}
+      {/* FICHE : ALERTE OFFICIELLE SÉLECTIONNÉE SUR LA CARTE                */}
+      {/* ------------------------------------------------------------------ */}
+      {selectedAlert && (
+        <div 
+          id="map-selected-alert-sheet"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase font-mono ${
+                  selectedAlert.simulation
+                    ? 'bg-amber-500/20 text-amber-300 light:text-amber-800 border-amber-500/40'
+                    : 'bg-red-500/20 text-red-300 light:text-red-700 border-red-500/40'
+                }`}>
+                  {selectedAlert.simulation ? '🟡 DONNÉE DE DÉMONSTRATION' : '🔴 ALERTE OFFICIELLE RÉELLE'}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 uppercase font-mono">
+                  {selectedAlert.type} • {selectedAlert.severity}
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1.5 leading-snug">
+                {selectedAlert.title}
+              </h3>
+            </div>
+            <button
+              onClick={() => setSelectedAlert(null)}
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
+              title="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-3 leading-relaxed">
+            {selectedAlert.description}
+          </p>
+
+          {/* Scores réels & Périmètre */}
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs shadow-xs text-center font-mono">
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Risque</span>
+              <strong className="text-amber-400 light:text-amber-700 text-xs">{selectedAlert.riskScore}/100</strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Confiance</span>
+              <strong className="text-emerald-400 light:text-emerald-700 text-xs">{selectedAlert.confidenceScore}%</strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Rayon</span>
+              <strong className="text-white light:text-[#171513] text-xs">±{selectedAlert.radius || 300}m</strong>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
+            <span className="text-[11px] text-gray-400 light:text-[#7A746E] flex items-center gap-1 truncate">
+              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+              <span className="truncate">{selectedAlert.location.addressName || selectedAlert.location.city}</span>
+            </span>
+
+            <button
+              onClick={() => {
+                if (mapInstanceRef.current) {
+                  mapInstanceRef.current.flyTo([selectedAlert.location.lat, selectedAlert.location.lng], 16, { duration: 1 });
+                }
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#D4AF37] text-black font-bold text-xs flex items-center gap-1.5 shadow active:scale-95 transition-all shrink-0"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Centrer</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------------ */}
+      {/* FICHE : ALERTE SOS RÉELLE SÉLECTIONNÉE SUR LA CARTE                */}
+      {/* ------------------------------------------------------------------ */}
+      {selectedSOS && (
+        <div 
+          id="map-selected-sos-sheet"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-600 text-white animate-pulse uppercase font-mono">
+                  🚨 SOS EN COURS
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-950/60 light:bg-red-50 text-red-300 light:text-red-700 border border-red-500/40 uppercase font-mono">
+                  {selectedSOS.emergencyType === 'MEDICAL' ? '🚑 Urgence Médicale' :
+                   selectedSOS.emergencyType === 'SECURITY' ? '🛡️ Sécurité / Agression' :
+                   selectedSOS.emergencyType === 'FIRE' ? '🔥 Incendie' :
+                   selectedSOS.emergencyType === 'ACCIDENT' ? '🚗 Accident' :
+                   '⚠️ Urgence Générale'}
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1.5 leading-snug">
+                Détresse signalée : {selectedSOS.userName || 'Citoyen en danger'}
+              </h3>
+            </div>
+            <button
+              onClick={() => setSelectedSOS(null)}
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
+              title="Fermer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Télémétrie d'urgence réelle */}
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs shadow-xs text-center font-mono">
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Batterie</span>
+              <strong className="text-white light:text-[#171513] text-xs">
+                {selectedSOS.batteryLevel !== null && selectedSOS.batteryLevel !== undefined ? `${selectedSOS.batteryLevel}%` : 'N/A'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Réseau</span>
+              <strong className={`text-xs ${selectedSOS.networkStatus === 'online' ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400'}`}>
+                {selectedSOS.networkStatus === 'online' ? 'En ligne' : 'Hors ligne'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Précision GPS</span>
+              <strong className="text-emerald-400 light:text-emerald-700 text-xs">
+                ±{Math.round(selectedSOS.location?.accuracy || 15)}m
+              </strong>
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-xl bg-black/50 light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[11px] text-gray-300 light:text-[#57524D]">
+            <div className="flex items-center gap-1.5 truncate">
+              <MapPin className="w-3.5 h-3.5 text-red-400 shrink-0" />
+              <span className="truncate">{selectedSOS.location?.addressName || 'Localisation GPS certifiée'}</span>
+            </div>
+            {typeof selectedSOS.location?.lat === 'number' && (
+              <span className="font-mono text-[9px] text-[#D4AF37] light:text-[#A98720] shrink-0 ml-1">
+                {selectedSOS.location.lat.toFixed(4)}, {selectedSOS.location.lng?.toFixed(4)}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 pt-1 border-t border-gray-800 light:border-[#E5E0D5]">
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedSOS.location && mapInstanceRef.current) {
+                  mapInstanceRef.current.flyTo([selectedSOS.location.lat, selectedSOS.location.lng], 17, { duration: 1 });
+                }
+              }}
+              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 text-gray-200 light:text-[#171513] text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-2xs"
+            >
+              <Navigation className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
+              <span>Centrer sur SOS</span>
+            </button>
+
+            <a
+              href="tel:180"
+              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all text-center"
+            >
+              <span>Appeler Secours (180)</span>
+            </a>
+          </div>
         </div>
       )}
 
@@ -1109,9 +1328,8 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
         >
-          {/* Entête Auteur & Statut & Bouton Fermer */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-full bg-[#1A1A1A] light:bg-[#E8E4DB] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] light:text-[#A98720] overflow-hidden shrink-0">
@@ -1134,21 +1352,20 @@ export const MapView: React.FC<MapViewProps> = ({
                   <Clock className="w-3 h-3 text-gray-400 light:text-[#7A746E]" />
                   <span>{formatTimeAgo(selectedPublication.createdAt)}</span>
                   <span>•</span>
-                  <span className="text-emerald-400 font-bold uppercase">{selectedPublication.status || 'PUBLIÉ'}</span>
+                  <span className="text-emerald-400 light:text-emerald-700 font-bold uppercase">{selectedPublication.status || 'PUBLIÉ'}</span>
                 </div>
               </div>
             </div>
 
             <button
               onClick={() => setSelectedPublication(null)}
-              className="p-1.5 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white"
+              className="min-h-[44px] min-w-[44px] p-2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-black flex items-center justify-center shrink-0"
               title="Fermer la fiche"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Média compact (Aperçu photo ou vidéo avec preload metadata) */}
           <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center">
             {selectedPublication.mediaType === 'PHOTO' ? (
               <img
@@ -1168,14 +1385,12 @@ export const MapView: React.FC<MapViewProps> = ({
             )}
           </div>
 
-          {/* Légende / Description si disponible */}
           {selectedPublication.caption && (
             <p className="text-xs text-gray-200 light:text-[#57524D] line-clamp-2 leading-relaxed">
               {selectedPublication.caption}
             </p>
           )}
 
-          {/* Localisation précise */}
           <div className="p-2.5 rounded-xl bg-black/50 light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-[11px] text-gray-300 light:text-[#57524D] shadow-2xs">
             <div className="flex items-center gap-1.5 truncate">
               <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
@@ -1188,9 +1403,7 @@ export const MapView: React.FC<MapViewProps> = ({
             )}
           </div>
 
-          {/* Actions : [ Centrer sur la carte ]  [ Voir la publication ] */}
           <div className="flex items-center gap-2 pt-1 border-t border-gray-800 light:border-[#E5E0D5]">
-            {/* Recentrer / Centrer sur la carte */}
             <button
               type="button"
               onClick={() => {
@@ -1200,13 +1413,12 @@ export const MapView: React.FC<MapViewProps> = ({
                   mapInstanceRef.current.flyTo([lat, lng], 17, { duration: 1 });
                 }
               }}
-              className="flex-1 py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 text-gray-200 light:text-[#171513] text-xs font-bold flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 transition-all shadow-2xs"
+              className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 text-gray-200 light:text-[#171513] text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all shadow-2xs"
             >
               <Navigation className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
               <span>Centrer sur la carte</span>
             </button>
 
-            {/* Voir la publication complète dans le fil */}
             {onOpenPublication && (
               <button
                 type="button"
@@ -1215,17 +1427,15 @@ export const MapView: React.FC<MapViewProps> = ({
                   onOpenPublication(selectedPublication.id);
                   setSelectedPublication(null);
                 }}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 min-h-[44px] shadow-lg active:scale-95 transition-all"
+                className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition-all"
               >
                 <span>Voir la publication</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-
         </div>
       )}
-
 
     </div>
   );

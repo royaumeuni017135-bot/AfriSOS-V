@@ -24,6 +24,12 @@ import {
   ServiceCatalogItem,
   WalletTransaction
 } from '../../types';
+import { 
+  getPaymentMethodsConfig, 
+  subscribePaymentMethods, 
+  PaymentMethodConfig, 
+  PaymentMethodId 
+} from '../../services/businessService';
 import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
@@ -74,6 +80,25 @@ export const WalletView: React.FC<WalletViewProps> = ({
     topupId?: string;
     ref?: string;
   } | null>(null);
+
+  // Sovereign payment method configurations from Founder system
+  const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
+
+  useEffect(() => {
+    const unsub = subscribePaymentMethods((configs) => {
+      setPaymentConfigs(configs);
+    });
+    return () => unsub();
+  }, []);
+
+  const operatorConfigs: Partial<Record<PaymentMethodType, PaymentMethodConfig>> = {
+    WAVE: paymentConfigs.wave,
+    ORANGE_MONEY: paymentConfigs.orange_money,
+    MTN_MOMO: paymentConfigs.mtn_momo,
+    MOOV_MONEY: paymentConfigs.moov_money
+  };
+  const selectedOperatorConfig = operatorConfigs[rechargeMethod];
+  const isSelectedMethodUsable = selectedOperatorConfig?.status === 'ACTIVE' && !!selectedOperatorConfig?.phoneNumber;
 
   const refreshData = async () => {
     setIsRefreshing(true);
@@ -573,34 +598,69 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   { id: 'ORANGE_MONEY', name: 'Orange Money' },
                   { id: 'MTN_MOMO', name: 'MTN MoMo' },
                   { id: 'MOOV_MONEY', name: 'Moov Money' },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setRechargeMethod(m.id as PaymentMethodType)}
-                    className={`p-3 rounded-xl font-bold text-left transition-all flex items-center justify-between min-h-[44px] ${
-                      rechargeMethod === m.id 
-                        ? 'bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37]' 
-                        : 'bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700'
-                    }`}
-                  >
-                    <span>{m.name}</span>
-                    {rechargeMethod === m.id && <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />}
-                  </button>
-                ))}
+                ].map((m) => {
+                  const cfg = operatorConfigs[m.id as PaymentMethodType];
+                  const isActive = cfg?.status === 'ACTIVE';
+                  let statusBadge = null;
+                  if (cfg?.status === 'INACTIVE') {
+                    statusBadge = <span className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-red-500/20 text-red-400 light:bg-red-100 light:text-red-700">Inactif</span>;
+                  } else if (cfg?.status === 'MAINTENANCE') {
+                    statusBadge = <span className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-amber-500/20 text-amber-400 light:bg-amber-100 light:text-amber-700">Maintenance</span>;
+                  } else if (cfg?.status === 'COMING_SOON') {
+                    statusBadge = <span className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-sky-500/20 text-sky-400 light:bg-sky-100 light:text-sky-700">Bientôt</span>;
+                  }
+
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={!isActive}
+                      onClick={() => setRechargeMethod(m.id as PaymentMethodType)}
+                      className={`p-3 rounded-xl font-bold text-left transition-all flex items-center justify-between min-h-[44px] ${
+                        !isActive 
+                          ? 'opacity-50 cursor-not-allowed bg-black/20 light:bg-gray-100/60 border border-gray-800/40 text-gray-500'
+                          : rechargeMethod === m.id 
+                            ? 'bg-[#D4AF37]/20 border border-[#D4AF37] text-[#D4AF37] cursor-pointer' 
+                            : 'bg-black/40 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-300 light:text-gray-700 hover:border-[#D4AF37]/50 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex flex-col">
+                        <span className="text-xs">{m.name}</span>
+                        {statusBadge}
+                      </div>
+                      {rechargeMethod === m.id && isActive && <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {/* Consignes de dépôt opérateur */}
-            <div className="p-3.5 rounded-2xl bg-[#18150E] light:bg-amber-50/60 border border-[#D4AF37]/30 text-amber-200/90 light:text-amber-900 text-[11px] leading-relaxed space-y-1">
+            <div className="p-3.5 rounded-2xl bg-[#18150E] light:bg-amber-50/60 border border-[#D4AF37]/30 text-amber-200/90 light:text-amber-900 text-[11px] leading-relaxed space-y-2">
               <strong className="block font-bold text-[#D4AF37] light:text-[#A98720]">
                 Procédure de recharge officielle :
               </strong>
               <p>
-                1. Effectuez votre dépôt de <strong>{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> via <strong>{rechargeMethod}</strong>.
+                1. Effectuez votre dépôt de <strong>{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> via <strong>{selectedOperatorConfig?.name || rechargeMethod}</strong>.
               </p>
+
+              <div className="p-2.5 rounded-xl bg-black/40 light:bg-white/80 border border-[#D4AF37]/20 font-mono text-[11px] space-y-0.5">
+                <span className="text-gray-400 light:text-[#7A7269] block text-[9px] uppercase font-bold">
+                  Numéro officiel AfriSOS :
+                </span>
+                {selectedOperatorConfig?.phoneNumber ? (
+                  <span className="text-[#D4AF37] light:text-[#A98720] font-bold text-xs select-all block">
+                    {selectedOperatorConfig.phoneNumber}
+                  </span>
+                ) : (
+                  <span className="text-amber-400 light:text-amber-700 italic font-semibold block">
+                    Non configuré — En attente d'attribution par le Fondateur
+                  </span>
+                )}
+              </div>
+
               <p>
-                2. Renseignez ci-dessous votre numéro de téléphone et la <strong>référence de transaction SMS</strong> reçue de votre opérateur pour valider la déclaration.
+                2. Renseignez ci-dessous votre numéro de téléphone émetteur et la <strong>référence de transaction SMS</strong> reçue de votre opérateur pour valider la déclaration.
               </p>
             </div>
 
@@ -641,8 +701,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
           <button
             type="submit"
-            disabled={isSubmittingTopup}
-            className="w-full py-3.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50"
+            disabled={isSubmittingTopup || !isSelectedMethodUsable}
+            className="w-full py-3.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             {isSubmittingTopup ? (
               <>
@@ -656,6 +716,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </>
             )}
           </button>
+          {!isSelectedMethodUsable && (
+            <p className="text-[10px] text-amber-400 light:text-amber-700 text-center font-semibold">
+              {!selectedOperatorConfig?.phoneNumber 
+                ? '⚠️ Aucun numéro officiel configuré pour cet opérateur. Veuillez sélectionner un autre opérateur avec numéro actif.'
+                : '⚠️ Cet opérateur est temporairement indisponible (en maintenance ou désactivé).'}
+            </p>
+          )}
         </form>
       )}
 

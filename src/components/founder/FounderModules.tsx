@@ -30,7 +30,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   return (
     <>
       {/* MOBILE & DESKTOP CATEGORIZED HORIZONTAL MODULE NAVIGATION BAR */}
-      <div className="w-full bg-[#080B12] light:bg-[#FFFFFF] border-b border-gray-800 light:border-[#E5E0D5] px-2 sm:px-3 py-2 shrink-0 overflow-x-auto scrollbar-none flex items-center gap-1.5 sm:gap-2">
+      <div className="w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-2 sm:px-3 py-2 shrink-0 overflow-x-auto scrollbar-none flex items-center gap-1.5 sm:gap-2">
         {FOUNDER_MODULES.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -43,14 +43,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               className={`py-1.5 px-2.5 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative ${
                 isActive 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
-                  : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-black hover:bg-gray-800/60 light:hover:bg-[#FAF7F0]'
+                  : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-[#171513] hover:bg-gray-800/60 light:hover:bg-[#EFEAE1] border border-transparent light:border-[#E8E2D8]'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : 'text-[#D4AF37]'}`} />
+              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : ''}`} style={{ color: isActive ? '#000000' : tab.colorHex }} />
               <span>{tab.label}</span>
               {Boolean(badgeCount > 0) && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono ${
-                  isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white'
+                  isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white shadow-sm'
                 }`}>
                   {badgeCount}
                 </span>
@@ -155,25 +155,26 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             className="flex-1" 
           />
           
-          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
+          <div className="bg-[#0C0F17] light:bg-[#FAF7F0] border-t-2 border-[#D4AF37] rounded-t-3xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E2DCD2] pb-3">
               <div className="flex items-center gap-2">
                 <Crown className="w-5 h-5 text-[#D4AF37]" />
-                <h3 className="text-sm font-black font-serif text-white light:text-[#171513] uppercase">
+                <h3 className="text-sm font-black font-serif text-white light:text-[#1C1A17] uppercase">
                   THE THRONE — Modules Complémentaires
                 </h3>
               </div>
               <button
                 onClick={() => setIsPlusMenuOpen(false)}
-                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-gray-400 light:text-[#171513] hover:text-white"
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-[#EFEAE1] border border-gray-800 light:border-[#E2DCD2] text-gray-400 light:text-[#1C1A17] hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 max-h-[65vh] overflow-y-auto pr-1">
               {FOUNDER_MODULES.filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id)).map((item) => {
                 const Icon = item.icon;
+                const isItemActive = activeTab === item.id;
                 return (
                   <button
                     key={item.id}
@@ -181,17 +182,24 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                       setActiveTab(item.id);
                       setIsPlusMenuOpen(false);
                     }}
-                    className={`p-3 rounded-2xl border text-left space-y-1 transition-all ${
-                      activeTab === item.id 
-                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#171513]' 
-                        : 'bg-gray-900/80 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-white'
+                    className={`p-3 rounded-2xl border text-left space-y-1 transition-all min-h-[56px] ${
+                      isItemActive 
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-[#1C1A17] shadow-sm' 
+                        : 'bg-gray-900/80 light:bg-[#FFFFFF] border-gray-800 light:border-[#E2DCD2] text-gray-300 light:text-[#1C1A17] hover:border-[#D4AF37]/40'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
-                      <Icon className="w-4 h-4 text-[#D4AF37]" />
-                      <span className="font-extrabold text-xs">{item.label}</span>
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center gap-2">
+                        <Icon className="w-4 h-4 shrink-0" style={{ color: item.colorHex }} />
+                        <span className="font-extrabold text-xs leading-tight">{item.label}</span>
+                      </div>
                     </div>
-                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block font-mono">{item.desc}</span>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[10px] text-gray-400 light:text-[#6B645C] block font-mono line-clamp-1">{item.desc}</span>
+                      <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border ${item.badgeClass}`}>
+                        {item.categoryLabel}
+                      </span>
+                    </div>
                   </button>
                 );
               })}

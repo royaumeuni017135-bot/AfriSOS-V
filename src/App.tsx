@@ -995,7 +995,7 @@ function MainAppContent() {
         selectedCity={selectedCity}
         onViewOnMap={(lat, lng) => {
           setFocusedMapLocation({ lat, lng, addressName: "Position SOS Urgence" });
-          changeView('map');
+          changeTab('map');
         }}
       />
 
@@ -1021,6 +1021,7 @@ function MainAppContent() {
         selectedCity={selectedCity}
         theme={theme}
         onOpenProfile={() => openTabFromDrawer('profile')}
+        onOpenMap={() => openTabFromDrawer('map')}
         onOpenWallet={() => openViewFromDrawer('wallet')}
         onOpenMonetization={openMonetizationFromDrawer}
         onOpenPro={() => openViewFromDrawer('pro')}

@@ -56,7 +56,12 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   const { countriesList } = useCountryRegistry();
 
   // Public display name only - NO email, UID, credential, or sensitive token
-  const founderDisplayName = firebaseUser?.displayName || user?.name || 'Fondateur Souverain';
+  // Sovereign founder display name is Sylvester (replaces 'JHS KMJ' without altering security credentials)
+  const isFounderAccount = (firebaseUser?.email || user?.email || '').toLowerCase().trim() === 'jhs.kmj7@gmail.com';
+  const rawDisplayName = firebaseUser?.displayName || user?.name || '';
+  const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
+    ? 'Sylvester'
+    : rawDisplayName;
   const founderAvatar = firebaseUser?.photoURL || user?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250';
 
   // Live Real-Time Clock

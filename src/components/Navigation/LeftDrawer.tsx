@@ -19,7 +19,8 @@ import {
   Users,
   TrendingUp,
   Wallet,
-  Newspaper
+  Newspaper,
+  Map as MapIcon
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
@@ -66,6 +67,7 @@ interface LeftDrawerProps {
   onOpenTripProtection?: () => void;
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
+  onOpenMap?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
@@ -93,6 +95,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenTripProtection,
   onOpenFamily,
   onOpenServices,
+  onOpenMap,
   onOpenCopilot,
   onOpenSettings,
   onOpenHelp,
@@ -104,6 +107,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
 
+  const showMap = isModuleVisible('map', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
   const showPro = isModuleVisible('pro_dashboard', 'drawer');
   const showWallet = isModuleVisible('wallet', 'drawer');
@@ -229,13 +233,44 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           </div>
 
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
-          {(showTripProtection || showFamily || showCopilot) && (
+          {(showMap || showTripProtection || showFamily || showCopilot) && (
             <div className="space-y-1.5">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] px-1 block">
                 SÉCURITÉ & VIGILANCE
               </span>
 
               <div className="space-y-1">
+                {/* Carte Interactive & Radars */}
+                {showMap && onOpenMap && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenMap();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <MapIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            Carte Interactive & Radars
+                          </span>
+                          {isSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('map')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Incidents, alertes & territoires réels
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Protection de Trajet */}
                 {showTripProtection && onOpenTripProtection && (
                   <button
