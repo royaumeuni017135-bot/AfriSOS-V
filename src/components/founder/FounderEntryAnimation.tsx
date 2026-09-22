@@ -1,36 +1,168 @@
-import React from 'react';
-import { Crown } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 
-export const FounderEntryAnimation: React.FC = () => {
+interface FounderEntryAnimationProps {
+  onComplete?: () => void;
+}
+
+export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ onComplete }) => {
+  const [stage, setStage] = useState<number>(0);
+  const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
+
+  useEffect(() => {
+    // 1. Respect prefers-reduced-motion: bypass animation immediately
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onComplete?.();
+      return;
+    }
+
+    // 2. Choregraphed Vector/CSS sequence (total duration: ~1050ms)
+    // Stage 1 (0ms): Backdrop dims, golden vector ring appears
+    const timer1 = setTimeout(() => setStage(1), 100);
+    // Stage 2 (300ms): Ring expansion & golden luminous line
+    const timer2 = setTimeout(() => setStage(2), 320);
+    // Stage 3 (550ms): "AFRISOS" display title appears
+    const timer3 = setTimeout(() => setStage(3), 550);
+    // Stage 4 (750ms): "CENTRE DE PILOTAGE FONDATEUR" appears
+    const timer4 = setTimeout(() => setStage(4), 750);
+    // Fadeout (950ms) -> Transition to Founder Center
+    const timer5 = setTimeout(() => setIsFadingOut(true), 950);
+    // Completion callback (1100ms)
+    const timerEnd = setTimeout(() => {
+      onComplete?.();
+    }, 1100);
+
+    return () => {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      clearTimeout(timer3);
+      clearTimeout(timer4);
+      clearTimeout(timer5);
+      clearTimeout(timerEnd);
+    };
+  }, [onComplete]);
+
+  // Click-to-skip allows instant entry on tap
+  const handleInstantSkip = () => {
+    onComplete?.();
+  };
+
   return (
-    <div className="w-screen h-screen bg-[#050505] text-white flex flex-col items-center justify-center relative overflow-hidden font-sans select-none z-50">
-      <div className="absolute inset-0 bg-gradient-to-b from-[#D4AF37]/15 via-transparent to-[#050505] blur-3xl pointer-events-none" />
-      
-      {/* Pulsing Radar Rings */}
-      <div className="relative flex items-center justify-center">
-        <div className="absolute w-48 h-48 rounded-full border border-[#D4AF37]/20 animate-ping" />
-        <div className="absolute w-36 h-36 rounded-full border-2 border-[#D4AF37]/40 animate-pulse" />
-        <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-[#2D220E] via-[#161B27] to-[#0A0D14] border-2 border-[#D4AF37] shadow-[0_0_50px_rgba(212,175,55,0.6)] flex items-center justify-center text-[#D4AF37] transform animate-bounce">
-          <Crown className="w-12 h-12 text-[#D4AF37]" />
+    <div 
+      onClick={handleInstantSkip}
+      role="region"
+      aria-label="Transition d'accès au Trône Fondateur"
+      className={`fixed inset-0 z-[100] bg-[#050505] text-white flex flex-col items-center justify-center select-none overflow-hidden cursor-pointer transition-opacity duration-200 ${
+        isFadingOut ? 'opacity-0' : 'opacity-100'
+      }`}
+    >
+      {/* 1. Deep Sovereign Aura */}
+      <div 
+        className={`absolute inset-0 bg-radial from-[#D4AF37]/15 via-[#0A0D14]/80 to-[#050505] transition-opacity duration-500 pointer-events-none ${
+          stage >= 1 ? 'opacity-100' : 'opacity-0'
+        }`} 
+      />
+
+      {/* 2. Vector Golden Ring & Central Emblem */}
+      <div className="relative flex items-center justify-center w-48 h-48 sm:w-56 sm:h-56">
+        
+        {/* Soft Golden Halo Pulse */}
+        <div 
+          className={`absolute inset-0 rounded-full bg-[#D4AF37]/10 blur-2xl transition-all duration-700 ${
+            stage >= 2 ? 'scale-125 opacity-100' : 'scale-75 opacity-0'
+          }`} 
+        />
+
+        {/* Outer Expanding Golden Ring (SVG Vector) */}
+        <svg 
+          viewBox="0 0 200 200" 
+          className={`w-full h-full absolute inset-0 transition-all duration-700 ease-out ${
+            stage >= 1 ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+          } ${stage >= 2 ? 'scale-110' : ''}`}
+        >
+          {/* Subtle Outer Dashed Ring */}
+          <circle 
+            cx="100" 
+            cy="100" 
+            r="88" 
+            fill="none" 
+            stroke="#D4AF37" 
+            strokeWidth="1" 
+            strokeOpacity="0.3" 
+            strokeDasharray="4 6"
+          />
+          {/* Primary Golden Ring */}
+          <circle 
+            cx="100" 
+            cy="100" 
+            r="80" 
+            fill="none" 
+            stroke="url(#goldGradient)" 
+            strokeWidth="2" 
+            strokeLinecap="round"
+            className="origin-center"
+          />
+          <defs>
+            <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FAF7F0" />
+              <stop offset="30%" stopColor="#D4AF37" />
+              <stop offset="70%" stopColor="#E6C65A" />
+              <stop offset="100%" stopColor="#A98720" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        {/* AfriSOS Central Symbol */}
+        <div 
+          className={`p-4 rounded-3xl bg-gradient-to-br from-[#1C160B] via-[#0A0D14] to-[#050505] border border-[#D4AF37]/60 shadow-[0_0_30px_rgba(212,175,55,0.4)] flex items-center justify-center transition-all duration-500 z-10 ${
+            stage >= 1 ? 'scale-100 opacity-100' : 'scale-75 opacity-0'
+          }`}
+        >
+          <AfriSOSLogo variant="symbol" size="lg" />
         </div>
       </div>
 
-      <div className="mt-8 text-center space-y-2 z-10">
-        <span className="text-xs font-mono font-black text-[#D4AF37] uppercase tracking-widest bg-[#D4AF37]/10 px-3 py-1 rounded-full border border-[#D4AF37]/40">
-          AUTHENTIFICATION SOUVERAINE EN COURS
-        </span>
-        <h2 className="text-2xl sm:text-3xl font-black font-serif text-white tracking-widest uppercase">
-          THE THRONE
+      {/* 3. Luminous Horizontal Gold Beam Line */}
+      <div 
+        className={`mt-4 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent transition-all duration-500 ease-out z-10 ${
+          stage >= 2 ? 'w-48 sm:w-64 opacity-100' : 'w-0 opacity-0'
+        }`} 
+      />
+
+      {/* 4. Typography: "AFRISOS" then "CENTRE DE PILOTAGE FONDATEUR" */}
+      <div className="mt-5 text-center space-y-2 z-10 px-4 max-w-sm">
+        <h2 
+          className={`text-2xl sm:text-3xl font-black font-serif tracking-[0.25em] text-[#D4AF37] uppercase transition-all duration-300 transform ${
+            stage >= 3 ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-2 opacity-0 scale-95'
+          }`}
+        >
+          AFRISOS
         </h2>
-        <p className="text-xs font-mono text-emerald-400 font-bold flex items-center justify-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span>INITIALISATION DU CENTRE DE COMMANDEMENT AFRISOS...</span>
+
+        <p 
+          className={`text-[10px] sm:text-xs font-mono font-bold tracking-[0.2em] text-white/90 uppercase transition-all duration-300 transform ${
+            stage >= 4 ? 'translate-y-0 opacity-100' : 'translate-y-1 opacity-0'
+          }`}
+        >
+          CENTRE DE PILOTAGE FONDATEUR
         </p>
+
+        <div 
+          className={`pt-1 flex items-center justify-center gap-1.5 transition-all duration-300 ${
+            stage >= 4 ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+          <span className="text-[9px] font-mono tracking-wider text-emerald-400/90 font-bold uppercase">
+            ACCÈS SOUVERAIN AU TRÔNE
+          </span>
+        </div>
       </div>
 
-      <div className="mt-8 w-64 h-1 bg-gray-900 rounded-full overflow-hidden border border-[#D4AF37]/30 z-10">
-        <div className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F5D061] animate-pulse w-full" />
-      </div>
+      {/* Skip indicator hint */}
+      <span className="absolute bottom-6 text-[9px] font-mono text-gray-500/80 tracking-wider uppercase">
+        Touchez pour passer
+      </span>
     </div>
   );
 };

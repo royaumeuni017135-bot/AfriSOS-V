@@ -78,9 +78,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'Actif', 
     desc: 'Module pleinement opérationnel pour l\'ensemble des utilisateurs.',
     icon: CheckCircle2,
-    color: 'text-emerald-400',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/30',
+    color: 'text-emerald-400 light:text-emerald-700',
+    bg: 'bg-emerald-500/10 light:bg-emerald-50',
+    border: 'border-emerald-500/30 light:border-emerald-300',
     badge: '🟢 ACTIF'
   },
   { 
@@ -88,9 +88,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'Désactivé', 
     desc: 'Accès totalement bloqué aux citoyens et masqué des menus.',
     icon: Ban,
-    color: 'text-rose-400',
-    bg: 'bg-rose-500/10',
-    border: 'border-rose-500/30',
+    color: 'text-rose-400 light:text-rose-700',
+    bg: 'bg-rose-500/10 light:bg-rose-50',
+    border: 'border-rose-500/30 light:border-rose-300',
     badge: '⚪ DÉSACTIVÉ'
   },
   { 
@@ -98,9 +98,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'En maintenance (Indisponible)', 
     desc: 'Indisponible temporairement avec affichage d\'un écran explicatif.',
     icon: Wrench,
-    color: 'text-amber-400',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/30',
+    color: 'text-amber-400 light:text-amber-800',
+    bg: 'bg-amber-500/10 light:bg-amber-50',
+    border: 'border-amber-500/30 light:border-amber-300',
     badge: '🟡 INDISPONIBLE (MAINTENANCE)'
   },
   { 
@@ -108,9 +108,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'Bientôt disponible (Indisponible)', 
     desc: 'Affiche un badge teaser et un écran d\'annonce de déploiement.',
     icon: Sparkles,
-    color: 'text-[#D4AF37]',
-    bg: 'bg-[#D4AF37]/10',
-    border: 'border-[#D4AF37]/30',
+    color: 'text-[#D4AF37] light:text-[#8A6A12]',
+    bg: 'bg-[#D4AF37]/10 light:bg-[#FFF8E7]',
+    border: 'border-[#D4AF37]/30 light:border-[#D4AF37]/50',
     badge: '🟡 INDISPONIBLE (BIENTÔT)'
   },
   { 
@@ -118,9 +118,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'Masqué', 
     desc: 'Totalement invisible dans l\'ensemble des surfaces applicatives.',
     icon: EyeOff,
-    color: 'text-gray-400',
-    bg: 'bg-gray-800/40',
-    border: 'border-gray-700',
+    color: 'text-gray-400 light:text-gray-600',
+    bg: 'bg-gray-800/40 light:bg-gray-100',
+    border: 'border-gray-700 light:border-gray-300',
     badge: '⚪ MASQUÉ'
   },
   { 
@@ -128,9 +128,9 @@ const MODULE_STATUS_OPTIONS: { status: ModuleStatus; label: string; desc: string
     label: 'Anomalie technique (Erreur)', 
     desc: 'Signale un incident technique critique et protège les flux.',
     icon: AlertTriangle,
-    color: 'text-red-500',
-    bg: 'bg-red-950/60',
-    border: 'border-red-500/50',
+    color: 'text-red-500 light:text-red-700',
+    bg: 'bg-red-950/60 light:bg-red-50',
+    border: 'border-red-500/50 light:border-red-300',
     badge: '🔴 ERREUR TECHNIQUE'
   }
 ];
@@ -141,9 +141,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'Déployé (Actif)', 
     desc: 'Territoire ouvert, métropole et communes accessibles aux citoyens.',
     icon: CheckCircle2,
-    color: 'text-emerald-400',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/30',
+    color: 'text-emerald-400 light:text-emerald-700',
+    bg: 'bg-emerald-500/10 light:bg-emerald-50',
+    border: 'border-emerald-500/30 light:border-emerald-300',
     badge: '🟢 DÉPLOYÉ'
   },
   { 
@@ -151,9 +151,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'Désactivé', 
     desc: 'Territoire temporairement suspendu des sélections citoyennes.',
     icon: Ban,
-    color: 'text-rose-400',
-    bg: 'bg-rose-500/10',
-    border: 'border-rose-500/30',
+    color: 'text-rose-400 light:text-rose-700',
+    bg: 'bg-rose-500/10 light:bg-rose-50',
+    border: 'border-rose-500/30 light:border-rose-300',
     badge: '⚪ DÉSACTIVÉ'
   },
   { 
@@ -161,9 +161,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'En déploiement (Bientôt disponible)', 
     desc: 'Visible dans les listes avec badge Bientôt disponible.',
     icon: Sparkles,
-    color: 'text-[#D4AF37]',
-    bg: 'bg-[#D4AF37]/10',
-    border: 'border-[#D4AF37]/30',
+    color: 'text-[#D4AF37] light:text-[#8A6A12]',
+    bg: 'bg-[#D4AF37]/10 light:bg-[#FFF8E7]',
+    border: 'border-[#D4AF37]/30 light:border-[#D4AF37]/50',
     badge: '🟡 EN DÉPLOIEMENT'
   },
   { 
@@ -171,9 +171,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'Maintenance territoriale', 
     desc: 'Opérations réseau ou mise à jour cartographique en cours.',
     icon: Wrench,
-    color: 'text-amber-400',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/30',
+    color: 'text-amber-400 light:text-amber-800',
+    bg: 'bg-amber-500/10 light:bg-amber-50',
+    border: 'border-amber-500/30 light:border-amber-300',
     badge: '🟡 EN MAINTENANCE'
   },
   { 
@@ -181,9 +181,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'Masqué', 
     desc: 'Invisible pour les citoyens (réservé aux tests Fondateur).',
     icon: EyeOff,
-    color: 'text-gray-400',
-    bg: 'bg-gray-800/40',
-    border: 'border-gray-700',
+    color: 'text-gray-400 light:text-gray-600',
+    bg: 'bg-gray-800/40 light:bg-gray-100',
+    border: 'border-gray-700 light:border-gray-300',
     badge: '⚪ MASQUÉ'
   },
   { 
@@ -191,9 +191,9 @@ const COUNTRY_STATUS_OPTIONS: { status: CountryStatus; label: string; desc: stri
     label: 'Incident territorial (Erreur)', 
     desc: 'Incident technique majeur sur les données cartographiques du pays.',
     icon: AlertTriangle,
-    color: 'text-red-500',
-    bg: 'bg-red-950/60',
-    border: 'border-red-500/50',
+    color: 'text-red-500 light:text-red-700',
+    bg: 'bg-red-950/60 light:bg-red-50',
+    border: 'border-red-500/50 light:border-red-300',
     badge: '🔴 INCIDENT TECHNIQUE'
   }
 ];

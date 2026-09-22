@@ -47,9 +47,16 @@ import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territory
 interface AlertsViewProps {
   selectedCity: CityPreset;
   onNavigateToMap?: (location?: { lat: number; lng: number }) => void;
+  focusedAlertId?: string | null;
+  onClearFocusedAlert?: () => void;
 }
 
-export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity, onNavigateToMap }) => {
+export const AlertsView: React.FC<AlertsViewProps> = ({ 
+  selectedCity, 
+  onNavigateToMap,
+  focusedAlertId,
+  onClearFocusedAlert
+}) => {
   const { user, isAuthenticated, signInWithGoogle } = useAuth();
 
   const [favorites, setFavorites] = useState<FavoritePlace[]>(getStoredFavorites());
@@ -147,14 +154,25 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity, onNavigate
     }
   }, [selectedCity]);
 
+  // Automatically select alert if focusedAlertId is passed from parent
+  useEffect(() => {
+    if (focusedAlertId && alerts.length > 0) {
+      const found = alerts.find(a => a.alertId === focusedAlertId);
+      if (found) {
+        setSelectedAlert(found);
+      }
+    }
+  }, [focusedAlertId, alerts]);
+
   // Back history handling for closing modal cleanly on Android back gesture
   useEffect(() => {
     const handlePop = () => {
       setSelectedAlert(null);
+      onClearFocusedAlert?.();
     };
     window.addEventListener('popstate', handlePop);
     return () => window.removeEventListener('popstate', handlePop);
-  }, []);
+  }, [onClearFocusedAlert]);
 
   const openAlertDetail = (alert: Alert) => {
     window.history.pushState({ modal: 'alert_detail' }, '');
@@ -164,6 +182,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ selectedCity, onNavigate
   const closeAlertDetail = () => {
     window.history.back();
     setSelectedAlert(null);
+    onClearFocusedAlert?.();
   };
 
   // Distance computation helper

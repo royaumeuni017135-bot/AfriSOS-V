@@ -2,6 +2,7 @@ import { Alert, AlertAudit, Incident, IncidentType, LocationCoordinates, Sentine
 import { AlertRepository } from '../repositories/AlertRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { calculateDistanceMeters, correlateIncidentsIntoSituations, evaluateAlert } from './IntelligenceService';
+import { NotificationService } from './NotificationService';
 
 
 export const ENGINE_VERSION = 'AFRISOS_ALERT_ENGINE_1.0';
@@ -522,8 +523,23 @@ export class AlertDispatcher {
 
     const payload = AlertNotificationService.createNotificationPayload(alert, actionType);
     
-    // Add to unified Notification Repository
-    NotificationRepository.add(payload);
+    let finalType: NotificationItem['type'] = 'alert';
+    if (actionType === 'UPDATE') {
+      finalType = 'alert_update';
+    } else if (actionType === 'RESOLVE') {
+      finalType = 'alert_resolved';
+    }
+
+    // Add to unified Notification Service
+    NotificationService.dispatchNotification({
+      title: payload.title,
+      message: payload.message,
+      type: finalType,
+      severity: alert.severity,
+      alertId: alert.alertId,
+      iconName: payload.iconName,
+      incidentId: payload.incidentId
+    });
 
     // PWA Push Notification simulation log
     console.log(`[PWA Push Dispatcher] Alerte envoyée aux abonnés de la zone ${alert.location.district || 'toutes'}`, payload);

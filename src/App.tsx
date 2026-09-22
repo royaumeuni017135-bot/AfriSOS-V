@@ -121,6 +121,7 @@ function MainAppContent() {
 
   // Modals state
   const [isSOSOpen, setIsSOSOpen] = useState(false);
+  const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
@@ -553,7 +554,37 @@ function MainAppContent() {
         {secondaryView === 'inbox' && (
           <ViewScrollContainer viewKey="sec_inbox" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <ModuleStatusGuard moduleId="inbox" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <InboxView selectedCity={selectedCity} onBack={navigateBack} />
+              <InboxView 
+                selectedCity={selectedCity} 
+                onBack={navigateBack} 
+                onNavigate={(target, params) => {
+                  if (target === 'sos') {
+                    window.history.pushState({ modal: 'sos' }, '');
+                    setIsSOSOpen(true);
+                  } else if (target === 'alerts') {
+                    if (params?.alertId) {
+                      setFocusedAlertId(params.alertId);
+                    }
+                    setSecondaryView('none');
+                    setActiveTab('alerts');
+                    window.history.pushState({ tab: 'alerts' }, '');
+                    pushNavigation('alerts', 'none', false);
+                  } else if (target === 'map') {
+                    setSecondaryView('none');
+                    setActiveTab('map');
+                    window.history.pushState({ tab: 'map' }, '');
+                    pushNavigation('map', 'none', false);
+                  } else if (target === 'trip-protection') {
+                    setSecondaryView('trip-protection');
+                    window.history.pushState({ view: 'trip-protection' }, '');
+                    pushNavigation(activeTab, 'trip-protection', false);
+                  } else if (target === 'family') {
+                    setSecondaryView('family');
+                    window.history.pushState({ view: 'family' }, '');
+                    pushNavigation(activeTab, 'family', false);
+                  }
+                }}
+              />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
@@ -898,6 +929,8 @@ function MainAppContent() {
           <ModuleStatusGuard moduleId="alerts" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
             <AlertsView 
               selectedCity={selectedCity} 
+              focusedAlertId={focusedAlertId}
+              onClearFocusedAlert={() => setFocusedAlertId(null)}
               onNavigateToMap={(location) => {
                 if (location && (location.lat !== 0 || location.lng !== 0)) {
                   setFocusedMapLocation(location);

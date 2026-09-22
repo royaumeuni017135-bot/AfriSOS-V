@@ -61,7 +61,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
           <h4 className="text-xs font-bold text-white light:text-[#171513]">
             Aucun élément nécessitant votre attention.
           </h4>
-          <p className="text-[11px] text-gray-400 max-w-sm mx-auto">
+          <p className="text-[11px] text-gray-400 light:text-[#57524D] max-w-sm mx-auto">
             L'ensemble des signalements est certifié et les Sentinelles sont en ordre de marche.
           </p>
         </div>
@@ -76,7 +76,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
                   <AlertOctagon className="w-4 h-4 animate-bounce" />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs font-black text-white light:text-red-950 truncate">
+                  <h4 className="text-xs font-black text-white light:text-[#7F1D1D] truncate">
                     🔴 {criticalIncidents.length} Alerte(s) Critique(s) en cours
                   </h4>
                   <p className="text-[10px] text-red-300/80 light:text-red-700 truncate font-mono mt-0.5">
@@ -86,8 +86,9 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => onNavigateTab('emergency')}
-                className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[36px]"
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[44px]"
               >
                 <span>Traiter</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -103,7 +104,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
                   <ShieldAlert className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs font-black text-white light:text-amber-950 truncate">
+                  <h4 className="text-xs font-black text-white light:text-[#78350F] truncate">
                     🟡 {pendingModerationIncidents.length} Signalement(s) à modérer
                   </h4>
                   <p className="text-[10px] text-amber-300/80 light:text-amber-800 truncate font-mono mt-0.5">
@@ -113,8 +114,9 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => onNavigateTab('moderation')}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[36px]"
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[44px]"
               >
                 <span>Modérer</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -130,7 +132,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs font-black text-white light:text-emerald-950 truncate">
+                  <h4 className="text-xs font-black text-white light:text-[#064E3B] truncate">
                     🟡 {pendingSentinels.length} Candidature(s) Sentinelle à examiner
                   </h4>
                   <p className="text-[10px] text-emerald-300/80 light:text-emerald-800 truncate font-mono mt-0.5">
@@ -140,8 +142,9 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => onNavigateTab('sentinels')}
-                className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[36px]"
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-black font-mono font-bold text-xs shrink-0 flex items-center gap-1 transition-all min-h-[44px]"
               >
                 <span>Examiner</span>
                 <ChevronRight className="w-3.5 h-3.5" />

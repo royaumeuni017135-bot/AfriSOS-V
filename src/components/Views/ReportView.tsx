@@ -24,6 +24,7 @@ import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { LocationService } from '../../services/LocationService';
+import { NotificationService } from '../../services/NotificationService';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -313,6 +314,15 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         },
         severity,
         mediaUrl: mediaPreview || undefined
+      });
+
+      // Dispatch a real in-app notification for registered report
+      NotificationService.dispatchNotification({
+        title: `📢 Signalement enregistré : ${title}`,
+        message: `Votre signalement de type "${type}" à ${district} a été enregistré avec succès et transmis aux sentinelles pour validation.`,
+        type: 'community',
+        severity: 'faible',
+        incidentId: result.newIncident?.id
       });
 
       setIsSubmitting(false);

@@ -37,9 +37,10 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
+  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family', params?: any) => void;
 }
 
-export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) => {
+export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
   // Notification states
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
   const [activeTab, setActiveTab] = useState<'inbox' | 'alerts' | 'preferences' | 'diagnostics'>('inbox');
@@ -121,6 +122,29 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
   const handleOpenDetail = (notif: NotificationItem) => {
     handleMarkAsRead(notif.id);
     setSelectedNotif(notif);
+  };
+
+  const handleOpenContext = (notif: NotificationItem) => {
+    setSelectedNotif(null);
+    if (!onNavigate) {
+      onBack();
+      return;
+    }
+    
+    const titleUpper = (notif.title || '').toUpperCase();
+    const msgUpper = (notif.message || '').toUpperCase();
+    
+    if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
+      onNavigate('sos');
+    } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
+      onNavigate('alerts', { alertId: notif.alertId });
+    } else if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
+      onNavigate('trip-protection');
+    } else if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
+      onNavigate('family');
+    } else {
+      onNavigate('map');
+    }
   };
 
   const handleSavePrefs = (e: React.FormEvent) => {
@@ -789,10 +813,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack }) =>
                   </button>
 
                   <button
-                    onClick={() => {
-                      setSelectedNotif(null);
-                      onBack(); // Direct routing to the map context or appropriate view
-                    }}
+                    onClick={() => handleOpenContext(selectedNotif)}
                     className="py-2.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs text-center shadow transition-all hover:brightness-105"
                   >
                     Ouvrir Contexte

@@ -2,6 +2,7 @@ import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
 import { FamilyRepository } from '../repositories/FamilyRepository';
 import { FAMILY_PLANS } from '../config/familyPlans';
 import { payServiceWithCredit } from './walletService';
+import { NotificationService } from './NotificationService';
 
 export class FamilyService {
   static async getUserCircle(userId: string): Promise<FamilyCircle | null> {
@@ -12,7 +13,16 @@ export class FamilyService {
   static async createCircle(userId: string, name: string, description: string = '', user: { name: string; email: string; phone?: string }): Promise<FamilyCircle> {
     if (!userId) throw new Error('Utilisateur non authentifié');
     if (!name || name.trim().length < 2) throw new Error('Le nom de famille doit contenir au moins 2 caractères.');
-    return await FamilyRepository.createCircle(userId, name, description, user.name, user.email, user.phone);
+    const circle = await FamilyRepository.createCircle(userId, name, description, user.name, user.email, user.phone);
+    
+    NotificationService.dispatchNotification({
+      title: `👨‍👩‍👧‍👦 Cercle créé : ${circle.name}`,
+      message: `Votre cercle familial "${circle.name}" a été créé avec succès.`,
+      type: 'community',
+      severity: 'faible'
+    });
+
+    return circle;
   }
 
   static async inviteMember(circleId: string, email: string, currentUserId: string): Promise<FamilyCircle> {
@@ -21,7 +31,16 @@ export class FamilyService {
   }
 
   static async acceptInvitation(circleId: string, invitationId: string, user: { uid: string; name: string; email: string; phone?: string }): Promise<FamilyCircle> {
-    return await FamilyRepository.acceptInvitation(circleId, invitationId, user);
+    const circle = await FamilyRepository.acceptInvitation(circleId, invitationId, user);
+    
+    NotificationService.dispatchNotification({
+      title: `🤝 Cercle Rejoint : ${circle.name}`,
+      message: `Vous êtes maintenant membre du cercle familial "${circle.name}".`,
+      type: 'community',
+      severity: 'faible'
+    });
+
+    return circle;
   }
 
   static async refuseInvitation(circleId: string, invitationId: string): Promise<FamilyCircle> {
