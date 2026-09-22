@@ -11,6 +11,18 @@ window.addEventListener('beforeinstallprompt', (e) => {
   window.dispatchEvent(new CustomEvent('pwa-prompt-captured'));
 });
 
+// Intercept benign Vite dev server HMR WebSocket rejections in sandboxed container preview
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason?.message || String(event.reason || '');
+  if (
+    reason.includes('WebSocket') ||
+    reason.includes('websocket') ||
+    reason.includes('closed without opened')
+  ) {
+    event.preventDefault();
+  }
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

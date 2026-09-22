@@ -6,6 +6,7 @@ import { ViewScrollContainer } from './components/Navigation/ViewScrollContainer
 import { HomeView } from './components/Views/HomeView';
 import { MapView } from './components/Views/MapView';
 import { ReportView } from './components/Views/ReportView';
+import { ReportBottomSheet } from './components/Views/ReportBottomSheet';
 import { AlertsView } from './components/Views/AlertsView';
 import { ProfileView } from './components/Views/ProfileView';
 import { InboxView } from './components/Views/InboxView';
@@ -46,6 +47,7 @@ import {
 } from './types';
 
 import { CITY_PRESETS } from './data/mockData';
+import { IncidentRepository } from './repositories/IncidentRepository';
 import { 
   getStoredIncidents, 
   getStoredNotifications, 
@@ -120,6 +122,7 @@ function MainAppContent() {
   ]);
 
   // Modals state
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -130,6 +133,11 @@ function MainAppContent() {
   const openDrawer = () => {
     window.history.pushState({ modal: 'drawer' }, '');
     setIsDrawerOpen(true);
+  };
+
+  const openReportModal = () => {
+    window.history.pushState({ modal: 'report' }, '');
+    setIsReportOpen(true);
   };
 
   // Data state
@@ -177,6 +185,10 @@ function MainAppContent() {
 
   // Logical Back Navigation Handler
   const navigateBack = () => {
+    if (isReportOpen) {
+      setIsReportOpen(false);
+      return;
+    }
     if (isDrawerOpen) {
       setIsDrawerOpen(false);
       return;
@@ -243,6 +255,10 @@ function MainAppContent() {
   };
 
   const changeTab = (tab: MainTab) => {
+    if (tab === 'report') {
+      openReportModal();
+      return;
+    }
     window.history.pushState({ tab }, '');
     setNavStack((prev) => {
       const last = prev[prev.length - 1];
@@ -258,6 +274,10 @@ function MainAppContent() {
 
   const openTabFromDrawer = (tab: MainTab) => {
     setIsDrawerOpen(false);
+    if (tab === 'report') {
+      openReportModal();
+      return;
+    }
     window.history.pushState({ tab, fromDrawer: true }, '');
     setNavStack((prev) => [
       ...prev,
@@ -282,7 +302,7 @@ function MainAppContent() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, secondaryView, activeTab]);
+  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isReportOpen, secondaryView, activeTab]);
 
   const openFounderDashboard = () => {
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -353,8 +373,11 @@ function MainAppContent() {
 
   // Load initial data & PWA handlers
   useEffect(() => {
-    // Load incidents
+    // Load incidents & subscribe to live updates (local & Firestore)
     refreshAppData();
+    const unsubscribeIncidents = IncidentRepository.subscribe(() => {
+      refreshAppData();
+    });
 
     // Register SW
     registerServiceWorker();
@@ -398,6 +421,7 @@ function MainAppContent() {
       window.removeEventListener('pwa-prompt-captured', handleCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
+      unsubscribeIncidents();
     };
   }, []);
 
@@ -876,7 +900,7 @@ function MainAppContent() {
                   window.history.pushState({ modal: 'share' }, '');
                   setSharedIncident(incident);
                 }}
-                onOpenReport={() => changeTab('report')}
+                onOpenReport={openReportModal}
                 onOpenPublication={handleOpenPublicationFromMap}
                 onClearFocusedLocation={() => {
                   setFocusedMapLocation(null);
@@ -989,6 +1013,21 @@ function MainAppContent() {
       />
 
       {/* Global Modals */}
+      <ReportBottomSheet
+        isOpen={isReportOpen}
+        onClose={() => {
+          setIsReportOpen(false);
+          if (window.history.state?.modal === 'report') {
+            window.history.back();
+          }
+        }}
+        selectedCity={selectedCity}
+        onReportSuccess={() => {
+          refreshAppData();
+          setIsReportOpen(false);
+        }}
+      />
+
       <SOSModal
         isOpen={isSOSOpen}
         onClose={() => setIsSOSOpen(false)}

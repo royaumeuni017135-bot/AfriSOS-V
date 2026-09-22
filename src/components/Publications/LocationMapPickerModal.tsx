@@ -22,26 +22,39 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
 
-  const [currentLat, setCurrentLat] = useState<number>(
-    initialLocation?.latitude ?? initialLocation?.lat ?? selectedCity.lat
-  );
-  const [currentLng, setCurrentLng] = useState<number>(
-    initialLocation?.longitude ?? initialLocation?.lng ?? selectedCity.lng
-  );
-  const [customLabel, setCustomLabel] = useState<string>(
-    initialLocation?.addressName || initialLocation?.district || selectedCity.districts?.[0] || selectedCity.name
-  );
+  const initialLat = initialLocation?.latitude ?? initialLocation?.lat ?? selectedCity.lat;
+  const initialLng = initialLocation?.longitude ?? initialLocation?.lng ?? selectedCity.lng;
+  const initialLabel = initialLocation?.addressName || initialLocation?.district || selectedCity.districts?.[0] || selectedCity.name;
+
+  const [currentLat, setCurrentLat] = useState<number>(initialLat);
+  const [currentLng, setCurrentLng] = useState<number>(initialLng);
+  const [customLabel, setCustomLabel] = useState<string>(initialLabel);
   const [isGpsLoading, setIsGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [isGpsConfirmed, setIsGpsConfirmed] = useState<boolean>(
     initialLocation?.isGpsConfirmed ?? false
   );
 
+  // Synchronisation lors de l'ouverture
+  useEffect(() => {
+    if (isOpen) {
+      const lat = initialLocation?.latitude ?? initialLocation?.lat ?? selectedCity.lat;
+      const lng = initialLocation?.longitude ?? initialLocation?.lng ?? selectedCity.lng;
+      const label = initialLocation?.addressName || initialLocation?.district || selectedCity.districts?.[0] || selectedCity.name;
+      setCurrentLat(lat);
+      setCurrentLng(lng);
+      setCustomLabel(label);
+      setIsGpsConfirmed(initialLocation?.isGpsConfirmed ?? false);
+    }
+  }, [isOpen, initialLocation, selectedCity]);
+
   // Initialisation et mise à jour de la carte Leaflet
   useEffect(() => {
     if (!isOpen || !mapContainerRef.current) return;
 
-    const initialCenter: [number, number] = [currentLat, currentLng];
+    const latToUse = initialLocation?.latitude ?? initialLocation?.lat ?? currentLat;
+    const lngToUse = initialLocation?.longitude ?? initialLocation?.lng ?? currentLng;
+    const initialCenter: [number, number] = [latToUse, lngToUse];
 
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
@@ -197,7 +210,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2 rounded-full text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>

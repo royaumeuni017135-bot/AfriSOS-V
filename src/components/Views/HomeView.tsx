@@ -935,6 +935,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     )}
                   </div>
 
+                  {/* Média associé au signalement : Photo ou Vidéo R2/local */}
+                  {inc.mediaUrl && (
+                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black/40">
+                      {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') || inc.mediaUrl.endsWith('.webm') || inc.mediaUrl.endsWith('.mov') ? (
+                        <video 
+                          src={inc.mediaUrl} 
+                          controls 
+                          preload="metadata"
+                          playsInline
+                          className="w-full max-h-72 object-contain bg-black"
+                        />
+                      ) : (
+                        <div 
+                          onClick={() => setZoomImageUrl(inc.mediaUrl!)}
+                          className="relative max-h-72 cursor-pointer group"
+                        >
+                          <img 
+                            src={inc.mediaUrl} 
+                            alt={inc.title}
+                            loading="lazy"
+                            className="w-full h-auto object-cover max-h-72 group-hover:scale-[1.01] transition-transform duration-200"
+                          />
+                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Localisation */}
                   <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661]">
                     <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />

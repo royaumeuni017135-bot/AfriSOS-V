@@ -404,7 +404,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                     ? activeSOS.status === 'RECEIVED'
                       ? 'bg-red-600 text-white animate-pulse'
                       : 'bg-amber-600 text-white'
-                    : 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/40'
+                    : 'bg-emerald-600/20 light:bg-emerald-100 text-emerald-400 light:text-emerald-900 border border-emerald-500/40 light:border-emerald-300'
                 }`}>
                   {activeSOS ? (activeSOS.status === 'RECEIVED' ? '🚨 TRANSMIS' : '📴 EN ATTENTE') : 'PRÊT'}
                 </span>
@@ -425,9 +425,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
         {/* Notice Toast */}
         {noticeMessage && (
-          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] text-xs font-semibold flex items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14] text-xs font-semibold flex items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-center gap-2">
-              <AlertOctagon className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#A98720]" />
+              <AlertOctagon className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D14]" />
               <span>{noticeMessage}</span>
             </div>
             <button onClick={() => setNoticeMessage(null)} className="text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] cursor-pointer">
@@ -601,7 +601,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               <p className="text-xs font-bold text-gray-300 light:text-[#57524D] uppercase tracking-wider font-mono flex items-center gap-1.5">
                 <span>📞</span> SERVICES DE SECOURS OFFICIELS
               </p>
-              <span className="text-[9px] text-emerald-400 font-mono flex items-center gap-1">
+              <span className="text-[9px] text-emerald-400 light:text-emerald-800 font-mono flex items-center gap-1 font-bold">
                 <ShieldCheck className="w-3 h-3" /> VERIFIED_OFFICIAL
               </span>
             </div>

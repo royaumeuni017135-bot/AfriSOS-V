@@ -3,60 +3,136 @@ import { CITY_PRESETS } from '../data/locations';
 import { LocationService } from './LocationService';
 
 export const IVORIAN_GEOGRAPHIC_DATABASE: GeographicPoint[] = [
-  // --- ABIDJAN DISTRICTS & LANDMARKS ---
-  { name: 'Yopougon (Centre & Siporex)', city: 'Abidjan', district: 'Yopougon', lat: 5.312, lng: -4.022 },
-  { name: 'Yopougon Bel Air / Ficgayo', city: 'Abidjan', district: 'Yopougon', lat: 5.328, lng: -4.038 },
-  { name: 'Yopougon Maroc', city: 'Abidjan', district: 'Yopougon', lat: 5.345, lng: -4.052 },
-  { name: 'Cocody Riviera 3 / Jacques Prevert', city: 'Abidjan', district: 'Cocody', lat: 5.359, lng: -4.008 },
-  { name: 'Cocody Carrefour de la Vie', city: 'Abidjan', district: 'Cocody', lat: 5.333, lng: -4.018 },
-  { name: 'Cocody Angré 8ème Tranche', city: 'Abidjan', district: 'Cocody', lat: 5.382, lng: -3.992 },
-  { name: 'Cocody Boulevard Latrille', city: 'Abidjan', district: 'Cocody', lat: 5.348, lng: -4.012 },
-  { name: 'Cocody St Jean / Université', city: 'Abidjan', district: 'Cocody', lat: 5.341, lng: -4.001 },
-  { name: 'Bingerville Centre', city: 'Abidjan', district: 'Bingerville', lat: 5.356, lng: -3.886 },
-  { name: 'Plateau Centre Administratif', city: 'Abidjan', district: 'Plateau', lat: 5.325, lng: -4.019 },
-  { name: 'Marcory Zone 4 / Biétry', city: 'Abidjan', district: 'Marcory', lat: 5.295, lng: -3.985 },
-  { name: 'Treichville Gare / Boulevard Nanan', city: 'Abidjan', district: 'Treichville', lat: 5.302, lng: -4.008 },
-  { name: 'Adjame Liberté / Gare Routière', city: 'Abidjan', district: 'Adjame', lat: 5.351, lng: -4.025 },
-  { name: 'Abobo Rond-point Mairie', city: 'Abidjan', district: 'Abobo', lat: 5.415, lng: -4.018 },
-  { name: 'Koumassi Remblais', city: 'Abidjan', district: 'Koumassi', lat: 5.291, lng: -3.952 },
-  { name: 'Port-Bouët Aéroport Houphouët-Boigny', city: 'Abidjan', district: 'Port-Bouët', lat: 5.261, lng: -3.926 },
-  { name: 'Autoroute du Nord PK18', city: 'Abidjan', district: 'Yopougon', lat: 5.420, lng: -4.080 },
-  { name: 'Pont Henri Konan Bédié (HKB)', city: 'Abidjan', district: 'Cocody / Marcory', lat: 5.318, lng: -3.998 },
+  // --- ABIDJAN COCODY & LANDMARKS ---
+  { name: 'Carrefour Duncan', city: 'Abidjan', district: 'Cocody (Deux-Plateaux / Duncan)', lat: 5.3672, lng: -3.9875 },
+  { name: 'Riviera Palmeraie', city: 'Abidjan', district: 'Cocody (Riviera Palmeraie)', lat: 5.3712, lng: -3.9545 },
+  { name: 'Cocody Angré (8ème Tranche)', city: 'Abidjan', district: 'Cocody (Angré)', lat: 5.3850, lng: -3.9920 },
+  { name: 'Cocody Angré (Château / 7ème Tranche)', city: 'Abidjan', district: 'Cocody (Angré)', lat: 5.3910, lng: -3.9880 },
+  { name: 'Cocody Angré (9ème Tranche / Soleil 3)', city: 'Abidjan', district: 'Cocody (Angré)', lat: 5.3980, lng: -3.9960 },
+  { name: 'CHU de Cocody', city: 'Abidjan', district: 'Cocody (Université)', lat: 5.3435, lng: -4.0048 },
+  { name: 'CHU d\'Angré', city: 'Abidjan', district: 'Cocody (Angré CHU)', lat: 5.4050, lng: -3.9720 },
+  { name: 'Boulevard François Mitterrand', city: 'Abidjan', district: 'Cocody (Mitterrand)', lat: 5.3520, lng: -3.9780 },
+  { name: 'Boulevard Latrille (Deux-Plateaux)', city: 'Abidjan', district: 'Cocody (Deux-Plateaux)', lat: 5.3580, lng: -4.0080 },
+  { name: 'Cocody Riviera 2', city: 'Abidjan', district: 'Cocody (Riviera)', lat: 5.3480, lng: -3.9850 },
+  { name: 'Cocody Riviera 3 (Lycée Français)', city: 'Abidjan', district: 'Cocody (Riviera 3)', lat: 5.3590, lng: -3.9680 },
+  { name: 'Cocody Riviera Golf', city: 'Abidjan', district: 'Cocody (Riviera Golf)', lat: 5.3390, lng: -3.9780 },
+  { name: 'Cocody Riviera Bonoumin', city: 'Abidjan', district: 'Cocody (Bonoumin)', lat: 5.3620, lng: -3.9720 },
+  { name: 'Cocody Riviera Faya / Nouveau Goudron', city: 'Abidjan', district: 'Cocody (Faya)', lat: 5.3780, lng: -3.9350 },
+  { name: 'Cocody Riviera Abatta', city: 'Abidjan', district: 'Cocody (Abatta)', lat: 5.3650, lng: -3.9120 },
+  { name: 'Cocody Carrefour de la Vie', city: 'Abidjan', district: 'Cocody (Centre)', lat: 5.3330, lng: -4.0180 },
+  { name: 'Cocody St Jean / Université FHB', city: 'Abidjan', district: 'Cocody (St Jean)', lat: 5.3410, lng: -4.0010 },
+  { name: 'Cocody Deux-Plateaux Vallons', city: 'Abidjan', district: 'Cocody (Vallons)', lat: 5.3550, lng: -4.0020 },
+  { name: 'Cocody Deux-Plateaux Aghien', city: 'Abidjan', district: 'Cocody (Aghien)', lat: 5.3720, lng: -3.9980 },
+  { name: 'Cocody Danga', city: 'Abidjan', district: 'Cocody (Danga)', lat: 5.3320, lng: -4.0080 },
+  { name: 'Cocody Ambassades', city: 'Abidjan', district: 'Cocody (Ambassades)', lat: 5.3280, lng: -4.0020 },
+  { name: 'Cocody Blokhauss', city: 'Abidjan', district: 'Cocody (Blokhauss)', lat: 5.3240, lng: -4.0090 },
+  { name: 'Cocody Anono', city: 'Abidjan', district: 'Cocody (Anono)', lat: 5.3420, lng: -3.9720 },
 
-  // --- MAJOR IVORIAN CITIES ---
-  { name: 'Bouaké Centre Ville', city: 'Bouaké', district: 'Centre', lat: 7.693, lng: -5.031 },
-  { name: 'Yamoussoukro Basilique / Centre', city: 'Yamoussoukro', district: 'Centre', lat: 6.816, lng: -5.276 },
-  { name: 'San-Pédro Port / Centre', city: 'San-Pédro', district: 'Bas-Sassandra', lat: 4.750, lng: -6.633 },
-  { name: 'Korhogo Centre', city: 'Korhogo', district: 'Savanes', lat: 9.458, lng: -5.629 },
-  { name: 'Grand-Bassam Quartier France', city: 'Grand-Bassam', district: 'Sud-Comoé', lat: 5.205, lng: -3.738 },
-  { name: 'Daloa Centre', city: 'Daloa', district: 'Haut-Sassandra', lat: 6.877, lng: -6.450 },
-  { name: 'Man Mont Tonkpi / Centre', city: 'Man', district: 'Dix-Huit Montagnes', lat: 7.412, lng: -7.553 }
+  // --- ABIDJAN YOPOUGON ---
+  { name: 'Yopougon Siporex / Gare', city: 'Abidjan', district: 'Yopougon (Siporex)', lat: 5.3120, lng: -4.0220 },
+  { name: 'Yopougon Ficgayo / Bel Air', city: 'Abidjan', district: 'Yopougon (Ficgayo)', lat: 5.3280, lng: -4.0380 },
+  { name: 'Yopougon Carrefour Sable', city: 'Abidjan', district: 'Yopougon (Sable)', lat: 5.3370, lng: -4.0680 },
+  { name: 'Yopougon Maroc / Carrefour Oasis', city: 'Abidjan', district: 'Yopougon (Maroc)', lat: 5.3450, lng: -4.0520 },
+  { name: 'Yopougon Niangon Sud / Nord', city: 'Abidjan', district: 'Yopougon (Niangon)', lat: 5.3250, lng: -4.0880 },
+  { name: 'Yopougon Toits Rouges', city: 'Abidjan', district: 'Yopougon (Toits Rouges)', lat: 5.3200, lng: -4.0620 },
+  { name: 'Yopougon Sideci / Palais de Justice', city: 'Abidjan', district: 'Yopougon (Sideci)', lat: 5.3360, lng: -4.0500 },
+  { name: 'Yopougon Académie / Zone Industrielle', city: 'Abidjan', district: 'Yopougon (Zone Industrielle)', lat: 5.3520, lng: -4.0820 },
+  { name: 'CHU de Yopougon', city: 'Abidjan', district: 'Yopougon (CHU)', lat: 5.3610, lng: -4.0950 },
+  { name: 'Yopougon Gesco / Autoroute du Nord', city: 'Abidjan', district: 'Yopougon (Gesco)', lat: 5.3780, lng: -4.0990 },
+
+  // --- ABIDJAN PLATEAU & BRIDGES ---
+  { name: 'Plateau Centre Administratif (Place de la République)', city: 'Abidjan', district: 'Plateau', lat: 5.3250, lng: -4.0190 },
+  { name: 'Plateau Avenue Chardy / Rue du Commerce', city: 'Abidjan', district: 'Plateau', lat: 5.3210, lng: -4.0170 },
+  { name: 'Plateau Cité Administrative / Tour Postel 2001', city: 'Abidjan', district: 'Plateau', lat: 5.3290, lng: -4.0210 },
+  { name: 'Pont Henri Konan Bédié (HKB)', city: 'Abidjan', district: 'Cocody / Marcory', lat: 5.3180, lng: -3.9980 },
+  { name: 'Pont Alassane Ouattara (5ème Pont)', city: 'Abidjan', district: 'Plateau / Cocody', lat: 5.3340, lng: -4.0150 },
+  { name: 'Pont Général de Gaulle', city: 'Abidjan', district: 'Plateau / Treichville', lat: 5.3190, lng: -4.0160 },
+  { name: 'Pont Houphouët-Boigny', city: 'Abidjan', district: 'Plateau / Treichville', lat: 5.3210, lng: -4.0190 },
+
+  // --- ABIDJAN MARCORY & TREICHVILLE ---
+  { name: 'Marcory Zone 4 (Rue du 7 Décembre)', city: 'Abidjan', district: 'Marcory (Zone 4)', lat: 5.2950, lng: -3.9850 },
+  { name: 'Marcory Biétry / Boulevard de Marseille', city: 'Abidjan', district: 'Marcory (Biétry)', lat: 5.2890, lng: -3.9890 },
+  { name: 'Marcory Grand Carrefour / Marché', city: 'Abidjan', district: 'Marcory (Centre)', lat: 5.3050, lng: -3.9820 },
+  { name: 'Marcory Résidentiel / Carrefour Solibra', city: 'Abidjan', district: 'Marcory (Solibra)', lat: 5.3080, lng: -3.9970 },
+  { name: 'Marcory Boulevard VGE (Cap Sud / Prima)', city: 'Abidjan', district: 'Marcory (VGE)', lat: 5.3020, lng: -3.9820 },
+  { name: 'Treichville Gare de Bassam / Avenue 16', city: 'Abidjan', district: 'Treichville', lat: 5.3020, lng: -4.0080 },
+  { name: 'Treichville Palais des Sports / Boulevard Nanan', city: 'Abidjan', district: 'Treichville', lat: 5.3080, lng: -4.0120 },
+  { name: 'CHU de Treichville', city: 'Abidjan', district: 'Treichville (CHU)', lat: 5.3050, lng: -4.0090 },
+
+  // --- ABIDJAN ADJAMÉ, ABOBO & KOUMASSI ---
+  { name: 'Adjamé Liberté / Gare Routière', city: 'Abidjan', district: 'Adjamé (Liberté)', lat: 5.3510, lng: -4.0250 },
+  { name: 'Adjamé Grand Marché / Forum', city: 'Abidjan', district: 'Adjamé (Marché)', lat: 5.3560, lng: -4.0270 },
+  { name: 'Adjamé 220 Logements', city: 'Abidjan', district: 'Adjamé (220 Logements)', lat: 5.3480, lng: -4.0200 },
+  { name: 'Abobo Rond-point Mairie / Gendarmerie', city: 'Abidjan', district: 'Abobo (Mairie)', lat: 5.4150, lng: -4.0180 },
+  { name: 'Abobo Gare / PK 18', city: 'Abidjan', district: 'Abobo (Gare)', lat: 5.4220, lng: -4.0230 },
+  { name: 'Abobo Samaké / Dokui', city: 'Abidjan', district: 'Abobo (Dokui)', lat: 5.3950, lng: -4.0150 },
+  { name: 'Abobo Carrefour Camp Militaire', city: 'Abidjan', district: 'Abobo (Camp Militaire)', lat: 5.4350, lng: -4.0120 },
+  { name: 'Abobo Avocatier / Belle-Ville', city: 'Abidjan', district: 'Abobo (Avocatier)', lat: 5.4380, lng: -4.0320 },
+  { name: 'Koumassi Remblais / Saint-Étienne', city: 'Abidjan', district: 'Koumassi (Remblais)', lat: 5.2910, lng: -3.9520 },
+  { name: 'Koumassi Grand Carrefour / Marché', city: 'Abidjan', district: 'Koumassi (Centre)', lat: 5.2980, lng: -3.9480 },
+  { name: 'Koumassi Campement / Soweto', city: 'Abidjan', district: 'Koumassi (Campement)', lat: 5.2850, lng: -3.9380 },
+
+  // --- PORT-BOUËT & BINGERVILLE ---
+  { name: 'Port-Bouët Aéroport Houphouët-Boigny', city: 'Abidjan', district: 'Port-Bouët (Aéroport)', lat: 5.2610, lng: -3.9260 },
+  { name: 'Port-Bouët Carrefour Akwaba / Phare', city: 'Abidjan', district: 'Port-Bouët (Akwaba)', lat: 5.2670, lng: -3.9350 },
+  { name: 'Port-Bouët Vridi / Zone Portuaire', city: 'Abidjan', district: 'Port-Bouët (Vridi)', lat: 5.2580, lng: -4.0020 },
+  { name: 'Port-Bouët Gonzagueville / Derrière Wharf', city: 'Abidjan', district: 'Port-Bouët (Gonzagueville)', lat: 5.2480, lng: -3.8820 },
+  { name: 'Bingerville Centre / Jardin Botanique', city: 'Abidjan', district: 'Bingerville', lat: 5.3560, lng: -3.8860 },
+  { name: 'Bingerville Feh Kessé / Carrefour Blanchon', city: 'Abidjan', district: 'Bingerville (Feh Kessé)', lat: 5.3620, lng: -3.9050 },
+  { name: 'Attécoubé Agban / Locodjro', city: 'Abidjan', district: 'Attécoubé', lat: 5.3350, lng: -4.0380 },
+  { name: 'Songon Centre / Bimbresso', city: 'Abidjan', district: 'Songon', lat: 5.3210, lng: -4.2480 },
+  { name: 'Anyama Centre Ville / Mairie', city: 'Abidjan', district: 'Anyama', lat: 5.4950, lng: -4.0510 },
+
+  // --- MAJOR CITIES IN CÔTE D'IVOIRE ---
+  { name: 'Grand-Bassam Quartier France / Plage', city: 'Grand-Bassam', district: 'Grand-Bassam (France)', lat: 5.2050, lng: -3.7380 },
+  { name: 'Grand-Bassam Moossou / Carrefour Phare', city: 'Grand-Bassam', district: 'Grand-Bassam (Moossou)', lat: 5.2180, lng: -3.7550 },
+  { name: 'Yamoussoukro Basilique Notre-Dame de la Paix', city: 'Yamoussoukro', district: 'Yamoussoukro (Basilique)', lat: 6.8110, lng: -5.2960 },
+  { name: 'Yamoussoukro Fondation Félix Houphouët-Boigny', city: 'Yamoussoukro', district: 'Yamoussoukro (Fondation)', lat: 6.8200, lng: -5.2810 },
+  { name: 'Bouaké Centre Ville / Grand Marché', city: 'Bouaké', district: 'Bouaké (Commerce)', lat: 7.6930, lng: -5.0310 },
+  { name: 'Bouaké Nimbo / Ahougnanssou', city: 'Bouaké', district: 'Bouaké (Nimbo)', lat: 7.6880, lng: -5.0480 },
+  { name: 'San-Pédro Port / Cité Bardot', city: 'San-Pédro', district: 'San-Pédro (Port)', lat: 4.7500, lng: -6.6330 },
+  { name: 'Korhogo Mont Korhogo / Centre', city: 'Korhogo', district: 'Korhogo (Centre)', lat: 9.4580, lng: -5.6290 },
+  { name: 'Daloa Centre / Grand Marché', city: 'Daloa', district: 'Daloa (Commerce)', lat: 6.8770, lng: -6.4500 },
+  { name: 'Man Mont Tonkpi / Cascade', city: 'Man', district: 'Man (Centre)', lat: 7.4120, lng: -7.5530 },
+  { name: 'Gagnoa Centre / Dioulabougou', city: 'Gagnoa', district: 'Gagnoa', lat: 6.1330, lng: -5.9500 },
+  { name: 'Abengourou Palais Royal / Centre', city: 'Abengourou', district: 'Abengourou', lat: 6.7290, lng: -3.4960 },
+  { name: 'Assinie Mafia / Bord de Lagune', city: 'Assinie', district: 'Assinie (Mafia)', lat: 5.1380, lng: -3.2840 }
 ];
 
 export class GeographicSearchService {
   /**
-   * Searches geographical places with priority to Côte d'Ivoire.
+   * Searches geographical places synchronously with priority to Côte d'Ivoire.
    */
   static searchPlaces(query: string, currentCity?: CityPreset): GeographicPoint[] {
     const q = query.trim().toLowerCase();
     if (!q) {
-      return IVORIAN_GEOGRAPHIC_DATABASE.slice(0, 8);
+      const defaultCity = currentCity?.name?.toLowerCase();
+      if (defaultCity) {
+        const cityPlaces = IVORIAN_GEOGRAPHIC_DATABASE.filter(p => p.city.toLowerCase() === defaultCity);
+        if (cityPlaces.length > 0) {
+          return cityPlaces.slice(0, 10);
+        }
+      }
+      return IVORIAN_GEOGRAPHIC_DATABASE.slice(0, 10);
     }
 
-    const matches = IVORIAN_GEOGRAPHIC_DATABASE.filter(p => 
-      p.name.toLowerCase().includes(q) ||
-      p.city.toLowerCase().includes(q) ||
-      (p.district && p.district.toLowerCase().includes(q))
-    );
+    // Split query terms for smart multi-word matching (e.g. "carrefour duncan", "riviera palmeraie")
+    const terms = q.split(/\s+/).filter(t => t.length > 0);
 
-    // Also search CITY_PRESETS if needed
+    const matches = IVORIAN_GEOGRAPHIC_DATABASE.filter(p => {
+      const targetString = `${p.name} ${p.city} ${p.district || ''}`.toLowerCase();
+      return terms.every(term => targetString.includes(term));
+    });
+
+    // Also search CITY_PRESETS if not already covered
     CITY_PRESETS.forEach(preset => {
-      if (preset.name.toLowerCase().includes(q) || preset.country.toLowerCase().includes(q)) {
-        if (!matches.some(m => m.city.toLowerCase() === preset.name.toLowerCase())) {
+      const presetString = `${preset.name} ${preset.country}`.toLowerCase();
+      if (terms.every(term => presetString.includes(term))) {
+        if (!matches.some(m => m.city.toLowerCase() === preset.name.toLowerCase() && m.name.toLowerCase() === preset.name.toLowerCase())) {
           matches.push({
             name: `${preset.name} (${preset.country})`,
             city: preset.name,
-            district: preset.districts[0] || 'Centre',
+            district: preset.districts[0] || 'Centre-ville',
             lat: preset.lat,
             lng: preset.lng
           });
@@ -65,14 +141,14 @@ export class GeographicSearchService {
     });
 
     if (matches.length > 0) {
-      return matches;
+      return matches.slice(0, 15);
     }
 
-    // Fallback: If user enters a custom place name, generate a point based on city preset or default offset
+    // Fallback: If user enters a custom place name that has no exact keyword match
     const baseCity = currentCity || CITY_PRESETS[0];
     const hash = q.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const latOffset = ((hash % 50) - 25) / 1000; // ±0.025 deg
-    const lngOffset = (((hash * 3) % 50) - 25) / 1000;
+    const latOffset = ((hash % 40) - 20) / 1000; // ±0.020 deg
+    const lngOffset = (((hash * 3) % 40) - 20) / 1000;
 
     return [{
       name: query.trim(),
@@ -81,6 +157,70 @@ export class GeographicSearchService {
       lat: baseCity.lat + latOffset,
       lng: baseCity.lng + lngOffset
     }];
+  }
+
+  /**
+   * Asynchronously searches places with online OpenStreetMap Nominatim geocoding
+   * combined with the rich local offline database.
+   */
+  static async searchPlacesAsync(query: string, currentCity?: CityPreset): Promise<GeographicPoint[]> {
+    const localResults = GeographicSearchService.searchPlaces(query, currentCity);
+    const q = query.trim();
+
+    if (!q || q.length < 3 || typeof navigator === 'undefined' || !navigator.onLine) {
+      return localResults;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+
+      const cityName = currentCity?.name || 'Abidjan';
+      const searchParam = encodeURIComponent(`${q}, ${cityName}`);
+      const url = `https://nominatim.openstreetmap.org/search?q=${searchParam}&format=json&addressdetails=1&limit=5`;
+
+      const response = await fetch(url, {
+        headers: {
+          'Accept-Language': 'fr,en'
+        },
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        const data = await response.json();
+        if (Array.isArray(data) && data.length > 0) {
+          const onlinePoints: GeographicPoint[] = data.map((item: any) => {
+            const addr = item.address || {};
+            const district = addr.suburb || addr.neighbourhood || addr.city_district || addr.quarter || currentCity?.districts?.[0] || 'Zone';
+            const city = addr.city || addr.town || addr.municipality || currentCity?.name || 'Côte d\'Ivoire';
+            return {
+              name: item.name || item.display_name.split(',')[0],
+              city: city,
+              district: district,
+              lat: parseFloat(item.lat),
+              lng: parseFloat(item.lon)
+            };
+          }).filter(p => !isNaN(p.lat) && !isNaN(p.lng));
+
+          // Merge online results first without duplicates
+          const combined = [...onlinePoints];
+          for (const local of localResults) {
+            const isDup = combined.some(o => 
+              Math.abs(o.lat - local.lat) < 0.002 && Math.abs(o.lng - local.lng) < 0.002
+            );
+            if (!isDup) {
+              combined.push(local);
+            }
+          }
+          return combined.slice(0, 15);
+        }
+      }
+    } catch (e) {
+      // Graceful fallback to local results on network timeout or CORS
+    }
+
+    return localResults;
   }
 
   /**
@@ -98,3 +238,4 @@ export class GeographicSearchService {
     };
   }
 }
+

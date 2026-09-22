@@ -53,6 +53,7 @@ export interface Incident {
   userVoted?: 'confirm' | 'contest' | null;
   createdAt: string; // ISO string
   updatedAt: string;
+  authorId?: string;
   authorName: string;
   authorAvatar?: string;
   authorLevel: SentinelleLevel;

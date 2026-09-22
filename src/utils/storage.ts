@@ -206,6 +206,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     confirmationsCount: 1,
     contestationsCount: 0,
     userVoted: 'confirm',
+    authorId: currentUser.id || 'sentinel_guest',
     authorName: currentUser.name,
     authorAvatar: currentUser.avatar,
     authorLevel: currentUser.level
