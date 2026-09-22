@@ -568,10 +568,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   <button
                     key={t.id}
                     onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
-                    className={`min-h-[40px] p-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                    className={`min-h-[40px] p-1.5 rounded-xl text-xs transition-all border cursor-pointer ${
                       selectedEmergencyType === t.id
-                        ? 'border-[#D4AF37] bg-[#D4AF37]/20 light:bg-[#D4AF37]/25 text-white light:text-[#171513] font-black shadow-sm'
-                        : 'border-white/10 light:border-[#E5E0D5] bg-black/30 light:bg-white text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                        ? 'border-[#D4AF37] bg-[#D4AF37]/20 light:bg-[#D4AF37]/30 text-white light:text-[#171513] font-black shadow-sm'
+                        : 'border-white/10 light:border-[#D5CEBF] bg-black/30 light:bg-[#FFFFFF] text-gray-300 light:text-[#171513] font-bold hover:text-white light:hover:bg-[#F2EFE8]'
                     }`}
                   >
                     {t.label}
@@ -653,7 +653,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                     <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.police.officialCenterName}>
                       {resolvedServices.police.officialCenterName || 'Police Secours'}
                     </h4>
-                    <p className="text-xs font-mono font-black text-[#D4AF37] light:text-[#A98720]">{resolvedServices.police.primaryNumber}</p>
+                    <p className="text-xs font-mono font-black text-[#D4AF37] light:text-[#8C6D14]">{resolvedServices.police.primaryNumber}</p>
                   </div>
                 </div>
                 <button
@@ -835,14 +835,14 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             <button
               onClick={handleShareGps}
               disabled={isSharingLocation}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F7F4EC] border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#A98720] hover:bg-[#D4AF37] hover:text-black font-bold text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50 cursor-pointer"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#52400A] hover:bg-[#D4AF37] hover:text-black font-extrabold text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50 cursor-pointer"
             >
               {isSharingLocation ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#D4AF37] light:text-[#8C6D14]" />
               ) : copiedGps ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-400 light:text-emerald-800" />
               ) : (
-                <MapPin className="w-3.5 h-3.5" />
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14]" />
               )}
               <span>{isSharingLocation ? 'Création...' : copiedGps ? 'Lien copié !' : 'Partager Position'}</span>
             </button>
@@ -850,9 +850,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-emerald-50 border border-emerald-500/40 light:border-emerald-300 text-emerald-400 light:text-emerald-800 hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95 min-h-[42px]"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-emerald-100 border border-emerald-500/40 light:border-emerald-400 text-emerald-400 light:text-emerald-950 hover:bg-emerald-600 hover:text-white font-extrabold text-xs transition-all active:scale-95 min-h-[42px]"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              <Share2 className="w-3.5 h-3.5 text-emerald-400 light:text-emerald-800" />
               <span>Diffusion WhatsApp</span>
             </a>
           </div>

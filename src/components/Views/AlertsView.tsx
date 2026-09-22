@@ -667,7 +667,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'feed'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              : 'text-gray-400 light:text-[#171513] font-bold hover:text-white light:hover:text-black'
           }`}
         >
           <Radio className="w-3.5 h-3.5" />
@@ -679,7 +679,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'nearby'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              : 'text-gray-400 light:text-[#171513] font-bold hover:text-white light:hover:text-black'
           }`}
         >
           <Navigation className="w-3.5 h-3.5" />
@@ -691,7 +691,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           className={`flex-1 py-2.5 rounded-xl font-bold transition-all flex items-center justify-center gap-1.5 ${
             activeTab === 'preferences'
               ? 'bg-[#D4AF37] text-black shadow font-extrabold'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              : 'text-gray-400 light:text-[#171513] font-bold hover:text-white light:hover:text-black'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -731,7 +731,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap border transition-all ${
                     severityFilter === s.id
                       ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-xs'
-                      : 'bg-gray-900 light:bg-[#F2EFE8] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5] hover:text-white light:hover:text-black'
+                      : 'bg-gray-900 light:bg-[#FAF7F0] text-gray-400 light:text-[#171513] border-gray-800 light:border-[#D5CEBF] hover:text-white light:hover:text-black font-bold'
                   }`}
                 >
                   {s.label}

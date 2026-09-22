@@ -379,8 +379,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       }
 
       const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} - ${district}`;
-      const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? (selectedCity.lat + (Math.random() * 0.02 - 0.01));
-      const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? (selectedCity.lng + (Math.random() * 0.02 - 0.01));
+      const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
+      const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
       const result = addIncident({
         type,
@@ -446,19 +446,19 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             type="button"
             onClick={startSpeechRecognition}
             disabled={isListening}
-            className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+            className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all shadow-md active:scale-95 min-h-[48px] ${
               isListening 
                 ? 'bg-red-600 text-white border-red-400 animate-pulse' 
-                : 'bg-red-500/15 light:bg-red-50 text-red-300 light:text-red-800 border-red-500/40 light:border-red-300 hover:bg-red-500/25'
+                : 'bg-red-500/15 light:bg-red-100 text-red-300 light:text-red-950 border-red-500/40 light:border-red-300 hover:bg-red-500/25'
             }`}
           >
-            <Mic className="w-4 h-4" />
-            <span>{isListening ? 'Écoute...' : '🎙️ Voix'}</span>
+            <Mic className="w-4 h-4 text-red-400 light:text-red-800" />
+            <span className="text-red-300 light:text-red-950">{isListening ? 'Écoute...' : '🎙️ Voix'}</span>
           </button>
 
-          <label className="p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border-[#D4AF37]/40 light:border-[#D4AF37]/40 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-            <Camera className="w-4 h-4" />
-            <span>📷 Photo</span>
+          <label className="p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+            <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
+            <span className="text-[#D4AF37] light:text-[#52400A]">📷 Photo</span>
             <input
               type="file"
               accept="image/*"
@@ -467,9 +467,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             />
           </label>
 
-          <label className="p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-50 text-purple-300 light:text-purple-800 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-            <Video className="w-4 h-4" />
-            <span>🎥 Vidéo</span>
+          <label className="p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+            <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
+            <span className="text-purple-300 light:text-purple-950">🎥 Vidéo</span>
             <input
               type="file"
               accept="video/*"
@@ -524,7 +524,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         {/* Step 2: Type Selection Grid */}
         <div className="space-y-2">
-          <label className="text-xs font-bold text-gray-300 light:text-[#2B2620] uppercase tracking-wider block">
+          <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
             1. Type d'incident <span className="text-red-400 light:text-red-600">*</span>
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -535,12 +535,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 onClick={() => setType(t.type)}
                 className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all ${
                   type === t.type
-                    ? 'bg-[#D4AF37]/20 light:bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-white light:text-[#171513] font-bold scale-[1.02] shadow-sm'
-                    : `${t.bg} ${t.border} text-gray-300 light:text-[#2B2620] hover:bg-gray-800 light:hover:bg-[#EDE8DC] light:bg-[#FAF7F0]`
+                    ? 'bg-[#D4AF37]/20 light:bg-[#D4AF37]/25 border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-white light:text-[#171513] font-black scale-[1.02] shadow-sm'
+                    : `${t.bg} ${t.border} light:bg-[#FFFFFF] light:border-[#D5CEBF] text-gray-300 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]`
                 }`}
               >
                 <span className="text-xl">{t.icon}</span>
-                <span className="text-xs font-semibold leading-tight">{t.label}</span>
+                <span className="text-xs font-bold leading-tight text-gray-300 light:text-[#171513]">{t.label}</span>
               </button>
             ))}
           </div>

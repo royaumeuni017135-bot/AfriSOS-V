@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, AlertOctagon, LogOut, ArrowLeft } from 'lucide-react';
+import { Bell, AlertOctagon, ArrowLeft } from 'lucide-react';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 
@@ -9,7 +9,7 @@ interface FounderHeaderProps {
   criticalIncidentsCount: number;
   globalCrisisMode: boolean;
   toggleGlobalCrisis: () => void;
-  onSignOut: () => void;
+  onSignOut?: () => void;
   onBack: () => void;
 }
 
@@ -19,7 +19,6 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   criticalIncidentsCount,
   globalCrisisMode,
   toggleGlobalCrisis,
-  onSignOut,
   onBack
 }) => {
   return (
@@ -40,7 +39,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
               <span>ACCÈS SOUVERAIN VÉRIFIÉ</span>
             </span>
           </div>
-          <p className="hidden sm:block text-[9px] sm:text-[10px] text-gray-400 light:text-[#6B6661] font-mono font-medium truncate">
+          <p className="hidden sm:block text-[9px] sm:text-[10px] text-gray-400 light:text-[#57524D] font-mono font-medium truncate">
             Centre de pilotage opérationnel & déploiement
           </p>
         </div>
@@ -48,25 +47,6 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
       {/* Action Controls (All strictly functional, >=44px touch targets on Android) */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Notifications / Alerts Button */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('alerts')}
-          className={`p-2 sm:px-2.5 sm:py-2 rounded-xl border text-xs flex items-center gap-1.5 transition-all relative min-h-[44px] min-w-[44px] justify-center ${
-            activeTab === 'alerts'
-              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black shadow-sm'
-              : 'bg-white/5 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
-          }`}
-          title="Alertes & Notifications Fondateur"
-          aria-label="Alertes Fondateur"
-        >
-          <Bell className="w-4 h-4 text-[#D4AF37] light:text-[#8A6A12]" />
-          <span className="hidden md:inline font-bold text-[11px]">Alertes</span>
-          {criticalIncidentsCount > 0 && (
-            <span className="w-2.5 h-2.5 rounded-full bg-red-500 absolute top-1.5 right-1.5 ring-2 ring-[#0C0F17] light:ring-white animate-pulse" />
-          )}
-        </button>
-
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
           type="button"
@@ -81,16 +61,23 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
         </button>
 
-        {/* Déconnexion Button */}
+        {/* Notifications / Alerts Button (Compact, positioned to the right) */}
         <button
           type="button"
-          onClick={onSignOut}
-          className="p-2 sm:px-3 sm:py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 font-bold text-xs flex items-center gap-1.5 transition-all min-h-[44px] min-w-[44px] justify-center"
-          title="Déconnexion sécurisée"
-          aria-label="Déconnexion"
+          onClick={() => setActiveTab('alerts')}
+          className={`p-1.5 sm:px-2 sm:py-1.5 rounded-xl border text-xs flex items-center gap-1 transition-all relative min-h-[44px] min-w-[44px] justify-center ${
+            activeTab === 'alerts'
+              ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black shadow-sm'
+              : 'bg-white/5 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
+          }`}
+          title="Alertes & Notifications Fondateur"
+          aria-label="Alertes Fondateur"
         >
-          <LogOut className="w-4 h-4" />
-          <span className="hidden sm:inline font-bold">Déconnexion</span>
+          <Bell className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8A6A12]" />
+          <span className="hidden md:inline font-bold text-[10px] text-gray-200 light:text-[#171513]">Alertes</span>
+          {criticalIncidentsCount > 0 && (
+            <span className="w-2 h-2 rounded-full bg-red-500 absolute top-1 right-1 ring-2 ring-[#0C0F17] light:ring-white animate-pulse" />
+          )}
         </button>
 
         {/* Retour Button */}

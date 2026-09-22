@@ -20,12 +20,14 @@ import {
   TrendingUp,
   Wallet,
   Newspaper,
+  LogOut,
   Map as MapIcon
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
@@ -106,6 +108,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 }) => {
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
+  const { signOutUser } = useAuth();
 
   const showMap = isModuleVisible('map', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
@@ -804,8 +807,20 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         </div>
 
         {/* Drawer Footer */}
-        <div className="p-3 border-t border-gray-800/80 light:border-[#E5E0D5] bg-[#050505] light:bg-[#FFFFFF] text-center">
-          <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#8C867E]">
+        <div className="p-3 border-t border-gray-800/80 light:border-[#E5E0D5] bg-[#050505] light:bg-[#FFFFFF] text-center space-y-2">
+          <button
+            type="button"
+            onClick={async () => {
+              onClose();
+              await signOutUser();
+            }}
+            className="w-full py-3 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 light:bg-red-50 light:hover:bg-red-100 border border-red-500/30 light:border-red-200 text-red-500 light:text-red-700 font-extrabold text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px]"
+          >
+            <LogOut className="w-4 h-4 text-red-500 light:text-red-700" />
+            <span>Se Déconnecter</span>
+          </button>
+
+          <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#57524D]">
             AfriSOS v1.0 • Infrastructure Territory
           </p>
         </div>

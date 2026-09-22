@@ -1060,13 +1060,23 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto"
         >
           <div className="flex items-start justify-between gap-2 mb-2">
             <div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 uppercase font-mono">
-                {selectedIncident.type}
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 uppercase font-mono">
+                  {selectedIncident.type}
+                </span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase font-mono border ${
+                  selectedIncident.severity === 'critique' ? 'bg-red-500/20 text-red-400 light:text-red-700 border-red-500/40' :
+                  selectedIncident.severity === 'eleve' ? 'bg-orange-500/20 text-orange-400 light:text-orange-700 border-orange-500/40' :
+                  selectedIncident.severity === 'modere' ? 'bg-amber-500/20 text-amber-400 light:text-amber-700 border-amber-500/40' :
+                  'bg-emerald-500/20 text-emerald-400 light:text-emerald-700 border-emerald-500/40'
+                }`}>
+                  {selectedIncident.severity || 'faible'}
+                </span>
+              </div>
               <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1 leading-snug">
                 {selectedIncident.title}
               </h3>
@@ -1080,9 +1090,40 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
           </div>
 
-          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2 mb-2">
+          {/* Author & Date metadata */}
+          <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono mb-2">
+            <div className="flex items-center gap-1.5 truncate">
+              {selectedIncident.authorAvatar && (
+                <img src={selectedIncident.authorAvatar} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
+              )}
+              <span className="truncate">Auteur : <strong className="text-white light:text-[#171513]">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
+            </div>
+            <span className="shrink-0">{formatTimeAgo(selectedIncident.createdAt)}</span>
+          </div>
+
+          <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-3 mb-2">
             {selectedIncident.description}
           </p>
+
+          {/* Real Media Preview (Photo / Video) */}
+          {selectedIncident.mediaUrl && (
+            <div className="my-2.5 rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-52 flex items-center justify-center">
+              {/\.(mp4|webm|mov|ogg)($|\?)/i.test(selectedIncident.mediaUrl) || selectedIncident.mediaUrl.includes('video') ? (
+                <video 
+                  src={selectedIncident.mediaUrl} 
+                  controls 
+                  playsInline 
+                  className="w-full max-h-52 object-contain"
+                />
+              ) : (
+                <img 
+                  src={selectedIncident.mediaUrl} 
+                  alt={selectedIncident.title} 
+                  className="w-full max-h-52 object-cover"
+                />
+              )}
+            </div>
+          )}
 
           {/* Trust & Confidence Badge */}
           {(() => {

@@ -1130,7 +1130,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                               <MessageSquare className="w-3.5 h-3.5" />
                               <span>Commenter</span>
                               {commentsCount > 0 && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 light:bg-[#E5E0D5]">
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 light:bg-[#E5E0D5] text-gray-300 light:text-[#171513]">
                                   {commentsCount}
                                 </span>
                               )}
