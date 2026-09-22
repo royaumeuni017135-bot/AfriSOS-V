@@ -616,3 +616,149 @@ html.text-size-grand {
   font-size: 18px !important;
 }
 
+/* ========================================================================== */
+/* CORRECTION OBLIGATOIRE : LISIBILITÉ DU TEXTE DANS LE THÈME CLAIR          */
+/* ========================================================================== */
+
+/* 1. Modules du type d'urgence inactifs (SOS / Urgence) */
+.urgency-card:not(.selected),
+.urgency-card:not(.active),
+.emergency-type-item:not(.active),
+.light .urgency-card:not(.selected),
+.light .urgency-card:not(.active),
+.light .emergency-type-item:not(.active),
+[data-theme="light"] .urgency-card:not(.selected),
+[data-theme="light"] .urgency-card:not(.active),
+[data-theme="light"] .emergency-type-item:not(.active) {
+    color: #1A1A1A !important;
+    background-color: #F5F5F0 !important;
+}
+
+.urgency-card:not(.selected) .label,
+.urgency-card:not(.active) .label,
+.emergency-type-item:not(.active) span,
+.light .urgency-card:not(.selected) .label,
+.light .urgency-card:not(.active) .label,
+.light .emergency-type-item:not(.active) span,
+[data-theme="light"] .urgency-card:not(.selected) .label,
+[data-theme="light"] .urgency-card:not(.active) .label,
+[data-theme="light"] .emergency-type-item:not(.active) span {
+    color: #1A1A1A !important;
+    font-weight: 600 !important;
+}
+
+/* 2. Boutons d'action WhatsApp dans le Cercle de Confiance (Contact Proches) */
+.btn-whatsapp-action,
+.contact-card .btn-whatsapp,
+.light .btn-whatsapp-action,
+.light .contact-card .btn-whatsapp,
+[data-theme="light"] .btn-whatsapp-action,
+[data-theme="light"] .contact-card .btn-whatsapp {
+    color: #075E54 !important;
+    background-color: #E8F8F5 !important;
+    font-weight: 700 !important;
+}
+
+.btn-whatsapp-action svg,
+.btn-whatsapp-action i,
+.contact-card .btn-whatsapp svg,
+.light .btn-whatsapp-action svg,
+.light .btn-whatsapp-action i,
+.light .contact-card .btn-whatsapp svg,
+[data-theme="light"] .btn-whatsapp-action svg,
+[data-theme="light"] .btn-whatsapp-action i,
+[data-theme="light"] .contact-card .btn-whatsapp svg {
+    fill: #075E54 !important;
+    color: #075E54 !important;
+}
+
+/* Specific Cercle de Confiance Cards & SMS Actions in Light Theme */
+.light .contact-card,
+[data-theme="light"] .contact-card {
+    background-color: #F5F5F0 !important;
+    border-color: #E5E0D5 !important;
+    color: #1A1A1A !important;
+}
+
+.light .contact-card span:not(.btn-whatsapp):not(.btn-whatsapp-action),
+[data-theme="light"] .contact-card span:not(.btn-whatsapp):not(.btn-whatsapp-action) {
+    color: #1A1A1A !important;
+    font-weight: 600 !important;
+}
+
+.light .contact-card a[href^="sms:"],
+[data-theme="light"] .contact-card a[href^="sms:"] {
+    color: #004085 !important;
+    background-color: #EBF3FE !important;
+    font-weight: 700 !important;
+}
+
+.light .contact-card a[href^="sms:"] svg,
+[data-theme="light"] .contact-card a[href^="sms:"] svg {
+    color: #004085 !important;
+}
+
+/* 3. Bouton "Diffusion WhatsApp" en bas de page */
+.btn-whatsapp-broadcast,
+.btn-diffusion-whatsapp,
+a[href*="wa.me"],
+.light .btn-whatsapp-broadcast,
+.light .btn-diffusion-whatsapp,
+.light a[href*="wa.me"],
+[data-theme="light"] .btn-whatsapp-broadcast,
+[data-theme="light"] .btn-diffusion-whatsapp,
+[data-theme="light"] a[href*="wa.me"] {
+    color: #075E54 !important;
+    background-color: #D1F2EB !important;
+    border: 1px solid #A3E4D7 !important;
+    font-weight: 700 !important;
+}
+
+.btn-whatsapp-broadcast *,
+.btn-diffusion-whatsapp *,
+.light .btn-whatsapp-broadcast *,
+.light .btn-diffusion-whatsapp *,
+.light a[href*="wa.me"] *,
+[data-theme="light"] .btn-whatsapp-broadcast *,
+[data-theme="light"] .btn-diffusion-whatsapp *,
+[data-theme="light"] a[href*="wa.me"] * {
+    color: #075E54 !important;
+    fill: #075E54 !important;
+    font-weight: 700 !important;
+}
+
+/* 4. Règle générale globale pour l'accessibilité du Thème Clair */
+[data-theme="light"] .btn-secondary-light,
+[data-theme="light"] .card-unselected,
+.light .btn-secondary-light,
+.light .card-unselected {
+    color: #1C1C1E !important;
+}
+
+/* CORRECTION : EMPILAGE Z-INDEX DU MENU LATÉRAL ET DES BOUTONS FLOTTANTS */
+
+/* 1. Donner la priorité absolue au menu latéral / tiroir de navigation */
+.drawer,
+.side-menu,
+.sidebar,
+[class*="drawer"],
+[class*="sidebar"] {
+    z-index: 9999 !important; /* Force le menu à passer devant tout le reste */
+}
+
+/* 2. Assurer que le fond sombre d'arrière-plan (backdrop) passe au-dessus des boutons de la carte */
+.drawer-backdrop,
+.modal-backdrop,
+.overlay {
+    z-index: 9990 !important;
+}
+
+/* 3. Réduire le z-index des contrôles et boutons flottants sur la carte */
+.map-controls,
+.floating-buttons,
+.map-floating-menu,
+[class*="map-control"] {
+    z-index: 10 !important; /* Reste au-dessus de la carte, mais passe sous le menu latéral */
+}
+
+

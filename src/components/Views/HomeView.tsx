@@ -832,7 +832,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   key={item.id}
                   className={`p-4 rounded-3xl border shadow-md space-y-3 transition-all ${
                     item.isCritical && !isResolved
-                      ? 'bg-red-950/20 light:bg-red-50/60 border-red-500/60'
+                      ? 'bg-red-950/20 light:bg-red-50/90 border-red-500/60 light:border-red-400'
                       : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800/85 light:border-[#E5E0D5]'
                   }`}
                 >
@@ -841,20 +841,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <div className="flex items-center gap-2">
                       <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase font-mono tracking-wider ${
                         item.isCritical && !isResolved
-                          ? 'bg-red-500 text-white animate-pulse'
-                          : 'bg-amber-500/20 text-amber-400 light:text-amber-700 border border-amber-500/30'
+                          ? 'bg-red-600 text-white animate-pulse'
+                          : 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
                       }`}>
                         {item.badgeLabel}
                       </span>
                       {isResolved && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-700">
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900">
                           RÉSOLU
                         </span>
                       )}
                     </div>
 
-                    <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
+                    <span className="text-[10px] font-mono text-gray-400 light:text-[#171513] font-bold flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-gray-400 light:text-[#171513]" />
                       <span>{item.timeAgo}</span>
                     </span>
                   </div>
@@ -864,22 +864,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <h3 className="text-xs font-black text-white light:text-[#171513] leading-snug">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+                    <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
                       {item.content}
                     </p>
                   </div>
 
                   {/* Localisation & Actions */}
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60 light:border-[#E5E0D5] text-[11px]">
-                    <div className="flex items-center gap-1 text-gray-400 light:text-[#6B6661] truncate">
-                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <div className="flex items-center gap-1 text-gray-400 light:text-[#171513] font-bold truncate">
+                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14] shrink-0" />
                       <span className="truncate">{item.locationName}</span>
                     </div>
 
                     {showMap && hasValidCoordinates(alt) && (
                       <button
                         onClick={() => onNavigateTab('map')}
-                        className="px-3 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] font-bold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
+                        className="px-3 py-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#171513] font-extrabold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
                       >
                         <span>Voir carte</span>
                         <ChevronRight className="w-3 h-3" />
@@ -904,21 +904,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Entête de l'incident */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-white/5 light:bg-[#FAF7F0]">
+                      <div className="p-1.5 rounded-lg bg-white/5 light:bg-[#F5F5F0] border border-transparent light:border-[#E5E0D5]">
                         {getCategoryIcon(inc.type)}
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold uppercase tracking-wider bg-white/10 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#E5E0D5]">
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]">
                         {item.badgeLabel}
                       </span>
                       {isResolved && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-700">
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900">
                           TERMINÉ
                         </span>
                       )}
                     </div>
 
-                    <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
+                    <span className="text-[10px] font-mono text-gray-400 light:text-[#171513] font-bold flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-gray-400 light:text-[#171513]" />
                       <span>{item.timeAgo}</span>
                     </span>
                   </div>
@@ -929,7 +929,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       {inc.title}
                     </h3>
                     {inc.description && (
-                      <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
+                      <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
                         {inc.description}
                       </p>
                     )}
@@ -966,8 +966,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   )}
 
                   {/* Localisation */}
-                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661]">
-                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold">
+                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14] shrink-0" />
                     <span className="truncate">{item.locationName}</span>
                   </div>
 
@@ -978,8 +978,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         onClick={() => onVoteIncident(inc.id, 'confirm')}
                         className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
                           inc.userVoted === 'confirm'
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-700'
-                            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-emerald-500/50'
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800 font-extrabold'
+                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] font-extrabold hover:border-emerald-500/50'
                         }`}
                       >
                         <ThumbsUp className="w-3.5 h-3.5" />
@@ -990,8 +990,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         onClick={() => onVoteIncident(inc.id, 'contest')}
                         className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
                           inc.userVoted === 'contest'
-                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-700'
-                            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] hover:border-red-500/50'
+                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800 font-extrabold'
+                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] font-extrabold hover:border-red-500/50'
                         }`}
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
@@ -999,7 +999,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                       <button
                         onClick={() => onShareIncident(inc)}
-                        className="p-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] transition-all active:scale-95"
+                        className="p-2 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all active:scale-95"
                         title="Partager cet incident"
                       >
                         <Share2 className="w-3.5 h-3.5" />
@@ -1009,7 +1009,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {showMap && (
                       <button
                         onClick={() => onNavigateTab('map')}
-                        className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 text-xs font-bold flex items-center gap-1 active:scale-95 transition-all"
+                        className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#D4AF37]/60 text-xs font-black flex items-center gap-1 active:scale-95 transition-all"
                       >
                         <span>Carte</span>
                         <ChevronRight className="w-3 h-3" />

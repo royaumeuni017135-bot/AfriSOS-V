@@ -143,11 +143,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex animate-in fade-in duration-200">
+    <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
       
       {/* 1. Backdrop Overlay */}
       <div 
-        className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
+        className="drawer-backdrop fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -814,9 +814,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               onClose();
               await signOutUser();
             }}
-            className="w-full py-3 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 light:bg-red-50 light:hover:bg-red-100 border border-red-500/30 light:border-red-200 text-red-500 light:text-red-700 font-extrabold text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px]"
+            className="w-full py-3 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 light:bg-red-100 light:hover:bg-red-200 border border-red-500/30 light:border-red-300 text-red-500 light:text-red-950 font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px]"
           >
-            <LogOut className="w-4 h-4 text-red-500 light:text-red-700" />
+            <LogOut className="w-4 h-4 text-red-500 light:text-red-950" />
             <span>Se Déconnecter</span>
           </button>
 

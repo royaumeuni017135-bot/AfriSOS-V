@@ -53,6 +53,7 @@ import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/lo
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface MapViewProps {
   incidents: Incident[];
@@ -104,11 +105,30 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [selectedSOS, setSelectedSOS] = useState<SOSAlertData | null>(null);
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
-  const [showLegend, setShowLegend] = useState(false);
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [showLayersMenu, setShowLayersMenu] = useState(false);
+  const [showTerritoryDetails, setShowTerritoryDetails] = useState(false);
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
+
+  // ModuleRegistry context integration for feature flags & module visibility
+  const moduleRegistryContext = useModuleRegistry();
+  const isModuleActive = (moduleId: string): boolean => {
+    if (!moduleRegistryContext) return true;
+    return moduleRegistryContext.isModuleActive(moduleId);
+  };
+
+  // Recalcul du dimensionnement de la carte Leaflet lors de l'ouverture/fermeture de panneaux
+  useEffect(() => {
+    if (mapInstanceRef.current && displayMode === 'map') {
+      const timer = setTimeout(() => {
+        mapInstanceRef.current?.invalidateSize();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [displayMode, showFilterMenu, showLayersMenu, showTerritoryDetails, selectedIncident, selectedAlert, selectedSOS, selectedPublication]);
 
   // Synchronisation dynamique partagée de la position GPS et de la hiérarchie officielle
   const syncData = useHeaderSyncContext();
@@ -739,245 +759,342 @@ export const MapView: React.FC<MapViewProps> = ({
     (inc) => activeFilter === 'all' || inc.type === activeFilter
   );
 
+  const hasSelectedItem = Boolean(selectedIncident || selectedAlert || selectedSOS || selectedPublication);
+
   return (
     <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
       
-      {/* Notification Toast GPS Android-First */}
-      {gpsNotification && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[500] px-4 py-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/40 light:border-[#D4AF37]/60 shadow-2xl text-[11px] font-mono font-bold text-white light:text-[#171513] tracking-wide flex items-center gap-2 animate-in fade-in slide-in-from-top duration-150 backdrop-blur-md">
-          <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
-          <span>{gpsNotification}</span>
+      {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE */}
+      <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
+        {/* Indication de Zone / Ville */}
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-white light:text-[#171513] text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
+          <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+          <span className="truncate">{selectedCity.name}</span>
         </div>
-      )}
 
-      {/* Top Bar: Category Filters & Display Mode Toggle (Map vs List) */}
-      <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          {/* Category Filter Pill Bar */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg flex-1">
-            {CATEGORY_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setActiveFilter(f.id)}
-                className={`flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
-                  activeFilter === f.id
-                    ? 'bg-[#D4AF37] text-black shadow-md font-black'
-                    : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-300 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
-                }`}
-              >
-                <span>{f.icon}</span>
-                <span>{f.label}</span>
-              </button>
-            ))}
-          </div>
+        {/* Bouton de Sélection du Filtre Catégorie */}
+        <button
+          onClick={() => {
+            setShowFilterMenu(!showFilterMenu);
+            setShowLayersMenu(false);
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold min-h-[40px] transition-all cursor-pointer ${
+            activeFilter !== 'all'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'bg-gray-800/80 light:bg-[#EAE6DD] text-gray-200 light:text-[#2A2723] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
+          }`}
+        >
+          <Filter className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate max-w-[85px] xs:max-w-[110px]">
+            {CATEGORY_FILTERS.find(f => f.id === activeFilter)?.label || 'Filtres'}
+          </span>
+        </button>
 
-          {/* Map vs List Mode Switcher */}
-          <div className="flex items-center gap-1 bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 backdrop-blur-md p-1 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-lg shrink-0">
-            <button
-              onClick={() => setDisplayMode('map')}
-              className={`p-2.5 min-h-[44px] min-w-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
-                displayMode === 'map' ? 'bg-[#D4AF37] text-black font-black' : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-black'
-              }`}
-              title="Vue Carte"
-            >
-              <MapIcon className="w-4 h-4" />
-              <span className="hidden sm:inline">Carte</span>
-            </button>
-            <button
-              onClick={() => setDisplayMode('list')}
-              className={`p-2.5 min-h-[44px] min-w-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
-                displayMode === 'list' ? 'bg-[#D4AF37] text-black font-black' : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-black'
-              }`}
-              title="Vue Liste Proximité"
-            >
-              <List className="w-4 h-4" />
-              <span className="hidden sm:inline">Liste</span>
-            </button>
-          </div>
+        {/* Commutateur Mode Carte / Liste */}
+        <div className="flex items-center gap-1 bg-black/40 light:bg-[#EAE6DD] p-1 rounded-xl shrink-0">
+          <button
+            onClick={() => setDisplayMode('map')}
+            className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
+              displayMode === 'map' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
+            }`}
+            title="Vue Carte"
+          >
+            <MapIcon className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setDisplayMode('list')}
+            className={`p-2 rounded-lg text-xs font-bold min-h-[36px] min-w-[36px] flex items-center justify-center transition-all cursor-pointer ${
+              displayMode === 'list' ? 'bg-[#D4AF37] text-black font-black shadow-xs' : 'text-gray-400 light:text-[#57524D]'
+            }`}
+            title="Vue Liste Proximité"
+          >
+            <List className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
-      {/* Network Offline Banner */}
-      {isOffline && (
-        <div className="absolute top-16 left-3 right-3 z-[400] bg-amber-500/20 light:bg-amber-100/95 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-900 text-[11px] font-mono px-3 py-2 rounded-xl flex items-center justify-between backdrop-blur-md shadow-md">
-          <span className="flex items-center gap-1.5 font-bold">
-            <WifiOff className="w-4 h-4" /> Mode Hors Ligne — Données en cache ({selectedCity.name})
-          </span>
-          <span className="font-bold text-[10px]">SYNCHRO EN ATTENTE</span>
+      {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
+      {showFilterMenu && (
+        <div className="absolute top-16 left-3 right-3 z-[450] p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
+          <div className="flex items-center justify-between pb-1.5 border-b border-gray-800 light:border-[#E5E0D5]">
+            <span className="text-xs font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
+              ⚡ Filtrer la carte par catégorie
+            </span>
+            <button
+              onClick={() => setShowFilterMenu(false)}
+              className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 xs:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto overscroll-contain pr-1">
+            {CATEGORY_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => {
+                  setActiveFilter(f.id);
+                  setShowFilterMenu(false);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-bold text-left transition-all cursor-pointer ${
+                  activeFilter === f.id
+                    ? 'bg-[#D4AF37] text-black font-black shadow-sm'
+                    : 'bg-gray-800/60 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
+                }`}
+              >
+                <span>{f.icon}</span>
+                <span className="truncate">{f.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
+
+      {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
+      <div className="absolute top-16 left-3 right-3 z-[420] pointer-events-none flex flex-col items-center gap-1.5">
+        {gpsNotification && (
+          <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-white light:text-[#171513] flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
+            <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
+            <span className="truncate">{gpsNotification}</span>
+          </div>
+        )}
+
+        {isOffline && !gpsNotification && (
+          <div className="pointer-events-auto w-full px-3 py-1.5 rounded-xl bg-amber-500/20 light:bg-amber-100/95 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-900 text-[10.5px] font-mono flex items-center justify-between backdrop-blur-md shadow-md">
+            <span className="flex items-center gap-1.5 font-bold truncate">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" /> Mode Hors Ligne ({selectedCity.name})
+            </span>
+            <span className="font-bold text-[9px] shrink-0 ml-1">EN CACHE</span>
+          </div>
+        )}
+      </div>
 
       {/* VIEW MODE: MAP */}
       {displayMode === 'map' ? (
         <>
-          {/* Floating Map Controls */}
-          <div className="absolute top-20 right-3 z-[400] flex flex-col gap-2">
-            <button
-              onClick={() => setViewMode('incidents')}
-              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
-                viewMode === 'incidents'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
-              }`}
-              title="Afficher les incidents bruts"
-            >
-              BRUTS
-            </button>
-            <button
-              onClick={() => setViewMode('situations')}
-              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
-                viewMode === 'situations'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
-              }`}
-              title="Afficher les clusters d'intelligence"
-            >
-              CLUSTERS
-            </button>
-            <button
-              onClick={() => setViewMode('alerts')}
-              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
-                viewMode === 'alerts'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
-              }`}
-              title="Afficher les alertes de sécurité"
-            >
-              ALERTES
-            </button>
-            <button
-              onClick={() => setViewMode('publications')}
-              className={`min-h-[44px] min-w-[44px] p-2.5 px-3 rounded-xl border text-[10px] font-mono font-bold shadow-xl transition-all ${
-                viewMode === 'publications'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-md'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
-              }`}
-              title="Afficher les publications citoyennes"
-            >
-              PUBS
-            </button>
-
+          {/* CONTRÔLES FLOTTANTS CONCENTRÉS (A droite) */}
+          <div className="absolute top-16 right-3 z-[410] flex flex-col gap-2">
+            {/* Recentrage GPS */}
             <button
               onClick={handleRecenter}
-              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
               title="Recentrer ma position GPS"
             >
               <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
             </button>
 
+            {/* Menu Calques & Légende */}
             <button
-              onClick={() => setShowLegend(!showLegend)}
-              className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center"
-              title="Légende de la carte"
+              onClick={() => {
+                setShowLayersMenu(!showLayersMenu);
+                setShowFilterMenu(false);
+              }}
+              className={`min-h-[44px] min-w-[44px] p-2.5 rounded-2xl border shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer ${
+                showLayersMenu
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
+              }`}
+              title="Calques & Légende"
             >
-              <Layers className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
+              <Layers className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Map Legend Popup Drawer */}
-          {showLegend && (
-            <div className="absolute top-20 left-3 z-[400] p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl space-y-2 w-52 backdrop-blur-md animate-in fade-in">
-              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[11px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
-                <span>Légende des Risques</span>
+          {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
+          {showLayersMenu && (
+            <div className="absolute top-16 right-3 z-[450] w-64 max-h-[75vh] overflow-y-auto overscroll-contain p-3.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+                <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-xs flex items-center gap-1.5">
+                  <Layers className="w-4 h-4" /> Calques & Légende
+                </span>
                 <button 
-                  onClick={() => setShowLegend(false)}
-                  className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1 rounded-full hover:bg-white/10"
+                  onClick={() => setShowLayersMenu(false)}
+                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
                 >
-                  <X className="w-4 h-4 text-gray-400 light:text-[#7A746E]" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="space-y-1.5 text-[11px]">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span>🟢 Confirmé / Normal</span>
+
+              {/* Modes d'affichage des Calques avec compatibilité ModuleRegistry */}
+              <div className="space-y-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
+                  Mode d'affichage des données
+                </span>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {isModuleActive('map_incidents') && (
+                    <button
+                      onClick={() => { setViewMode('incidents'); setShowLayersMenu(false); }}
+                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        viewMode === 'incidents'
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
+                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
+                      }`}
+                    >
+                      <span>🚨 Incidents Bruts</span>
+                      {viewMode === 'incidents' && <span className="text-[10px]">✓</span>}
+                    </button>
+                  )}
+
+                  {isModuleActive('map_situations_ai') && (
+                    <button
+                      onClick={() => { setViewMode('situations'); setShowLayersMenu(false); }}
+                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        viewMode === 'situations'
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
+                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
+                      }`}
+                    >
+                      <span>🧠 Clusters Intelligence</span>
+                      {viewMode === 'situations' && <span className="text-[10px]">✓</span>}
+                    </button>
+                  )}
+
+                  {isModuleActive('map_alerts_official') && (
+                    <button
+                      onClick={() => { setViewMode('alerts'); setShowLayersMenu(false); }}
+                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        viewMode === 'alerts'
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
+                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
+                      }`}
+                    >
+                      <span>📣 Alertes Officielles</span>
+                      {viewMode === 'alerts' && <span className="text-[10px]">✓</span>}
+                    </button>
+                  )}
+
+                  {isModuleActive('map_publications') && (
+                    <button
+                      onClick={() => { setViewMode('publications'); setShowLayersMenu(false); }}
+                      className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        viewMode === 'publications'
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black'
+                          : 'bg-gray-800/50 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] border-gray-700 light:border-[#D5CEBF]'
+                      }`}
+                    >
+                      <span>💬 Publications Citoyennes</span>
+                      {viewMode === 'publications' && <span className="text-[10px]">✓</span>}
+                    </button>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
-                  <span>🟡 À vérifier / Modéré</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
-                  <span>🟠 Probable / Élevé</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
-                  <span>🔴 Critique / Urgence SOS</span>
+              </div>
+
+              {/* Légende des risques intégrée */}
+              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono font-bold block">
+                  Légende des Niveaux de Risque
+                </span>
+                <div className="space-y-1 text-[11px] font-mono">
+                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                    <span>🟢 Confirmé / Normal</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                    <span>🟡 À vérifier / Modéré</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
+                    <span>🟠 Probable / Élevé</span>
+                  </div>
+                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
+                    <span>🔴 Critique / Urgence SOS</span>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* Conteneur Territorial Restitué sur la Carte */}
-          <div className="absolute bottom-4 left-3 z-[400] max-w-[280px] xs:max-w-xs p-2.5 rounded-2xl bg-[#0E0E0E]/95 light:bg-[#FAF8F5]/98 border border-gray-800/90 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-1.5">
-            <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-1 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
-              <div className="flex items-center gap-1 min-w-0">
-                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                <span className="truncate">📍 Hiérarchie Territoriale</span>
-              </div>
-              <span className="text-[8.5px] font-mono px-1.5 py-0.5 rounded bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 shrink-0 font-bold">
-                11I CERTIFIÉ
-              </span>
-            </div>
-
-            <div className="space-y-0.5 font-mono text-[10px] text-gray-300 light:text-[#57524D]">
-              {/* Statut GPS Réel (Matrice des 5 états) */}
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Signal GPS :</span>
-                <span className={`font-bold truncate ${
-                  locationStatus === 'AVAILABLE' ? 'text-emerald-400 light:text-emerald-700' :
-                  locationStatus === 'DENIED' ? 'text-red-400 light:text-red-700' :
-                  locationStatus === 'TIMEOUT' ? 'text-amber-400 light:text-amber-700' :
-                  locationStatus === 'LOCATING' ? 'text-yellow-400 light:text-yellow-700 animate-pulse' :
-                  'text-gray-400 light:text-gray-600'
-                }`}>
-                  {locationStatus === 'AVAILABLE' ? '🟢 Actif (Certifié)' :
-                   locationStatus === 'DENIED' ? '🔴 Accès refusé' :
-                   locationStatus === 'UNAVAILABLE' ? '⚪ Indisponible' :
-                   locationStatus === 'TIMEOUT' ? '⏱️ Délai dépassé' :
-                   '🟡 En recherche…'}
-                </span>
+          {/* HUD TERRITORIAL COMPACT (Masqué quand une fiche est ouverte) */}
+          {!hasSelectedItem && (
+            <>
+              {/* Pill de territoire compact en bas à gauche */}
+              <div className="absolute bottom-3 left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
+                <button
+                  onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                  <span className="truncate">📍 {displayedCommune} · {selectedCity.name}</span>
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] shrink-0 font-bold ml-1">
+                    Détails
+                  </span>
+                </button>
               </div>
 
-              {/* Commune */}
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Commune :</span>
-                <span className="font-bold text-white light:text-[#171513] truncate">{displayedCommune}</span>
-              </div>
+              {/* Panneau d'informations territoriales complètes (Affiché uniquement au clic) */}
+              {showTerritoryDetails && (
+                <div className="absolute bottom-14 left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
+                  <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                      <span className="truncate">📍 Hiérarchie Territoriale</span>
+                    </div>
+                    <button
+                      onClick={() => setShowTerritoryDetails(false)}
+                      className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
 
-              {/* Métropole si applicable */}
-              {displayedMetro && (
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
-                  <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
+                  <div className="space-y-1 font-mono text-[10px] text-gray-300 light:text-[#57524D]">
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] shrink-0">Signal GPS :</span>
+                      <span className={`font-bold truncate ${
+                        locationStatus === 'AVAILABLE' ? 'text-emerald-400 light:text-emerald-700' :
+                        locationStatus === 'DENIED' ? 'text-red-400 light:text-red-700' :
+                        locationStatus === 'TIMEOUT' ? 'text-amber-400 light:text-amber-700' :
+                        locationStatus === 'LOCATING' ? 'text-yellow-400 light:text-yellow-700 animate-pulse' :
+                        'text-gray-400 light:text-gray-600'
+                      }`}>
+                        {locationStatus === 'AVAILABLE' ? '🟢 Actif (Certifié)' :
+                         locationStatus === 'DENIED' ? '🔴 Accès refusé' :
+                         locationStatus === 'UNAVAILABLE' ? '⚪ Indisponible' :
+                         locationStatus === 'TIMEOUT' ? '⏱️ Délai dépassé' :
+                         '🟡 En recherche…'}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] shrink-0">Commune :</span>
+                      <span className="font-bold text-white light:text-[#171513] truncate">{displayedCommune}</span>
+                    </div>
+
+                    {displayedMetro && (
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
+                        <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
+                      </div>
+                    )}
+
+                    {displayedDept && (
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-gray-400 light:text-[#7A746E] shrink-0">Département :</span>
+                        <span className="font-bold text-amber-300 light:text-amber-800 truncate">{displayedDept}</span>
+                      </div>
+                    )}
+
+                    {displayedRegion && (
+                      <div className="flex justify-between items-center gap-2">
+                        <span className="text-gray-400 light:text-[#7A746E] shrink-0">Région :</span>
+                        <span className="font-bold text-emerald-300 light:text-emerald-800 truncate">{displayedRegion}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-gray-400 light:text-[#7A746E] shrink-0">Pays :</span>
+                      <span className="font-bold text-white light:text-[#171513] truncate">République de Côte d'Ivoire 🇨🇮</span>
+                    </div>
+                  </div>
                 </div>
               )}
+            </>
+          )}
 
-              {/* Département si résolu */}
-              {displayedDept && (
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Département :</span>
-                  <span className="font-bold text-amber-300 light:text-amber-800 truncate">{displayedDept}</span>
-                </div>
-              )}
-
-              {/* Région si applicable (omise sans fabrication si district autonome) */}
-              {displayedRegion && (
-                <div className="flex justify-between items-center gap-2">
-                  <span className="text-gray-400 light:text-[#7A746E] shrink-0">Région :</span>
-                  <span className="font-bold text-emerald-300 light:text-emerald-800 truncate">{displayedRegion}</span>
-                </div>
-              )}
-
-              {/* Pays */}
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-400 light:text-[#7A746E] shrink-0">Pays :</span>
-                <span className="font-bold text-white light:text-[#171513] truncate">République de Côte d'Ivoire 🇨🇮</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Leaflet Map Canvas */}
-          <div ref={mapContainerRef} className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0 pt-16" />
+          {/* Leaflet Map Canvas : Surface maximisée */}
+          <div ref={mapContainerRef} className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0" />
         </>
       ) : (
         /* VIEW MODE: LIST OF INCIDENTS PROXIMITY */

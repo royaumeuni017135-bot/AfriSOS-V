@@ -393,8 +393,8 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         {/* 1. EN-TÊTE COMPACT */}
         <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-red-600/15 border border-red-500/40 text-red-500 shrink-0 flex items-center justify-center">
-              <ShieldAlert className="w-5 h-5 animate-pulse" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-red-700 via-red-600 to-red-500 text-white shrink-0 flex items-center justify-center shadow-lg shadow-red-600/50 border border-red-400">
+              <ShieldAlert className="w-5 h-5 text-white animate-pulse" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-black tracking-wide text-white light:text-[#171513] flex items-center gap-2 font-serif truncate">
@@ -564,19 +564,22 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   { id: 'ACCIDENT', label: '🚗 Accident' },
                   { id: 'FIRE', label: '🔥 Incendie' },
                   { id: 'GENERIC', label: '⚠️ Danger' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
-                    className={`min-h-[40px] p-1.5 rounded-xl text-xs transition-all border cursor-pointer ${
-                      selectedEmergencyType === t.id
-                        ? 'border-[#D4AF37] bg-[#D4AF37]/20 light:bg-[#D4AF37]/30 text-white light:text-[#171513] font-black shadow-sm'
-                        : 'border-white/10 light:border-[#D5CEBF] bg-black/30 light:bg-[#FFFFFF] text-gray-300 light:text-[#171513] font-bold hover:text-white light:hover:bg-[#F2EFE8]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+                ].map((t) => {
+                  const isSel = selectedEmergencyType === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
+                      className={`urgency-card emergency-type-item ${isSel ? 'selected active' : ''} min-h-[40px] p-1.5 rounded-xl text-xs transition-all border cursor-pointer ${
+                        isSel
+                          ? 'border-[#D4AF37] bg-[#D4AF37] text-black light:text-[#050505] font-black shadow-sm'
+                          : 'border-white/10 light:border-[#D5CEBF] bg-black/30 light:bg-[#F5F5F0] text-gray-300 light:text-[#1A1A1A] font-semibold hover:text-white light:hover:bg-[#EAE6DD]'
+                      }`}
+                    >
+                      <span className="label text-gray-300 light:text-[#1A1A1A] font-semibold">{t.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <button
@@ -729,12 +732,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         {/* 5. CERCLE DE CONFIANCE & DIFFUSION */}
         <div className="p-4 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] space-y-3 mb-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider flex items-center gap-1.5 font-serif">
-              <Users className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> 🛡️ CERCLE DE CONFIANCE ({contacts.length})
+            <p className="text-xs font-bold text-[#D4AF37] light:text-[#8C6D14] uppercase tracking-wider flex items-center gap-1.5 font-serif">
+              <Users className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" /> 🛡️ CERCLE DE CONFIANCE ({contacts.length})
             </p>
             <button
               onClick={() => setShowAddContact(!showAddContact)}
-              className="flex items-center gap-1 text-xs text-[#D4AF37] light:text-[#A98720] font-bold hover:underline cursor-pointer"
+              className="flex items-center gap-1 text-xs text-[#D4AF37] light:text-[#8C6D14] font-bold hover:underline cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span>{showAddContact ? 'Fermer' : 'Ajouter un proche'}</span>
@@ -782,7 +785,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
           )}
 
           {contacts.length === 0 ? (
-            <p className="text-xs text-gray-400 light:text-[#57524D] italic text-center py-2">
+            <p className="text-xs text-gray-400 light:text-[#2C2C2C] font-semibold italic text-center py-2">
               Aucun contact personnel configuré.
             </p>
           ) : (
@@ -790,37 +793,37 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               {contacts.map((c) => (
                 <div 
                   key={c.id} 
-                  className="p-2.5 rounded-xl bg-black/40 light:bg-white border border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2 text-xs"
+                  className="contact-card p-2.5 rounded-xl bg-black/40 light:bg-[#F5F5F0] border border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
                     <span className="font-bold text-white light:text-[#171513] block truncate">
-                      {c.name} <span className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-normal">({c.relation})</span>
+                      {c.name} <span className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] font-bold">({c.relation})</span>
                     </span>
-                    <span className="text-[10px] text-gray-400 light:text-[#57524D] font-mono block truncate">{c.phone}</span>
+                    <span className="text-[10px] text-gray-400 light:text-[#2C2C2C] font-mono font-bold block truncate">{c.phone}</span>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <a
                       href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
-                      className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-blue-50 text-blue-400 light:text-blue-800 hover:bg-blue-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                      className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[11px] flex items-center gap-1 min-h-[36px]"
                       title="Envoyer SMS"
                     >
-                      <MessageSquare className="w-3.5 h-3.5" />
+                      <MessageSquare className="w-3.5 h-3.5 text-blue-400 light:text-[#004085]" />
                       <span>SMS</span>
                     </a>
                     <a
                       href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(structuredMessage)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                      className="btn-whatsapp-action btn-whatsapp px-2.5 py-1.5 rounded-lg bg-emerald-600/20 light:bg-[#E8F8F5] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
                       title="WhatsApp"
                     >
-                      <Send className="w-3.5 h-3.5" />
+                      <Send className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
                       <span>WhatsApp</span>
                     </a>
                     <button
                       onClick={() => handleRemoveContact(c.id)}
-                      className="p-1.5 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#57524D] hover:text-red-400 transition-all min-h-[36px] flex items-center justify-center cursor-pointer"
+                      className="p-1.5 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#1A1A1A] hover:text-red-500 transition-all min-h-[36px] flex items-center justify-center cursor-pointer"
                       title="Supprimer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -835,14 +838,14 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             <button
               onClick={handleShareGps}
               disabled={isSharingLocation}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#52400A] hover:bg-[#D4AF37] hover:text-black font-extrabold text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50 cursor-pointer"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#1A1A1A] hover:bg-[#D4AF37] hover:text-black font-black text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50 cursor-pointer"
             >
               {isSharingLocation ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#D4AF37] light:text-[#8C6D14]" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#D4AF37] light:text-[#1A1A1A]" />
               ) : copiedGps ? (
                 <Check className="w-3.5 h-3.5 text-emerald-400 light:text-emerald-800" />
               ) : (
-                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14]" />
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#1A1A1A]" />
               )}
               <span>{isSharingLocation ? 'Création...' : copiedGps ? 'Lien copié !' : 'Partager Position'}</span>
             </button>
@@ -850,9 +853,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-emerald-100 border border-emerald-500/40 light:border-emerald-400 text-emerald-400 light:text-emerald-950 hover:bg-emerald-600 hover:text-white font-extrabold text-xs transition-all active:scale-95 min-h-[42px]"
+              className="btn-whatsapp-broadcast btn-diffusion-whatsapp flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-[#D1F2EB] border border-emerald-500/40 light:border-[#A3E4D7] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95 min-h-[42px]"
             >
-              <Share2 className="w-3.5 h-3.5 text-emerald-400 light:text-emerald-800" />
+              <Share2 className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
               <span>Diffusion WhatsApp</span>
             </a>
           </div>
@@ -861,7 +864,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         {/* 6. SUIVI / FERMETURE */}
         <button
           onClick={onClose}
-          className="w-full py-3 rounded-2xl bg-white/5 light:bg-[#F7F4EC] text-gray-300 light:text-[#171513] font-bold text-xs border border-white/10 light:border-[#E5E0D5] hover:bg-white/10 transition-colors shadow min-h-[44px] cursor-pointer"
+          className="w-full py-3 rounded-2xl bg-white/5 light:bg-[#EAE5D9] text-gray-300 light:text-[#1A1A1A] font-black text-xs border border-white/10 light:border-[#D5CEBF] hover:bg-white/10 light:hover:bg-[#E0DBCF] transition-colors shadow-sm min-h-[44px] cursor-pointer"
         >
           Fermer le menu d'urgence
         </button>
