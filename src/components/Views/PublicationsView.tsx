@@ -35,6 +35,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { filterPublicationsForCity } from '../../data/locations';
+import { MediaUploadService } from '../../services/MediaUploadService';
 
 interface PublicationsViewProps {
   user: SentinelleUser;
@@ -90,6 +91,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   });
 
   const [selectedEmergencyId, setSelectedEmergencyId] = useState<string>('');
+  const [selectedMediaFile, setSelectedMediaFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
@@ -211,6 +213,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     setSubmitError(null);
     setComposerMediaType('PHOTO');
+    setSelectedMediaFile(file);
     setIsComposerOpen(true);
 
     // Nettoyer l'ancienne vidéo éventuelle
@@ -238,6 +241,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     setSubmitError(null);
     setComposerMediaType('VIDEO');
+    setSelectedMediaFile(file);
     setIsComposerOpen(true);
 
     // Nettoyer l'ancienne vidéo éventuelle
@@ -257,6 +261,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       videoBlobUrlRef.current = null;
     }
     setMediaPreview(null);
+    setSelectedMediaFile(null);
     if (photoGalleryInputRef.current) photoGalleryInputRef.current.value = '';
     if (photoCameraInputRef.current) photoCameraInputRef.current.value = '';
     if (videoGalleryInputRef.current) videoGalleryInputRef.current.value = '';
@@ -271,6 +276,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     setSubmitError(null);
     setSubmitSuccess(false);
     setSelectedEmergencyId('');
+    setSelectedMediaFile(null);
     setMediaSourcePicker(null);
     setGpsErrorMsg(null);
   };
@@ -326,12 +332,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   };
 
   // Soumission de publication citoyenne (PHOTO ou VIDÉO obligatoire, texte facultatif)
-  const handleSubmitPublication = (e: React.FormEvent) => {
+  const handleSubmitPublication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
 
     // VALIDATION STRICTE : PHOTO ou VIDÉO obligatoire, texte seul strictement interdit
-    if (!mediaPreview) {
+    if (!mediaPreview && !selectedMediaFile) {
       setSubmitError('Une photo ou une vidéo est obligatoire. Sélectionnez un média pour publier.');
       return;
     }
@@ -342,6 +348,22 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
     try {
+      let finalMediaUrl = mediaPreview || '';
+
+      // Real direct upload to Cloudflare R2 if file is selected
+      if (selectedMediaFile) {
+        const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
+        const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
+
+        if (!uploadResult.success || !uploadResult.mediaUrl) {
+          setIsSubmitting(false);
+          setSubmitError(uploadResult.error || 'Erreur lors du transfert sécurisé vers Cloudflare R2.');
+          return;
+        }
+
+        finalMediaUrl = uploadResult.mediaUrl;
+      }
+
       const res = PublicationService.createPublication({
         authorId: user.id,
         authorName: user.name,
@@ -349,7 +371,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         authorLevel: user.level,
         caption: caption.trim(), // Facultatif !
         mediaType: composerMediaType,
-        mediaUrl: mediaPreview,
+        mediaUrl: finalMediaUrl,
         location: {
           city: selectedLocation.city || selectedCity.name,
           district: selectedLocation.district || selectedCity.districts?.[0] || selectedCity.name,

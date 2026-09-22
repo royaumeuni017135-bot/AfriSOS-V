@@ -3,7 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const app = express();
@@ -150,6 +150,67 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
+  }
+});
+
+// Cloudflare R2 Media Streaming Proxy for Private Buckets
+app.get("/api/storage/media", async (req, res) => {
+  try {
+    const objectKey = req.query.key as string;
+    if (!objectKey || typeof objectKey !== "string") {
+      res.status(400).send("Clé d'objet requise");
+      return;
+    }
+
+    // Security check: validate that the key belongs to allowed directories
+    const isValidFolder = Array.from(ALLOWED_R2_FOLDERS).some((folder) =>
+      objectKey.startsWith(`${folder}/`)
+    );
+
+    if (!isValidFolder || objectKey.includes("..")) {
+      res.status(403).send("Accès refusé au média demandé");
+      return;
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      res.status(503).send("Stockage Cloudflare R2 indisponible");
+      return;
+    }
+
+    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+
+    const command = new GetObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+    });
+
+    const s3Response = await s3.send(command);
+
+    if (s3Response.ContentType) {
+      res.setHeader("Content-Type", s3Response.ContentType);
+    }
+    if (s3Response.ContentLength) {
+      res.setHeader("Content-Length", s3Response.ContentLength);
+    }
+    res.setHeader("Cache-Control", "public, max-age=86400, immutable");
+
+    const bodyStream = s3Response.Body as any;
+    if (bodyStream && typeof bodyStream.pipe === "function") {
+      bodyStream.pipe(res);
+    } else if (bodyStream && typeof bodyStream.transformToByteArray === "function") {
+      const bytes = await bodyStream.transformToByteArray();
+      res.send(Buffer.from(bytes));
+    } else {
+      res.status(404).send("Média introuvable");
+    }
+  } catch (error: any) {
+    if (error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404) {
+      res.status(404).send("Média non trouvé");
+      return;
+    }
+    console.error("[R2 Media Proxy Error]:", error);
+    res.status(500).send("Erreur lors de la récupération du média");
   }
 });
 

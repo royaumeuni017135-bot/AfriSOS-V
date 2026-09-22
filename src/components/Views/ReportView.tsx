@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { LocationService } from '../../services/LocationService';
 import { NotificationService } from '../../services/NotificationService';
+import { MediaUploadService } from '../../services/MediaUploadService';
 
 interface ReportViewProps {
   selectedCity: CityPreset;
@@ -60,6 +61,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -235,10 +237,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 8 * 1024 * 1024) {
-        alert('L\'image est trop volumineuse (max 8 Mo). Veuillez choisir une image plus légère.');
+      if (file.size > 15 * 1024 * 1024) {
+        alert('L\'image est trop volumineuse (max 15 Mo). Veuillez choisir une image plus légère.');
         return;
       }
+      setMediaFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setMediaPreview(reader.result as string);
@@ -292,11 +295,30 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowConfirmationModal(true);
   };
 
-  const executeFinalSubmit = () => {
+  const executeFinalSubmit = async () => {
     setShowConfirmationModal(false);
     setIsSubmitting(true);
 
-    setTimeout(() => {
+    try {
+      let finalMediaUrl: string | undefined = undefined;
+
+      // Real direct upload to Cloudflare R2 if file selected
+      if (mediaFile) {
+        const isVideo = mediaFile.type.startsWith('video/');
+        const uploadResult = await MediaUploadService.uploadFile(
+          mediaFile,
+          isVideo ? 'reports/videos' : 'reports/images'
+        );
+
+        if (!uploadResult.success) {
+          setIsSubmitting(false);
+          alert(`Erreur de transfert Cloudflare R2 : ${uploadResult.error || 'Impossible de téléverser le média.'}`);
+          return;
+        }
+
+        finalMediaUrl = uploadResult.mediaUrl;
+      }
+
       const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} - ${district}`;
       const lat = gpsLocation?.lat || (selectedCity.lat + (Math.random() * 0.02 - 0.01));
       const lng = gpsLocation?.lng || (selectedCity.lng + (Math.random() * 0.02 - 0.01));
@@ -313,7 +335,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           district: district
         },
         severity,
-        mediaUrl: mediaPreview || undefined
+        mediaUrl: finalMediaUrl
       });
 
       // Dispatch a real in-app notification for registered report
@@ -327,7 +349,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       setIsSubmitting(false);
       setLastReportResult(result);
-    }, 600);
+    } catch (err: any) {
+      setIsSubmitting(false);
+      alert(`Erreur inattendue lors de l'enregistrement : ${err?.message || 'Échec du signalement.'}`);
+    }
   };
 
   return (
@@ -604,7 +629,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               </span>
               <button
                 type="button"
-                onClick={() => setMediaPreview(null)}
+                onClick={() => {
+                  setMediaPreview(null);
+                  setMediaFile(null);
+                }}
                 className="text-xs text-red-400 light:text-red-600 hover:text-red-300 font-bold"
               >
                 Supprimer
