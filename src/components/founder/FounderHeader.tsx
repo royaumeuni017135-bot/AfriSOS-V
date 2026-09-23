@@ -31,7 +31,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-white light:text-[#171513] uppercase truncate">
+            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase truncate">
               AfriSOS — Centre Fondateur
             </h1>
             <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#8A6A12] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1">

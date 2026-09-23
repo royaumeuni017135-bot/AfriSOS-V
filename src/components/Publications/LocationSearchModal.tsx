@@ -98,7 +98,7 @@ export const LocationSearchModal: React.FC<LocationSearchModalProps> = ({
               <Search className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-white light:text-[#171513]">
+              <h3 className="text-xs font-black uppercase tracking-wider text-[#171513] dark:text-white">
                 Rechercher un lieu
               </h3>
               <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
@@ -126,7 +126,7 @@ export const LocationSearchModal: React.FC<LocationSearchModalProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Ex: Carrefour Duncan, Riviera Palmeraie..."
-              className="w-full pl-10 pr-10 py-3 rounded-2xl bg-black/50 light:bg-white border border-gray-700 light:border-[#D5CEBF] text-xs font-semibold text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] outline-none transition-all shadow-inner"
+              className="w-full pl-10 pr-10 py-3 rounded-2xl bg-black/50 light:bg-white border border-gray-700 light:border-[#D5CEBF] text-xs font-semibold text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] outline-none transition-all shadow-inner"
             />
             {isSearching ? (
               <Loader2 className="absolute right-3.5 w-4 h-4 text-[#D4AF37] animate-spin" />
@@ -186,7 +186,7 @@ export const LocationSearchModal: React.FC<LocationSearchModalProps> = ({
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-white light:text-[#171513] truncate">
+                    <div className="text-xs font-extrabold text-[#171513] dark:text-white truncate">
                       {item.name}
                     </div>
                     <div className="text-[10px] text-gray-400 light:text-[#6B6661] truncate flex items-center gap-1.5">

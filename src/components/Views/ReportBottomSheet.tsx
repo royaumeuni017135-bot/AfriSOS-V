@@ -67,7 +67,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
     >
       <div 
         ref={sheetRef}
-        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border-t sm:border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl relative max-h-[90vh] flex flex-col font-sans overflow-hidden transition-transform duration-75"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border-t sm:border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl shadow-2xl relative max-h-[90vh] flex flex-col font-sans overflow-hidden transition-transform duration-75"
         style={{
           transform: dragOffset > 0 ? `translateY(${dragOffset}px)` : undefined,
         }}
@@ -84,7 +84,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-2.5 h-2.5 rounded-full bg-[#D4AF37] animate-pulse" />
-              <h2 className="text-sm font-bold text-white light:text-[#171513] uppercase tracking-wider font-serif">
+              <h2 className="text-sm font-bold text-[#171513] dark:text-white uppercase tracking-wider font-serif">
                 Signaler un incident
               </h2>
             </div>

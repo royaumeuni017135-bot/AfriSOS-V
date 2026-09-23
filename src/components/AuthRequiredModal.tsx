@@ -31,7 +31,7 @@ export const AuthRequiredModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative space-y-4 text-white light:text-[#171513] text-center animate-bottom-sheet"
+        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative space-y-4 text-[#171513] dark:text-white text-center animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         
@@ -56,7 +56,7 @@ export const AuthRequiredModal: React.FC = () => {
           <div className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-[#3A3A3A] border border-white/10 shadow-xs mx-auto">
             <AfriSOSLogo variant="compact" size="sm" className="justify-center" />
           </div>
-          <h2 className="text-base sm:text-lg font-black font-serif text-white light:text-[#171513] pt-1">
+          <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white pt-1">
             Compte AfriSOS Requis
           </h2>
           <p className="text-xs text-[#D4AF37] light:text-[#A98720] font-bold">

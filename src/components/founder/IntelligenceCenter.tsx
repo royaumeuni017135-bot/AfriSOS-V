@@ -219,7 +219,7 @@ export const IntelligenceCenter: React.FC = () => {
   }, [computedSituations, realSituations]);
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#171513] font-sans pb-20">
+    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white font-sans pb-20">
       
       {/* Intelligence Center Header */}
       <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F0E6] border-2 border-[#D4AF37]/50 space-y-3 shadow-xl relative overflow-hidden">
@@ -231,7 +231,7 @@ export const IntelligenceCenter: React.FC = () => {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-[#D4AF37] light:text-[#A98720]">
               <Cpu className="w-5 h-5 animate-pulse" />
-              <h3 className="text-sm font-black text-white light:text-[#171513] font-serif uppercase tracking-wider">
+              <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
                 The Throne — Intelligence Center
               </h3>
             </div>

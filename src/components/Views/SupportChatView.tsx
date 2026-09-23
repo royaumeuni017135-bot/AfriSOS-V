@@ -112,7 +112,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
 
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-xs sm:text-sm font-extrabold text-white light:text-[#171513] font-serif">
+                <h2 className="text-xs sm:text-sm font-extrabold text-[#171513] dark:text-white font-serif">
                   AfriSOS Assistance
                 </h2>
                 <span className="px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] text-[8px] font-mono font-bold uppercase border border-[#D4AF37]/40">
@@ -192,7 +192,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
                 className={`max-w-[85%] sm:max-w-[75%] p-3.5 rounded-2xl text-xs leading-relaxed shadow-sm ${
                   isUser
                     ? 'bg-[#D4AF37] text-black font-semibold rounded-tr-none'
-                    : 'bg-[#151515] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] rounded-tl-none'
+                    : 'bg-[#151515] light:bg-[#FFFFFF] text-[#171513] dark:text-white border border-gray-800 light:border-[#E5E0D5] rounded-tl-none'
                 }`}
               >
                 {msg.content}
@@ -226,7 +226,7 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             placeholder="Écrire un message à l'assistance AfriSOS..."
-            className="flex-1 px-4 py-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] outline-none shadow-sm transition-all"
+            className="flex-1 px-4 py-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none shadow-sm transition-all"
           />
 
           <button

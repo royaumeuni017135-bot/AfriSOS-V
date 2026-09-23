@@ -25,7 +25,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden text-center space-y-4 animate-bottom-sheet"
+        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden text-center space-y-4 animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Glow Accent */}
@@ -54,7 +54,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
             <Crown className="w-7 h-7 text-[#D4AF37] light:text-[#A98720]" />
           </div>
 
-          <h3 className="font-serif font-black text-base sm:text-lg text-white light:text-[#171513]">
+          <h3 className="font-serif font-black text-base sm:text-lg text-[#171513] dark:text-white">
             Fonctionnalité {planInfo.name}
           </h3>
 

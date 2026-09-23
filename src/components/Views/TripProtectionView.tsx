@@ -390,7 +390,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] overflow-y-auto pb-28 safe-pb animate-in fade-in">
+    <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto pb-28 safe-pb animate-in fade-in">
       
       {/* 1. ANDROID-FIRST TOP BAR */}
       <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">
@@ -549,7 +549,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   }}
                   onFocus={() => setShowOriginDropdown(true)}
                   placeholder="Ex: Cocody, Yopougon, Riviera..."
-                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
+                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-[#171513] dark:text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
                 />
                 {originQuery && (
                   <button 
@@ -607,7 +607,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   }}
                   onFocus={() => setShowDestDropdown(true)}
                   placeholder="Ex: Plateau, Aéroport, Zone 4..."
-                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
+                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs font-semibold text-[#171513] dark:text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] transition-all"
                 />
                 {destQuery && (
                   <button 
@@ -684,7 +684,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   className={`py-1.5 rounded-xl text-[11px] font-bold transition-all ${
                     corridorRadiusKm === r
                       ? 'bg-[#D4AF37] text-black font-black shadow-sm'
-                      : 'bg-black/30 light:bg-[#FAF7F0] text-gray-400 light:text-[#6B6661] border border-gray-800/80 light:border-[#E5E0D5] hover:text-white'
+                      : 'bg-black/30 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] border border-gray-800/80 light:border-[#D5CEBF] font-bold hover:bg-black/50 light:hover:bg-[#E5E0D5]'
                   }`}
                 >
                   {r} km {r === 1.5 && '(Conseillé)'}
@@ -724,7 +724,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       <span className="text-3xl font-serif font-black text-[#D4AF37] light:text-[#A98720] leading-none">
                         {analysisResult.hasInsufficientData ? '—' : `${analysisResult.routeIndex}/100`}
                       </span>
-                      <span className="text-[10px] text-gray-400 font-bold">
+                      <span className="text-[10px] text-gray-500 light:text-[#57524D] font-bold">
                         {analysisResult.distanceKm} km • ~{analysisResult.estimatedMinutes} min
                       </span>
                     </div>
@@ -771,10 +771,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 {/* Routing Engine Indicator */}
                 <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661] pt-1">
                   <span>Moteur de routage :</span>
-                  <span className="font-mono font-bold text-gray-300 light:text-[#171513]">
+                  <span className={`font-mono font-bold ${analysisResult.routingServiceStatus === 'REAL_ROUTING' ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}`}>
                     {analysisResult.routingServiceStatus === 'REAL_ROUTING' 
-                      ? '✓ Réseau routier OpenStreetMap' 
-                      : 'ℹ️ Corridor de sécurité direct'}
+                      ? '✓ Itinéraire routier réel (OSRM)' 
+                      : '⚠️ Routage réel indisponible (Mode Corridor direct)'}
                   </span>
                 </div>
 
@@ -849,7 +849,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                                 {formatTimeAgo(sit.detectedAt)}
                               </span>
                             </div>
-                            <h4 className="text-xs font-black text-white light:text-[#171513] mt-1 truncate">
+                            <h4 className="text-xs font-black text-[#171513] dark:text-white mt-1 truncate">
                               {sit.title}
                             </h4>
                           </div>
@@ -889,7 +889,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                     {analysisResult.watchZones.map((zone, idx) => (
                       <div key={idx} className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs">
                         <div>
-                          <span className="font-bold text-white light:text-[#171513] block">{zone.name}</span>
+                          <span className="font-bold text-[#171513] dark:text-white block">{zone.name}</span>
                           <span className="text-[10px] text-gray-400">{zone.issue}</span>
                         </div>
                         <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
@@ -920,10 +920,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                     }`}>
                       <div className="flex items-center justify-between">
                         <div>
-                          <span className="text-xs font-black text-white light:text-[#171513]">
+                          <span className="text-xs font-black text-[#171513] dark:text-white">
                             Trajet A (Itinéraire Initial)
                           </span>
-                          <span className="text-[10px] text-gray-400 block mt-0.5">
+                          <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
                             {analysisResult.distanceKm} km • {analysisResult.estimatedMinutes} min
                           </span>
                         </div>
@@ -949,10 +949,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       >
                         <div className="flex items-center justify-between">
                           <div>
-                            <span className="text-xs font-black text-white light:text-[#171513]">
+                            <span className="text-xs font-black text-[#171513] dark:text-white">
                               {alt.name}
                             </span>
-                            <span className="text-[10px] text-gray-400 block mt-0.5">
+                            <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
                               {alt.distanceKm} km • {alt.estimatedMinutes} min (+{alt.delayDifferenceMinutes} min)
                             </span>
                           </div>
@@ -980,7 +980,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           ) : (
             <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-3">
               <Compass className="w-10 h-10 text-[#D4AF37] mx-auto opacity-70" />
-              <h4 className="text-sm font-black text-white light:text-[#171513]">
+              <h4 className="text-sm font-black text-[#171513] dark:text-white">
                 Planifiez votre prochain trajet
               </h4>
               <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-xs mx-auto leading-relaxed">
@@ -993,7 +993,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           {!isAuthenticated && (
             <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-xs font-bold text-white light:text-[#171513] block">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block">
                   Mode Invité Actif
                 </span>
                 <span className="text-[10px] text-gray-400 block mt-0.5">
@@ -1017,7 +1017,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
         <div className="px-4 py-3 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-black text-white light:text-[#171513]">Lieux Favoris</h3>
+              <h3 className="text-sm font-black text-[#171513] dark:text-white">Lieux Favoris</h3>
               <p className="text-[11px] text-gray-400">Raccourcis pour planifier vos déplacements quotidiens.</p>
             </div>
             <button
@@ -1055,7 +1055,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       {fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : (fav.type === 'SCHOOL' ? '🎓' : '📍'))}
                     </div>
                     <div className="min-w-0">
-                      <h4 className="text-xs font-black text-white light:text-[#171513] truncate">{fav.label}</h4>
+                      <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{fav.label}</h4>
                       <p className="text-[10px] text-gray-400 truncate">{fav.point.name}</p>
                     </div>
                   </div>
@@ -1110,8 +1110,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       }}
                       className="min-w-0 cursor-pointer flex-1 pr-2"
                     >
-                      <h4 className="text-xs font-black text-white light:text-[#171513] truncate">{route.name}</h4>
-                      <p className="text-[10px] text-gray-400 mt-0.5">
+                      <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{route.name}</h4>
+                      <p className="text-[10px] text-gray-500 light:text-[#57524D] mt-0.5">
                         {route.distanceKm} km • {route.estimatedMinutes} min • Enregistré le {new Date(route.createdAt).toLocaleDateString()}
                       </p>
                     </div>
@@ -1150,7 +1150,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
         <div className="px-4 py-3 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-black text-white light:text-[#171513]">Historique des Trajets</h3>
+              <h3 className="text-sm font-black text-[#171513] dark:text-white">Historique des Trajets</h3>
               <p className="text-[11px] text-gray-400">Derniers trajets analysés ou effectués.</p>
             </div>
           </div>
@@ -1176,7 +1176,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] cursor-pointer hover:border-[#D4AF37]/40 transition-all space-y-2"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-white light:text-[#171513] truncate">
+                    <span className="text-xs font-black text-[#171513] dark:text-white truncate">
                       {trip.origin.name.split('(')[0]} → {trip.destination.name.split('(')[0]}
                     </span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
@@ -1188,7 +1188,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-[10px] text-gray-400">
+                  <div className="flex items-center justify-between text-[10px] text-gray-500 light:text-[#57524D]">
                     <span>{trip.distanceKm} km • ~{trip.estimatedMinutes} min</span>
                     <span>{formatTimeAgo(trip.startedAt)}</span>
                   </div>

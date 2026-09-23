@@ -262,7 +262,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const trustScore = profile?.trustScore || user.trustScore || 85;
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white light:text-[#171513] animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
       {onBack && (
         <div className="flex items-center gap-2 pb-2">
           <AndroidBackButton onClick={onBack} label="Quitter le Hub Sentinelles" />
@@ -289,7 +289,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               <Zap className="w-3.5 h-3.5" />
               <span>SÉCURITÉ D'ÉLITE AFRISOS</span>
             </span>
-            <h1 className="text-xl font-black font-serif text-white light:text-[#171513] mt-0.5">
+            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white mt-0.5">
               Bonjour, {user.name.split(' ')[0]}
             </h1>
           </div>
@@ -337,7 +337,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               <ShieldCheck className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>{currentRankInfo.rank}</span>
             </span>
-            <span className="font-mono font-black text-white light:text-[#171513] text-xs">
+            <span className="font-mono font-black text-[#171513] dark:text-white text-xs">
               {currentXp} XP
             </span>
           </div>
@@ -461,7 +461,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Validations</span>
-              <span className="text-base font-black text-white light:text-[#171513] font-mono block">{profile?.confirmedReports || actions.length}</span>
+              <span className="text-base font-black text-[#171513] dark:text-white font-mono block">{profile?.confirmedReports || actions.length}</span>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
@@ -577,7 +577,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       </span>
                       <span className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">📍 {inc.location.district || inc.location.city}</span>
                     </div>
-                    <h4 className="text-sm font-extrabold text-white light:text-[#171513] font-serif mt-1">{inc.title}</h4>
+                    <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-1">{inc.title}</h4>
                     <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5">{inc.description}</p>
                   </div>
 
@@ -610,7 +610,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
                   <button
                     onClick={() => setSelectedIncidentForInfo(inc)}
-                    className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-white light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1"
+                    className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1"
                   >
                     <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
                     <span>Précision</span>
@@ -674,7 +674,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                         </span>
                       </div>
                       
-                      <h4 className="text-sm font-extrabold text-white light:text-[#171513] font-serif mt-2">{mission.title}</h4>
+                      <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-2">{mission.title}</h4>
                       <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">{mission.description}</p>
                     </div>
 
@@ -732,7 +732,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
               OFFICIEL AFRISOS
             </span>
-            <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">DEVENIR SENTINELLE</h2>
+            <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">DEVENIR SENTINELLE</h2>
             <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
               "Contribuez à rendre les déplacements et les informations plus fiables dans votre communauté."
             </p>
@@ -757,7 +757,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 value={zone}
                 onChange={(e) => setZone(e.target.value)}
                 placeholder="Ex: Abidjan - Cocody, Plateau, Yopougon..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -769,7 +769,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 placeholder="Ex: Français, Dioula, Baoulé, Anglais..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -781,7 +781,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 value={motivation}
                 onChange={(e) => setMotivation(e.target.value)}
                 placeholder="Expliquez pourquoi vous souhaitez devenir une Sentinelle officielle dans votre quartier..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none resize-none"
+                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none resize-none"
               />
             </div>
 
@@ -828,7 +828,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-extrabold text-white light:text-[#171513]">{badge.name}</h4>
+                      <h4 className="text-xs font-extrabold text-[#171513] dark:text-white">{badge.name}</h4>
                       {isUnlocked ? (
                         <span className="text-[9px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-800/60 light:border-emerald-300">
                           DÉBLOQUÉ
@@ -880,7 +880,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {/* MODAL: ADD INFO TO INCIDENT */}
       {selectedIncidentForInfo && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 w-full max-w-md space-y-4 text-white light:text-[#171513] shadow-2xl">
+          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 w-full max-w-md space-y-4 text-[#171513] dark:text-white shadow-2xl">
             <div className="flex justify-between items-center border-b border-gray-800 light:border-[#E5E0D5] pb-2">
               <h3 className="text-xs font-extrabold font-serif text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider flex items-center gap-2">
                 <PlusCircle className="w-4 h-4" />
@@ -904,7 +904,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 <select
                   value={infoSeverity}
                   onChange={(e) => setInfoSeverity(e.target.value as any)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513]"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white"
                 >
                   <option value="faible">Faible — Sous contrôle</option>
                   <option value="modere">Modéré — Vigilance requise</option>
@@ -921,7 +921,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                   value={infoText}
                   onChange={(e) => setInfoText(e.target.value)}
                   placeholder="Précisez la situation exacte (ex: secours arrivés, déviation ouverte, niveau d'eau stagnant)..."
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] resize-none focus:outline-none focus:border-[#D4AF37]"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] resize-none focus:outline-none focus:border-[#D4AF37]"
                 />
               </div>
 
@@ -949,7 +949,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {/* MODAL: APPEAL SUSPENSION */}
       {showAppealModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border border-red-500 rounded-3xl p-5 w-full max-w-md space-y-4 text-white light:text-[#171513] shadow-2xl">
+          <div className="bg-[#0C0F17] light:bg-[#FFFFFF] border border-red-500 rounded-3xl p-5 w-full max-w-md space-y-4 text-[#171513] dark:text-white shadow-2xl">
             <div className="flex justify-between items-center border-b border-gray-800 light:border-[#E5E0D5] pb-2">
               <h3 className="text-xs font-extrabold font-serif text-red-400 light:text-red-700 uppercase tracking-wider flex items-center gap-2">
                 <FileText className="w-4 h-4" />
@@ -973,7 +973,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                   value={appealReason}
                   onChange={(e) => setAppealReason(e.target.value)}
                   placeholder="Expliquez la situation ayant mené aux signalements litigieux..."
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] resize-none focus:outline-none focus:border-red-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] resize-none focus:outline-none focus:border-red-500"
                 />
               </div>
 

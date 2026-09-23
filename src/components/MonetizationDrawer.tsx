@@ -17,7 +17,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
     <>
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 light:bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in">
         <div 
-          className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8 font-sans animate-bottom-sheet"
+          className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/30 light:border-[#D4AF37]/40 rounded-t-3xl p-5 shadow-2xl relative max-h-[88vh] overflow-y-auto pb-8 font-sans animate-bottom-sheet"
           onClick={(e) => e.stopPropagation()}
         >
           <ModuleStatusGuard moduleId="monetization" onBack={onClose} onGoHome={onClose}>
@@ -25,7 +25,7 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
           <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3 mb-4">
             <div className="flex items-center gap-2">
               <Crown className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-              <h2 className="text-base font-black text-white light:text-[#171513] uppercase tracking-wider font-serif">
+              <h2 className="text-base font-black text-[#171513] dark:text-white uppercase tracking-wider font-serif">
                 Offres & Espace Pro AfriSOS
               </h2>
             </div>

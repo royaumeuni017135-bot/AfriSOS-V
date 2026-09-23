@@ -34,7 +34,7 @@ export const OnboardingScreen: React.FC = () => {
       {/* Background radial gold glow */}
       <div className="absolute inset-0 bg-radial from-[#D4AF37]/10 via-transparent to-transparent pointer-events-none" />
 
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-6 text-white light:text-[#171513] text-center my-auto animate-bottom-sheet">
+      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-6 text-[#171513] dark:text-white text-center my-auto animate-bottom-sheet">
         
         {/* Brand Header */}
         <div className="space-y-3 pt-2 flex flex-col items-center">
@@ -43,7 +43,7 @@ export const OnboardingScreen: React.FC = () => {
           </div>
           
           <div className="space-y-1">
-            <h1 className="text-xl font-black font-serif text-white light:text-[#171513] tracking-wide">
+            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white tracking-wide">
               Bienvenue sur AfriSOS
             </h1>
             <p className="text-xs text-[#D4AF37] font-extrabold uppercase tracking-widest">

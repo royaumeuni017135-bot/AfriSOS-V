@@ -62,12 +62,12 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
       zoomControl: false
     });
 
-    const cartoTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap',
+    const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
     });
 
-    cartoTile.addTo(map);
+    osmTile.addTo(map);
 
     // Marqueur interactif personnalisé
     const markerIcon = L.divIcon({
@@ -199,7 +199,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
               <MapPin className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-white light:text-[#171513]">
+              <h3 className="text-xs font-black uppercase tracking-wider text-[#171513] dark:text-white">
                 Choisir sur la carte
               </h3>
               <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
@@ -233,7 +233,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
             type="button"
             onClick={handleUseDeviceGps}
             disabled={isGpsLoading}
-            className="absolute bottom-3 right-3 z-[400] px-3 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37] text-white light:text-[#171513] text-xs font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all min-h-[44px]"
+            className="absolute bottom-3 right-3 z-[400] px-3 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-bold shadow-lg flex items-center gap-1.5 active:scale-95 transition-all min-h-[44px]"
           >
             <Navigation className={`w-4 h-4 text-[#D4AF37] ${isGpsLoading ? 'animate-spin' : ''}`} />
             <span>{isGpsLoading ? 'Recherche GPS...' : 'Ma position GPS'}</span>
@@ -258,7 +258,7 @@ export const LocationMapPickerModal: React.FC<LocationMapPickerModalProps> = ({
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               placeholder="Ex: Carrefour Duncan, Boulevard Latrille..."
-              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] outline-none"
+              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none"
             />
           </div>
 

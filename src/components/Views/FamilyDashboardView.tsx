@@ -406,7 +406,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         <div className="flex items-center gap-2.5">
           <AndroidBackButton onClick={onBack} label="Retour" />
           <div>
-            <h1 className="text-sm font-black tracking-wide text-white light:text-[#171513] uppercase font-serif flex items-center gap-1.5">
+            <h1 className="text-sm font-black tracking-wide text-[#171513] dark:text-white uppercase font-serif flex items-center gap-1.5">
               AfriSOS Family
             </h1>
             <p className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold uppercase tracking-wider leading-none">
@@ -464,7 +464,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="text-lg font-black font-serif text-white light:text-[#171513] leading-tight">
+                <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white leading-tight">
                   Protégez Votre Cercle Familial
                 </h2>
                 <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
@@ -494,7 +494,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 {simulatedInvitations.map((inv) => (
                   <div key={inv.id} className="p-3 rounded-2xl bg-black/40 light:bg-white border border-white/5 light:border-[#E5E0D5] flex items-center justify-between gap-3 shadow-xs">
                     <div>
-                      <p className="text-xs font-bold text-white light:text-[#171513]">{inv.circleName}</p>
+                      <p className="text-xs font-bold text-[#171513] dark:text-white">{inv.circleName}</p>
                       <p className="text-[10px] text-gray-400 light:text-[#6B6661]">Invité par : {inv.invitedBy}</p>
                     </div>
                     <button
@@ -538,7 +538,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     placeholder="ex: Famille Kouassi"
                     required
                     maxLength={50}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37]"
                   />
                   <span className="text-[9px] text-gray-500 block mt-1">2 à 50 caractères max.</span>
                 </div>
@@ -553,7 +553,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     placeholder="ex: Cercle familial sécurisé - Cocody Riviera 3"
                     rows={2}
                     maxLength={200}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37] resize-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-600 light:placeholder-gray-400 text-xs focus:outline-none focus:border-[#D4AF37] resize-none"
                   />
                 </div>
 
@@ -587,7 +587,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               <div className="flex items-center justify-between pb-2 border-b border-gray-900 light:border-[#E5E0D5]">
                 <div className="flex items-center gap-2">
                   <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-sm font-black text-white light:text-[#171513] uppercase tracking-wider">{circle.name}</span>
+                  <span className="text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider">{circle.name}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 border border-[#D4AF37]/30 px-2.5 py-0.5 rounded-full font-bold">
@@ -600,7 +600,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               <div className="px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661]">
                 <div>
                   <span className="text-gray-500 font-medium">Responsable : </span>
-                  <span className="text-white light:text-[#171513] font-bold">
+                  <span className="text-[#171513] dark:text-white font-bold">
                     {circle.members.find(m => m.role === 'OWNER')?.name || currentUser.name}
                   </span>
                 </div>
@@ -648,7 +648,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
                   <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Membres</span>
-                  <span className="text-md font-mono font-black text-white light:text-[#171513] mt-1 block">
+                  <span className="text-md font-mono font-black text-[#171513] dark:text-white mt-1 block">
                     {circle.members.length} / {currentPlanInfo?.maxMembers}
                   </span>
                 </div>
@@ -683,7 +683,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <ShieldAlert className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">SOS Familial</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">SOS Familial</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Déclencher l'alerte d'urgence</span>
                 </div>
               </button>
@@ -701,7 +701,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">Localisation</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">Localisation</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Position des membres en direct</span>
                 </div>
               </button>
@@ -719,7 +719,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <Compass className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">Trajets Protégés</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">Trajets Protégés</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Trajets en cours de surveillance</span>
                 </div>
               </button>
@@ -737,7 +737,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <Bell className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">Alertes & Activité</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">Alertes & Activité</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Historique des évènements</span>
                 </div>
               </button>
@@ -755,7 +755,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">Membres & Rôles</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">Membres & Rôles</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Permissions, Invitations & Rôles</span>
                 </div>
               </button>
@@ -773,7 +773,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <Crown className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-xs font-black text-white light:text-[#171513] block">Abonnement</span>
+                  <span className="text-xs font-black text-[#171513] dark:text-white block">Abonnement</span>
                   <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Tarifs & recharges avec Wallet</span>
                 </div>
               </button>
@@ -827,7 +827,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                           <span className="text-lg">
                             {type === 'SECURITY' ? '🛡️' : type === 'ACCIDENT' ? '🚗' : type === 'MEDICAL' ? '🏥' : '🔔'}
                           </span>
-                          <span className="text-[11px] font-bold text-white light:text-[#171513] group-hover:text-red-400 transition-colors">{type}</span>
+                          <span className="text-[11px] font-bold text-[#171513] dark:text-white group-hover:text-red-400 transition-colors">{type}</span>
                         </button>
                       ))}
                     </div>
@@ -867,7 +867,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                             {member.name.substring(0, 2).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <span className="text-xs font-bold text-white light:text-[#171513] block">
+                            <span className="text-xs font-bold text-[#171513] dark:text-white block">
                               {member.name} {isSelf && "(Vous)"}
                             </span>
                             
@@ -933,7 +933,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     </p>
                     
                     {/* Link to standard Trip Protection simulation */}
-                    <div className="p-3.5 rounded-2xl bg-[#18181C] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-white light:text-[#171513]">
+                    <div className="p-3.5 rounded-2xl bg-[#18181C] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-[#171513] dark:text-white">
                       <div className="flex items-center gap-2">
                         <Compass className="w-4 h-4 text-sky-400 shrink-0" />
                         <span>Vous partez en voyage ou vous vous déplacez ?</span>
@@ -971,7 +971,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                           {alert.type === 'sos' ? '🚨' : alert.type === 'trip' ? '🛡️' : '🔔'}
                         </span>
                         <div>
-                          <p className="text-white light:text-[#171513] font-medium">{alert.text}</p>
+                          <p className="text-[#171513] dark:text-white font-medium">{alert.text}</p>
                           <p className="text-[10px] text-gray-500 light:text-[#6B6661] mt-0.5">Notification familiale</p>
                         </div>
                       </div>
@@ -1013,7 +1013,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                         onChange={(e) => setInviteEmail(e.target.value)}
                         placeholder="Adresse email du membre"
                         required
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-600 light:placeholder-[#8C867E] text-xs focus:outline-none focus:border-[#D4AF37]"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-600 light:placeholder-[#8C867E] text-xs focus:outline-none focus:border-[#D4AF37]"
                       />
                       <button
                         type="submit"
@@ -1035,7 +1035,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                       <div key={member.id} className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
-                            <span className="text-xs font-black text-white light:text-[#171513] block">
+                            <span className="text-xs font-black text-[#171513] dark:text-white block">
                               {member.name} {isSelf && "(Vous)"}
                             </span>
                             <span className="text-[10px] text-gray-400 light:text-[#6B6661]">{member.email}</span>
@@ -1224,17 +1224,17 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
                         <div className="flex items-start justify-between">
                           <div>
-                            <h4 className="text-xs font-black text-white light:text-[#171513]">{planInfo.name}</h4>
+                            <h4 className="text-xs font-black text-[#171513] dark:text-white">{planInfo.name}</h4>
                             <p className="text-[10px] text-[#D4AF37] font-semibold">{planInfo.tagline}</p>
                           </div>
-                          <span className="text-[10px] font-mono font-bold text-right text-white light:text-[#171513]">
+                          <span className="text-[10px] font-mono font-bold text-right text-[#171513] dark:text-white">
                             {price.toLocaleString()} FCFA / {billingCycle === 'monthly' ? 'm' : 'an'}
                           </span>
                         </div>
 
                         {/* Features bullet points summary */}
                         <div className="text-[10px] text-gray-400 light:text-[#57524D] space-y-1">
-                          <p className="font-bold text-white light:text-[#171513]">Limite : {planInfo.maxMembers} membres maximum</p>
+                          <p className="font-bold text-[#171513] dark:text-white">Limite : {planInfo.maxMembers} membres maximum</p>
                           <ul className="list-disc list-inside space-y-0.5">
                             {planInfo.features.slice(0, 3).map((f, i) => (
                               <li key={i} className="truncate">{f}</li>

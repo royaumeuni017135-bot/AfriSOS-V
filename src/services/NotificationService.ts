@@ -284,6 +284,9 @@ export class NotificationService {
         relevanceScore: 100
       });
 
+      // Play synthesized alert sound (Web Audio API)
+      this.playNotificationSound(payload.severity);
+
       // Dispatch real browser notification if permission is granted
       if ('Notification' in window && Notification.permission === 'granted' && prefs.channels.inApp) {
         try {
@@ -358,6 +361,60 @@ export class NotificationService {
       return nowMinutes >= startMinutes && nowMinutes <= endMinutes;
     } else {
       return nowMinutes >= startMinutes || nowMinutes <= endMinutes;
+    }
+  }
+
+  /**
+   * Synthesize and play a premium system alert sound using the Web Audio API.
+   * This guarantees true device audio playback even if local audio files are missing.
+   */
+  public static playNotificationSound(severity: string = 'faible'): void {
+    try {
+      // @ts-ignore
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      const ctx = new AudioContext();
+      
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      
+      if (severity === 'critique') {
+        // Double beep alarm for critical SOS
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.15);
+        
+        setTimeout(() => {
+          try {
+            const ctx2 = new AudioContext();
+            const osc2 = ctx2.createOscillator();
+            const gain2 = ctx2.createGain();
+            osc2.connect(gain2);
+            gain2.connect(ctx2.destination);
+            osc2.type = 'sawtooth';
+            osc2.frequency.setValueAtTime(880, ctx2.currentTime);
+            gain2.gain.setValueAtTime(0.15, ctx2.currentTime);
+            osc2.start();
+            osc2.stop(ctx2.currentTime + 0.15);
+          } catch {}
+        }, 200);
+      } else {
+        // Friendly, soft chime for low/moderate notifications
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.15); // A5
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      }
+    } catch (e) {
+      console.warn('[NotificationService] Failed to play synthesized alert sound:', e);
     }
   }
 

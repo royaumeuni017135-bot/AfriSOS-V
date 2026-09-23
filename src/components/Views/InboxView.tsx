@@ -215,7 +215,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           <div className="flex items-center gap-2.5">
             <AndroidBackButton onClick={onBack} label="Retour" />
             <div>
-              <h1 className="text-sm font-serif font-black uppercase text-white light:text-[#171513] tracking-wider flex items-center gap-1.5">
+              <h1 className="text-sm font-serif font-black uppercase text-[#171513] dark:text-white tracking-wider flex items-center gap-1.5">
                 <Bell className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
                 <span>Centre de Notifications</span>
               </h1>
@@ -398,7 +398,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                         </span>
                       </div>
 
-                      <h3 className={`text-xs font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${notif.read ? 'text-gray-300' : 'text-white'}`}>
+                      <h3 className={`text-xs font-extrabold leading-snug group-hover:text-[#D4AF37] transition-colors ${notif.read ? 'text-gray-400 dark:text-gray-300' : 'text-[#171513] dark:text-white'}`}>
                         {notif.title}
                       </h3>
                       <p className="text-[11px] text-gray-400 leading-relaxed line-clamp-2">
@@ -407,7 +407,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     </div>
 
                     {/* Action Arrow */}
-                    <div className="self-center shrink-0 text-gray-600 group-hover:text-white transition-colors">
+                    <div className="self-center shrink-0 text-gray-600 group-hover:text-[#171513] dark:group-hover:text-white transition-colors">
                       <ChevronRight className="w-4 h-4" />
                     </div>
                   </div>
@@ -423,7 +423,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
               
               <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                   <Sliders className="w-4 h-4 text-[#D4AF37]" />
                   <span>Seuils & Heures Calmes</span>
                 </h3>
@@ -482,7 +482,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                         type="time"
                         value={prefs.quietHours.start}
                         onChange={(e) => setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, start: e.target.value } })}
-                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-white light:text-[#171513]"
+                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-[#171513] dark:text-white"
                       />
                     </div>
                     <div>
@@ -491,7 +491,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                         type="time"
                         value={prefs.quietHours.end}
                         onChange={(e) => setPrefs({ ...prefs, quietHours: { ...prefs.quietHours, end: e.target.value } })}
-                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-white light:text-[#171513]"
+                        className="w-full bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-lg p-1.5 text-xs text-[#171513] dark:text-white"
                       />
                     </div>
                   </div>
@@ -501,7 +501,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
               <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Canaux Physiques autorisés</span>
                 </h3>
@@ -541,7 +541,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-sm">
               <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                   <Settings className="w-4 h-4 text-[#D4AF37]" />
                   <span>Catégories d'Intérêt</span>
                 </h3>
@@ -572,7 +572,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     })}
                     className={`py-2 px-2.5 rounded-xl text-[10px] font-bold text-left border flex items-center justify-between transition-all ${
                       prefs.categories[cat.key]
-                        ? 'bg-[#1A2234]/40 light:bg-[#FAF7F0] border-[#D4AF37]/50 text-white light:text-[#171513]'
+                        ? 'bg-[#1A2234]/40 light:bg-[#FAF7F0] border-[#D4AF37]/50 text-[#171513] dark:text-white'
                         : 'bg-black/30 light:bg-[#FAF7F0]/50 border-gray-900 light:border-[#E5E0D5] text-gray-500 light:text-[#6B6661]'
                     }`}
                   >
@@ -609,7 +609,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
             {/* Infrastructure Health Card */}
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3.5 shadow-sm">
               <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-                <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Statut de l'Infrastructure Périphérique</span>
                 </h3>
@@ -642,7 +642,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               <div className="p-3 bg-red-950/10 light:bg-red-50 border border-red-500/20 light:border-red-300 rounded-2xl flex items-start gap-2.5 text-xs text-red-300 light:text-red-800">
                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#D4AF37]" />
                 <div className="space-y-1">
-                  <strong className="text-white light:text-[#171513] block font-serif">Avis technique de non-disponibilité</strong>
+                  <strong className="text-[#171513] dark:text-white block font-serif">Avis technique de non-disponibilité</strong>
                   <p className="text-[10px] leading-relaxed text-gray-300 light:text-[#57524D] font-sans">
                     L'application fonctionne en <strong>Vigilance Locale</strong>. L'infrastructure push distante Firebase Cloud Messaging n'est pas branchée afin d'éviter d'exposer des secrets dans le navigateur de prévisualisation. Les notifications sont distribuées via la file d'attente d'arrière-plan synchrone.
                   </p>
@@ -654,7 +654,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5E0D5] space-y-4 shadow-sm">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
                 <div>
-                  <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                  <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                     <Terminal className="w-4 h-4 text-[#D4AF37]" />
                     <span>Moteur d'Intégration Programatique</span>
                   </h3>
@@ -684,7 +684,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   {testResults.map((t) => (
                     <div key={t.id} className="p-2 rounded-xl bg-black/30 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5] space-y-1">
                       <div className="flex items-center justify-between font-bold">
-                        <span className="text-white light:text-[#171513] text-[11px] font-sans">{t.name}</span>
+                        <span className="text-[#171513] dark:text-white text-[11px] font-sans">{t.name}</span>
                         <span className={`px-1.5 py-0.2 rounded text-[8px] ${t.status === 'PASSED' ? 'bg-emerald-500/10 text-emerald-400 light:text-emerald-700' : 'bg-red-500/10 text-red-400 light:text-red-700'}`}>
                           {t.status}
                         </span>
@@ -705,7 +705,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
             <div className="p-4 rounded-3xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-sm">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
                 <div>
-                  <h3 className="text-xs font-black uppercase text-white light:text-[#171513] font-serif tracking-wider flex items-center gap-1.5">
+                  <h3 className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wider flex items-center gap-1.5">
                     <Activity className="w-4 h-4 text-[#D4AF37]" />
                     <span>Console de Traçabilité de Livraison</span>
                   </h3>
@@ -727,7 +727,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   deliveryLogs.map((log) => (
                     <div key={log.id} className="py-2 border-b border-gray-900/60 light:border-[#E5E0D5] last:border-b-0 space-y-1 flex flex-col text-left">
                       <div className="flex justify-between items-start gap-1 font-bold text-gray-400 light:text-[#6B6661]">
-                        <span className="text-white light:text-[#171513] truncate">[{log.channel.toUpperCase()}] - {log.title}</span>
+                        <span className="text-[#171513] dark:text-white truncate">[{log.channel.toUpperCase()}] - {log.title}</span>
                         <span className="shrink-0 text-gray-600 light:text-gray-400">{new Date(log.timestamp).toLocaleTimeString()}</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -784,7 +784,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="text-sm font-serif font-black text-white light:text-[#171513] leading-snug">
+                  <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white leading-snug">
                     {selectedNotif.title}
                   </h3>
                   <p className="text-xs text-gray-300 light:text-[#4A4642] leading-relaxed whitespace-pre-wrap bg-black/40 light:bg-[#FAF7F0] p-3.5 rounded-xl border border-gray-900 light:border-[#E5E0D5]">
@@ -794,7 +794,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
                 {/* Additional diagnostic / routing details inside modal */}
                 <div className="p-3 bg-[#1A2234]/30 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] rounded-xl space-y-1.5 font-mono text-[9px] text-gray-400 light:text-[#6B6661]">
-                  <p>• ID Notification : <span className="text-white light:text-[#171513]">{selectedNotif.id}</span></p>
+                  <p>• ID Notification : <span className="text-[#171513] dark:text-white">{selectedNotif.id}</span></p>
                   <p>• Statut de lecture : <span className="text-emerald-400 light:text-emerald-700 font-bold">LU / CONFIRMÉ</span></p>
                   {selectedNotif.incidentId && (
                     <p>• Incident rattaché : <span className="text-sky-400 light:text-sky-700 underline cursor-pointer">#{selectedNotif.incidentId}</span></p>

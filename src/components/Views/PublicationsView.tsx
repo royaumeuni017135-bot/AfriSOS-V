@@ -602,7 +602,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           <AndroidBackButton onClick={onBack} label="Retour" />
           <div className="min-w-0">
-            <h1 className="text-sm font-black text-white light:text-[#171513] font-serif truncate">
+            <h1 className="text-sm font-black text-[#171513] dark:text-white font-serif truncate">
               Publications citoyennes
             </h1>
             <p className="text-[10px] text-gray-400 light:text-[#6B6661] truncate">
@@ -650,7 +650,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-2">
             <span className="text-base">📸</span>
-            <h2 className="text-xs font-black uppercase text-white light:text-[#171513] tracking-wide">
+            <h2 className="text-xs font-black uppercase text-[#171513] dark:text-white tracking-wide">
               Créer une publication
             </h2>
           </div>
@@ -843,7 +843,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 placeholder="Écrire une description... (facultatif)"
                 rows={3}
                 maxLength={600}
-                className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed transition-all"
+                className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed transition-all"
               />
             </div>
 
@@ -917,7 +917,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 <select
                   value={selectedEmergencyId}
                   onChange={(e) => setSelectedEmergencyId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] outline-none focus:border-[#D4AF37]"
+                  className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
                 >
                   <option value="">-- Aucun incident associé --</option>
                   {incidents.map(inc => (
@@ -1052,7 +1052,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         {filteredAndSortedPublications.length === 0 ? (
           <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-2">
             <span className="text-2xl block">📰</span>
-            <h3 className="text-xs font-black text-white light:text-[#171513]">
+            <h3 className="text-xs font-black text-[#171513] dark:text-white">
               {filter === 'SAVED' 
                 ? 'Aucune publication enregistrée' 
                 : 'Aucune publication disponible dans ce filtre'}
@@ -1106,7 +1106,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-white light:text-[#171513] truncate">
+                        <span className="text-xs font-black text-[#171513] dark:text-white truncate">
                           {pub.authorName}
                         </span>
                         {pub.authorLevel && (
@@ -1354,7 +1354,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-3 animate-in fade-in duration-150"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-white light:text-[#171513] uppercase tracking-wider">
+                      <span className="text-[11px] font-black text-[#171513] dark:text-white uppercase tracking-wider">
                         Commentaires ({commentsCount})
                       </span>
                       <button
@@ -1391,7 +1391,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                                     {comment.authorName.charAt(0)}
                                   </div>
                                 )}
-                                <span className="text-[11px] font-bold text-white light:text-[#171513] truncate">
+                                <span className="text-[11px] font-bold text-[#171513] dark:text-white truncate">
                                   {comment.authorName}
                                 </span>
                                 {comment.authorLevel && (
@@ -1426,7 +1426,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           }
                         }}
                         placeholder="Écrire une précision ou remarque..."
-                        className="flex-1 p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] outline-none min-h-[44px]"
+                        className="flex-1 p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none min-h-[44px]"
                       />
                       <button
                         type="button"
@@ -1458,7 +1458,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-amber-400">
                 <ShieldAlert className="w-5 h-5" />
-                <h3 className="text-xs font-black text-white light:text-[#171513]">
+                <h3 className="text-xs font-black text-[#171513] dark:text-white">
                   Signaler une publication
                 </h3>
               </div>

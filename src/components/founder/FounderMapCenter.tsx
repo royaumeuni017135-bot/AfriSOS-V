@@ -46,12 +46,12 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
   );
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#171513] select-none">
+    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
       {/* Header & City Selector */}
       <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
         <div>
-          <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider flex items-center gap-2">
+          <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Globe className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
             <span>Console de Géosurveillance Opérationnelle</span>
           </h3>
@@ -92,7 +92,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
           />
 
           {/* Quick HUD Legend Overlay on Map */}
-          <div className="absolute bottom-4 left-4 p-3 rounded-2xl bg-black/90 light:bg-white/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-[10px] text-white light:text-[#171513] space-y-1.5 font-mono z-10 max-w-[200px]">
+          <div className="absolute bottom-4 left-4 p-3 rounded-2xl bg-black/90 light:bg-white/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-[10px] text-[#171513] dark:text-white space-y-1.5 font-mono z-10 max-w-[200px]">
             <span className="font-bold text-gray-400 light:text-[#57524D] block uppercase border-b border-gray-800 light:border-[#E5E0D5] pb-1 mb-1">LÉGENDE CARTE HUD</span>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
@@ -135,7 +135,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
                         className="w-7 h-7 rounded-lg object-cover border border-[#D4AF37]/50"
                       />
                       <div className="min-w-0">
-                        <span className="font-extrabold text-white light:text-[#171513] block truncate text-[11px]">{sentinel.userName}</span>
+                        <span className="font-extrabold text-[#171513] dark:text-white block truncate text-[11px]">{sentinel.userName}</span>
                         <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono block truncate">📍 {sentinel.primaryZone}</span>
                       </div>
                     </div>

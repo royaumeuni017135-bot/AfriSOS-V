@@ -63,14 +63,14 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 light:bg-black/40 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#121215] light:bg-[#FFFDF8] border border-amber-500/20 light:border-[#E5E0D5] shadow-2xl p-6 text-white light:text-[#171513] max-h-[90vh] overflow-y-auto animate-bottom-sheet">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#121215] light:bg-[#FFFDF8] border border-amber-500/20 light:border-[#E5E0D5] shadow-2xl p-6 text-[#171513] dark:text-white max-h-[90vh] overflow-y-auto animate-bottom-sheet">
         <div className="flex items-center justify-between pb-4 border-b border-white/10 light:border-[#E5E0D5]">
           <div className="flex items-center space-x-3">
             <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 light:text-[#A98720]">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-xl font-bold font-serif text-white light:text-[#171513]">{circle?.name || 'Mon Cercle Familial'}</h2>
+              <h2 className="text-xl font-bold font-serif text-[#171513] dark:text-white">{circle?.name || 'Mon Cercle Familial'}</h2>
               <p className="text-xs text-gray-400 light:text-[#6B6661]">Gestion des membres et des permissions de sécurité</p>
             </div>
           </div>
@@ -107,7 +107,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="proche@exemple.com"
                 required
-                className="flex-1 px-4 py-2.5 rounded-xl bg-[#18181C] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 text-sm focus:outline-none focus:border-amber-500"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-[#18181C] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 text-sm focus:outline-none focus:border-amber-500"
               />
               <button
                 type="submit"
@@ -132,7 +132,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="flex items-center space-x-2">
-                      <span className="font-medium text-white light:text-[#171513]">{member.name}</span>
+                      <span className="font-medium text-[#171513] dark:text-white">{member.name}</span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                         member.role === 'OWNER' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-white/10 light:bg-black/10 text-gray-300 light:text-[#171513]'
                       }`}>
@@ -211,7 +211,7 @@ export const FamilySettingsModal: React.FC<FamilySettingsModalProps> = ({
           </button>
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-white/10 light:bg-black/10 hover:bg-white/20 light:hover:bg-black/15 text-white light:text-[#171513] font-medium text-sm transition-colors"
+            className="px-5 py-2 rounded-xl bg-white/10 light:bg-black/10 hover:bg-white/20 light:hover:bg-black/15 text-[#171513] dark:text-white font-medium text-sm transition-colors"
           >
             Fermer
           </button>

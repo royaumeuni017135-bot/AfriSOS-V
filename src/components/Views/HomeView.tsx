@@ -527,7 +527,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       
       {/* TOAST FLOTTANT */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/60 text-white light:text-[#171513] text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
           <span>{toastMessage}</span>
         </div>
       )}
@@ -607,7 +607,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* 3 Métriques compactes */}
         <div className="grid grid-cols-3 gap-2 pt-1">
           <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
               {cityIncidents.length}
             </span>
             <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
@@ -616,7 +616,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
               {generalRisk.interruptedRoutes}
             </span>
             <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
@@ -625,7 +625,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-white light:text-[#171513] block leading-none">
+            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
               {generalRisk.criticalCount}
             </span>
             <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
@@ -652,7 +652,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="flex items-center justify-between px-0.5">
           <div className="flex items-center gap-2">
             <span className="text-base">📸</span>
-            <span className="text-xs font-black uppercase text-white light:text-[#171513] tracking-wide">
+            <span className="text-xs font-black uppercase text-[#171513] dark:text-white tracking-wide">
               Créer une publication
             </span>
           </div>
@@ -798,7 +798,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ) : (
             <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2">
               <span className="text-2xl block">🟢</span>
-              <h4 className="text-xs font-black text-white light:text-[#171513]">
+              <h4 className="text-xs font-black text-[#171513] dark:text-white">
                 Aucun événement dans cette sélection
               </h4>
               <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-sm mx-auto">
@@ -861,7 +861,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Titre & Description */}
                   <div className="space-y-1">
-                    <h3 className="text-xs font-black text-white light:text-[#171513] leading-snug">
+                    <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
                       {item.title}
                     </h3>
                     <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
@@ -925,7 +925,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Titre & Description */}
                   <div className="space-y-1">
-                    <h3 className="text-xs font-black text-white light:text-[#171513] leading-snug">
+                    <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
                       {inc.title}
                     </h3>
                     {inc.description && (
@@ -1049,7 +1049,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 truncate">
-                          <span className="text-xs font-black text-white light:text-[#171513] truncate">
+                          <span className="text-xs font-black text-[#171513] dark:text-white truncate">
                             {pub.authorName}
                           </span>
                           <span className="text-[9px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] shrink-0">
@@ -1223,7 +1223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           >
             <span className="text-lg">🧭</span>
             <div className="min-w-0">
-              <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+              <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
                 Mon Trajet
               </span>
               <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -1240,7 +1240,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <span className="text-lg">📰</span>
               <div className="min-w-0">
-                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
                   Publications
                 </span>
                 <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -1258,7 +1258,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <span className="text-lg">💼</span>
               <div className="min-w-0">
-                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
                   Services Pro
                 </span>
                 <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -1276,7 +1276,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <span className="text-lg">🛰️</span>
               <div className="min-w-0">
-                <span className="text-xs font-bold text-white light:text-[#171513] block truncate">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
                   Sentinelles
                 </span>
                 <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -1297,7 +1297,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
               <div className="flex items-center gap-2">
                 <span className="text-base">📝</span>
-                <h3 className="text-sm font-serif font-black uppercase text-white light:text-[#171513] tracking-wide">
+                <h3 className="text-sm font-serif font-black uppercase text-[#171513] dark:text-white tracking-wide">
                   Nouvelle Publication Citoyenne
                 </h3>
               </div>
@@ -1409,7 +1409,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   placeholder="Écrire une description... (facultatif)"
                   rows={3}
                   maxLength={600}
-                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] outline-none resize-none leading-relaxed"
+                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none resize-none leading-relaxed"
                 />
               </div>
 
@@ -1422,7 +1422,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <select
                     value={quickDistrict}
                     onChange={(e) => setQuickDistrict(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] outline-none"
+                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none"
                   >
                     {selectedCity.districts.map(d => (
                       <option key={d} value={d}>{d}</option>
@@ -1500,7 +1500,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onClick={() => setReportReason(reason)}
                   className={`w-full p-2.5 rounded-xl text-left text-xs border transition-all ${
                     reportReason === reason
-                      ? 'bg-red-500/20 border-red-500 text-white light:text-[#171513] font-bold'
+                      ? 'bg-red-500/20 border-red-500 text-[#171513] dark:text-white font-bold'
                       : 'bg-black/30 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
                   }`}
                 >

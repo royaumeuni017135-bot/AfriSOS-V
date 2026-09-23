@@ -1,5 +1,5 @@
-import React from 'react';
-import { Home, Map, PlusCircle, ShieldCheck, Bell } from 'lucide-react';
+import React, { useState } from 'react';
+import { Home, Map, PlusCircle, ShieldCheck, Bell, MapPin } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
@@ -8,14 +8,19 @@ interface BottomNavProps {
   activeTab: MainTab;
   onTabChange: (tab: MainTab) => void;
   unreadAlertsCount?: number;
+  isSuperFounder?: boolean;
+  onOpenFounderTerritory?: () => void;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onTabChange,
-  unreadAlertsCount = 0
+  unreadAlertsCount = 0,
+  isSuperFounder = false,
+  onOpenFounderTerritory
 }) => {
   const { isModuleVisible } = useModuleRegistry();
+  const [showFounderMenu, setShowFounderMenu] = useState(false);
 
   const showHome = isModuleVisible('home', 'nav');
   const showMap = isModuleVisible('map', 'nav');
@@ -25,6 +30,35 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#E5E0D5] safe-pb pt-1.5 px-3">
+      {/* Menu popup Founder pour Territoires & Carte */}
+      {showFounderMenu && isSuperFounder && (
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
+          <div className="text-[10px] font-mono text-[#D4AF37] px-2 py-1 uppercase font-black border-b border-gray-800 light:border-gray-200">
+            Centre de Contrôle Founder
+          </div>
+          <button
+            onClick={() => {
+              setShowFounderMenu(false);
+              onTabChange('report');
+            }}
+            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors"
+          >
+            <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
+            <span>Publier un signalement</span>
+          </button>
+          <button
+            onClick={() => {
+              setShowFounderMenu(false);
+              if (onOpenFounderTerritory) onOpenFounderTerritory();
+            }}
+            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors"
+          >
+            <MapPin className="w-4 h-4 text-[#D4AF37]" />
+            <span>Territoires & Carte</span>
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center justify-around w-full max-w-lg mx-auto relative h-14">
 
         {/* 1. Accueil */}
@@ -61,7 +95,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         {showReport && (
           <div className="relative -top-5 flex flex-col items-center">
             <button
-              onClick={() => onTabChange('report')}
+              onClick={() => {
+                if (isSuperFounder) {
+                  setShowFounderMenu(prev => !prev);
+                } else {
+                  onTabChange('report');
+                }
+              }}
               className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${
                 activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''
               }`}

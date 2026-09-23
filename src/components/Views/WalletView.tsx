@@ -247,7 +247,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               <span className="text-[10px] font-mono text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block font-bold">
                 AfriSOS Crédit Prépayé
               </span>
-              <h2 className="text-xs sm:text-sm font-serif font-black text-white light:text-[#171513]">
+              <h2 className="text-xs sm:text-sm font-serif font-black text-[#171513] dark:text-white">
                 Mon Crédit AfriSOS
               </h2>
             </div>
@@ -276,7 +276,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <h1 className="text-3xl sm:text-4xl font-serif font-black text-[#D4AF37] light:text-[#A98720] tracking-tight">
               {creditAccount.availableCredits.toLocaleString('fr-FR')}
             </h1>
-            <span className="text-sm font-black text-white light:text-[#171513] font-mono">XOF</span>
+            <span className="text-sm font-black text-[#171513] dark:text-white font-mono">XOF</span>
           </div>
           <p className="text-[11px] text-gray-400 light:text-gray-600">
             Crédit prépayé immédiatement utilisable pour régler vos services AfriSOS
@@ -317,7 +317,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('catalog')}
-            className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-white light:text-[#171513] hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
+            className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-[#171513] dark:text-white hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
           >
             <ShoppingCart className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> <span>Boutique Services</span>
           </button>

@@ -87,7 +87,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-lg">{selectedCity.flag}</span>
-                <h1 className="text-base sm:text-lg font-black text-white light:text-[#171513] font-serif truncate">
+                <h1 className="text-base sm:text-lg font-black text-[#171513] dark:text-white font-serif truncate">
                   Métropole de {selectedCity.name}
                 </h1>
               </div>
@@ -118,7 +118,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un quartier, service ou lieu..."
-              className="w-full pl-11 pr-4 py-3 sm:py-3.5 rounded-2xl bg-[#141414] light:bg-[#FAF8F3] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] outline-none shadow-inner transition-all min-h-[48px]"
+              className="w-full pl-11 pr-4 py-3 sm:py-3.5 rounded-2xl bg-[#141414] light:bg-[#FAF8F3] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] outline-none shadow-inner transition-all min-h-[48px]"
             />
             {searchQuery && (
               <button
@@ -182,7 +182,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                     <MapPin className="w-4 h-4 text-emerald-400 light:text-emerald-600" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-bold text-white light:text-[#171513] truncate">
+                    <h3 className="text-xs sm:text-sm font-bold text-[#171513] dark:text-white truncate">
                       {district}
                     </h3>
                     <p className="text-[10px] text-emerald-400 light:text-emerald-600 font-bold flex items-center gap-1 mt-0.5">
@@ -208,7 +208,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {showSentinel && (selectedFilter === 'all' || selectedFilter === 'districts') && (
         <div className="p-4 sm:p-6 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs sm:text-sm font-black text-white light:text-[#171513] uppercase tracking-wider flex items-center gap-2">
+            <h2 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider flex items-center gap-2">
               <Users className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Sentinelles Actives en Garde</span>
             </h2>
@@ -233,7 +233,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#141414] light:border-[#F8F5EE]" />
                 </div>
                 <div className="w-full min-w-0">
-                  <h3 className="text-xs font-extrabold text-white light:text-[#171513] truncate">
+                  <h3 className="text-xs font-extrabold text-[#171513] dark:text-white truncate">
                     {sent.name}
                   </h3>
                   <span className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold block mt-0.5">
@@ -268,7 +268,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   {srv.icon}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-white light:text-[#171513] truncate">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-[#171513] dark:text-white truncate">
                     {srv.name}
                   </h3>
                   <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-0.5 truncate">
@@ -307,7 +307,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-xs sm:text-sm font-extrabold text-white light:text-[#171513] truncate">
+                        <h3 className="text-xs sm:text-sm font-extrabold text-[#171513] dark:text-white truncate">
                           {hub.name}
                         </h3>
                       </div>
@@ -336,7 +336,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <span className="text-[10px] font-black text-[#D4AF37] light:text-[#A98720] uppercase font-mono tracking-widest block">
               AFRISOS MARKETPLACE & VTC
             </span>
-            <h3 className="text-sm sm:text-base font-black text-white light:text-[#171513] font-serif">
+            <h3 className="text-sm sm:text-base font-black text-[#171513] dark:text-white font-serif">
               Chauffeurs VTC & Offres Partenaires Pro
             </h3>
             <p className="text-xs text-gray-300 light:text-[#57524D]">
@@ -360,13 +360,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           onClick={() => setActiveDistrict(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-[#171513] dark:text-white space-y-4 animate-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <MapPin className="w-5 h-5 text-emerald-400 light:text-emerald-600 shrink-0" />
-                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                <h3 className="text-base font-black text-[#171513] dark:text-white truncate font-serif">
                   {activeDistrict}
                 </h3>
               </div>
@@ -427,13 +427,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           onClick={() => setActiveService(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-[#171513] dark:text-white space-y-4 animate-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-2xl">{activeService.icon}</span>
-                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                <h3 className="text-base font-black text-[#171513] dark:text-white truncate font-serif">
                   {activeService.name}
                 </h3>
               </div>
@@ -486,13 +486,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           onClick={() => setActiveHub(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95"
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-[#171513] dark:text-white space-y-4 animate-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Building2 className="w-5 h-5 text-[#D4AF37]" />
-                <h3 className="text-base font-black text-white light:text-[#171513] truncate font-serif">
+                <h3 className="text-base font-black text-[#171513] dark:text-white truncate font-serif">
                   {activeHub.name}
                 </h3>
               </div>
@@ -508,7 +508,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
                 <span className="text-gray-400">Catégorie :</span>
-                <span className="font-bold text-white light:text-[#171513]">{activeHub.type}</span>
+                <span className="font-bold text-[#171513] dark:text-white">{activeHub.type}</span>
               </div>
 
               <div className="flex items-center justify-between text-xs p-3 rounded-2xl bg-[#141414] light:bg-[#F8F5EE]">
@@ -543,7 +543,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           onClick={() => setActiveSentinel(null)}
         >
           <div 
-            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-white light:text-[#171513] space-y-4 animate-in zoom-in-95 text-center"
+            className="w-full max-w-md bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/40 rounded-3xl p-5 sm:p-6 shadow-2xl relative text-[#171513] dark:text-white space-y-4 animate-in zoom-in-95 text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <button 
@@ -561,7 +561,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             />
 
             <div>
-              <h3 className="text-base font-black text-white light:text-[#171513]">
+              <h3 className="text-base font-black text-[#171513] dark:text-white">
                 {activeSentinel.name}
               </h3>
               <p className="text-xs text-[#D4AF37] font-bold mt-0.5">

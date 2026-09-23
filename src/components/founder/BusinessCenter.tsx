@@ -112,7 +112,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
           <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 light:text-[#57524D] font-mono">
             Abonnements Chauffeurs Pro
           </span>
-          <span className="text-2xl font-black text-white light:text-[#171513] font-mono block">
+          <span className="text-2xl font-black text-[#171513] dark:text-white font-mono block">
             1,420 actifs
           </span>
           <span className="text-[10px] text-emerald-400 light:text-emerald-700 font-mono">
@@ -149,7 +149,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-amber-500/20 light:border-amber-500/30 space-y-6 shadow-xl">
         <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white light:text-[#171513] font-serif flex items-center gap-2">
+            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
               <Crown className="w-4 h-4 text-amber-400 light:text-amber-600" />
               <span>Suivi Souverain des Abonnements Family</span>
             </h3>
@@ -174,7 +174,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
           <div className="p-3 bg-black/40 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] rounded-xl space-y-1">
             <span className="text-[9px] font-mono text-gray-400 light:text-[#57524D] uppercase">Abonnements Actifs</span>
-            <span className="text-md sm:text-lg font-black text-white light:text-[#171513] font-mono block">
+            <span className="text-md sm:text-lg font-black text-[#171513] dark:text-white font-mono block">
               {familyMetrics.activeSubscriptions}
             </span>
             <span className="text-[8px] text-gray-500 light:text-[#7A7269]">Mises à niveau réelles</span>
@@ -199,13 +199,13 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
         {/* Plan Breakdown Progress Bars */}
         <div className="space-y-3.5">
-          <h4 className="text-[10px] uppercase font-bold tracking-wider font-mono text-white light:text-[#171513]">Répartition par Plan</h4>
+          <h4 className="text-[10px] uppercase font-bold tracking-wider font-mono text-[#171513] dark:text-white">Répartition par Plan</h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             
             <div className="space-y-1.5">
               <div className="flex justify-between text-[11px]">
                 <span className="text-gray-400 light:text-[#57524D]">🆓 Family Free (2 membres max)</span>
-                <span className="text-white light:text-[#171513] font-bold">{familyMetrics.freeCount} cercles</span>
+                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.freeCount} cercles</span>
               </div>
               <div className="w-full bg-gray-900 light:bg-gray-200 h-2 rounded-full overflow-hidden">
                 <div 
@@ -218,7 +218,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
             <div className="space-y-1.5">
               <div className="flex justify-between text-[11px]">
                 <span className="text-amber-400 light:text-amber-700">⭐ Family Plus (5 membres max)</span>
-                <span className="text-white light:text-[#171513] font-bold">{familyMetrics.plusCount} cercles</span>
+                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.plusCount} cercles</span>
               </div>
               <div className="w-full bg-gray-900 light:bg-gray-200 h-2 rounded-full overflow-hidden">
                 <div 
@@ -231,7 +231,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
             <div className="space-y-1.5">
               <div className="flex justify-between text-[11px]">
                 <span className="text-purple-400 light:text-purple-700">👑 Family Pro (10 membres max)</span>
-                <span className="text-white light:text-[#171513] font-bold">{familyMetrics.proCount} cercles</span>
+                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.proCount} cercles</span>
               </div>
               <div className="w-full bg-gray-900 light:bg-gray-200 h-2 rounded-full overflow-hidden">
                 <div 
@@ -244,7 +244,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
             <div className="space-y-1.5">
               <div className="flex justify-between text-[11px]">
                 <span className="text-sky-400 light:text-sky-700">💎 Family Max (15 membres max)</span>
-                <span className="text-white light:text-[#171513] font-bold">{familyMetrics.maxCount} cercles</span>
+                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.maxCount} cercles</span>
               </div>
               <div className="w-full bg-gray-900 light:bg-gray-200 h-2 rounded-full overflow-hidden">
                 <div 
@@ -262,7 +262,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#D4AF37]/40 space-y-4 shadow-xl">
         <div className="border-b border-gray-800 light:border-[#E5E0D5] pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black text-white light:text-[#171513] font-serif flex items-center gap-2">
+            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Passerelles de Paiement Mobile Money & Partenaires locaux</span>
             </h3>
@@ -286,7 +286,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-bold text-xs text-white light:text-[#171513] group-hover:text-[#D4AF37] transition-colors">
+                    <span className="font-bold text-xs text-[#171513] dark:text-white group-hover:text-[#D4AF37] transition-colors">
                       {gw.name}
                     </span>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase shrink-0 ${badge.classes}`}>
@@ -299,7 +299,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                       Numéro de réception :
                     </span>
                     {gw.phoneNumber ? (
-                      <span className="font-mono text-xs font-bold text-white light:text-[#171513] block truncate">
+                      <span className="font-mono text-xs font-bold text-[#171513] dark:text-white block truncate">
                         {gw.phoneNumber}
                       </span>
                     ) : (
@@ -347,7 +347,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                   <Smartphone className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-white light:text-[#171513] font-serif">
+                  <h3 className="text-base font-black text-[#171513] dark:text-white font-serif">
                     {selectedMethod.name}
                   </h3>
                   <p className="text-[11px] text-gray-400 light:text-[#57524D]">
@@ -392,7 +392,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                       onClick={() => setEditingStatus(st.status as PaymentMethodStatus)}
                       className={`p-3 rounded-xl border text-left transition-all min-h-[44px] flex flex-col justify-between cursor-pointer ${
                         editingStatus === st.status
-                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 light:bg-[#D4AF37]/15 text-white light:text-[#171513] shadow-md ring-1 ring-[#D4AF37]'
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/15 light:bg-[#D4AF37]/15 text-[#171513] dark:text-white shadow-md ring-1 ring-[#D4AF37]'
                           : 'border-gray-800 light:border-gray-200 bg-black/40 light:bg-gray-50 text-gray-300 light:text-gray-700 hover:border-gray-700'
                       }`}
                     >
@@ -416,7 +416,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                   value={editingPhone}
                   onChange={(e) => setEditingPhone(e.target.value)}
                   placeholder="Ex: +225 07 00 00 00 00"
-                  className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-700 light:border-gray-300 text-white light:text-[#171513] font-mono focus:outline-none focus:border-[#D4AF37] text-sm"
+                  className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-700 light:border-gray-300 text-[#171513] dark:text-white font-mono focus:outline-none focus:border-[#D4AF37] text-sm"
                 />
                 <div className="text-[11px] text-gray-400 light:text-[#57524D] leading-relaxed">
                   {editingPhone.trim() ? (

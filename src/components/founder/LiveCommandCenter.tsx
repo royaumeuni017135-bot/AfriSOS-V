@@ -76,7 +76,7 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800 light:border-gray-200 pb-3">
         <div className="flex items-center gap-2">
           <Activity className="w-5 h-5 text-[#D4AF37] animate-pulse" />
-          <h2 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
+          <h2 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
             LIVE COMMAND CENTER
           </h2>
         </div>
@@ -128,7 +128,7 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
             <div className="flex items-center justify-between pt-1">
               <div className="space-y-0.5">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-black font-mono text-white light:text-[#171513]">{weatherData.temp}°C</span>
+                  <span className="text-3xl font-black font-mono text-[#171513] dark:text-white">{weatherData.temp}°C</span>
                   <span className="text-xl">{getWeatherInfo(weatherData.code).icon}</span>
                 </div>
                 <span className="text-xs font-semibold text-gray-300 light:text-[#171513] block">
@@ -168,7 +168,7 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-gray-400 light:text-[#6B6661]">Métropoles Régionales :</span>
-              <span className="font-bold text-white light:text-[#171513]">8/8 Connectées</span>
+              <span className="font-bold text-[#171513] dark:text-white">8/8 Connectées</span>
             </div>
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-gray-400 light:text-[#6B6661]">Base de Données Firestore :</span>

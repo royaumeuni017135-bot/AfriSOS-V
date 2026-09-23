@@ -41,7 +41,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
             <Eye className="w-4 h-4 text-[#D4AF37]" />
           </div>
           <div>
-            <h3 className="text-xs sm:text-sm font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
+            <h3 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
               À SURVEILLER
             </h3>
             <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
@@ -58,7 +58,7 @@ export const FounderToWatch: React.FC<FounderToWatchProps> = ({
       {!hasItemsToWatch ? (
         <div className="p-6 text-center rounded-2xl bg-[#050505] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2">
           <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
-          <h4 className="text-xs font-bold text-white light:text-[#171513]">
+          <h4 className="text-xs font-bold text-[#171513] dark:text-white">
             Aucun élément nécessitant votre attention.
           </h4>
           <p className="text-[11px] text-gray-400 light:text-[#57524D] max-w-sm mx-auto">

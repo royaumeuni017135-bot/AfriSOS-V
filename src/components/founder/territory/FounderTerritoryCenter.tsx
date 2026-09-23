@@ -994,6 +994,9 @@ export const FounderTerritoryCenter: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs" title={(node.territoryState || (node.id === 'abidjan' || node.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? 'Ouvert' : 'Verrouillé'}>
+              {(node.territoryState || (node.id === 'abidjan' || node.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? '🔓' : '🔒'}
+            </span>
             {hasChildren && (
               <span className="text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 px-2 py-0.5 rounded-full border border-[#D4AF37]/20 font-black">
                 {children.length} enfants
@@ -1154,6 +1157,43 @@ export const FounderTerritoryCenter: React.FC = () => {
               <p className="text-xs text-gray-400 light:text-gray-600 font-medium">
                 Nom d'affichage citoyen : <span className="text-white light:text-gray-900 font-black">{selectedNode.displayName}</span>
               </p>
+            </div>
+
+            {/* CONTRÔLE SOUVERAIN OPEN / LOCKED */}
+            <div className={`p-4 rounded-2xl border flex items-center justify-between ${
+              (selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN'
+                ? 'bg-green-950/30 border-green-700/50 text-green-300'
+                : 'bg-red-950/30 border-red-700/50 text-red-300'
+            }`}>
+              <div className="flex items-center gap-2.5">
+                <span className="text-xl">
+                  {(selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? '🔓' : '🔒'}
+                </span>
+                <div>
+                  <div className="text-xs font-black uppercase font-mono">
+                    État : {(selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? 'OUVERT (OPEN)' : 'VERROUILLÉ (LOCKED)'}
+                  </div>
+                  <div className="text-[10px] text-gray-400">
+                    {(selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? 'Accès citoyen autorisé' : 'Zone verrouillée (Bientôt disponible)'}
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={async () => {
+                  const currentState = selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED');
+                  const nextState = currentState === 'OPEN' ? 'LOCKED' : 'OPEN';
+                  await TerritoryRegistryRepository.setTerritoryState(selectedNode.id, nextState);
+                  refreshNodes();
+                  setSelectedNode({ ...selectedNode, territoryState: nextState });
+                }}
+                className={`px-3 py-2 rounded-xl text-xs font-black uppercase tracking-wider shadow-lg transition-all active:scale-95 ${
+                  (selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN'
+                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                    : 'bg-green-600 hover:bg-green-500 text-white'
+                }`}
+              >
+                {(selectedNode.territoryState || (selectedNode.id === 'abidjan' || selectedNode.parentId === 'abidjan' ? 'OPEN' : 'LOCKED')) === 'OPEN' ? 'Verrouiller 🔒' : 'Ouvrir 🔓'}
+              </button>
             </div>
 
             {/* Metadonnées */}

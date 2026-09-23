@@ -459,7 +459,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
             {/* Alert Headline & Description */}
             <div className="space-y-2 text-left">
-              <h2 className="text-base sm:text-lg font-black font-serif text-white light:text-[#171513] tracking-tight leading-snug">
+              <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white tracking-tight leading-snug">
                 {selectedAlert.title}
               </h2>
               <div className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed bg-[#111114] light:bg-[#FFFFFF] p-4 rounded-2xl border border-gray-800/80 light:border-[#E5E0D5] space-y-2 shadow-xs">
@@ -478,7 +478,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               </div>
               <div className="space-y-0.5 flex-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-white light:text-[#171513]">Zone d'Impact & Localisation</h4>
+                  <h4 className="text-xs font-bold text-[#171513] dark:text-white">Zone d'Impact & Localisation</h4>
                   <span className="text-[10px] font-mono font-bold text-sky-400 light:text-sky-800 bg-sky-950/40 light:bg-sky-50 px-2 py-0.5 rounded-full border border-sky-800/50 light:border-sky-300">
                     {getDistanceToAlert(selectedAlert).text}
                   </span>
@@ -518,7 +518,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5E0D5] pb-2">
                 <div className="flex items-center gap-2">
                   <Activity className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-                  <h3 className="text-xs font-black text-white light:text-[#171513] uppercase tracking-wider font-serif">Facteurs de Décision AfriSOS</h3>
+                  <h3 className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider font-serif">Facteurs de Décision AfriSOS</h3>
                 </div>
                 <span className="text-[9px] font-mono text-gray-400 light:text-[#7A746E]">
                   {selectedAlert.sourceEventIds.length} source(s)
@@ -529,7 +529,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 <div className="space-y-1 bg-black/40 light:bg-[#FAF7F0] p-2.5 rounded-xl border border-gray-800/60 light:border-[#E5E0D5]">
                   <div className="flex justify-between items-center text-[10px] font-bold">
                     <span className="text-red-400 light:text-red-700 font-mono">SCORE DE RISQUE</span>
-                    <span className="text-white light:text-[#171513] font-mono font-black">{selectedAlert.riskScore}/100</span>
+                    <span className="text-[#171513] dark:text-white font-mono font-black">{selectedAlert.riskScore}/100</span>
                   </div>
                   <div className="w-full bg-gray-800 light:bg-gray-200 h-1.5 rounded-full overflow-hidden">
                     <div 
@@ -542,7 +542,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 <div className="space-y-1 bg-black/40 light:bg-[#FAF7F0] p-2.5 rounded-xl border border-gray-800/60 light:border-[#E5E0D5]">
                   <div className="flex justify-between items-center text-[10px] font-bold">
                     <span className="text-sky-400 light:text-sky-700 font-mono">CONFIANCE INTELLIGENCE</span>
-                    <span className="text-white light:text-[#171513] font-mono font-black">{selectedAlert.confidenceScore}%</span>
+                    <span className="text-[#171513] dark:text-white font-mono font-black">{selectedAlert.confidenceScore}%</span>
                   </div>
                   <div className="w-full bg-gray-800 light:bg-gray-200 h-1.5 rounded-full overflow-hidden">
                     <div 
@@ -565,7 +565,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             <div className="space-y-2 text-left">
               <div className="flex items-center gap-1.5 px-1">
                 <History className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
-                <span className="text-[10px] font-bold text-white light:text-[#171513] uppercase tracking-wider font-mono">Chronologie des faits & Audits</span>
+                <span className="text-[10px] font-bold text-[#171513] dark:text-white uppercase tracking-wider font-mono">Chronologie des faits & Audits</span>
               </div>
               
               <div className="bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-2xl p-3 divide-y divide-gray-800/60 light:divide-[#E5E0D5] max-h-36 overflow-y-auto no-scrollbar font-mono text-[10px] shadow-xs">
@@ -590,7 +590,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             {/* Community Live Feedback Actions */}
             {selectedAlert.status === 'ACTIVE' && (
               <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2.5">
-                <h3 className="text-xs font-bold text-center text-white light:text-[#171513] font-serif">Êtes-vous sur place ? Contribuez à la vérification :</h3>
+                <h3 className="text-xs font-bold text-center text-[#171513] dark:text-white font-serif">Êtes-vous sur place ? Contribuez à la vérification :</h3>
                 
                 {actionSuccessMsg && (
                   <div className="p-2.5 bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/30 light:border-emerald-300 text-emerald-300 light:text-emerald-800 text-xs font-bold rounded-xl text-center animate-in fade-in">
@@ -601,7 +601,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => handleAcknowledge(selectedAlert.alertId)}
-                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-white light:text-[#171513] transition-all space-y-1"
+                    className="flex flex-col items-center justify-center p-3 rounded-2xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/10 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-[#171513] dark:text-white transition-all space-y-1"
                   >
                     <ThumbsUp className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
                     <span className="text-[10px] font-bold">Je confirme</span>
@@ -629,7 +629,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
             <button
               onClick={closeAlertDetail}
-              className="w-full py-3 rounded-2xl bg-gray-900 light:bg-[#F2EFE8] hover:bg-gray-800 light:hover:bg-[#E8E4DB] border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] font-bold text-xs tracking-wide transition-all mt-4"
+              className="w-full py-3 rounded-2xl bg-gray-900 light:bg-[#F2EFE8] hover:bg-gray-800 light:hover:bg-[#E8E4DB] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white font-bold text-xs tracking-wide transition-all mt-4"
             >
               Fermer la fiche d'Alerte
             </button>
@@ -646,7 +646,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
             </span>
             <div>
-              <h4 className="text-xs font-black text-white light:text-[#171513] font-serif">Mode Consultation Citoyenne</h4>
+              <h4 className="text-xs font-black text-[#171513] dark:text-white font-serif">Mode Consultation Citoyenne</h4>
               <p className="text-[10px] text-gray-400 light:text-[#57524D]">Connectez-vous avec Google pour activer les alertes push instantanées et mémoriser vos zones personnalisées.</p>
             </div>
           </div>
@@ -712,7 +712,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 placeholder={`Rechercher une alerte (${selectedCity.name}, quartier, incident)...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900/90 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-900/90 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
               />
             </div>
 
@@ -753,7 +753,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   onClick={() => setStatusFilter(st.id as any)}
                   className={`px-2.5 py-1 rounded-lg transition-all ${
                     statusFilter === st.id
-                      ? 'bg-gray-800 light:bg-[#E8E4DB] text-white light:text-[#171513] font-extrabold underline decoration-[#D4AF37] decoration-2 underline-offset-4'
+                      ? 'bg-gray-800 light:bg-[#E8E4DB] text-[#171513] dark:text-white font-extrabold underline decoration-[#D4AF37] decoration-2 underline-offset-4'
                       : 'hover:text-white light:hover:text-black'
                   }`}
                 >
@@ -831,7 +831,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] leading-snug">
+                      <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white leading-snug">
                         {alert.title}
                       </h3>
                       <p className="text-xs text-gray-300 light:text-[#57524D] line-clamp-2 leading-relaxed">
@@ -879,7 +879,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
               <div>
-                <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
+                <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
                 <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Recevez des alertes ciblées dès qu'un danger touche vos adresses clés.</p>
               </div>
               <button
@@ -908,7 +908,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                           {getFavIcon(fav.label)}
                         </div>
                         <div>
-                          <h4 className="text-xs font-bold text-white light:text-[#171513] flex items-center gap-1.5">
+                          <h4 className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5">
                             {fav.customName}
                             <span className="text-[9px] font-mono px-1.5 py-0.2 rounded-full bg-gray-800 light:bg-[#E8E4DB] text-gray-400 light:text-[#57524D]">
                               {fav.label}
@@ -934,7 +934,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     </div>
 
                     <div className="pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
-                      <span>Rayon : <strong className="text-white light:text-[#171513]">{fav.alertRadiusKm} km</strong></span>
+                      <span>Rayon : <strong className="text-[#171513] dark:text-white">{fav.alertRadiusKm} km</strong></span>
                       <div className="flex items-center gap-1">
                         {[1, 2, 3, 5].map((r) => (
                           <button
@@ -966,7 +966,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
           {/* Categories Filters Preferences */}
           <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
-            <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider border-b border-gray-800 light:border-[#E5E0D5] pb-2">
+            <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider border-b border-gray-800 light:border-[#E5E0D5] pb-2">
               Types d'alertes autorisés
             </h3>
             
@@ -986,7 +986,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     onClick={() => setCategoryPreferences(prev => ({ ...prev, [cat.id]: !isEnabled }))}
                     className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all ${
                       isEnabled
-                        ? 'bg-[#D4AF37]/10 light:bg-[#D4AF37]/15 border-[#D4AF37]/40 text-white light:text-[#171513]'
+                        ? 'bg-[#D4AF37]/10 light:bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#171513] dark:text-white'
                         : 'bg-black/40 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-500 light:text-[#7A746E]'
                     }`}
                   >
@@ -1005,7 +1005,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 {soundVibrationEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-gray-500" />}
               </div>
               <div>
-                <h4 className="text-xs font-bold text-white light:text-[#171513]">Vibrations & Alertes Sonores</h4>
+                <h4 className="text-xs font-bold text-[#171513] dark:text-white">Vibrations & Alertes Sonores</h4>
                 <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Émettre une impulsion haptique pour les urgences critiques.</p>
               </div>
             </div>
@@ -1035,7 +1035,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       {showAddFavModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 light:bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
           <div className="w-full max-w-sm bg-[#121216] light:bg-[#FAF8F5] border border-[#D4AF37]/50 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 text-left shadow-xl">
-            <h3 className="text-sm font-black text-white light:text-[#171513] font-serif">Ajouter un Lieu Surveillé</h3>
+            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">Ajouter un Lieu Surveillé</h3>
             
             <form onSubmit={handleAddFavorite} className="space-y-3">
               <div>
@@ -1043,7 +1043,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 <select
                   value={newFavLabel}
                   onChange={(e) => setNewFavLabel(e.target.value as any)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513]"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white"
                 >
                   <option value="Maison">Maison</option>
                   <option value="Travail">Travail</option>
@@ -1060,7 +1060,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   placeholder="Ex: Domicile Cocody, Bureau Plateau..."
                   value={newFavName}
                   onChange={(e) => setNewFavName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500"
                 />
               </div>
 
@@ -1071,7 +1071,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   placeholder="Ex: Riviera Palmeraie, Rue Ministre..."
                   value={newFavAddress}
                   onChange={(e) => setNewFavAddress(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500"
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500"
                 />
               </div>
 

@@ -35,6 +35,8 @@ export function cityPresetToTerritoryNode(city: ExtendedCityPreset | CityPreset)
   else if (city.country === 'Ghana') countryCode = 'GH';
   else if (city.country === 'Nigeria') countryCode = 'NG';
 
+  const isOpenAbidjan = city.id === 'abidjan' || parentId === 'abidjan' || city.id.toLowerCase().includes('abidjan');
+
   return {
     id: city.id,
     code: city.id.toUpperCase(),
@@ -51,6 +53,7 @@ export function cityPresetToTerritoryNode(city: ExtendedCityPreset | CityPreset)
     status: 'ACTIVE',
     isCitizenVisible: true,
     legacyCityId: city.id,
+    territoryState: isOpenAbidjan ? 'OPEN' : 'LOCKED',
   };
 }
 
@@ -139,7 +142,8 @@ export function buildTerritoryNodesFromLegacyPresets(presets: ExtendedCityPreset
           zoomHint: parentNode.zoomHint ? parentNode.zoomHint + 2 : 14,
           status: 'ACTIVE',
           isCitizenVisible: parentNode.isCitizenVisible,
-          legacyCityId: preset.id
+          legacyCityId: preset.id,
+          territoryState: parentNode.territoryState || 'LOCKED'
         });
       }
     }

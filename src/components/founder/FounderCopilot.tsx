@@ -62,7 +62,7 @@ export const FounderCopilot: React.FC<FounderCopilotProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] tracking-wide uppercase">
+              <h2 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white tracking-wide uppercase">
                 FOUNDER COPILOT
               </h2>
               <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1">
@@ -177,7 +177,7 @@ export const FounderCopilot: React.FC<FounderCopilotProps> = ({
                     }`}>
                       {insight.level}
                     </span>
-                    <h3 className="text-xs font-bold text-white light:text-[#171513] truncate">
+                    <h3 className="text-xs font-bold text-[#171513] dark:text-white truncate">
                       {insight.title}
                     </h3>
                   </div>

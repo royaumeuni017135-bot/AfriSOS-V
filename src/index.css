@@ -566,6 +566,21 @@ html.font-family-dancing, html.font-family-dancing * {
 html.font-family-marck, html.font-family-marck * {
   font-family: 'Marck Script', cursive, sans-serif !important;
 }
+html.font-family-pacifico, html.font-family-pacifico * {
+  font-family: 'Pacifico', cursive, sans-serif !important;
+}
+html.font-family-satisfy, html.font-family-satisfy * {
+  font-family: 'Satisfy', cursive, sans-serif !important;
+}
+html.font-family-greatvibes, html.font-family-greatvibes * {
+  font-family: 'Great Vibes', cursive, sans-serif !important;
+}
+html.font-family-kalam, html.font-family-kalam * {
+  font-family: 'Kalam', cursive, sans-serif !important;
+}
+html.font-family-sacramento, html.font-family-sacramento * {
+  font-family: 'Sacramento', cursive, sans-serif !important;
+}
 html.font-family-playfair, html.font-family-playfair * {
   font-family: 'Playfair Display', Georgia, serif !important;
 }
@@ -594,6 +609,21 @@ html .font-preview-dancing, html * .font-preview-dancing, .font-preview-dancing 
 }
 html .font-preview-marck, html * .font-preview-marck, .font-preview-marck {
   font-family: 'Marck Script', cursive, sans-serif !important;
+}
+html .font-preview-pacifico, html * .font-preview-pacifico, .font-preview-pacifico {
+  font-family: 'Pacifico', cursive, sans-serif !important;
+}
+html .font-preview-satisfy, html * .font-preview-satisfy, .font-preview-satisfy {
+  font-family: 'Satisfy', cursive, sans-serif !important;
+}
+html .font-preview-greatvibes, html * .font-preview-greatvibes, .font-preview-greatvibes {
+  font-family: 'Great Vibes', cursive, sans-serif !important;
+}
+html .font-preview-kalam, html * .font-preview-kalam, .font-preview-kalam {
+  font-family: 'Kalam', cursive, sans-serif !important;
+}
+html .font-preview-sacramento, html * .font-preview-sacramento, .font-preview-sacramento {
+  font-family: 'Sacramento', cursive, sans-serif !important;
 }
 html .font-preview-playfair, html * .font-preview-playfair, .font-preview-playfair {
   font-family: 'Playfair Display', Georgia, serif !important;
@@ -765,6 +795,37 @@ a[href*="wa.me"],
 .map-floating-menu,
 [class*="map-control"] {
     z-index: 10 !important; /* Reste au-dessus de la carte, mais passe sous le menu latéral */
+}
+
+/* CORRECTION : POSITIONNEMENT DE LA BARRE DE LOCALISATION SUR LA CARTE */
+
+/* 1. Remonter la barre de localisation pour qu'elle flotte sur la carte sans masquer la navigation */
+.location-bar,
+.bottom-info-bar,
+[class*="location-bar"],
+[class*="bottom-bar"] {
+    position: absolute !important;
+    bottom: 80px !important; /* Déplace la barre au-dessus de la barre de navigation */
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    z-index: 50 !important; /* Doit être au-dessus de la carte mais sous les menus système */
+    width: auto !important;
+    max-width: 90% !important;
+    box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.15) !important; /* Effet flottant propre */
+    border-radius: 20px !important;
+}
+
+/* 2. Fixer la barre de navigation tout en bas pour qu'elle reste toujours visible et accessible */
+.bottom-navigation,
+.tab-bar,
+nav.bottom-nav,
+[class*="bottom-nav"] {
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    z-index: 100 !important; /* Priorité absolue sur la carte */
+    background-color: #FFFFFF !important;
 }
 
 

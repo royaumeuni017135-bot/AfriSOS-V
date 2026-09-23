@@ -382,7 +382,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden max-h-[94vh] overflow-y-auto font-sans animate-bottom-sheet"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden max-h-[94vh] overflow-y-auto font-sans animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Emergency Glow Accent */}
@@ -397,7 +397,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               <ShieldAlert className="w-5 h-5 text-white animate-pulse" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-black tracking-wide text-white light:text-[#171513] flex items-center gap-2 font-serif truncate">
+              <h2 className="text-sm sm:text-base font-black tracking-wide text-[#171513] dark:text-white flex items-center gap-2 font-serif truncate">
                 <span className="text-red-500">🔴</span> URGENCE AFRISOS
                 <span className={`text-[9px] px-2 py-0.5 rounded-full uppercase font-mono font-extrabold shrink-0 ${
                   activeSOS 
@@ -507,7 +507,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       onViewOnMap(activeSOS.location!.lat, activeSOS.location!.lng);
                       onClose();
                     }}
-                    className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-[#141414] light:bg-[#F7F4EC] hover:bg-[#1A1A1A] text-white light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 light:border-[#E5E0D5] active:scale-[0.98] transition-all cursor-pointer"
+                    className="flex-1 min-h-[44px] py-2.5 px-3 rounded-xl bg-[#141414] light:bg-[#F7F4EC] hover:bg-[#1A1A1A] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-white/10 light:border-[#E5E0D5] active:scale-[0.98] transition-all cursor-pointer"
                   >
                     <Navigation className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
                     <span>Voir sur la Carte</span>
@@ -615,7 +615,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <div className="flex items-center gap-2.5 min-w-0 pr-2">
                   <span className="text-xl shrink-0">🚒</span>
                   <div className="min-w-0">
-                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.pompiers.officialCenterName}>
+                    <h4 className="font-bold text-xs text-[#171513] dark:text-white truncate" title={resolvedServices.pompiers.officialCenterName}>
                       {resolvedServices.pompiers.officialCenterName || 'Sapeurs-Pompiers'}
                     </h4>
                     <p className="text-xs font-mono font-black text-orange-400 light:text-orange-700">{resolvedServices.pompiers.primaryNumber}</p>
@@ -634,7 +634,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <div className="flex items-center gap-2.5 min-w-0 pr-2">
                   <span className="text-xl shrink-0">🚑</span>
                   <div className="min-w-0">
-                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.samu.officialCenterName}>
+                    <h4 className="font-bold text-xs text-[#171513] dark:text-white truncate" title={resolvedServices.samu.officialCenterName}>
                       {resolvedServices.samu.officialCenterName || 'SAMU / Ambulance'}
                     </h4>
                     <p className="text-xs font-mono font-black text-red-400 light:text-red-700">{resolvedServices.samu.primaryNumber}</p>
@@ -653,7 +653,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <div className="flex items-center gap-2.5 min-w-0 pr-2">
                   <span className="text-xl shrink-0">👮</span>
                   <div className="min-w-0">
-                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.police.officialCenterName}>
+                    <h4 className="font-bold text-xs text-[#171513] dark:text-white truncate" title={resolvedServices.police.officialCenterName}>
                       {resolvedServices.police.officialCenterName || 'Police Secours'}
                     </h4>
                     <p className="text-xs font-mono font-black text-[#D4AF37] light:text-[#8C6D14]">{resolvedServices.police.primaryNumber}</p>
@@ -672,7 +672,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <div className="flex items-center gap-2.5 min-w-0 pr-2">
                   <span className="text-xl shrink-0">🛡️</span>
                   <div className="min-w-0">
-                    <h4 className="font-bold text-xs text-white light:text-[#171513] truncate" title={resolvedServices.gendarmerie.officialCenterName}>
+                    <h4 className="font-bold text-xs text-[#171513] dark:text-white truncate" title={resolvedServices.gendarmerie.officialCenterName}>
                       {resolvedServices.gendarmerie.officialCenterName || 'Gendarmerie'}
                     </h4>
                     <p className="text-xs font-mono font-black text-blue-400 light:text-blue-700">{resolvedServices.gendarmerie.primaryNumber}</p>
@@ -709,14 +709,14 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             {hasRealGps && positionResult && (
               <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
                 <span className="text-gray-400 light:text-[#857F76]">Coordonnées :</span>
-                <span className="font-bold text-white light:text-[#171513]">
+                <span className="font-bold text-[#171513] dark:text-white">
                   {positionResult.lat.toFixed(4)}, {positionResult.lng.toFixed(4)}
                 </span>
               </div>
             )}
             <div className="flex justify-between items-center text-gray-300 light:text-[#57524D]">
               <span className="text-gray-400 light:text-[#857F76]">Batterie :</span>
-              <span className="font-bold text-white light:text-[#171513]">
+              <span className="font-bold text-[#171513] dark:text-white">
                 {deviceStatus?.batteryAvailable && deviceStatus.batteryLevel !== null ? `${deviceStatus.batteryLevel}%` : 'Indisponible'}
               </span>
             </div>
@@ -753,12 +753,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   value={newContactName}
                   onChange={(e) => setNewContactName(e.target.value)}
                   required
-                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
+                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
                 />
                 <select
                   value={newContactRelation}
                   onChange={(e) => setNewContactRelation(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] focus:outline-none"
+                  className="px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:outline-none"
                 >
                   <option value="Parent">Parent</option>
                   <option value="Conjoint(e)">Conjoint(e)</option>
@@ -773,7 +773,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 value={newContactPhone}
                 onChange={(e) => setNewContactPhone(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
+                className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
               />
               <button
                 type="submit"
@@ -796,7 +796,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   className="contact-card p-2.5 rounded-xl bg-black/40 light:bg-[#F5F5F0] border border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <span className="font-bold text-white light:text-[#171513] block truncate">
+                    <span className="font-bold text-[#171513] dark:text-white block truncate">
                       {c.name} <span className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] font-bold">({c.relation})</span>
                     </span>
                     <span className="text-[10px] text-gray-400 light:text-[#2C2C2C] font-mono font-bold block truncate">{c.phone}</span>

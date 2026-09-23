@@ -46,7 +46,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClick={onClose}
     >
       <div 
-        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-[#171513] dark:text-white border border-gray-800 light:border-[#E5E0D5] rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex-1 overflow-y-auto overscroll-contain">

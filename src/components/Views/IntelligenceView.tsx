@@ -299,7 +299,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 <Sparkles className="w-5 h-5 animate-spin-slow" />
               </div>
               <div>
-                <h1 className="text-base font-black text-white light:text-[#171513] font-serif uppercase tracking-wider">
+                <h1 className="text-base font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
                   AfriSOS Intelligence
                 </h1>
                 <p className="text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">Moteur de Corrélation & Analyse Temps Réel</p>
@@ -409,7 +409,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
             <Compass className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
             <div>
               <span className="text-[9px] uppercase font-bold tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono block">Premium Chauffeur Toolkit</span>
-              <h3 className="text-xs font-extrabold text-white light:text-[#171513]">Analyse de Trajet Intelligent & Risque Routier</h3>
+              <h3 className="text-xs font-extrabold text-[#171513] dark:text-white">Analyse de Trajet Intelligent & Risque Routier</h3>
             </div>
           </div>
 
@@ -420,7 +420,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 placeholder="Ex: Cocody Riviera"
                 value={routeStart}
                 onChange={(e) => setRouteStart(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
+                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
                 required
               />
               <input
@@ -428,7 +428,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
                 placeholder="Ex: Plateau Bd de la République"
                 value={routeEnd}
                 onChange={(e) => setRouteEnd(e.target.value)}
-                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
+                className="px-3 py-2 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
                 required
               />
             </div>

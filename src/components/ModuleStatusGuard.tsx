@@ -133,7 +133,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <span>MAINTENANCE EN COURS</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
+          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
@@ -180,7 +180,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <span>BIENTÔT DISPONIBLE</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
+          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
             {mod?.name || 'Nouvelle fonctionnalité'}
           </h2>
 
@@ -227,7 +227,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             <span>INCIDENT TECHNIQUE</span>
           </div>
 
-          <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
+          <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
@@ -274,7 +274,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           <span>ACCÈS RESTREINT</span>
         </div>
 
-        <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">
+        <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
           {mod?.name || 'Fonctionnalité désactivée'}
         </h2>
 

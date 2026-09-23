@@ -295,21 +295,13 @@ export const MapView: React.FC<MapViewProps> = ({
         zoomControl: false
       });
 
-      // Primary CartoDB Tile Layer with OpenStreetMap fallback
-      const cartoTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap, &copy; CartoDB',
+      // Primary OpenStreetMap Tile Layer (No API Key required)
+      const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19
       });
 
-      cartoTile.on('tileerror', () => {
-        console.warn('CartoDB tile failed, switching to fallback OpenStreetMap tile layer');
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap contributors',
-          maxZoom: 19
-        }).addTo(map);
-      });
-
-      cartoTile.addTo(map);
+      osmTile.addTo(map);
 
       const markersGroup = L.layerGroup().addTo(map);
       markersGroupRef.current = markersGroup;
@@ -805,7 +797,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
         {/* Indication de Zone / Ville */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-white light:text-[#171513] text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#171513] dark:text-white text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
           <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
           <span className="truncate">{selectedCity.name}</span>
         </div>
@@ -861,7 +853,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
-        <div className="absolute top-16 left-3 right-3 z-[450] p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
+        <div className="absolute top-16 left-3 right-3 z-[450] p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
           <div className="flex items-center justify-between pb-1.5 border-b border-gray-800 light:border-[#E5E0D5]">
             <span className="text-xs font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
               ⚡ Filtrer la carte par catégorie
@@ -899,7 +891,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
       <div className="absolute top-16 left-3 right-3 z-[420] pointer-events-none flex flex-col items-center gap-1.5">
         {gpsNotification && (
-          <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-white light:text-[#171513] flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
+          <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
             <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
             <span className="truncate">{gpsNotification}</span>
           </div>
@@ -932,7 +924,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   }
                   handleRecenter();
                 }}
-                className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#171513] dark:text-white border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
                 title="Recentrer ma position GPS"
               >
                 <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
@@ -948,7 +940,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`min-h-[44px] min-w-[44px] p-2.5 rounded-2xl border shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer ${
                 showLayersMenu
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-white light:text-[#171513] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#171513] dark:text-white border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
               }`}
               title="Calques & Légende"
             >
@@ -958,7 +950,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
           {showLayersMenu && (
-            <div className="absolute top-16 right-3 z-[450] w-64 max-h-[75vh] overflow-y-auto overscroll-contain p-3.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-3">
+            <div className="absolute top-16 right-3 z-[450] w-64 max-h-[75vh] overflow-y-auto overscroll-contain p-3.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-3">
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
                 <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-xs flex items-center gap-1.5">
                   <Layers className="w-4 h-4" /> Calques & Légende
@@ -1056,10 +1048,10 @@ export const MapView: React.FC<MapViewProps> = ({
           {!hasSelectedItem && (
             <>
               {/* Pill de territoire compact en bas à gauche */}
-              <div className="absolute bottom-3 left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
+              <div className="absolute bottom-5 left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
                 <button
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
                   <span className="truncate">📍 {displayedCommune} · {selectedCity.name}</span>
@@ -1071,7 +1063,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* Panneau d'informations territoriales complètes (Affiché uniquement au clic) */}
               {showTerritoryDetails && (
-                <div className="absolute bottom-14 left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
+                <div className="absolute bottom-[68px] left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
                   <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
                     <div className="flex items-center gap-1 min-w-0">
                       <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
@@ -1105,13 +1097,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-gray-400 light:text-[#7A746E] shrink-0">Commune :</span>
-                      <span className="font-bold text-white light:text-[#171513] truncate">{displayedCommune}</span>
+                      <span className="font-bold text-[#171513] dark:text-white truncate">{displayedCommune}</span>
                     </div>
 
                     {displayedMetro && (
                       <div className="flex justify-between items-center gap-2">
                         <span className="text-gray-400 light:text-[#7A746E] shrink-0">Métropole :</span>
-                        <span className="font-bold text-white light:text-[#171513] truncate">{displayedMetro}</span>
+                        <span className="font-bold text-[#171513] dark:text-white truncate">{displayedMetro}</span>
                       </div>
                     )}
 
@@ -1131,7 +1123,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-gray-400 light:text-[#7A746E] shrink-0">Pays :</span>
-                      <span className="font-bold text-white light:text-[#171513] truncate">République de Côte d'Ivoire 🇨🇮</span>
+                      <span className="font-bold text-[#171513] dark:text-white truncate">République de Côte d'Ivoire 🇨🇮</span>
                     </div>
                   </div>
                 </div>
@@ -1190,7 +1182,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           {inc.type === 'accident' ? '🚗' : inc.type === 'inondation' ? '🌧️' : inc.type === 'incendie' ? '🔥' : inc.type === 'route_bloquee' ? '🚧' : '⚡'}
                         </span>
                         <div>
-                          <h3 className="text-xs font-bold text-white light:text-[#171513]">{inc.title}</h3>
+                          <h3 className="text-xs font-bold text-[#171513] dark:text-white">{inc.title}</h3>
                           <span className="text-[10px] text-gray-400 light:text-[#7A746E] flex items-center gap-1">
                             <MapPin className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" /> {inc.location.addressName || selectedCity.name}
                           </span>
@@ -1223,7 +1215,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto overscroll-contain"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto overscroll-contain"
         >
           {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -1241,7 +1233,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   Gravité : {selectedIncident.severity || 'faible'}
                 </span>
               </div>
-              <h3 className="text-sm font-black text-white light:text-[#171513] mt-1.5 leading-snug">
+              <h3 className="text-sm font-black text-[#171513] dark:text-white mt-1.5 leading-snug">
                 {selectedIncident.title}
               </h3>
             </div>
@@ -1260,7 +1252,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {selectedIncident.authorAvatar && (
                 <img src={selectedIncident.authorAvatar} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
               )}
-              <span className="truncate">Signalé par : <strong className="text-white light:text-[#171513]">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
+              <span className="truncate">Signalé par : <strong className="text-[#171513] dark:text-white">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
             </div>
             <span className="shrink-0 flex items-center gap-1">
               <Clock className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
@@ -1279,7 +1271,7 @@ export const MapView: React.FC<MapViewProps> = ({
               <MapPin className="w-3.5 h-3.5 shrink-0" />
               <span>📍 Lieu du signalement</span>
             </div>
-            <p className="text-xs font-bold text-white light:text-[#171513]">
+            <p className="text-xs font-bold text-[#171513] dark:text-white">
               {selectedIncident.location.addressName || selectedIncident.location.district || selectedIncident.location.city}
             </p>
             {(selectedIncident.location.district || selectedIncident.location.city) && (
@@ -1326,7 +1318,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     {trust.statusLabel}
                   </span>
                   <span className="text-[11px] text-gray-400 light:text-[#7A746E] font-mono">
-                    Confiance : <strong className="text-white light:text-[#171513]">{trust.score}%</strong>
+                    Confiance : <strong className="text-[#171513] dark:text-white">{trust.score}%</strong>
                   </span>
                 </div>
                 <span className="text-[10px] text-emerald-400 light:text-emerald-700 font-bold">
@@ -1417,7 +1409,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedAlert && (
         <div 
           id="map-selected-alert-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1433,7 +1425,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   {selectedAlert.type} • {selectedAlert.severity}
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1.5 leading-snug">
+              <h3 className="text-sm font-bold text-[#171513] dark:text-white mt-1.5 leading-snug">
                 {selectedAlert.title}
               </h3>
             </div>
@@ -1462,7 +1454,7 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
             <div>
               <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Rayon</span>
-              <strong className="text-white light:text-[#171513] text-xs">±{selectedAlert.radius || 300}m</strong>
+              <strong className="text-[#171513] dark:text-white text-xs">±{selectedAlert.radius || 300}m</strong>
             </div>
           </div>
 
@@ -1493,7 +1485,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSOS && (
         <div 
           id="map-selected-sos-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1509,7 +1501,7 @@ export const MapView: React.FC<MapViewProps> = ({
                    '⚠️ Urgence Générale'}
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white light:text-[#171513] mt-1.5 leading-snug">
+              <h3 className="text-sm font-bold text-[#171513] dark:text-white mt-1.5 leading-snug">
                 Détresse signalée : {selectedSOS.userName || 'Citoyen en danger'}
               </h3>
             </div>
@@ -1526,7 +1518,7 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs shadow-xs text-center font-mono">
             <div>
               <span className="text-[10px] text-gray-400 light:text-[#7A746E] block">Batterie</span>
-              <strong className="text-white light:text-[#171513] text-xs">
+              <strong className="text-[#171513] dark:text-white text-xs">
                 {selectedSOS.batteryLevel !== null && selectedSOS.batteryLevel !== undefined ? `${selectedSOS.batteryLevel}%` : 'N/A'}
               </strong>
             </div>
@@ -1586,7 +1578,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -1599,7 +1591,7 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-xs font-bold text-white light:text-[#171513] leading-none">
+                  <span className="text-xs font-bold text-[#171513] dark:text-white leading-none">
                     {selectedPublication.authorName}
                   </span>
                   <span className="px-1.5 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 text-[9px] font-mono font-bold">

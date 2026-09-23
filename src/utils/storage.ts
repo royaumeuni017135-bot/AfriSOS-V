@@ -140,6 +140,11 @@ export type FontFamily =
   | 'caveat' 
   | 'dancing' 
   | 'marck' 
+  | 'pacifico'
+  | 'satisfy'
+  | 'greatvibes'
+  | 'kalam'
+  | 'sacramento'
   | 'playfair' 
   | 'barlow' 
   | 'system';
@@ -154,6 +159,11 @@ export function getStoredFontFamily(): FontFamily {
       'caveat', 
       'dancing', 
       'marck', 
+      'pacifico',
+      'satisfy',
+      'greatvibes',
+      'kalam',
+      'sacramento',
       'playfair', 
       'barlow', 
       'system'
@@ -361,6 +371,21 @@ export function resetAllDemoData(): { incidents: Incident[]; user: SentinelleUse
 import { calculateGeneralRisk as calculateGeneralRiskEngine } from '../services/IntelligenceService';
 
 export const calculateGeneralRisk = calculateGeneralRiskEngine;
+
+export function getDisabledFonts(): string[] {
+  try {
+    const raw = localStorage.getItem('afrisos_disabled_fonts');
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setDisabledFonts(fonts: string[]): void {
+  try {
+    localStorage.setItem('afrisos_disabled_fonts', JSON.stringify(fonts));
+  } catch {}
+}
 
 export function formatTimeAgo(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();

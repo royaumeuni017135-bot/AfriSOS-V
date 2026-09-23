@@ -234,7 +234,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-black text-white light:text-[#171513] uppercase tracking-widest bg-[#D4AF37]/20 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
+                <span className="text-[10px] font-mono font-black text-[#171513] dark:text-white uppercase tracking-widest bg-[#D4AF37]/20 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
                   AFRISOS · CENTRE DE PILOTAGE
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400 light:text-emerald-700 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
@@ -242,7 +242,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                 </span>
               </div>
 
-              <h1 className="text-xl sm:text-2xl font-black font-serif text-white light:text-[#171513] tracking-wide">
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide">
                 Bonjour, {founderDisplayName}
               </h1>
 
@@ -284,7 +284,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
             <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720]">
               <Layers className="w-4 h-4" />
             </div>
-            <h2 className="text-xs sm:text-sm font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
+            <h2 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
               État Global du Système
             </h2>
           </div>
@@ -387,7 +387,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       >
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] uppercase tracking-wide flex items-center gap-2">
+            <h2 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white uppercase tracking-wide flex items-center gap-2">
               <Crown className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Pilotage Opérationnel AfriSOS</span>
             </h2>
@@ -422,7 +422,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                   </div>
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-xs font-bold text-white light:text-[#171513] group-hover:text-[#D4AF37] light:group-hover:text-[#A98720] transition-colors truncate">
+                      <h3 className="text-xs font-bold text-[#171513] dark:text-white group-hover:text-[#D4AF37] light:group-hover:text-[#A98720] transition-colors truncate">
                         {card.title}
                       </h3>
                     </div>
@@ -460,7 +460,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       >
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
           <div>
-            <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] font-serif flex items-center gap-2">
+            <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
               <AlertOctagon className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
               <span>Vigilance & Incidents Réseau</span>
             </h3>
@@ -484,7 +484,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
               <Check className="w-4 h-4" />
             </div>
             <div className="space-y-0.5">
-              <h4 className="text-xs font-bold text-white light:text-[#171513]">
+              <h4 className="text-xs font-bold text-[#171513] dark:text-white">
                 Aucun incident actif en base
               </h4>
               <p className="text-[11px] text-gray-400 light:text-[#57524D]">
@@ -526,7 +526,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Server className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-              <h4 className="text-xs font-black text-white light:text-[#171513] uppercase tracking-wider font-mono">
+              <h4 className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider font-mono">
                 Synchronisation Registre
               </h4>
             </div>
@@ -549,7 +549,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
           <div className="space-y-0.5 text-center sm:text-left">
             <div className="flex items-center justify-center sm:justify-start gap-2">
               <Zap className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-              <h4 className="text-xs font-black text-white light:text-[#171513] font-serif">
+              <h4 className="text-xs font-black text-[#171513] dark:text-white font-serif">
                 Mode Alerte Critique (Session)
               </h4>
             </div>

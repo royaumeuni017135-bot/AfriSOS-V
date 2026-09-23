@@ -497,11 +497,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     <div className="w-full pb-4 space-y-4 animate-in fade-in duration-200 max-w-2xl mx-auto">
       
       {/* Top Banner fast report */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1F190B] light:from-[#F4F0E6] light:via-[#FAF7F0] light:to-[#F4F0E6] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 flex items-center justify-between shadow-md text-white light:text-[#171513]">
+      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1F190B] light:from-[#F4F0E6] light:via-[#FAF7F0] light:to-[#F4F0E6] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 flex items-center justify-between shadow-md text-[#171513] dark:text-white">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
           <div>
-            <h1 className="text-sm font-extrabold text-white light:text-[#171513]">Signaler un Incident Citoyen</h1>
+            <h1 className="text-sm font-extrabold text-[#171513] dark:text-white">Signaler un Incident Citoyen</h1>
             <p className="text-[11px] text-gray-300 light:text-[#57524D]">Transmission géolocalisée & Modération communautaire</p>
           </div>
         </div>
@@ -583,7 +583,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               </button>
             </div>
 
-            <p className="text-xs text-white light:text-[#171513] bg-black/50 light:bg-[#FFFFFF] p-3 rounded-xl italic border border-gray-800 light:border-[#E5E0D5]">
+            <p className="text-xs text-[#171513] dark:text-white bg-black/50 light:bg-[#FFFFFF] p-3 rounded-xl italic border border-gray-800 light:border-[#E5E0D5]">
               "{transcriptDraft}"
             </p>
 
@@ -623,7 +623,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 onClick={() => setType(t.type)}
                 className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all min-h-[48px] cursor-pointer ${
                   type === t.type
-                    ? 'bg-[#D4AF37]/20 light:bg-[#F3E6BA] border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-white light:text-[#171513] font-black scale-[1.02] shadow-sm'
+                    ? 'bg-[#D4AF37]/20 light:bg-[#F3E6BA] border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-[#171513] dark:text-white font-black scale-[1.02] shadow-sm'
                     : `bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-200 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]`
                 }`}
               >
@@ -710,7 +710,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   {locationSource === 'GPS' ? '📍 GPS CERTIFIÉ' : locationSource === 'SEARCH' ? '🔎 LIEU RECHERCHÉ' : '🗺️ POINTÉ SUR CARTE'}
                 </span>
               </div>
-              <div className="text-white light:text-[#171513] font-semibold text-xs flex items-center justify-between gap-2">
+              <div className="text-[#171513] dark:text-white font-semibold text-xs flex items-center justify-between gap-2">
                 <span className="truncate">{addressName ? `${addressName} (${district})` : `${district}, ${selectedCity.name}`}</span>
                 <button
                   type="button"
@@ -732,7 +732,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <select
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-white light:text-[#171513] focus:border-[#D4AF37]"
+                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37]"
               >
                 {selectedCity.districts.map((d) => (
                   <option key={d} value={d}>{d}</option>
@@ -747,7 +747,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 placeholder="Ex: Carrefour, Face Pharmacie..."
                 value={addressName}
                 onChange={(e) => setAddressName(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
+                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
               />
             </div>
           </div>
@@ -816,7 +816,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             placeholder="Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
+            className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
           />
 
           {aiAnalysis && (
@@ -849,7 +849,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         {mediaPreview && (
           <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 space-y-2 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white light:text-[#171513] flex items-center gap-1.5">
+              <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5">
                 {mediaFile?.type.startsWith('video/') ? (
                   <>
                     <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Vidéo jointe ({(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)
@@ -906,7 +906,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* CONFIRMATION SUMMARY MODAL */}
       {showConfirmationModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
+          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-[#171513] dark:text-white border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-5 space-y-4 shadow-2xl relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
 
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
@@ -924,10 +924,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-2.5 text-xs text-white light:text-[#171513]">
+            <div className="p-3.5 rounded-2xl bg-black/60 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-2.5 text-xs text-[#171513] dark:text-white">
               <div className="flex justify-between">
                 <span className="text-gray-400 light:text-[#57524D]">Type :</span>
-                <span className="font-extrabold text-white light:text-[#171513] capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
+                <span className="font-extrabold text-[#171513] dark:text-white capitalize">{INCIDENT_TYPES.find(t => t.type === type)?.label}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-400 light:text-[#57524D]">Gravité :</span>
@@ -939,7 +939,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-400 light:text-[#57524D]">Lieu :</span>
-                <span className="font-extrabold text-white light:text-[#171513]">{addressName || district}, {selectedCity.name}</span>
+                <span className="font-extrabold text-[#171513] dark:text-white">{addressName || district}, {selectedCity.name}</span>
               </div>
               {selectedCoordinates && (
                 <div className="flex justify-between text-[11px]">
@@ -996,13 +996,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Success Modal */}
       {lastReportResult && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FAF7F0] text-[#171513] dark:text-white border border-[#D4AF37] light:border-[#D4AF37]/40 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉
             </div>
 
             <div>
-              <h2 className="text-lg font-black text-white light:text-[#171513] font-serif">Signalement Transmis !</h2>
+              <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif">Signalement Transmis !</h2>
               <p className="text-xs text-gray-300 light:text-[#57524D] mt-1">
                 🟡 En attente de vérification par la communauté et le modérateur.
               </p>

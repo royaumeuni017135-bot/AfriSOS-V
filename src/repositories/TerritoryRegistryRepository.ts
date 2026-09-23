@@ -2,7 +2,7 @@ import { CITY_PRESETS } from '../data/locations';
 import type { TerritoryNode, MatchResult, MatchStatus, MatchType } from '../types/territory';
 import { buildTerritoryNodesFromLegacyPresets, findTerritoryNodeByLegacyId } from '../utils/territoryAdapters';
 import { db, isFirebaseConfigured } from '../config/firebase';
-import { collection, doc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, onSnapshot } from 'firebase/firestore';
 import { 
   OFFICIAL_COMMUNES_LIST, 
   CI_OFFICIAL_COMMUNES_VERSION, 
@@ -149,68 +149,42 @@ function initTerritoryNodes() {
 
   inMemoryTerritoryNodes = Array.from(mergedNodesMap.values());
 
-  // 3. Lancer la synchronisation asynchrone Firestore si configurée
+  // 3. Lancer la synchronisation asynchrone et temps réel Firestore si configurée
   if (isFirebaseConfigured && db) {
     currentSyncState = 'loading';
     notifyListeners();
 
-    getDocs(collection(db, 'territories'))
-      .then((snapshot) => {
+    try {
+      onSnapshot(collection(db, 'territories'), (snapshot) => {
         let firestoreNodes: TerritoryNode[] = [];
         snapshot.forEach((docSnap) => {
           firestoreNodes.push(docSnap.data() as TerritoryNode);
         });
 
-        // --- NETTOYAGE CHIRURGICAL DES DONNÉES DE TEST DISTANTES ---
         firestoreNodes = firestoreNodes.filter(n => n.id !== 'cocody--plateau-dokui');
-        firestoreNodes = firestoreNodes.map(n => {
-          if (n.id === 'cocody--angre' && n.displayName === 'Angré 1er') {
-            return { ...n, displayName: 'Angré' };
-          }
-          return n;
-        });
-        // -------------------------------------------------------------
 
         if (firestoreNodes.length > 0) {
-          // Fusionner les nœuds de Firestore dans la mémoire vive
           const tempMap = new Map<string, TerritoryNode>();
-          
-          // Réinitialiser avec la base
           for (const node of baseNodes) {
             tempMap.set(node.id, node);
           }
-          // Surcharger avec le cache local historique d'abord
           for (const node of localCustomizations) {
             tempMap.set(node.id, node);
           }
-          // Surcharger en priorité suprême avec les données validées de Firestore
           for (const node of firestoreNodes) {
             tempMap.set(node.id, node);
           }
 
           inMemoryTerritoryNodes = Array.from(tempMap.values());
-          
-          // Mettre à jour le localStorage pour la persistance hors connexion résiliente
-          const onlyCustomizedAndNew = inMemoryTerritoryNodes.filter(n => {
-            const baseNode = baseNodes.find(b => b.id === n.id);
-            if (!baseNode) return true; // C'est un nouveau nœud
-            // C'est un nœud modifié
-            return JSON.stringify(baseNode) !== JSON.stringify(n);
-          });
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(onlyCustomizedAndNew));
-          }
+          currentSyncState = 'synced';
+          notifyListeners();
         }
-
-        currentSyncState = 'synced';
-        notifyListeners();
-        console.log('[TerritoryRegistry] Synchronisation Firestore réussie. Nœuds totaux :', inMemoryTerritoryNodes.length);
-      })
-      .catch((err) => {
-        console.warn('[TerritoryRegistry] Synchronisation Firestore non disponible ou hors ligne:', err?.message || err);
-        currentSyncState = 'local';
-        notifyListeners();
+      }, (err) => {
+        console.warn('[TerritoryRegistry] onSnapshot warning:', err);
       });
+    } catch (e) {
+      console.warn('[TerritoryRegistry] Failed to setup onSnapshot:', e);
+    }
   } else {
     currentSyncState = 'local';
     notifyListeners();
@@ -257,6 +231,61 @@ export class TerritoryRegistryRepository {
    */
   static getNodeById(id: string): TerritoryNode | undefined {
     return findTerritoryNodeByLegacyId(inMemoryTerritoryNodes, id);
+  }
+
+  /**
+   * Modifie l'état d'ouverture / verrouillage d'un territoire (OPEN / LOCKED) et persiste dans Firestore et LocalStorage.
+   */
+  static async setTerritoryState(nodeId: string, state: 'OPEN' | 'LOCKED'): Promise<void> {
+    const node = inMemoryTerritoryNodes.find(n => n.id === nodeId);
+    if (!node) {
+      console.warn(`[TerritoryRegistry] Nœud ${nodeId} introuvable pour mise à jour d'état.`);
+      return;
+    }
+
+    node.territoryState = state;
+    inMemoryTerritoryNodes = [...inMemoryTerritoryNodes];
+    notifyListeners();
+
+    try {
+      this.saveCustomizationsToLocalStorage();
+    } catch (e) {
+      console.error(e);
+    }
+
+    if (isFirebaseConfigured && db) {
+      try {
+        await setDoc(doc(db, 'territories', nodeId), node, { merge: true });
+        console.log(`[TerritoryRegistry] État du territoire ${nodeId} mis à jour dans Firestore : ${state}`);
+      } catch (e) {
+        console.error(`[TerritoryRegistry] Échec persistance Firestore pour ${nodeId}:`, e);
+      }
+    }
+  }
+
+  /**
+   * Vérifie si un territoire est ouvert (OPEN). Abidjan et ses subdivisions sont ouverts par défaut, les autres verrouillés (LOCKED).
+   */
+  static isTerritoryOpen(idOrName: string): boolean {
+    if (!idOrName) return true;
+    const norm = idOrName.toLowerCase().trim();
+    const node = inMemoryTerritoryNodes.find(n => 
+      n.id.toLowerCase() === norm || 
+      n.displayName.toLowerCase() === norm ||
+      n.legacyCityId?.toLowerCase() === norm
+    );
+
+    if (node) {
+      if (node.territoryState) {
+        return node.territoryState === 'OPEN';
+      }
+      return node.id === 'abidjan' || node.parentId === 'abidjan' || node.id.startsWith('abidjan');
+    }
+
+    if (norm.includes('abidjan') || norm.includes('cocody') || norm.includes('yopougon') || norm.includes('plateau') || norm.includes('marcory') || norm.includes('treichville') || norm.includes('adjame') || norm.includes('abobo') || norm.includes('port-bouet') || norm.includes('koumassi') || norm.includes('bingerville') || norm.includes('anyama')) {
+      return true;
+    }
+    return false;
   }
 
   /**

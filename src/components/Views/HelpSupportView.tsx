@@ -173,7 +173,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-lg font-black font-serif tracking-wider text-white light:text-[#171513] flex items-center gap-2">
+            <h1 className="text-lg font-black font-serif tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
               <HelpCircle className="w-5 h-5 text-[#D4AF37]" />
               <span>Aide & Assistance</span>
             </h1>
@@ -201,7 +201,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-black text-white light:text-[#171513] font-serif">
+                <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
                   Assistance AfriSOS en Direct
                 </h3>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[9px] font-mono font-bold border border-emerald-500/30 flex items-center gap-1">
@@ -233,7 +233,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Rechercher une question (ex: Wallet, SOS, Connexion)..."
-          className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 focus:border-[#D4AF37] outline-none shadow-sm transition-all"
+          className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none shadow-sm transition-all"
         />
         {searchQuery && (
           <button
@@ -278,7 +278,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         {filteredCategories.length === 0 ? (
           <div className="p-8 text-center bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-400 space-y-2">
             <HelpCircle className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
-            <p className="text-xs font-bold text-white light:text-[#171513]">Aucun article d'aide ne correspond à votre recherche.</p>
+            <p className="text-xs font-bold text-[#171513] dark:text-white">Aucun article d'aide ne correspond à votre recherche.</p>
             <p className="text-[11px] text-gray-400">Essayez d'autres mots-clés ou posez directement votre question à notre assistance.</p>
             <button
               onClick={onOpenSupportChat}
@@ -294,7 +294,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
               <div className="flex items-center gap-2 pb-2 border-b border-gray-800/60 light:border-[#E5E0D5]">
                 {category.icon}
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-white light:text-[#171513]">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-[#171513] dark:text-white">
                     {category.title}
                   </h3>
                   <p className="text-[10px] text-gray-400 light:text-[#6B6661]">
@@ -317,7 +317,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                         onClick={() => toggleItem(key)}
                         className="w-full p-3.5 text-left flex items-center justify-between gap-3 hover:bg-white/5 light:hover:bg-[#EFECE3] transition-colors"
                       >
-                        <span className="text-xs font-bold text-white light:text-[#171513]">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white">
                           {item.question}
                         </span>
                         {isOpen ? (

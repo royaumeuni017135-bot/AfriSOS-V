@@ -154,7 +154,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
       {/* 2. Left Slide-out Panel (Occupies ~82% of screen width, max 320px) */}
       <aside 
-        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden animate-in slide-in-from-left duration-300 ease-out text-white light:text-[#171513]"
+        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden animate-in slide-in-from-left duration-300 ease-out text-[#171513] dark:text-white"
         aria-label="Menu principal"
       >
         
@@ -196,7 +196,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
-                  <h3 className="text-sm font-black text-white light:text-[#171513] truncate">
+                  <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
                     {user.name}
                   </h3>
                   {user.role === 'SENTINEL' && (
@@ -258,7 +258,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Carte Interactive & Radars
                           </span>
                           {isSuperFounder && (
@@ -289,7 +289,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Protection de Trajet
                           </span>
                           {isSuperFounder && (
@@ -320,7 +320,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Cercle Familial
                           </span>
                           {isSuperFounder && (
@@ -351,7 +351,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Copilote IA Sécurité
                           </span>
                           {isSuperFounder && (
@@ -393,7 +393,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Publications Citoyennes
                           </span>
                           {isSuperFounder && (
@@ -424,7 +424,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Explorer la Métropole
                           </span>
                           {isSuperFounder && (
@@ -455,7 +455,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Services & Dépannage
                           </span>
                           {isSuperFounder && (
@@ -486,7 +486,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Intelligence Territoriale
                           </span>
                           {isSuperFounder && (
@@ -517,7 +517,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Messagerie & Alertes
                           </span>
                           {isSuperFounder && (
@@ -558,7 +558,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">
                           Wallet
                         </span>
                         {isSuperFounder && (
@@ -589,7 +589,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">
                           Abonnement & Offres
                         </span>
                         <FounderStatusBadge status={getModuleStatus('monetization')} />
@@ -618,7 +618,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-white light:text-[#171513] block">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">
                           Espace Pro
                         </span>
                         {isSuperFounder && (
@@ -659,7 +659,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Paramètres
                           </span>
                           {isSuperFounder && (
@@ -690,7 +690,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Aide & assistance
                           </span>
                           {isSuperFounder && (
@@ -752,7 +752,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white light:text-[#171513] block">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Diagnostic PWA
                           </span>
                           {isSuperFounder && (
@@ -814,9 +814,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
               onClose();
               await signOutUser();
             }}
-            className="w-full py-3 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 light:bg-red-100 light:hover:bg-red-200 border border-red-500/30 light:border-red-300 text-red-500 light:text-red-950 font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px]"
+            className="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 light:bg-red-600 light:hover:bg-red-700 border border-red-500 text-white font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px] shadow-lg"
           >
-            <LogOut className="w-4 h-4 text-red-500 light:text-red-950" />
+            <LogOut className="w-4 h-4 text-white" />
             <span>Se Déconnecter</span>
           </button>
 

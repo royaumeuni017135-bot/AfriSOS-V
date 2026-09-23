@@ -29,7 +29,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ deferredProm
   };
 
   return (
-    <div className="w-full bg-gradient-to-r from-[#17130A] via-[#1A1A1A] to-[#000000] light:from-[#FAF7F0] light:via-[#FFFFFF] light:to-[#FAF7F0] border-b-2 border-[#D4AF37] px-3.5 py-2.5 text-white light:text-[#171513] shadow-xl relative z-40 animate-in slide-in-from-top duration-300">
+    <div className="w-full bg-gradient-to-r from-[#17130A] via-[#1A1A1A] to-[#000000] light:from-[#FAF7F0] light:via-[#FFFFFF] light:to-[#FAF7F0] border-b-2 border-[#D4AF37] px-3.5 py-2.5 text-[#171513] dark:text-white shadow-xl relative z-40 animate-in slide-in-from-top duration-300">
       <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
         
         <div className="flex items-center gap-2.5 min-w-0">
@@ -39,7 +39,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ deferredProm
 
           <div className="truncate">
             <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-xs text-white light:text-[#171513] truncate font-serif">
+              <span className="font-extrabold text-xs text-[#171513] dark:text-white truncate font-serif">
                 Installer AfriSOS PWA
               </span>
               <span className="px-1.5 py-0.2 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[9px] font-mono font-bold uppercase border border-[#D4AF37]/30">

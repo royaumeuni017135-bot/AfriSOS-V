@@ -263,7 +263,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
   const isSwValid = swStatus === 200 && (swMime.includes('javascript') || swMime.includes('text'));
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#04060B] light:bg-[#FAF7F0] text-white light:text-[#171513] flex flex-col overflow-hidden font-sans">
+    <div className="fixed inset-0 z-50 bg-[#04060B] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans">
       
       {/* Header */}
       <header className="bg-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between shrink-0 shadow-lg">
@@ -272,7 +272,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             <Smartphone className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
+            <h1 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
               Diagnostic PWA AfriSOS
             </h1>
             <p className="text-[10px] text-[#D4AF37] font-mono">
@@ -336,7 +336,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
 
             <button
               onClick={copyFullReport}
-              className="py-3 px-3 rounded-xl bg-gray-900 light:bg-[#FAF7F0] hover:bg-gray-800 light:hover:bg-[#E5E0D5] text-white light:text-[#171513] border border-gray-700 light:border-[#E5E0D5] font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
+              className="py-3 px-3 rounded-xl bg-gray-900 light:bg-[#FAF7F0] hover:bg-gray-800 light:hover:bg-[#E5E0D5] text-[#171513] dark:text-white border border-gray-700 light:border-[#E5E0D5] font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow transition-all active:scale-95"
             >
               <Copy className="w-4 h-4 text-[#D4AF37]" />
               <span>{copied ? 'Rapport Copié !' : 'Copier Rapport'}</span>
@@ -361,7 +361,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 1. SECURE CONTEXT & HTTPS */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${httpsOk ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
                   <span>HTTPS & Contexte Sécurisé</span>
                 </span>
@@ -370,7 +370,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 </span>
               </div>
               <div className="text-[11px] text-gray-300 light:text-[#57524D] space-y-1 bg-black/50 light:bg-[#FAF7F0] p-2 rounded-xl">
-                <p>• URL Actuelle : <strong className="text-white light:text-[#171513]">{currentUrl}</strong></p>
+                <p>• URL Actuelle : <strong className="text-[#171513] dark:text-white">{currentUrl}</strong></p>
                 <p>• isSecureContext : <strong className={secureContext ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{secureContext ? 'OUI' : 'NON'}</strong></p>
               </div>
             </div>
@@ -378,7 +378,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 2. MANIFEST DIAGNOSTIC */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isManifestValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <FileText className="w-4 h-4 text-[#D4AF37]" />
                   <span>Manifest.json (/manifest.json)</span>
                 </span>
@@ -394,11 +394,11 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                   <div className="mt-2 pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-0.5 text-[10px]">
                     <p>• name : <span className="text-[#D4AF37] font-bold">{manifestJson.name}</span></p>
                     <p>• short_name : <span className="text-[#D4AF37] font-bold">{manifestJson.short_name}</span></p>
-                    <p>• start_url : <span className="text-white light:text-[#171513]">{manifestJson.start_url}</span></p>
-                    <p>• scope : <span className="text-white light:text-[#171513]">{manifestJson.scope}</span></p>
-                    <p>• display : <span className="text-white light:text-[#171513]">{manifestJson.display}</span></p>
-                    <p>• background_color : <span className="text-white light:text-[#171513]">{manifestJson.background_color}</span></p>
-                    <p>• theme_color : <span className="text-white light:text-[#171513]">{manifestJson.theme_color}</span></p>
+                    <p>• start_url : <span className="text-[#171513] dark:text-white">{manifestJson.start_url}</span></p>
+                    <p>• scope : <span className="text-[#171513] dark:text-white">{manifestJson.scope}</span></p>
+                    <p>• display : <span className="text-[#171513] dark:text-white">{manifestJson.display}</span></p>
+                    <p>• background_color : <span className="text-[#171513] dark:text-white">{manifestJson.background_color}</span></p>
+                    <p>• theme_color : <span className="text-[#171513] dark:text-white">{manifestJson.theme_color}</span></p>
                     <p>• Nombre d'icônes : <span className="text-emerald-400 light:text-emerald-700 font-bold">{manifestJson.icons?.length || 0}</span></p>
                   </div>
                 ) : (
@@ -410,7 +410,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 3. SERVICE WORKER DIAGNOSTIC */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Cpu className="w-4 h-4 text-[#D4AF37]" />
                   <span>Service Worker (/sw.js)</span>
                 </span>
@@ -423,7 +423,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 <p>• Content-Type (MIME) : <strong className={swMime.includes('javascript') ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swMime || 'N/A'}</strong></p>
                 <p>• URL Finale : <strong className="text-gray-200 light:text-[#171513]">{swUrlFinal}</strong></p>
                 <p>• Enregistré : <strong className={swRegistrationsCount > 0 ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swRegistrationsCount > 0 ? `OUI (${swRegistrationsCount})` : 'NON'}</strong></p>
-                <p>• Scope : <strong className="text-white light:text-[#171513]">{swScope || 'Aucun'}</strong></p>
+                <p>• Scope : <strong className="text-[#171513] dark:text-white">{swScope || 'Aucun'}</strong></p>
                 <p>• Actif : <strong className={swActive ? 'text-emerald-400 light:text-emerald-700' : 'text-amber-400 light:text-amber-700'}>{swActive ? 'OUI' : 'NON'}</strong></p>
                 <p>• Controller : <strong className={swControllerUrl ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swControllerUrl ? swControllerUrl : '🔴 AUCUN (Page non contrôlée)'}</strong></p>
               </div>
@@ -432,7 +432,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 4. ICONS DIAGNOSTIC */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Image className="w-4 h-4 text-[#D4AF37]" />
                   <span>Icônes PWA (Fetch Réel)</span>
                 </span>
@@ -463,7 +463,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 5. TWA DIGITAL ASSET LINKS DIAGNOSTIC */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${assetLinksStatus === 200 ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-amber-500/40 bg-amber-950/10 light:bg-amber-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Globe className="w-4 h-4 text-[#D4AF37]" />
                   <span>Digital Asset Links TWA (/.well-known/assetlinks.json)</span>
                 </span>
@@ -477,7 +477,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 {assetLinksJson && Array.isArray(assetLinksJson) && assetLinksJson.length > 0 ? (
                   <div className="mt-1 pt-1 border-t border-gray-800 light:border-[#E5E0D5] space-y-0.5 text-[10px]">
                     <p>• Target Package : <span className="text-[#D4AF37] font-bold">{assetLinksJson[0]?.target?.package_name}</span></p>
-                    <p>• Relation : <span className="text-white light:text-[#171513]">{assetLinksJson[0]?.relation?.join(', ')}</span></p>
+                    <p>• Relation : <span className="text-[#171513] dark:text-white">{assetLinksJson[0]?.relation?.join(', ')}</span></p>
                     <p>• SHA-256 Fingerprint : <span className="text-amber-400 font-bold truncate block">{assetLinksJson[0]?.target?.sha256_cert_fingerprints?.[0]}</span></p>
                     <p className="text-[9px] text-gray-400 light:text-[#6B6661] italic">Structure TWA prête pour intégration du certificat Android réel.</p>
                   </div>
@@ -490,7 +490,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             {/* 6. CHROME PROMPT & STANDALONE */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${beforeInstallPromptReceived ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-amber-500/40 bg-amber-950/10 light:bg-amber-50'}`}>
               <div className="flex items-center justify-between font-bold">
-                <span className="flex items-center gap-2 text-white light:text-[#171513] font-serif uppercase tracking-wider text-xs">
+                <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Smartphone className="w-4 h-4 text-[#D4AF37]" />
                   <span>Événement Chrome beforeinstallprompt</span>
                 </span>

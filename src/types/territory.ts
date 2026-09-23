@@ -74,6 +74,8 @@ export interface TerritoryNode {
   sourceVersion?: string;
   verifiedAt?: string;
   verifiedBy?: string;
+  /** État d'ouverture/verrouillage dynamique par le Founder (OPEN = ouvert, LOCKED = verrouillé) */
+  territoryState?: 'OPEN' | 'LOCKED';
 }
 
 export type MatchStatus = 'MATCHED' | 'CREATED' | 'AMBIGUOUS' | 'CONFLICT';

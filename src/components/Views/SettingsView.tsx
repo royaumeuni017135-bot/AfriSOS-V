@@ -33,7 +33,8 @@ import {
   savePreferences, 
   AppPreferences, 
   TextSize, 
-  FontFamily 
+  FontFamily,
+  getDisabledFonts
 } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
@@ -97,6 +98,36 @@ const AVAILABLE_FONTS: { id: FontFamily; name: string; sample: string; previewCl
     previewClass: 'font-preview-marck' 
   },
   { 
+    id: 'pacifico', 
+    name: 'Pacifico (Cursive Douce)', 
+    sample: 'Le SOS à portée de main. Style chaleureux.', 
+    previewClass: 'font-preview-pacifico' 
+  },
+  { 
+    id: 'satisfy', 
+    name: 'Satisfy (Cursive Élégante)', 
+    sample: 'Le SOS à portée de main. Écriture fluide.', 
+    previewClass: 'font-preview-satisfy' 
+  },
+  { 
+    id: 'greatvibes', 
+    name: 'Great Vibes (Calligraphie Royale)', 
+    sample: 'Le SOS à portée de main. Prestige et distinction.', 
+    previewClass: 'font-preview-greatvibes' 
+  },
+  { 
+    id: 'kalam', 
+    name: 'Kalam (Scribe Africain / Main)', 
+    sample: 'Le SOS à portée de main. Tracé authentique.', 
+    previewClass: 'font-preview-kalam' 
+  },
+  { 
+    id: 'sacramento', 
+    name: 'Sacramento (Script Fine)', 
+    sample: 'Le SOS à portée de main. Légèreté élégante.', 
+    previewClass: 'font-preview-sacramento' 
+  },
+  { 
     id: 'playfair', 
     name: 'Playfair Display (Serif)', 
     sample: 'Le SOS à portée de main. Serif haute distinction.', 
@@ -124,6 +155,11 @@ function getFontLabel(fontId: FontFamily): string {
     case 'caveat': return 'Caveat (Manuscrite)';
     case 'dancing': return 'Dancing Script (Cursive)';
     case 'marck': return 'Marck Script (Script)';
+    case 'pacifico': return 'Pacifico (Cursive Douce)';
+    case 'satisfy': return 'Satisfy (Cursive Élégante)';
+    case 'greatvibes': return 'Great Vibes (Calligraphie)';
+    case 'kalam': return 'Kalam (Scribe Africain)';
+    case 'sacramento': return 'Sacramento (Script Fine)';
     case 'playfair': return 'Playfair Display (Serif)';
     case 'barlow': return 'Barlow Condensed (Compacte)';
     case 'system': return 'Système';
@@ -139,6 +175,11 @@ function getFontPreviewClass(fontId: FontFamily): string {
     case 'caveat': return 'font-preview-caveat';
     case 'dancing': return 'font-preview-dancing';
     case 'marck': return 'font-preview-marck';
+    case 'pacifico': return 'font-preview-pacifico';
+    case 'satisfy': return 'font-preview-satisfy';
+    case 'greatvibes': return 'font-preview-greatvibes';
+    case 'kalam': return 'font-preview-kalam';
+    case 'sacramento': return 'font-preview-sacramento';
     case 'playfair': return 'font-preview-playfair';
     case 'barlow': return 'font-preview-barlow';
     case 'system': return 'font-preview-system';
@@ -354,7 +395,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {isModal ? <X className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
           </button>
           <div>
-            <h1 className="text-lg sm:text-xl font-black font-serif tracking-wider text-white light:text-[#171513] flex items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-black font-serif tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
               <Settings className="w-5 h-5 text-[#D4AF37]" />
               <span>Paramètres</span>
             </h1>
@@ -418,7 +459,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base font-bold text-white light:text-[#171513] truncate">
+                  <h3 className="text-base font-bold text-[#171513] dark:text-white truncate">
                     {currentUser?.name || 'Citoyen AfriSOS'}
                   </h3>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
@@ -451,7 +492,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs font-medium focus:border-[#D4AF37] outline-none min-h-[44px]"
+                    className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs font-medium focus:border-[#D4AF37] outline-none min-h-[44px]"
                   />
                 </div>
                 <div>
@@ -463,7 +504,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onChange={(e) => setEditBio(e.target.value)}
                     rows={2}
                     placeholder="Présentation ou rôle territorial..."
-                    className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-white light:text-[#171513] text-xs font-medium focus:border-[#D4AF37] outline-none resize-none"
+                    className="w-full p-2.5 rounded-lg bg-black light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs font-medium focus:border-[#D4AF37] outline-none resize-none"
                   />
                 </div>
                 <div className="flex gap-2 justify-end pt-1">
@@ -1127,7 +1168,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="text-[10px] uppercase font-mono text-gray-400 light:text-[#57524D] block">
                   Hôte vérifié (Firebase Console)
                 </span>
-                <span className="text-xs font-mono font-bold text-white light:text-[#171513] truncate block">
+                <span className="text-xs font-mono font-bold text-[#171513] dark:text-white truncate block">
                   {currentHostname}
                 </span>
               </div>
@@ -1155,7 +1196,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           aria-labelledby="font-picker-title"
         >
           <div 
-            className="w-full sm:max-w-md bg-[#0D0D0D] light:bg-[#FFFFFF] text-white light:text-[#171513] border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-bottom-sheet"
+            className="w-full sm:max-w-md bg-[#0D0D0D] light:bg-[#FFFFFF] text-[#171513] dark:text-white border-t sm:border border-gray-800 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] animate-bottom-sheet"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Barre de préhension tactile Android */}
@@ -1183,7 +1224,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Zone de défilement vertical indépendante */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-2.5">
-              {AVAILABLE_FONTS.map((font) => {
+              {AVAILABLE_FONTS.filter(font => !getDisabledFonts().includes(font.id)).map((font) => {
                 const isSelected = fontFamily === font.id;
                 return (
                   <button
@@ -1195,7 +1236,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className={`w-full p-3.5 rounded-2xl border text-left transition-all flex items-center justify-between min-h-[56px] active:scale-[0.99] cursor-pointer ${
                       isSelected
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white light:text-[#171513] shadow-sm'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
                         : 'bg-[#141414] light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5]/80 text-gray-300 light:text-[#171513] hover:border-gray-700'
                     }`}
                   >

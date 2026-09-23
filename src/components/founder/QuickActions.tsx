@@ -29,7 +29,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
       <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
         <div className="flex items-center gap-2">
           <Zap className="w-4 h-4 text-[#D4AF37]" />
-          <h3 className="text-xs sm:text-sm font-black font-serif text-white light:text-[#171513] uppercase tracking-wider">
+          <h3 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
             ACTIONS RAPIDES DE COMMANDEMENT
           </h3>
         </div>

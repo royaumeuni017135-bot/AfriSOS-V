@@ -62,7 +62,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet"
+        className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         
@@ -73,7 +73,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
               <Crown className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black font-serif tracking-wide text-white light:text-[#171513] flex items-center gap-1.5">
+              <h2 className="text-base font-black font-serif tracking-wide text-[#171513] dark:text-white flex items-center gap-1.5">
                 Abonnements <span className="text-[#D4AF37] light:text-[#A98720]">AfriSOS</span>
               </h2>
               <p className="text-xs text-gray-400 light:text-[#57524D]">
@@ -215,7 +215,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     <div className="flex items-start justify-between">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="font-serif font-black text-sm text-white light:text-[#171513]">{plan.name}</h3>
+                          <h3 className="font-serif font-black text-sm text-[#171513] dark:text-white">{plan.name}</h3>
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${plan.badgeColor}`}>
                             {planKey === 'FREE' ? 'Gratuit' : formatXof(price)}
                           </span>

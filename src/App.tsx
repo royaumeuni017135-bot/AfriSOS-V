@@ -570,6 +570,10 @@ function MainAppContent() {
               activeTab={activeTab}
               onTabChange={changeTab}
               unreadAlertsCount={unreadNotifsCount}
+              isSuperFounder={isSuperFounder}
+              onOpenFounderTerritory={() => {
+                setSecondaryView('founder');
+              }}
             />
           ) : undefined
         }

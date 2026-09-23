@@ -232,12 +232,12 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center justify-between gap-2.5 sm:gap-5 px-3 py-1.5 rounded-xl bg-[#0E0E0E]/90 light:bg-[#FFFFFF] border border-gray-800/60 light:border-[#E5E0D5] text-[10.5px] sm:text-xs font-mono leading-none shadow-2xs">
           
           {/* 1. Localisation GPS réelle */}
-          <div className="flex items-center gap-1.5 min-w-0 flex-1 font-bold text-white light:text-[#171513] truncate">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 font-bold text-[#171513] dark:text-white truncate">
             <MapPin className={`w-3.5 h-3.5 shrink-0 ${
               locationStatus === 'AVAILABLE' ? 'text-[#D4AF37]' :
               locationStatus === 'LOCATING' ? 'text-blue-400 animate-pulse' : 'text-gray-400'
             }`} />
-            <span className="truncate tracking-tight font-sans text-[11px] sm:text-xs">
+            <span className="tracking-tight font-sans text-[11px] sm:text-xs whitespace-nowrap">
               {locationText}
             </span>
           </div>
@@ -290,7 +290,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <Globe className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-xs font-serif font-black text-white light:text-[#171513] tracking-wide">
+                    <h3 className="text-xs font-serif font-black text-[#171513] dark:text-white tracking-wide">
                       Territoire & Zone d'Opération
                     </h3>
                     <p className="text-[10px] text-gray-400 light:text-[#8C867E]">
@@ -319,7 +319,7 @@ export const Header: React.FC<HeaderProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Rechercher une commune, ville (ex: Cocody, Bouaké, Yamoussoukro)..."
-                    className="w-full pl-8.5 pr-8 py-2 rounded-xl bg-[#141414] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] outline-none transition-colors"
+                    className="w-full pl-8.5 pr-8 py-2 rounded-xl bg-[#141414] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] outline-none transition-colors"
                   />
                   {searchQuery && (
                     <button
@@ -368,7 +368,7 @@ export const Header: React.FC<HeaderProps> = ({
                           <span className="text-xl shrink-0">{country.flag}</span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-xs sm:text-sm text-white light:text-[#171513] truncate">
+                              <span className="font-bold text-xs sm:text-sm text-[#171513] dark:text-white truncate">
                                 {country.name}
                               </span>
                               {isCountryActive && (
@@ -540,7 +540,7 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Footer informatif */}
               <div className="px-4 py-2.5 bg-black/40 light:bg-[#FAF7F0] border-t border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#8C867E]">
-                <span>Zone sélectionnée : <strong className="text-white light:text-[#171513]">{selectedCity.flag} {selectedCity.name}</strong></span>
+                <span>Zone sélectionnée : <strong className="text-[#171513] dark:text-white">{selectedCity.flag} {selectedCity.name}</strong></span>
                 <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel v1.0</span>
               </div>
 

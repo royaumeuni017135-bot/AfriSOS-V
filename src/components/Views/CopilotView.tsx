@@ -399,7 +399,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             <div>
               <div className="flex items-center gap-1.5">
-                <h1 className="text-sm font-extrabold font-serif tracking-tight text-white light:text-[#171513]">
+                <h1 className="text-sm font-extrabold font-serif tracking-tight text-[#171513] dark:text-white">
                   AfriSOS Copilot
                 </h1>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
@@ -568,7 +568,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               disabled={isTyping}
-              className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
+              className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
             />
             {inputQuery.trim().length > 0 && (
               <button

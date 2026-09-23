@@ -201,7 +201,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
   const pendingSentinelsCount = sentinelsList.filter(s => !s.badgeGranted).length;
 
   return (
-    <div className="w-screen h-screen bg-[#050505] light:bg-[#FAF7F0] text-white light:text-[#171513] flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
+    <div className="w-screen h-screen bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />

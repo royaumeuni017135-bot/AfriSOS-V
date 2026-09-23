@@ -47,6 +47,7 @@ import {
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { getDisabledFonts, setDisabledFonts } from '../../utils/storage';
 import { AuditLogRepository } from '../../repositories/AuditLogRepository';
 import { DeploymentAuditLog } from '../../types/auditLog';
 import { 
@@ -261,7 +262,22 @@ export const FounderDeploymentCenter: React.FC = () => {
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'modules' | 'countries' | 'audit'>('modules');
+  const [activeCenterTab, setActiveCenterTab] = useState<'modules' | 'countries' | 'fonts' | 'audit'>('modules');
+  const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
+
+  const handleToggleFontStatus = (fontId: string) => {
+    const current = getDisabledFonts();
+    let updated: string[];
+    if (current.includes(fontId)) {
+      updated = current.filter(id => id !== fontId);
+    } else {
+      updated = [...current, fontId];
+    }
+    setDisabledFonts(updated);
+    setDisabledFontsState(updated);
+    setToastMessage({ text: `Police ${fontId} ${updated.includes(fontId) ? 'désactivée' : 'activée'} avec succès`, type: 'success' });
+    setTimeout(() => setToastMessage(null), 3000);
+  };
 
   // Modules Filter & Search
   const [moduleSearch, setModuleSearch] = useState('');
@@ -773,7 +789,7 @@ export const FounderDeploymentCenter: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 text-white light:text-[#171513] pb-28">
+    <div className="space-y-4 text-[#171513] dark:text-white pb-28">
       
       {/* 1. TOAST FEEDBACK NOTIFICATION */}
       {toastMessage && (
@@ -796,7 +812,7 @@ export const FounderDeploymentCenter: React.FC = () => {
       {confirmDialog.isOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div 
-            className="w-full max-w-lg bg-[#0A0D18] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 rounded-3xl p-5 shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200 text-white light:text-[#171513]"
+            className="w-full max-w-lg bg-[#0A0D18] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 rounded-3xl p-5 shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200 text-[#171513] dark:text-white"
             role="dialog"
             aria-modal="true"
           >
@@ -814,7 +830,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                   <span className="text-[10px] font-mono font-black uppercase text-[#D4AF37] tracking-wider block">
                     Confirmation Souveraine Requise
                   </span>
-                  <h3 className="text-sm font-black font-serif text-white light:text-[#171513]">
+                  <h3 className="text-sm font-black font-serif text-[#171513] dark:text-white">
                     {confirmDialog.title}
                   </h3>
                 </div>
@@ -883,7 +899,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                 Console Souveraine de Commandement
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-black font-serif text-white light:text-[#171513]">
+            <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white">
               Centre de Déploiement & Registre Opérationnel
             </h2>
             <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed max-w-2xl">
@@ -977,6 +993,34 @@ export const FounderDeploymentCenter: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => setActiveCenterTab('fonts')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
+            activeCenterTab === 'fonts'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>Polices ({[
+            { id: 'inter', name: 'Inter' },
+            { id: 'roboto', name: 'Roboto' },
+            { id: 'jakarta', name: 'Plus Jakarta Sans' },
+            { id: 'caveat', name: 'Caveat' },
+            { id: 'dancing', name: 'Dancing Script' },
+            { id: 'marck', name: 'Marck Script' },
+            { id: 'pacifico', name: 'Pacifico' },
+            { id: 'satisfy', name: 'Satisfy' },
+            { id: 'greatvibes', name: 'Great Vibes' },
+            { id: 'kalam', name: 'Kalam' },
+            { id: 'sacramento', name: 'Sacramento' },
+            { id: 'playfair', name: 'Playfair Display' },
+            { id: 'barlow', name: 'Barlow Condensed' },
+            { id: 'system', name: 'Système' }
+          ].filter(f => !disabledFonts.includes(f.id)).length}/14)</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveCenterTab('audit')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
             activeCenterTab === 'audit'
@@ -985,9 +1029,99 @@ export const FounderDeploymentCenter: React.FC = () => {
           }`}
         >
           <History className="w-4 h-4" />
-          <span>Journal d'Audit ({auditLogs.length})</span>
+          <span>Journal ({auditLogs.length})</span>
         </button>
       </div>
+
+      {/* ========================================================================= */}
+      {/* SECTION : POLICES & STYLES (DÉPLOIEMENT & GESTION) */}
+      {/* ========================================================================= */}
+      {activeCenterTab === 'fonts' && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-3xl bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] space-y-4 shadow-sm">
+            <div className="flex items-center justify-between border-b border-gray-800/60 light:border-[#E5E0D5]/60 pb-3">
+              <div>
+                <h3 className="text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider">
+                  Centre de Déploiement • Polices Cursives, Scribes & Standard
+                </h3>
+                <p className="text-xs text-gray-400 light:text-[#57524D] mt-0.5">
+                  Activez ou désactivez les polices disponibles dans l'application pour l'ensemble des citoyens.
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] text-xs font-mono font-black border border-[#D4AF37]/30">
+                14 Styles Gérés
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                { id: 'inter', name: 'Inter', category: 'Moderne / Sans-serif', previewClass: 'font-preview-inter', sample: 'Lisibilité moderne et épurée.' },
+                { id: 'roboto', name: 'Roboto', category: 'Standard Android', previewClass: 'font-preview-roboto', sample: 'Standard d’interface universel.' },
+                { id: 'jakarta', name: 'Plus Jakarta Sans', category: 'Géométrique', previewClass: 'font-preview-jakarta', sample: 'Clarté géométrique de pointe.' },
+                { id: 'caveat', name: 'Caveat', category: 'Cursive / Manuscrite', previewClass: 'font-preview-caveat', sample: 'Tracé manuscrit vivant et naturel.' },
+                { id: 'dancing', name: 'Dancing Script', category: 'Cursive / Fluide', previewClass: 'font-preview-dancing', sample: 'Écriture cursive élégante et fluide.' },
+                { id: 'marck', name: 'Marck Script', category: 'Script / Calligraphique', previewClass: 'font-preview-marck', sample: 'Style calligraphique artistique.' },
+                { id: 'pacifico', name: 'Pacifico', category: 'Cursive Douce', previewClass: 'font-preview-pacifico', sample: 'Style chaleureux et amical.' },
+                { id: 'satisfy', name: 'Satisfy', category: 'Cursive Élégante', previewClass: 'font-preview-satisfy', sample: 'Écriture raffinée et soignée.' },
+                { id: 'greatvibes', name: 'Great Vibes', category: 'Calligraphie Royale', previewClass: 'font-preview-greatvibes', sample: 'Prestige et distinction suprême.' },
+                { id: 'kalam', name: 'Kalam', category: 'Scribe Africain / Main', previewClass: 'font-preview-kalam', sample: 'Tracé authentique et ancré.' },
+                { id: 'sacramento', name: 'Sacramento', category: 'Script Fine', previewClass: 'font-preview-sacramento', sample: 'Légèreté et raffinement délicat.' },
+                { id: 'playfair', name: 'Playfair Display', category: 'Serif / Distinction', previewClass: 'font-preview-playfair', sample: 'Serif à haute distinction.' },
+                { id: 'barlow', name: 'Barlow Condensed', category: 'Compacte / Densité', previewClass: 'font-preview-barlow', sample: 'Densité optimisée pour écrans.' },
+                { id: 'system', name: 'Système', category: 'Native / Système', previewClass: 'font-preview-system', sample: 'Typographie native du terminal.' }
+              ].map(font => {
+                const isDisabled = disabledFonts.includes(font.id);
+                return (
+                  <div 
+                    key={font.id}
+                    className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                      isDisabled 
+                        ? 'bg-rose-950/10 light:bg-rose-50/50 border-rose-500/30' 
+                        : 'bg-black/40 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5]'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-sm font-bold truncate ${font.previewClass} text-[#171513] dark:text-white`}>
+                          {font.name}
+                        </span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-800/50 light:bg-[#EFECE3] text-gray-300 light:text-[#57524D]">
+                          {font.category}
+                        </span>
+                      </div>
+                      <p className={`text-xs truncate ${font.previewClass} text-gray-400 light:text-[#6B6661]`}>
+                        {font.sample}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFontStatus(font.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-mono font-black uppercase tracking-wider transition-all shrink-0 min-h-[40px] flex items-center gap-1.5 ${
+                        isDisabled
+                          ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 hover:bg-rose-500 hover:text-white'
+                          : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500 hover:text-black'
+                      }`}
+                    >
+                      {isDisabled ? (
+                        <>
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Désactivé</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Actif</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* SECTION 1 : MODULES SYSTÈME */}
@@ -1006,7 +1140,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                 value={moduleSearch}
                 onChange={(e) => setModuleSearch(e.target.value)}
                 placeholder="Rechercher un module par nom, identifiant ou route..."
-                className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder:text-gray-500 focus:outline-none focus:border-[#D4AF37]"
+                className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder:text-gray-500 focus:outline-none focus:border-[#D4AF37]"
               />
               {moduleSearch && (
                 <button
@@ -1120,7 +1254,7 @@ export const FounderDeploymentCenter: React.FC = () => {
 
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] truncate">
+                            <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white truncate">
                               {mod.name}
                             </h3>
                             <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-md bg-white/5 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661] uppercase">
@@ -1297,7 +1431,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                                     <Icon className="w-3.5 h-3.5" />
                                   </div>
                                   <div className="min-w-0">
-                                    <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-white light:text-[#171513]'}`}>
+                                    <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
                                       {opt.label}
                                     </span>
                                     <span className="text-[9.5px] text-gray-400 block truncate">
@@ -1385,7 +1519,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                                 [mod.id]: { ...draft, maintenanceMessage: e.target.value }
                               }))}
                               placeholder="Ex: Mise à niveau de sécurité en cours..."
-                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] outline-none"
+                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
                             />
                           </div>
 
@@ -1401,7 +1535,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                                 [mod.id]: { ...draft, comingSoonMessage: e.target.value }
                               }))}
                               placeholder="Ex: Déploiement planifié pour la semaine prochaine..."
-                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] outline-none"
+                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
                             />
                           </div>
                         </div>
@@ -1470,7 +1604,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                 value={countrySearch}
                 onChange={(e) => setCountrySearch(e.target.value)}
                 placeholder="Rechercher un pays par nom, indicatif (+225) ou code ISO..."
-                className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder:text-gray-500 focus:outline-none focus:border-[#D4AF37]"
+                className="w-full pl-10 pr-10 py-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder:text-gray-500 focus:outline-none focus:border-[#D4AF37]"
               />
               {countrySearch && (
                 <button
@@ -1537,7 +1671,7 @@ export const FounderDeploymentCenter: React.FC = () => {
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <h3 className="text-xs sm:text-sm font-black text-white light:text-[#171513] truncate">
+                          <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white truncate">
                             {country.name}
                           </h3>
                           <span className="text-[10px] font-mono text-gray-400">
@@ -1691,7 +1825,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                                   <Icon className="w-3.5 h-3.5" />
                                 </div>
                                 <div className="min-w-0">
-                                  <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-white light:text-[#171513]'}`}>
+                                  <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
                                     {opt.label}
                                   </span>
                                   <span className="text-[9.5px] text-gray-400 block truncate">
@@ -1717,7 +1851,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                             [country.code]: { ...draft, statusBadge: e.target.value }
                           }))}
                           placeholder="Ex: Bientôt disponible..."
-                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] outline-none"
+                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
                         />
                       </div>
 
@@ -1734,7 +1868,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                           }))}
                           placeholder="Informations spécifiques au déploiement du pays..."
                           rows={2}
-                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] outline-none"
+                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
                         />
                       </div>
 
@@ -1826,7 +1960,7 @@ export const FounderDeploymentCenter: React.FC = () => {
                           {isModule ? <Layers className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
                         </div>
                         <div>
-                          <h4 className="text-xs font-black text-white light:text-[#171513]">
+                          <h4 className="text-xs font-black text-[#171513] dark:text-white">
                             {log.targetName}
                           </h4>
                           <span className="text-[9.5px] font-mono text-gray-400">

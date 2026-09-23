@@ -25,10 +25,10 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
   };
 
   return (
-    <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F0E6] border-2 border-[#D4AF37]/50 space-y-5 max-w-2xl mx-auto shadow-2xl animate-in fade-in duration-200 text-white light:text-[#171513]">
+    <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F0E6] border-2 border-[#D4AF37]/50 space-y-5 max-w-2xl mx-auto shadow-2xl animate-in fade-in duration-200 text-[#171513] dark:text-white">
       <div className="flex items-center gap-2 text-[#D4AF37] light:text-[#A98720]">
         <Radio className="w-6 h-6 animate-pulse" />
-        <h2 className="text-base font-black font-serif text-white light:text-[#171513]">
+        <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">
           Émetteur de Décrets et Alertes du Fondateur
         </h2>
       </div>
@@ -52,7 +52,7 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
             placeholder="Ex: Alerte de Sécurité Majeure - Abidjan"
             value={broadcastTitle}
             onChange={(e) => setBroadcastTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
             required
           />
         </div>
@@ -63,11 +63,11 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
             <select
               value={broadcastTargetCity}
               onChange={(e) => setBroadcastTargetCity(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
             >
-              <option value="all" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-white light:text-[#171513]">🌍 Toutes les Villes (Réseau Global)</option>
+              <option value="all" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🌍 Toutes les Villes (Réseau Global)</option>
               {CITY_PRESETS.map((c) => (
-                <option key={c.id} value={c.id} className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-white light:text-[#171513]">{c.flag} {c.name}</option>
+                <option key={c.id} value={c.id} className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">{c.flag} {c.name}</option>
               ))}
             </select>
           </div>
@@ -77,11 +77,11 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
             <select
               value={broadcastType}
               onChange={(e) => setBroadcastType(e.target.value as any)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
             >
-              <option value="alert" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-white light:text-[#171513]">🚨 Alerte Critique</option>
-              <option value="system" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-white light:text-[#171513]">⚡ Note Système</option>
-              <option value="community" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-white light:text-[#171513]">🛡️ Communauté</option>
+              <option value="alert" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🚨 Alerte Critique</option>
+              <option value="system" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">⚡ Note Système</option>
+              <option value="community" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🛡️ Communauté</option>
             </select>
           </div>
         </div>
@@ -93,7 +93,7 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
             placeholder="Saisissez le texte officiel du décret..."
             value={broadcastMessage}
             onChange={(e) => setBroadcastMessage(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none resize-none"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none resize-none"
             required
           />
         </div>

@@ -78,21 +78,13 @@ const CertifiedLocationMap: React.FC<{
 
     mapInstanceRef.current = map;
 
-    // Fond Carto Voyager identique aux autres cartes de l'app
-    const cartoTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors & CARTO',
+    // Fond OpenStreetMap standard (Sans clé API requise)
+    const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
     });
 
-    cartoTile.addTo(map);
-
-    // Fallback automatique OSM
-    cartoTile.on('tileerror', () => {
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
-      }).addTo(map);
-    });
+    osmTile.addTo(map);
 
     // Marqueur visuel or AfriSOS
     const markerIcon = L.divIcon({
