@@ -391,7 +391,7 @@ function persistSubscriptions() {
 }
 
 // Secure token verification helper
-async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string } | null> {
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
@@ -402,7 +402,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
   // Guest / Dev Token format
   if (token.startsWith('dev_token_') || token.startsWith('guest_')) {
     const uid = token.replace(/^dev_token_/, '').replace(/^guest_/, 'guest_');
-    return { uid: uid || 'guest_user' };
+    return { uid: uid || 'guest_user', token };
   }
 
   try {
@@ -419,6 +419,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
         return {
           uid: data.users[0].localId,
           email: data.users[0].email,
+          token,
         };
       }
     }
@@ -433,7 +434,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
       }
       const uid = payload.user_id || payload.sub;
       if (uid) {
-        return { uid, email: payload.email };
+        return { uid, email: payload.email, token };
       }
     }
   } catch (err) {
@@ -529,6 +530,16 @@ app.post("/api/notifications/test", async (req, res) => {
       return;
     }
 
+    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+    const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+    if (!isFounder) {
+      res.status(403).json({
+        success: false,
+        error: "FORBIDDEN"
+      });
+      return;
+    }
+
     let subs = userSubscriptions.get(authUser.uid) || [];
     const { subscription } = req.body || {};
 
@@ -545,6 +556,40 @@ app.post("/api/notifications/test", async (req, res) => {
         updatedAt: new Date().toISOString(),
       };
       subs = [directSub, ...subs.filter(s => s.endpoint !== directSub.endpoint)];
+    }
+
+    // Query Firestore if no in-memory subscriptions found
+    if (subs.length === 0 && authUser.uid && authUser.uid !== 'guest_user') {
+      try {
+        const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+        const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+        const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${authUser.uid}/push_tokens?key=${apiKey}`;
+        const fsRes = await fetch(url, {
+          headers: authUser.token ? { 'Authorization': `Bearer ${authUser.token}` } : {}
+        });
+        if (fsRes.ok) {
+          const fsData = await fsRes.json();
+          if (fsData.documents && Array.isArray(fsData.documents)) {
+            for (const doc of fsData.documents) {
+              const fields = doc.fields || {};
+              const endpoint = fields.endpoint?.stringValue;
+              const p256dh = fields.keys?.mapValue?.fields?.p256dh?.stringValue;
+              const auth = fields.keys?.mapValue?.fields?.auth?.stringValue;
+              if (endpoint && p256dh && auth) {
+                subs.push({
+                  endpoint,
+                  expirationTime: null,
+                  keys: { p256dh, auth },
+                  userAgent: fields.userAgent?.stringValue || '',
+                  updatedAt: fields.updatedAt?.stringValue || new Date().toISOString()
+                });
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[Server] Firestore token fetch notice:", err);
+      }
     }
 
     if (subs.length === 0) {

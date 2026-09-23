@@ -1,6 +1,4 @@
 import webpush from 'web-push';
-import fs from 'fs';
-import path from 'path';
 
 export interface PushSubscriptionPayload {
   endpoint: string;
@@ -15,6 +13,7 @@ export interface PushSubscriptionPayload {
 
 export const DEFAULT_VAPID_PUBLIC_KEY = "BK0-zhWysxxUP88Tbn1m79I5RAclOQD8MSba5j1Y4mp5jOgLIvtpD3aLp4MD0T1vqSFiGxKZCxkUsNkSrgxOaJM";
 export const DEFAULT_VAPID_PRIVATE_KEY = "t9x6kFhWKTcQ5m3FnYK2TMq2d3RNCHmYskS4w9lNoXo";
+export const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
 
 export const vapidConfig = {
   publicKey: process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY,
@@ -22,78 +21,31 @@ export const vapidConfig = {
   subject: process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org'
 };
 
+// Safe non-sensitive status check
+if (process.env.NODE_ENV !== 'production' || process.env.VERCEL) {
+  console.log('[PushLib Init]', {
+    VAPID_PUBLIC_KEY: vapidConfig.publicKey ? 'present' : 'missing',
+    VAPID_PRIVATE_KEY: vapidConfig.privateKey ? 'present' : 'missing',
+    VAPID_SUBJECT: vapidConfig.subject ? 'present' : 'missing',
+  });
+}
+
 try {
   webpush.setVapidDetails(
     vapidConfig.subject,
     vapidConfig.publicKey,
     vapidConfig.privateKey
   );
-} catch (e) {
-  console.warn('[PushLib] VAPID details set warning:', e);
+} catch (e: any) {
+  console.warn('[PushLib] VAPID configuration notice:', e?.message || e);
 }
 
-// Memory cache
-const memorySubscriptions = new Map<string, PushSubscriptionPayload[]>();
-
-// Storage path with /tmp fallback for Serverless
-const PRIMARY_FILE = path.join(process.cwd(), '.push-subscriptions.json');
-const TMP_FILE = path.join('/tmp', '.push-subscriptions.json');
-
-function getStoragePath(): string {
-  try {
-    if (fs.existsSync(PRIMARY_FILE)) return PRIMARY_FILE;
-    if (fs.existsSync(TMP_FILE)) return TMP_FILE;
-    return process.env.VERCEL ? TMP_FILE : PRIMARY_FILE;
-  } catch {
-    return TMP_FILE;
-  }
+export function isAuthorizedFounderOrAdmin(user: { uid: string; email?: string } | null): boolean {
+  if (!user || !user.email) return false;
+  return user.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL;
 }
 
-export function loadSubscriptions(): Map<string, PushSubscriptionPayload[]> {
-  if (memorySubscriptions.size > 0) return memorySubscriptions;
-
-  const paths = [PRIMARY_FILE, TMP_FILE];
-  for (const p of paths) {
-    try {
-      if (fs.existsSync(p)) {
-        const raw = JSON.parse(fs.readFileSync(p, 'utf-8'));
-        for (const [uid, subs] of Object.entries(raw)) {
-          if (Array.isArray(subs)) {
-            memorySubscriptions.set(uid, subs as PushSubscriptionPayload[]);
-          }
-        }
-        break;
-      }
-    } catch {
-      // Continue to next path
-    }
-  }
-  return memorySubscriptions;
-}
-
-export function saveSubscriptions(subsMap: Map<string, PushSubscriptionPayload[]>): void {
-  try {
-    const obj: Record<string, PushSubscriptionPayload[]> = {};
-    for (const [uid, subs] of subsMap.entries()) {
-      obj[uid] = subs;
-    }
-    const targetPath = getStoragePath();
-    fs.writeFileSync(targetPath, JSON.stringify(obj, null, 2), 'utf-8');
-  } catch (err) {
-    // If primary fails in serverless, try /tmp
-    try {
-      const obj: Record<string, PushSubscriptionPayload[]> = {};
-      for (const [uid, subs] of subsMap.entries()) {
-        obj[uid] = subs;
-      }
-      fs.writeFileSync(TMP_FILE, JSON.stringify(obj, null, 2), 'utf-8');
-    } catch {
-      // In-memory fallback
-    }
-  }
-}
-
-export async function authenticateRequest(req: any): Promise<{ uid: string; email?: string } | null> {
+export async function authenticateRequest(req: any): Promise<{ uid: string; email?: string; token?: string } | null> {
   const authHeader = req.headers?.authorization || req.headers?.Authorization;
   if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
     return null;
@@ -105,11 +57,34 @@ export async function authenticateRequest(req: any): Promise<{ uid: string; emai
   // Guest / Dev Token format
   if (token.startsWith('dev_token_') || token.startsWith('guest_')) {
     const uid = token.replace(/^dev_token_/, '').replace(/^guest_/, 'guest_');
-    return { uid: uid || 'guest_user' };
+    return { uid: uid || 'guest_user', token };
   }
 
   try {
-    // Attempt Google Identity Toolkit verification if it's a real Firebase ID Token
+    // 1. First attempt: decode JWT payload quickly
+    const parts = token.split('.');
+    let decodedUid: string | undefined;
+    let decodedEmail: string | undefined;
+
+    if (parts.length === 3) {
+      try {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+        const now = Math.floor(Date.now() / 1000);
+        if (payload.exp && payload.exp < now) {
+          return null; // Expired token
+        }
+        decodedUid = payload.user_id || payload.sub;
+        decodedEmail = payload.email;
+      } catch {
+        // Fall through to Google identity lookup
+      }
+    }
+
+    if (decodedUid) {
+      return { uid: decodedUid, email: decodedEmail, token };
+    }
+
+    // 2. Fallback to Google Identity Toolkit verification
     const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
     const googleRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
       method: 'POST',
@@ -123,26 +98,125 @@ export async function authenticateRequest(req: any): Promise<{ uid: string; emai
         return {
           uid: data.users[0].localId,
           email: data.users[0].email,
+          token,
         };
       }
     }
-
-    // JWT Payload decode fallback
-    const parts = token.split('.');
-    if (parts.length === 3) {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
-      const now = Math.floor(Date.now() / 1000);
-      if (payload.exp && payload.exp < now) {
-        return null; // Expired token
-      }
-      const uid = payload.user_id || payload.sub;
-      if (uid) {
-        return { uid, email: payload.email };
-      }
-    }
   } catch (err) {
-    console.warn('[PushLib] Auth decode error:', err);
+    console.warn('[PushLib] Auth decode exception:', err);
   }
 
   return null;
+}
+
+/**
+ * Fetch push subscriptions directly from Firestore (users/{userId}/push_tokens)
+ * No dependency on local files or global serverless memory
+ */
+export async function fetchUserPushTokensFromFirestore(
+  userId: string,
+  idToken?: string
+): Promise<PushSubscriptionPayload[]> {
+  if (!userId || userId === 'guest_user' || userId.startsWith('guest_')) {
+    return [];
+  }
+
+  const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+  const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${userId}/push_tokens?key=${apiKey}`;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json'
+  };
+  if (idToken && !idToken.startsWith('dev_token_') && !idToken.startsWith('guest_')) {
+    headers['Authorization'] = `Bearer ${idToken}`;
+  }
+
+  try {
+    const res = await fetch(url, { method: 'GET', headers });
+    if (!res.ok) {
+      return [];
+    }
+    const data = await res.json();
+    if (!data.documents || !Array.isArray(data.documents)) {
+      return [];
+    }
+
+    const subscriptions: PushSubscriptionPayload[] = [];
+    for (const doc of data.documents) {
+      const fields = doc.fields || {};
+      const endpoint = fields.endpoint?.stringValue;
+      const p256dh = fields.keys?.mapValue?.fields?.p256dh?.stringValue;
+      const auth = fields.keys?.mapValue?.fields?.auth?.stringValue;
+      const active = fields.active?.booleanValue ?? true;
+
+      if (endpoint && p256dh && auth && active !== false) {
+        subscriptions.push({
+          endpoint,
+          expirationTime: null,
+          keys: { p256dh, auth },
+          userAgent: fields.userAgent?.stringValue || '',
+          updatedAt: fields.updatedAt?.stringValue || new Date().toISOString()
+        });
+      }
+    }
+    return subscriptions;
+  } catch (err) {
+    console.warn('[PushLib] Firestore query notice:', err);
+    return [];
+  }
+}
+
+/**
+ * Persist a push subscription directly to Firestore
+ */
+export async function saveUserPushTokenToFirestore(
+  userId: string,
+  sub: PushSubscriptionPayload,
+  idToken?: string
+): Promise<boolean> {
+  if (!userId || userId === 'guest_user' || userId.startsWith('guest_')) {
+    return false;
+  }
+
+  const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+  const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+  const tokenHash = Buffer.from(sub.endpoint.slice(-24)).toString('base64').replace(/[^a-zA-Z0-9]/g, '_');
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${userId}/push_tokens/${tokenHash}?key=${apiKey}`;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json'
+  };
+  if (idToken && !idToken.startsWith('dev_token_') && !idToken.startsWith('guest_')) {
+    headers['Authorization'] = `Bearer ${idToken}`;
+  }
+
+  const body = {
+    fields: {
+      endpoint: { stringValue: sub.endpoint },
+      keys: {
+        mapValue: {
+          fields: {
+            p256dh: { stringValue: sub.keys.p256dh },
+            auth: { stringValue: sub.keys.auth },
+          }
+        }
+      },
+      userAgent: { stringValue: sub.userAgent || '' },
+      active: { booleanValue: true },
+      updatedAt: { stringValue: sub.updatedAt }
+    }
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(body)
+    });
+    return res.ok;
+  } catch (err) {
+    console.warn('[PushLib] Firestore write notice:', err);
+    return false;
+  }
 }

@@ -39,6 +39,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
+import { PublicationService } from '../../services/PublicationService';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -208,6 +209,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { signOutUser, isGuest, signInWithGoogle, updateUserProfile, user: authUser, firebaseUser } = useAuth();
   const currentUser = initialUser || authUser;
+  const userEmail = (currentUser?.email || firebaseUser?.email || '').toLowerCase().trim();
+  const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
@@ -1117,14 +1120,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                   ) : (
                     <>
-                      <button
-                        onClick={handleSendTestPush}
-                        disabled={pushLoading}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{pushLoading ? 'Envoi...' : 'Tester la notification'}</span>
-                      </button>
+                      {canTestPush && (
+                        <button
+                          onClick={handleSendTestPush}
+                          disabled={pushLoading}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{pushLoading ? 'Envoi...' : 'Tester la notification'}</span>
+                        </button>
+                      )}
                       <button
                         onClick={handleUnsubscribePush}
                         disabled={pushLoading}

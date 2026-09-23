@@ -1,6 +1,7 @@
-import { authenticateRequest, loadSubscriptions, saveSubscriptions } from '../_pushLib';
+import { authenticateRequest } from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
@@ -11,7 +12,11 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Méthode non autorisée. Seul POST est accepté.' });
+    res.status(405).json({
+      success: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Seul POST est accepté.'
+    });
     return;
   }
 
@@ -19,8 +24,9 @@ export default async function handler(req: any, res: any) {
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
       res.status(401).json({ 
-        stage: 'auth',
-        error: "Authentification requise pour désinscrire l'abonnement push." 
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: "Authentification requise pour désinscrire l'abonnement push." 
       });
       return;
     }
@@ -30,36 +36,44 @@ export default async function handler(req: any, res: any) {
       try {
         body = JSON.parse(body);
       } catch {
-        // Invalid json
+        body = {};
       }
     }
 
     const { endpoint } = body || {};
     if (!endpoint) {
       res.status(400).json({ 
-        stage: 'payload_validation',
-        error: "Le paramètre 'endpoint' est requis." 
+        success: false,
+        error: 'INVALID_PAYLOAD',
+        message: "Le paramètre 'endpoint' est requis." 
       });
       return;
     }
 
-    const subscriptions = loadSubscriptions();
-    const existing = subscriptions.get(authUser.uid) || [];
-    const updated = existing.filter((s) => s.endpoint !== endpoint);
-    subscriptions.set(authUser.uid, updated);
-    saveSubscriptions(subscriptions);
+    if (authUser.uid && authUser.uid !== 'guest_user' && !authUser.uid.startsWith('guest_')) {
+      const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+      const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+      const tokenHash = Buffer.from(endpoint.slice(-24)).toString('base64').replace(/[^a-zA-Z0-9]/g, '_');
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${authUser.uid}/push_tokens/${tokenHash}?key=${apiKey}`;
+
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authUser.token && !authUser.token.startsWith('dev_token_') && !authUser.token.startsWith('guest_')) {
+        headers['Authorization'] = `Bearer ${authUser.token}`;
+      }
+
+      await fetch(url, { method: 'DELETE', headers }).catch(() => {});
+    }
 
     res.status(200).json({
       success: true,
-      stage: 'unsubscribed',
       message: 'Abonnement push révoqué avec succès.',
-      activeSubscriptionsCount: updated.length,
     });
   } catch (err: any) {
-    console.error('[Unsubscribe API Error]:', err);
+    console.error('[Unsubscribe API Error]:', err?.message || err);
     res.status(500).json({
-      stage: 'server_exception',
-      error: err?.message || 'Erreur interne lors de la désinscription push.',
+      success: false,
+      error: 'SERVER_ERROR',
+      message: err?.message || 'Erreur interne lors de la désinscription push.',
     });
   }
 }

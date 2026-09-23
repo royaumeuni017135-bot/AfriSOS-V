@@ -1,5 +1,11 @@
 import webpush from 'web-push';
-import { authenticateRequest, loadSubscriptions, vapidConfig, PushSubscriptionPayload } from '../_pushLib';
+import { 
+  authenticateRequest, 
+  fetchUserPushTokensFromFirestore, 
+  vapidConfig, 
+  PushSubscriptionPayload, 
+  isAuthorizedFounderOrAdmin 
+} from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -15,35 +21,54 @@ export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     res.status(405).json({
       success: false,
-      error: 'Méthode non autorisée. Seul POST est accepté.'
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Seul POST est autorisé.'
     });
     return;
   }
 
   try {
+    // 1. Authenticate
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
+      console.log('[Test Push] Auth failed: no valid user');
       res.status(401).json({ 
-        success: false,
-        stage: 'auth',
-        error: 'Authentification requise pour déclencher une notification de test.' 
+        success: false, 
+        error: 'UNAUTHORIZED',
+        message: 'Authentification requise.' 
       });
       return;
     }
 
+    // 2. Strict RBAC check for Founder/Admin
+    const isFounder = isAuthorizedFounderOrAdmin(authUser);
+    console.log('[Test Push] User authenticated:', { 
+      hasEmail: Boolean(authUser.email),
+      isAuthorizedFounder: isFounder 
+    });
+
+    if (!isFounder) {
+      res.status(403).json({
+        success: false,
+        error: 'FORBIDDEN'
+      });
+      return;
+    }
+
+    // 3. Parse request body safely
     let body = req.body;
     if (typeof body === 'string') {
       try {
         body = JSON.parse(body);
       } catch {
-        // Continue with unparsed body
+        body = {};
       }
     }
 
-    const subscriptions = loadSubscriptions();
-    let subs: PushSubscriptionPayload[] = subscriptions.get(authUser.uid) || [];
+    // 4. Retrieve tokens from Firestore & Request Payload
+    const firestoreSubs = await fetchUserPushTokensFromFirestore(authUser.uid, authUser.token);
+    let allSubs: PushSubscriptionPayload[] = [...firestoreSubs];
 
-    // Also support direct subscription passed in request payload for high reliability
     if (body?.subscription?.endpoint && body?.subscription?.keys?.p256dh && body?.subscription?.keys?.auth) {
       const directSub: PushSubscriptionPayload = {
         endpoint: body.subscription.endpoint,
@@ -55,36 +80,43 @@ export default async function handler(req: any, res: any) {
         userAgent: req.headers?.['user-agent'] || '',
         updatedAt: new Date().toISOString(),
       };
-      // Prioritize direct active subscription
-      subs = [directSub, ...subs.filter(s => s.endpoint !== directSub.endpoint)];
+      // Prepend direct subscription and deduplicate by endpoint
+      allSubs = [directSub, ...allSubs.filter(s => s.endpoint !== directSub.endpoint)];
     }
 
-    if (subs.length === 0) {
+    console.log('[Test Push] Subscriptions count:', allSubs.length);
+
+    if (allSubs.length === 0) {
       res.status(404).json({
         success: false,
-        stage: 'no_subscription',
-        error: "Aucun appareil Android/PWA actif enregistré pour cet utilisateur. Veuillez d'abord activer les notifications.",
+        error: 'NO_SUBSCRIPTION',
+        message: "Aucun appareil Android/PWA actif enregistré pour cet utilisateur. Activez d'abord les notifications.",
       });
       return;
     }
 
+    // 5. Payload
     const payload = JSON.stringify({
-      title: '🚨 AfriSOS — Test Système Réel',
-      body: 'Test de notification push Android opérationnel. Votre terminal recevra les alertes critiques.',
+      title: 'AfriSOS',
+      body: 'Les notifications AfriSOS sont maintenant activées.',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: `test-notif-${Date.now()}`,
+      tag: 'afrisos_system_test',
       data: {
-        url: '/',
-        type: 'test',
-        timestamp: new Date().toISOString(),
+        type: 'system_test',
+        route: 'notifications',
+        url: '/?route=notifications',
+        timestamp: new Date().toISOString()
       },
+      renotify: true,
+      vibrate: [200, 100, 200]
     });
 
+    // 6. Send Push Notifications
     let sentCount = 0;
     const errors: string[] = [];
 
-    for (const sub of subs) {
+    for (const sub of allSubs) {
       try {
         await webpush.sendNotification(
           {
@@ -106,33 +138,34 @@ export default async function handler(req: any, res: any) {
           }
         );
         sentCount++;
+        console.log('[Test Push] Send notification result: SUCCESS');
       } catch (err: any) {
-        console.warn('[Push Send Error for sub]:', err?.statusCode || err?.message);
-        errors.push(err?.message || `Status ${err?.statusCode}`);
+        const statusCode = err?.statusCode || 'unknown';
+        console.warn('[Test Push] Send notification result: FAILED with statusCode:', statusCode);
+        errors.push(`Status ${statusCode}`);
       }
     }
 
     if (sentCount > 0) {
       res.status(200).json({
         success: true,
-        stage: 'sent',
         sentCount,
-        totalDevices: subs.length,
+        totalDevices: allSubs.length,
         message: "Notification push système transmise avec succès à l'appareil.",
       });
     } else {
       res.status(502).json({
         success: false,
-        stage: 'push_gateway',
-        error: "Impossible de joindre le service de notification Push de l'appareil (abonnement expiré ou passerelle injoignable).",
+        error: 'PUSH_SEND_FAILED',
+        message: "Impossible de joindre le service de notification Push de l'appareil (passerelle de notification indisponible ou abonnement expiré).",
       });
     }
   } catch (err: any) {
-    console.error('[Test Push API Error]:', err);
+    console.error('[Test Push Handler Error]:', err?.message || err);
     res.status(500).json({
       success: false,
-      stage: 'server_exception',
-      error: err?.message || "Erreur interne lors de l'envoi de la notification test.",
+      error: 'SERVER_ERROR',
+      message: "Erreur interne lors de l'envoi de la notification test.",
     });
   }
 }

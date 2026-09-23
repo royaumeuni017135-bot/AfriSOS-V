@@ -1,6 +1,7 @@
-import { authenticateRequest, loadSubscriptions, saveSubscriptions, PushSubscriptionPayload } from '../_pushLib';
+import { authenticateRequest, saveUserPushTokenToFirestore, PushSubscriptionPayload } from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
@@ -11,7 +12,11 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Méthode non autorisée. Seul POST est accepté.' });
+    res.status(405).json({
+      success: false,
+      error: 'METHOD_NOT_ALLOWED',
+      message: 'Seul POST est autorisé.'
+    });
     return;
   }
 
@@ -19,8 +24,9 @@ export default async function handler(req: any, res: any) {
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
       res.status(401).json({ 
-        stage: 'auth',
-        error: 'Authentification requise pour enregistrer un abonnement push.' 
+        success: false,
+        error: 'UNAUTHORIZED',
+        message: 'Authentification requise pour enregistrer un abonnement push.' 
       });
       return;
     }
@@ -30,22 +36,19 @@ export default async function handler(req: any, res: any) {
       try {
         body = JSON.parse(body);
       } catch {
-        // Invalid json
+        body = {};
       }
     }
 
     const { subscription, userAgent } = body || {};
     if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
       res.status(400).json({ 
-        stage: 'payload_validation',
-        error: 'Format de subscription Web Push incomplet ou invalide.' 
+        success: false,
+        error: 'INVALID_PAYLOAD',
+        message: 'Format de subscription Web Push incomplet ou invalide.' 
       });
       return;
     }
-
-    const subscriptions = loadSubscriptions();
-    const existing = subscriptions.get(authUser.uid) || [];
-    const filtered = existing.filter((s) => s.endpoint !== subscription.endpoint);
 
     const newSub: PushSubscriptionPayload = {
       endpoint: subscription.endpoint,
@@ -58,22 +61,20 @@ export default async function handler(req: any, res: any) {
       updatedAt: new Date().toISOString(),
     };
 
-    filtered.push(newSub);
-    subscriptions.set(authUser.uid, filtered);
-    saveSubscriptions(subscriptions);
+    // Save token to Firestore
+    await saveUserPushTokenToFirestore(authUser.uid, newSub, authUser.token);
 
     res.status(200).json({
       success: true,
-      stage: 'registered',
       message: 'Abonnement push enregistré avec succès.',
       userId: authUser.uid,
-      activeSubscriptionsCount: filtered.length,
     });
   } catch (err: any) {
-    console.error('[Subscribe API Error]:', err);
+    console.error('[Subscribe API Error]:', err?.message || err);
     res.status(500).json({
-      stage: 'server_exception',
-      error: err?.message || 'Erreur interne lors de la souscription push.',
+      success: false,
+      error: 'SERVER_ERROR',
+      message: err?.message || 'Erreur interne lors de la souscription push.',
     });
   }
 }

@@ -2,10 +2,6 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "/api"
-    },
-    {
       "source": "/((?!api|assets|icons|branding|sw\\.js|manifest\\.json|version\\.json|favicon|\\.well-known).*)",
       "destination": "/index.html"
     }
