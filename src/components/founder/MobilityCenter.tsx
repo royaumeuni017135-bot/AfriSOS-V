@@ -161,7 +161,7 @@ export const MobilityCenter: React.FC<MobilityCenterProps> = ({ incidents }) => 
               <div key={city} className="flex items-center justify-between p-2.5 rounded-2xl bg-black/40 border border-gray-800/60 text-xs">
                 <span className="font-bold text-gray-200">📍 {city}</span>
                 <span className="font-mono font-bold text-[#D4AF37] bg-[#D4AF37]/10 px-2 py-0.5 rounded border border-[#D4AF37]/20">
-                  {count} analyses
+                  {String(count)} analyses
                 </span>
               </div>
             ))}

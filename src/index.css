@@ -218,7 +218,7 @@
   color: #171513 !important;
 }
 
-/* Gradients in Light mode */
+/* Clean Ivory theme surface adaptivity for Dark Gradients in Light mode */
 .light [class*="from-\[\#050505\]"],
 .light [class*="from-\[\#0A0A0A\]"],
 .light [class*="from-\[\#0E0E0E\]"],
@@ -234,9 +234,10 @@
 .light [class*="from-\[\#1F190B\]"],
 .light [class*="from-\[\#2A200A\]"],
 .light [class*="from-\[\#2D220E\]"] {
-  background: linear-gradient(135deg, #FFFDF7 0%, #FAF7F0 50%, #F5F2EB 100%) !important;
+  background-image: none !important;
+  background-color: #FAF7F0 !important;
   color: #171513 !important;
-  border-color: rgba(212, 175, 55, 0.35) !important;
+  border-color: rgba(212, 175, 55, 0.3) !important;
 }
 
 /* Ensure text elements inside promo/gradient cards adapt in Light Mode */

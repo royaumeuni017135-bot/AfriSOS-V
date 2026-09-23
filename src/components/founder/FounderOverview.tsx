@@ -502,7 +502,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
               <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-amber-400 light:text-amber-700">Majeurs / Modérés :</span>
                 <span className="text-sm font-mono font-black text-amber-300 light:text-amber-800">
-                  {incidents.filter(i => i.severity === 'eleve' || i.severity === 'moyen').length}
+                  {incidents.filter(i => i.severity === 'eleve' || i.severity === 'modere').length}
                 </span>
               </div>
               <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">

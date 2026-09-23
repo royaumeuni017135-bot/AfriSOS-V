@@ -1081,7 +1081,16 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             const hasReported = (pub.reportedBy || []).includes(user.id);
             const commentsCount = pub.comments?.length || 0;
             const areCommentsOpen = openCommentsPubId === pub.id;
-            const hasLocation = Boolean(pub.location?.addressName || (pub.location?.lat && pub.location?.lng));
+            
+            const pubLat = Number(pub.location?.lat ?? pub.location?.latitude);
+            const pubLng = Number(pub.location?.lng ?? pub.location?.longitude);
+            const hasLocation = Boolean(
+              pub.location && 
+              !isNaN(pubLat) && 
+              !isNaN(pubLng) && 
+              pubLat !== 0 && 
+              pubLng !== 0
+            );
 
             return (
               <article
@@ -1220,8 +1229,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       <ShieldAlert className="w-4 h-4 text-red-500" />
                       <span>⚠️ SIGNALEMENT D'INCIDENT CITOYEN</span>
                     </div>
-                    <div className="text-[10px] text-gray-300 light:text-gray-700">
-                      Type d'événement : <strong className="text-white light:text-black uppercase">{pub.emergencyTitle || 'Incident'}</strong>
+                    <div className="text-[10px] text-gray-700 dark:text-gray-300 font-medium">
+                      Type d'événement : <strong className="text-gray-900 dark:text-white font-extrabold uppercase">{pub.emergencyTitle || 'Incident'}</strong>
                     </div>
                   </div>
                 ) : pub.emergencyEventId ? (
@@ -1234,10 +1243,15 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 ) : null}
 
                 {/* Localisation précise */}
-                {pub.location?.addressName && (
+                {hasLocation && pub.location?.addressName ? (
                   <div className="flex items-center gap-1.5 text-[11px] text-gray-400 light:text-[#6B6661]">
                     <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                     <span className="truncate">{pub.location.addressName}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-[11px] text-red-500/80 light:text-red-700 font-mono italic">
+                    <MapPin className="w-3.5 h-3.5 text-red-500/50 shrink-0" />
+                    <span>⚠️ Localisation territoriale non disponible</span>
                   </div>
                 )}
 
@@ -1321,8 +1335,18 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       <button
                         type="button"
                         id={`pub-map-btn-${pub.id}`}
-                        onClick={() => onOpenMap(pub.location, pub.id)}
-                        className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] text-xs font-bold flex items-center gap-1 min-h-[44px] active:scale-95 transition-all"
+                        onClick={() => {
+                          onOpenMap({
+                            lat: pubLat,
+                            lng: pubLng,
+                            latitude: pubLat,
+                            longitude: pubLng,
+                            addressName: pub.location?.addressName || 'Localisation Publication',
+                            city: pub.location?.city || 'Abidjan',
+                            district: pub.location?.district || 'Cocody'
+                          }, pub.id);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] text-xs font-bold flex items-center gap-1 min-h-[44px] active:scale-95 transition-all cursor-pointer"
                         title="Localiser sur la carte"
                       >
                         <Navigation className="w-3.5 h-3.5" />

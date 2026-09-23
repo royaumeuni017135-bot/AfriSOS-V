@@ -35,7 +35,9 @@ import {
   Edit3,
   Lock,
   Eye,
-  AlertCircle
+  AlertCircle,
+  Upload,
+  Image as ImageIcon
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -50,6 +52,21 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { getOrCreateWallet } from '../../services/walletService';
 import { SentinelService } from '../../services/SentinelService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { CITY_PRESETS } from '../../data/locations';
+
+const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
+  'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
+  'Adjamé', 'Koumassi', 'Port-Bouët', 'Attécoubé', 'Bingerville', 'Anyama', 'Songon'
+];
+
+const getQuartiersForCommune = (communeName: string): string[] => {
+  if (!communeName) return ['Riviera 1-2-3-4', 'Deux Plateaux', 'Angré', 'Palmeraie'];
+  const found = CITY_PRESETS.find(p => p.name.toLowerCase() === communeName.trim().toLowerCase());
+  if (found && Array.isArray(found.districts) && found.districts.length > 0) {
+    return found.districts;
+  }
+  return ['Centre', 'Zone Résidentielle', 'Secteur 1', 'Secteur 2', 'Quartier Administratif'];
+};
 
 interface ProfileViewProps {
   user: SentinelleUser;
@@ -60,6 +77,8 @@ interface ProfileViewProps {
   onOpenWallet?: () => void;
   onOpenFamily?: () => void;
   onBack?: () => void;
+  openEditMode?: boolean;
+  onEditModeHandled?: () => void;
 }
 
 const PRESET_AVATARS = [
@@ -78,7 +97,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenProDashboard, 
   onOpenWallet, 
   onOpenFamily,
-  onBack 
+  onBack,
+  openEditMode,
+  onEditModeHandled
 }) => {
   const { isGuest, isAuthenticated, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
@@ -110,12 +131,93 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
+
+  // Sync user prop changes to edit state when not editing
+  React.useEffect(() => {
+    if (!viewingEditProfile) {
+      setEditName(user.name || '');
+      setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
+      setEditBio(user.bio || '');
+      setEditCity(user.city || 'Abidjan');
+      setEditDistrict(user.district || 'Cocody');
+      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+    }
+  }, [user, viewingEditProfile]);
+
+  // Handle external request to open profile edit screen
+  React.useEffect(() => {
+    if (openEditMode) {
+      setEditName(user.name || '');
+      setEditPseudo(user.pseudo || (user.name ? user.name.toLowerCase().replace(/\s+/g, '_') : ''));
+      setEditBio(user.bio || '');
+      setEditCity(user.city || 'Abidjan');
+      setEditDistrict(user.district || 'Cocody');
+      setEditAvatar(user.avatar || PRESET_AVATARS[0]);
+      setValidationErrors({});
+      setSaveErrorMessage(null);
+      setViewingEditProfile(true);
+      if (onEditModeHandled) {
+        onEditModeHandled();
+      }
+    }
+  }, [openEditMode, user, onEditModeHandled]);
   
   // Validation and saving states
   const [isSaving, setIsSaving] = useState(false);
   const [validationErrors, setValidationErrors] = useState<{ [key: string]: string }>({});
   const [showEditSuccess, setShowEditSuccess] = useState(false);
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
+
+  // File Upload Ref & Handler
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleImageFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSaveErrorMessage('Veuillez sélectionner un fichier image valide.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_SIZE = 300;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_SIZE) {
+            height = Math.round((height * MAX_SIZE) / width);
+            width = MAX_SIZE;
+          }
+        } else {
+          if (height > MAX_SIZE) {
+            width = Math.round((width * MAX_SIZE) / height);
+            height = MAX_SIZE;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.80);
+          setEditAvatar(compressedDataUrl);
+          setSaveErrorMessage(null);
+        }
+      };
+      img.onerror = () => {
+        setSaveErrorMessage('Erreur lors du traitement de l\'image.');
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Sentinel Application States
   const [candidatureStep, setCandidatureStep] = useState<'none' | 'pitch' | 'form'>('none');
@@ -236,11 +338,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     try {
       await updateUserProfile({
         name: editName.trim(),
-        pseudo: editPseudo.trim().replace(/^@/, '') || undefined,
-        bio: editBio.trim() || undefined,
-        city: editCity.trim(),
-        district: editDistrict.trim(),
-        avatar: editAvatar
+        pseudo: editPseudo.trim().replace(/^@/, '') || '',
+        bio: editBio.trim() || '',
+        city: editCity.trim() || 'Abidjan',
+        district: editDistrict.trim() || 'Cocody',
+        avatar: editAvatar || PRESET_AVATARS[0]
       });
       
       setShowEditSuccess(true);
@@ -249,10 +351,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         setViewingEditProfile(false);
       }, 1200);
 
-      if (onUserDataChanged) onUserDataChanged();
+      if (onUserDataChanged) {
+        try {
+          onUserDataChanged();
+        } catch (err) {
+          console.warn('[Profile] non-fatal onUserDataChanged warning:', err);
+        }
+      }
     } catch (err: any) {
       console.error('[Profile] Error saving profile:', err);
-      setSaveErrorMessage('Erreur lors de la sauvegarde du profil. Veuillez réessayer.');
+      setSaveErrorMessage('Erreur lors de la sauvegarde du profil. Vos modifications locales sont sécurisées.');
     } finally {
       setIsSaving(false);
     }
@@ -359,16 +467,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <img 
                   src={editAvatar} 
                   alt="Avatar sélectionné" 
-                  className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AF37] shadow-md"
+                  className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AF37] shadow-md bg-gray-200 dark:bg-gray-800"
                 />
-                <span className="absolute bottom-0 right-0 p-1 bg-[#D4AF37] text-black rounded-full shadow">
-                  <Check className="w-3 h-3 stroke-[3]" />
-                </span>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 p-1.5 bg-[#D4AF37] text-black rounded-full shadow hover:scale-110 active:scale-95 transition-all"
+                  title="Changer la photo depuis le téléphone"
+                >
+                  <Camera className="w-3.5 h-3.5 stroke-[2.5]" />
+                </button>
               </div>
-              
-              <div className="w-full">
-                <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300 block mb-2 text-center">
-                  Avatars officiels suggérés
+
+              {/* Hidden File Input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleImageFileSelected}
+              />
+
+              {/* Mobile Phone Upload Button */}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-gray-900 dark:text-white font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all min-h-[44px] cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-[#D4AF37]" />
+                <span>Choisir une photo depuis le téléphone</span>
+              </button>
+
+              <div className="w-full pt-1">
+                <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 block mb-2 text-center">
+                  Ou choisir un avatar officiel suggéré
                 </span>
                 <div className="flex items-center justify-center gap-2.5 overflow-x-auto no-scrollbar py-1">
                   {PRESET_AVATARS.map((url, i) => (
@@ -391,17 +523,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div className="w-full space-y-1 pt-1">
-                <span className="text-[10px] text-gray-500 dark:text-gray-400">Ou entrez l'URL personnalisée d'une photo</span>
-                <input
-                  type="url"
-                  value={editAvatar}
-                  onChange={(e) => setEditAvatar(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] outline-none"
-                />
               </div>
             </div>
           </div>
@@ -467,52 +588,61 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
               </div>
 
-              {/* District & City */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                    Ville *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={50}
-                    placeholder="Abidjan"
-                    value={editCity}
-                    onChange={(e) => {
-                      setEditCity(e.target.value);
-                      if (validationErrors.city) setValidationErrors(prev => ({ ...prev, city: '' }));
-                    }}
-                    className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
-                      validationErrors.city ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
-                    } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none`}
-                  />
-                  {validationErrors.city && (
-                    <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.city}</span>
-                  )}
+              {/* District & City Selectors (Grand Abidjan) */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                      Commune d'Abidjan *
+                    </label>
+                    <select
+                      required
+                      value={editCity}
+                      onChange={(e) => {
+                        const newCommune = e.target.value;
+                        setEditCity(newCommune);
+                        const avail = getQuartiersForCommune(newCommune);
+                        if (avail.length > 0) {
+                          setEditDistrict(avail[0]);
+                        }
+                        if (validationErrors.city) setValidationErrors(prev => ({ ...prev, city: '' }));
+                        if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
+                      }}
+                      className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none focus:border-[#D4AF37] min-h-[44px] cursor-pointer"
+                    >
+                      {ABIDJAN_COMMUNES.map((commune) => (
+                        <option key={commune} value={commune} className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+                          {commune}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
+                      Quartier / Secteur *
+                    </label>
+                    <select
+                      required
+                      value={editDistrict}
+                      onChange={(e) => {
+                        setEditDistrict(e.target.value);
+                        if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
+                      }}
+                      className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-medium outline-none focus:border-[#D4AF37] min-h-[44px] cursor-pointer"
+                    >
+                      {getQuartiersForCommune(editCity).map((q) => (
+                        <option key={q} value={q} className="bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+                          {q}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block mb-1">
-                    Quartier *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={50}
-                    placeholder="Riviera 3"
-                    value={editDistrict}
-                    onChange={(e) => {
-                      setEditDistrict(e.target.value);
-                      if (validationErrors.district) setValidationErrors(prev => ({ ...prev, district: '' }));
-                    }}
-                    className={`w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border ${
-                      validationErrors.district ? 'border-red-500' : 'border-gray-200 dark:border-gray-800'
-                    } text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none`}
-                  />
-                  {validationErrors.district && (
-                    <span className="text-[10px] text-red-500 font-semibold block mt-1">{validationErrors.district}</span>
-                  )}
+                <div className="p-2.5 rounded-xl bg-gray-100 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-[11px] flex items-center justify-between">
+                  <span className="text-gray-500 dark:text-gray-400 font-semibold">Territoire sélectionné :</span>
+                  <span className="font-bold text-[#D4AF37]">{editDistrict}, {editCity}</span>
                 </div>
               </div>
 
@@ -888,7 +1018,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400">Statut Réseau :</span>
-                <span className="font-bold text-emerald-500">{user.sentinelStatus === 'APPROVED' ? 'Sentinelle Officielle' : 'Citoyen Vigile'}</span>
+                <span className="font-bold text-emerald-500">{(user.sentinelStatus as string) === 'APPROVED' ? 'Sentinelle Officielle' : 'Citoyen Vigile'}</span>
               </div>
             </div>
           </div>
@@ -916,7 +1046,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <Phone className="w-3 h-3 text-gray-400" />
                   <span>Téléphone :</span>
                 </span>
-                <span className="font-mono text-gray-900 dark:text-white">{user.phone || 'Non renseigné'}</span>
+                <span className="font-mono text-gray-900 dark:text-white">{(user as any).phone || 'Non renseigné'}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1">
@@ -1019,64 +1149,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          {/* Settings & Auth Actions */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-3 shadow-sm">
-            <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-              Administration & Session
-            </h3>
 
-            {onOpenFounderDashboard && (
-              <button
-                onClick={onOpenFounderDashboard}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1C160B] to-[#0A0A0A] border border-[#D4AF37] text-[#D4AF37] font-extrabold text-xs flex items-center justify-between shadow-md hover:bg-[#D4AF37] hover:text-black transition-all group min-h-[44px]"
-              >
-                <div className="flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-[#D4AF37] group-hover:text-black" />
-                  <span className="font-serif tracking-wide font-black">👑 THE THRONE</span>
-                </div>
-                <span className="text-[10px] font-mono px-2.5 py-0.5 rounded bg-[#D4AF37]/20 group-hover:bg-black/20 text-[#D4AF37] group-hover:text-black font-bold">
-                  Accéder &gt;
-                </span>
-              </button>
-            )}
-
-            {isAuthenticated ? (
-              <button
-                onClick={signOutUser}
-                className="w-full py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-all border border-gray-200 dark:border-transparent min-h-[44px]"
-              >
-                <LogOut className="w-4 h-4 text-[#D4AF37]" />
-                <span>Se déconnecter (Mode Invité)</span>
-              </button>
-            ) : (
-              <div className="space-y-2">
-                <button
-                  onClick={signInWithGoogle}
-                  className="w-full py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-50 border border-gray-200 transition-all min-h-[44px]"
-                >
-                  <LogIn className="w-4 h-4 text-gray-900" />
-                  <span>Se connecter avec Google</span>
-                </button>
-                <button
-                  onClick={signInWithApple}
-                  className="w-full py-3 px-4 rounded-2xl bg-black text-white font-black text-xs flex items-center justify-center gap-2 shadow-md hover:bg-gray-900 border border-gray-800 transition-all min-h-[44px]"
-                >
-                  <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
-                  </svg>
-                  <span>Se connecter avec Apple</span>
-                </button>
-              </div>
-            )}
-
-            <button
-              onClick={() => setShowResetModal(true)}
-              className="w-full py-3 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-colors min-h-[44px]"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-white stroke-[2.5]" />
-              <span>Réinitialiser les données de démonstration</span>
-            </button>
-          </div>
 
         </div>
       )}

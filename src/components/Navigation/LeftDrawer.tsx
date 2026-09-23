@@ -200,7 +200,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     {user.name}
                   </h3>
                   {user.role === 'SENTINEL' && (
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" title="Sentinelle Certifiée" />
+                    <span title="Sentinelle Certifiée">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    </span>
                   )}
                 </div>
 

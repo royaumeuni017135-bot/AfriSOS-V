@@ -239,7 +239,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
                         {inc.severity}
                       </span>
                       <span className="text-[10px] font-mono text-gray-400 light:text-[#6B645C] bg-gray-900 light:bg-[#FAF7F0] px-2 py-0.5 rounded-lg border border-gray-800 light:border-[#E2DCD2]">
-                        📍 {inc.location.city} • {inc.timeAgo}
+                        📍 {inc.location.city} • {(inc as any).timeAgo || 'Récent'}
                       </span>
                     </div>
 

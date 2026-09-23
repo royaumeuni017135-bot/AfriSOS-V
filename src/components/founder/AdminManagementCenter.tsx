@@ -64,7 +64,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     'support.manage': true,
     'alerts.manage': true,
     'broadcast.manage': false,
-    'finance.manage': false,
+    'deployment.manage': false,
     'business.manage': false,
     'intelligence.manage': false
   });

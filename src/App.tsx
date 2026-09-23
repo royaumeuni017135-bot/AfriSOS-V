@@ -28,6 +28,7 @@ import { SettingsView } from './components/Views/SettingsView';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
 import { SettingsModal } from './components/SettingsModal';
@@ -134,6 +135,7 @@ function MainAppContent() {
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
+  const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
 
   const openDrawer = () => {
     window.history.pushState({ modal: 'drawer' }, '');
@@ -319,7 +321,7 @@ function MainAppContent() {
       const targetRoute = urlParams.get('route') || urlParams.get('notification');
       if (targetRoute) {
         if (targetRoute === 'notifications') {
-          setActiveTab('notifications');
+          setActiveTab('alerts');
           setSecondaryView('none');
         } else if (targetRoute === 'alerts') {
           setActiveTab('alerts');
@@ -346,7 +348,7 @@ function MainAppContent() {
         if (event.data && event.data.type === 'NOTIFICATION_CLICK') {
           const route = event.data.route;
           if (route === 'notifications') {
-            setActiveTab('notifications');
+            setActiveTab('alerts');
             setSecondaryView('none');
           } else if (route === 'alerts') {
             setActiveTab('alerts');
@@ -819,7 +821,7 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
             <ModuleStatusGuard moduleId="family" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <FamilyDashboardView
-                currentUser={user}
+                currentUser={user as any}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>
@@ -842,6 +844,11 @@ function MainAppContent() {
                 onBack={navigateBack}
                 isSuperFounder={isSuperFounder}
                 onOpenFounderDashboard={() => changeView('founder')}
+                onOpenProfileEdit={() => {
+                  setSecondaryView('none');
+                  setActiveTab('profile');
+                  setOpenProfileEditRequested(true);
+                }}
                 onOpenHelp={() => changeView('help')}
                 onOpenSupportChat={() => changeView('support-chat')}
                 deferredPrompt={deferredPrompt}
@@ -1031,8 +1038,8 @@ function MainAppContent() {
         <ViewScrollContainer
           viewKey="alerts"
           isActive={activeTab === 'alerts' && secondaryView === 'none'}
-          scrollable={true}
-          padding={true}
+          scrollable={false}
+          padding={false}
         >
           <ModuleStatusGuard moduleId="alerts" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
             <NotificationsView 
@@ -1068,16 +1075,20 @@ function MainAppContent() {
           padding={true}
         >
           <ModuleStatusGuard moduleId="profile" onBack={navigateBack} onGoHome={() => changeTab('home')}>
-            <ProfileView 
-              user={user} 
-              onUserDataChanged={refreshAppData} 
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onOpenSentinelHub={() => changeView('sentinel')}
-              onOpenProDashboard={() => changeView('pro')}
-              onOpenWallet={() => changeView('wallet')}
-              onOpenFamily={() => changeView('family')}
-              onBack={navigateBack}
-            />
+            <ErrorBoundary fallbackTitle="Profil Citoyen">
+              <ProfileView 
+                user={user} 
+                onUserDataChanged={refreshAppData} 
+                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onOpenSentinelHub={() => changeView('sentinel')}
+                onOpenProDashboard={() => changeView('pro')}
+                onOpenWallet={() => changeView('wallet')}
+                onOpenFamily={() => changeView('family')}
+                onBack={navigateBack}
+                openEditMode={openProfileEditRequested}
+                onEditModeHandled={() => setOpenProfileEditRequested(false)}
+              />
+            </ErrorBoundary>
           </ModuleStatusGuard>
         </ViewScrollContainer>
       </AndroidPageLayout>

@@ -223,9 +223,9 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     // Role checks
     const currentRole: ModuleAccessRole = isGuest 
       ? 'GUEST' 
-      : user?.role === 'SENTINEL' 
+      : (user?.role as string) === 'SENTINEL' 
         ? 'SENTINEL' 
-        : user?.role === 'ADMIN' 
+        : (user?.role as string) === 'ADMIN' 
           ? 'ADMIN' 
           : 'USER';
 

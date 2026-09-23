@@ -921,7 +921,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     </div>
                     <div className="text-xs space-y-1 text-gray-300 light:text-[#171513]">
                       <p><strong>Itinéraire :</strong> {myActiveTrip.origin.name} ➔ {myActiveTrip.destination.name}</p>
-                      <p><strong>Distance :</strong> {myActiveTrip.distanceKm} km | <strong>Prévu :</strong> {myActiveTrip.durationMinutes} min</p>
+                      <p><strong>Distance :</strong> {myActiveTrip.distanceKm} km | <strong>Prévu :</strong> {myActiveTrip.estimatedMinutes} min</p>
                       <p><strong>Facteurs de risques :</strong> {myActiveTrip.activeImpacts.length} perturbations détectées</p>
                     </div>
                     <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">Pour modifier ou clôturer votre trajet, rendez-vous sur l'onglet standard "Protéger Mon Trajet".</p>

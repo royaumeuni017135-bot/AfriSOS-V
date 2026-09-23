@@ -1306,7 +1306,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   setIsPublishModalOpen(false);
                   setQuickCaption('');
                   setQuickMediaPreview(null);
-                  setQuickMediaType('TEXT');
+                  setQuickMediaType('PHOTO');
                   setQuickError(null);
                 }}
                 className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"

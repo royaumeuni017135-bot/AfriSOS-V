@@ -31,7 +31,8 @@ import {
   Radio,
   Phone,
   Crown,
-  ArrowLeft
+  ArrowLeft,
+  Bot
 } from 'lucide-react';
 import { 
   Incident, 
@@ -41,8 +42,10 @@ import {
   CitizenPublication, 
   CitizenPublicationLocation, 
   SentinelleUser,
-  Alert
+  Alert,
+  ProtectedTrip
 } from '../../types';
+import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
 import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
@@ -130,6 +133,13 @@ export const MapView: React.FC<MapViewProps> = ({
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
+
+  // Rafraîchissement automatique de l'état du trajet protégé actif
+  useEffect(() => {
+    setActiveTrip(ProtectedTripRepository.getActiveTrip());
+  }, [isCopilotOpen]);
 
   // Synchronisation en temps réel du registre territorial (onSnapshot / notifyListeners)
   useEffect(() => {
@@ -302,8 +312,17 @@ export const MapView: React.FC<MapViewProps> = ({
       const targetLat = focusedLocation.lat ?? focusedLocation.latitude;
       const targetLng = focusedLocation.lng ?? focusedLocation.longitude;
 
-      if (typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng)) {
-        mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
+      if (typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng) && targetLat !== 0 && targetLng !== 0) {
+        const flyTimer = setTimeout(() => {
+          try {
+            if (mapInstanceRef.current) {
+              mapInstanceRef.current.invalidateSize();
+              mapInstanceRef.current.flyTo([targetLat, targetLng], 16, { duration: 1.2 });
+            }
+          } catch (e) {
+            console.warn('[MapView] Leaflet flyTo warning:', e);
+          }
+        }, 200);
 
         // Si un ID de publication est associé, ouvrir sa fiche ou l'incident correspondant
         if (focusedPublicationId) {
@@ -316,7 +335,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 setSelectedPublication(null);
                 setSelectedAlert(null);
                 setSelectedSOS(null);
-                return;
+                return () => clearTimeout(flyTimer);
               }
             }
             setSelectedPublication(matchPub);
@@ -325,6 +344,8 @@ export const MapView: React.FC<MapViewProps> = ({
             setSelectedSOS(null);
           }
         }
+
+        return () => clearTimeout(flyTimer);
       }
     }
   }, [focusedLocation, focusedPublicationId, publications, incidents, displayMode]);
@@ -477,7 +498,7 @@ export const MapView: React.FC<MapViewProps> = ({
         });
 
         L.circle([sit.center.lat, sit.center.lng], {
-          radius: sit.radius || 400,
+          radius: (sit as any).radius || 400,
           color: color,
           fillColor: color,
           fillOpacity: 0.18,
@@ -714,10 +735,16 @@ export const MapView: React.FC<MapViewProps> = ({
       });
     }
 
-    // 5. TRACÉ DES TRAJETS PROTÉGÉS EN COURS
+    // 5. TRACÉ DES TRAJETS PROTÉGÉS EN COURS (Validé et Actif)
     const activeTrip = ProtectedTripRepository.getActiveTrip();
 
-    if (activeTrip && activeTrip.origin && activeTrip.destination) {
+    if (
+      activeTrip && 
+      activeTrip.status !== 'ARRIVED' && 
+      activeTrip.status !== 'CANCELLED' && 
+      activeTrip.origin?.lat && 
+      activeTrip.destination?.lat
+    ) {
       const routeColor = (
         activeTrip.decisionState === 'CRITIQUE' ? '#EF4444' :
         activeTrip.decisionState === 'FORTEMENT_PERTURBE' || activeTrip.decisionState === 'PERTURBE' ? '#F59E0B' : '#D4AF37'
@@ -1150,6 +1177,30 @@ export const MapView: React.FC<MapViewProps> = ({
               title="Calques & Légende"
             >
               <Layers className="w-5 h-5" />
+            </button>
+
+            {/* Bouton Flottant Copilote Territorial AfriSOS */}
+            <button
+              onClick={() => {
+                setIsCopilotOpen(!isCopilotOpen);
+                setShowLayersMenu(false);
+                setShowFilterMenu(false);
+              }}
+              className={`relative min-h-[44px] min-w-[44px] p-2.5 rounded-2xl border shadow-2xl active:scale-95 transition-all flex items-center justify-center cursor-pointer ${
+                isCopilotOpen
+                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] ring-2 ring-[#D4AF37]/50'
+                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#D4AF37] light:text-[#A98720] border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/60'
+              }`}
+              title="AfriSOS Copilote Territorial & Trajet"
+            >
+              <Bot className="w-5 h-5" />
+              {activeTrip && (
+                <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-[#0A0A0A] light:border-white ${
+                  activeTrip.status === 'PROTECTED' ? 'bg-emerald-500' :
+                  activeTrip.status === 'WARNING' ? 'bg-amber-500 animate-pulse' :
+                  'bg-red-500 animate-ping'
+                }`} />
+              )}
             </button>
           </div>
 
@@ -1929,7 +1980,7 @@ export const MapView: React.FC<MapViewProps> = ({
               onClick={() => {
                 const lat = selectedPublication.location?.lat ?? selectedPublication.location?.latitude;
                 const lng = selectedPublication.location?.lng ?? selectedPublication.location?.longitude;
-                if (typeof lat === 'number' && typeof lng === 'number' && mapInstanceRef.current) {
+                if (typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0 && mapInstanceRef.current) {
                   mapInstanceRef.current.flyTo([lat, lng], 17, { duration: 1 });
                 }
               }}
@@ -2080,6 +2131,28 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* COPILOT MAP BOTTOM SHEET CONTEXTUEL */}
+      <CopilotMapBottomSheet
+        isOpen={isCopilotOpen}
+        onClose={() => setIsCopilotOpen(false)}
+        selectedCity={selectedCity}
+        currentUser={user as any}
+        userLocation={coords ? [coords.latitude, coords.longitude] : null}
+        incidents={incidents}
+        alerts={AlertRepository.getActive()}
+        onFocusLocation={(lat, lng, zoom) => {
+          if (mapInstanceRef.current && typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng)) {
+            mapInstanceRef.current.flyTo([lat, lng], zoom || 15, { duration: 1 });
+          }
+        }}
+        onSelectIncident={(incident) => {
+          setSelectedIncident(incident);
+          if (mapInstanceRef.current && incident?.location?.lat && incident?.location?.lng && !isNaN(incident.location.lat) && !isNaN(incident.location.lng)) {
+            mapInstanceRef.current.flyTo([incident.location.lat, incident.location.lng], 16, { duration: 1 });
+          }
+        }}
+      />
 
     </div>
   );

@@ -24,6 +24,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
   const [selectedCity, setSelectedCity] = useState(CITY_PRESETS[0]);
   const [activeSentinels, setActiveSentinels] = useState<SentinelProfile[]>([]);
   const [activeMissions, setActiveMissions] = useState<SentinelMission[]>([]);
+  const [mapMode, setMapMode] = useState<'FOUNDER' | 'USER'>('FOUNDER');
 
   useEffect(() => {
     if (focusedTerritoryNode && typeof focusedTerritoryNode.lat === 'number' && typeof focusedTerritoryNode.lng === 'number') {
@@ -31,6 +32,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
         id: focusedTerritoryNode.id,
         name: focusedTerritoryNode.displayName,
         country: "Côte d'Ivoire",
+        flag: '',
         lat: focusedTerritoryNode.lat,
         lng: focusedTerritoryNode.lng,
         zoom: focusedTerritoryNode.zoomHint || 13,
@@ -61,7 +63,8 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
 
   // Filter alerts for the currently selected city
   const cityAlerts = incidents.filter(i => 
-    i.city.toLowerCase() === selectedCity.id.toLowerCase()
+    i.location?.city?.toLowerCase() === selectedCity.id.toLowerCase() ||
+    i.location?.addressName?.toLowerCase().includes(selectedCity.name.toLowerCase())
   );
 
   return (
@@ -97,6 +100,44 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
         </div>
       </div>
 
+      {/* Control Map Simulation Mode (Sovereign vs. Citizen view) */}
+      <div className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 font-bold text-xs text-[#D4AF37] light:text-[#A98720]">
+            <Shield className="w-4 h-4" />
+            <span>MODE DE RESTRICTION CARTOGRAPHIQUE</span>
+          </div>
+          <p className="text-[10.5px] text-gray-400 light:text-[#57524D]">
+            {mapMode === 'FOUNDER' 
+              ? "🌐 MODE SOUVERAIN (FOUNDER) : Accès total sans restriction. Toutes les zones et alertes sont visibles."
+              : "🔒 APERÇU UTILISATEUR : Restitue fidèlement le blocage des territoires fermés (LOCKED) avec cadenas et masquage."
+            }
+          </p>
+        </div>
+        <div className="flex bg-black/40 light:bg-[#F7F4EC] p-1 rounded-2xl border border-white/5 light:border-[#E5E0D5] gap-1 shrink-0 w-full sm:w-auto">
+          <button
+            onClick={() => setMapMode('FOUNDER')}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              mapMode === 'FOUNDER'
+                ? 'bg-[#D4AF37] text-black shadow-md'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            Carte Fondateur 👑
+          </button>
+          <button
+            onClick={() => setMapMode('USER')}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              mapMode === 'USER'
+                ? 'bg-[#D4AF37] text-black shadow-md'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            Vue Utilisateur 👤
+          </button>
+        </div>
+      </div>
+
       {/* Main Dashboard Workspace split-screen */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
@@ -106,7 +147,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
             incidents={incidents}
             selectedCity={selectedCity}
             user={user}
-            mode="FOUNDER"
+            mode={mapMode}
             focusedLocation={focusedTerritoryNode && focusedTerritoryNode.lat && focusedTerritoryNode.lng ? { lat: focusedTerritoryNode.lat, lng: focusedTerritoryNode.lng } : null}
             onVoteIncident={onVoteIncident}
             onShareIncident={onShareIncident}
@@ -238,7 +279,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
                   <div key={incident.id} className="p-2 rounded-2xl bg-black/50 light:bg-[#F7F4EC] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-1 text-xs">
                     <div>
                       <span className="font-bold text-gray-200 light:text-[#171513] block text-[11px] truncate max-w-[150px]">{incident.title}</span>
-                      <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono block">📍 {incident.district} • {incident.type}</span>
+                      <span className="text-[9px] text-gray-500 light:text-[#6B6661] font-mono block">📍 {incident.location?.addressName || incident.location?.city} • {incident.type}</span>
                     </div>
                     <span className={`text-[8px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
                       incident.severity === 'critique' ? 'bg-rose-950 light:bg-rose-100 text-rose-400 light:text-rose-800 border border-rose-800 light:border-rose-300 animate-pulse font-bold' :

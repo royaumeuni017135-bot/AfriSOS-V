@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { IncidentRepository } from '../repositories/IncidentRepository';
 import { AlertRepository } from '../repositories/AlertRepository';
+import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
 import { calculateGeneralRisk, GeneralRiskAnalysis, calculateDistanceMeters } from './IntelligenceService';
 import { LocationService, PositionResult } from './LocationService';
 
@@ -191,12 +192,16 @@ export class CopilotService {
       ];
     }
 
-    // --- CASE B: SITUATION AROUND ME / GPS PROXIMITY ---
+    // --- CASE B: SITUATION AROUND ME / GPS PROXIMITY / OÙ SUIS-JE ---
     else if (
       prompt.includes('autour de moi') ||
       prompt.includes('près de moi') ||
       prompt.includes('ma position') ||
-      prompt.includes('autour')
+      prompt.includes('autour') ||
+      prompt.includes('où suis-je') ||
+      prompt.includes('ou suis-je') ||
+      prompt.includes('où suis je') ||
+      prompt.includes('ou suis je')
     ) {
       if (gps && gps.locationAvailable) {
         // Calculate real distances
@@ -228,6 +233,39 @@ export class CopilotService {
         confidenceLevel = 'INSUFFICIENT_DATA';
         text = `📍 **Localisation GPS non disponible :**\nJe n'ai pas accès à vos coordonnées GPS exactes pour calculer les distances immédiates.\n\n📊 **Synthèse globale pour ${selectedCity.name} :**\n- ${cityIncidents.length} incident(s) actif(s) enregistré(s).\n- ${activeAlerts.length} alerte(s) officielle(s) en cours.\n- Indice de risque : **${generalRisk.label}** (${generalRisk.score}/100).\n\nActivez la géolocalisation pour une analyse au mètre près.`;
         actions = [{ label: '🗺️ Ouvrir la carte', actionType: 'NAVIGATE_MAP' }];
+      }
+    }
+
+    // --- CASE B-bis: ACTIVE PROTECTED TRIP & CORRIDOR ANALYSIS ---
+    else if (
+      prompt.includes('mon trajet') ||
+      prompt.includes('sur mon trajet') ||
+      prompt.includes('analyse mon trajet') ||
+      prompt.includes('état du trajet') ||
+      prompt.includes('mon itinéraire')
+    ) {
+      const activeTrip = ProtectedTripRepository.getActiveTrip();
+      if (activeTrip) {
+        sourceType = 'REAL_DATA';
+        confidenceLevel = 'HIGH';
+        const impacts = activeTrip.activeImpacts || [];
+        if (impacts.length > 0) {
+          text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🚨 **${impacts.length} perturbation(s) sur le tracé :**\n` +
+            impacts.map(imp => `• [${imp.level.toUpperCase()}] **${imp.title}** (${imp.locationName}) à ~${imp.distanceKmToRoute}km (+${imp.estimatedDelayMinutes} min)`).join('\n') +
+            `\n\n💡 **Recommandation :** Reroutage préventif conseillé.`;
+          actions = [
+            { label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP' },
+            { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
+          ];
+        } else {
+          text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🟢 **Corridor dégagé :** Aucun obstacle ni incident critique n'a été identifié sur votre axe de circulation.`;
+          actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP' }];
+        }
+      } else {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'HIGH';
+        text = `🚗 **Aucun trajet protégé actif en cours.**\n\nVous pouvez lancer la surveillance d'un itinéraire depuis le menu de protection de trajet pour que le Copilote surveille en temps réel les incidents sur votre axe.`;
+        actions = [{ label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' }];
       }
     }
 

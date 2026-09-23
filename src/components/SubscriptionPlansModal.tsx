@@ -31,7 +31,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const handleSelectPlan = (planId: SubscriptionPlanId) => {
     if (planId === userPlan.planId) return;
     if (planId === 'FREE') {
-      const updated = { ...userPlan, planId: 'FREE', status: 'active' as const };
+      const updated: UserPlan = { ...userPlan, planId: 'FREE', status: 'active' as const };
       upgradePlan('FREE', 'monthly', 'cash');
       setUserPlan(updated);
       setSuccessMessage('Plan basculé vers Standard AfriSOS (Gratuit).');

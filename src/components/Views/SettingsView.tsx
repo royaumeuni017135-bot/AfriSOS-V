@@ -52,6 +52,7 @@ export interface SettingsViewProps {
   fontFamily: FontFamily;
   onSelectFontFamily: (font: FontFamily) => void;
   onOpenFounderDashboard?: () => void;
+  onOpenProfileEdit?: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
   deferredPrompt?: any;
@@ -200,6 +201,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   fontFamily,
   onSelectFontFamily,
   onOpenFounderDashboard,
+  onOpenProfileEdit,
   onOpenHelp,
   onOpenSupportChat,
   deferredPrompt,
@@ -558,8 +560,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-4 pt-1">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/30 to-amber-900/30 border border-[#D4AF37]/40 flex items-center justify-center text-lg font-black text-[#D4AF37] overflow-hidden shrink-0">
-                {currentUser?.avatarUrl ? (
-                  <img src={currentUser.avatarUrl} alt={currentUser.name} className="w-full h-full object-cover" />
+                {(currentUser?.avatar || firebaseUser?.photoURL) ? (
+                  <img src={currentUser?.avatar || firebaseUser?.photoURL || ''} alt={currentUser?.name || 'Avatar'} className="w-full h-full object-cover" />
                 ) : (
                   currentUser?.name?.charAt(0).toUpperCase() || 'C'
                 )}
@@ -580,10 +582,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {!isEditingProfile && (
                 <button
-                  onClick={() => setIsEditingProfile(true)}
-                  className="py-1.5 px-3 rounded-xl bg-gray-800 light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] hover:text-[#D4AF37] transition-colors min-h-[44px]"
+                  onClick={() => {
+                    if (onOpenProfileEdit) {
+                      onOpenProfileEdit();
+                    } else {
+                      setIsEditingProfile(true);
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-xs font-bold text-gray-900 dark:text-gray-100 hover:text-[#D4AF37] dark:hover:text-[#D4AF37] transition-all min-h-[44px] cursor-pointer shadow-2xs"
                 >
-                  Éditer
+                  Éditer profil
                 </button>
               )}
             </div>
@@ -632,13 +640,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             {/* Bouton Déconnexion (Uniquement si connecté) */}
-            <div className="pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60">
+            <div className="pt-2 border-t border-gray-200 dark:border-gray-800/60">
               <button
                 onClick={() => setIsSignOutConfirming(true)}
-                className="w-full py-2.5 px-3 rounded-xl bg-red-950/20 hover:bg-red-950/30 text-red-400 border border-red-900/30 text-xs font-bold flex items-center justify-center gap-2 transition-colors min-h-[44px]"
+                className="w-full py-2.5 px-3 rounded-xl bg-red-50 dark:bg-red-950/20 hover:bg-red-100 dark:hover:bg-red-950/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-900/30 text-xs font-bold flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer"
               >
-                <LogOut className="w-4 h-4" />
-                <span>Se déconnecter de la session</span>
+                <LogOut className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <span className="font-extrabold">Se déconnecter de la session</span>
               </button>
             </div>
 
@@ -1341,10 +1349,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Outil technique : Diagnostic PWA réservé au Fondateur */}
             <button
               onClick={() => { window.location.href = '/pwa-diagnostic'; }}
-              className="w-full py-2.5 px-4 rounded-xl bg-black/60 light:bg-white border border-[#D4AF37]/30 hover:border-[#D4AF37] text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-2 transition-colors min-h-[44px]"
+              className="w-full py-2.5 px-4 rounded-xl bg-gray-100 dark:bg-black/60 border border-amber-500/40 dark:border-[#D4AF37]/30 hover:border-[#D4AF37] text-gray-900 dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer"
             >
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
-              <span>Outils de Diagnostic & Conformité PWA</span>
+              <span className="text-gray-900 dark:text-gray-200 font-extrabold">Outils de Diagnostic & Conformité PWA</span>
             </button>
 
             {/* Outil technique : Hôte vérifié Firebase réservé au Fondateur */}

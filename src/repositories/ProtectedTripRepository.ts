@@ -34,6 +34,15 @@ export class ProtectedTripRepository {
       if (!raw) return null;
       const parsed: ProtectedTrip = JSON.parse(raw);
       if (parsed && parsed.status !== 'ARRIVED' && parsed.status !== 'CANCELLED') {
+        // Auto-expire trips started over 12 hours ago that were abandoned
+        if (parsed.startedAt) {
+          const startTime = new Date(parsed.startedAt).getTime();
+          const twelveHoursMs = 12 * 60 * 60 * 1000;
+          if (!isNaN(startTime) && (Date.now() - startTime > twelveHoursMs)) {
+            this.finishActiveTrip('CANCELLED');
+            return null;
+          }
+        }
         return parsed;
       }
       return null;

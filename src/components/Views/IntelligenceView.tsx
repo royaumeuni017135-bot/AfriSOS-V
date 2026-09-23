@@ -374,8 +374,8 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
         {/* Trend Widget */}
         <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-2">
           <div className="flex items-center gap-2 text-xs font-black uppercase text-gray-300 light:text-gray-700 font-mono">
-            {trendResult.status === 'UP' ? <TrendingUp className="w-4 h-4 text-red-400" /> :
-             trendResult.status === 'DOWN' ? <TrendingDown className="w-4 h-4 text-emerald-400" /> :
+            {trendResult.status === 'RISING' ? <TrendingUp className="w-4 h-4 text-red-400" /> :
+             trendResult.status === 'FALLING' ? <TrendingDown className="w-4 h-4 text-emerald-400" /> :
              <Radio className="w-4 h-4 text-[#D4AF37]" />}
             <span>Tendance en cours</span>
           </div>
