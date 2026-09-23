@@ -304,26 +304,58 @@ export class PushNotificationService {
     idToken?: string
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     try {
-      const token = idToken || `dev_token_${userId}`;
-      const res = await fetch('/api/notifications/test', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          title: 'AfriSOS',
-          message: 'Les notifications AfriSOS sont maintenant activées.'
-        })
-      });
+      const token = idToken || `dev_token_${userId || 'guest_user'}`;
+      
+      // Get current local push subscription if available to guarantee delivery even if cache missed
+      const localSub = await this.getCurrentSubscription();
+      const rawSub = localSub ? localSub.toJSON() : undefined;
 
-      const data = await res.json();
-      if (!res.ok) {
-        return { success: false, error: data.error || `Erreur serveur ${res.status}` };
+      let res: Response;
+      try {
+        res = await fetch('/api/notifications/test', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            title: 'AfriSOS',
+            message: 'Les notifications AfriSOS sont maintenant activées.',
+            subscription: rawSub
+          })
+        });
+      } catch (netErr: any) {
+        return { success: false, error: `[Réseau] Impossible de joindre le serveur: ${netErr?.message || 'Connexion refusée'}` };
       }
-      return { success: true, message: data.message };
+
+      const contentType = res.headers.get('content-type') || '';
+      const rawText = await res.text();
+      let data: any = null;
+
+      if (contentType.includes('application/json') || rawText.trim().startsWith('{')) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = null;
+        }
+      }
+
+      if (!res.ok) {
+        const errorMsg = data?.error || (rawText ? rawText.slice(0, 120) : `HTTP ${res.status}`);
+        const stage = data?.stage ? `[Backend/${data.stage}] ` : '[Backend] ';
+        return { success: false, error: `${stage}${errorMsg}` };
+      }
+
+      if (data && data.success) {
+        return { success: true, message: data.message || "Notification système transmise avec succès." };
+      }
+
+      return {
+        success: false,
+        error: data?.error || "[Push] Échec lors de la transmission de la notification test."
+      };
     } catch (err: any) {
-      return { success: false, error: err?.message || "Erreur lors de l'envoi de la notification test." };
+      return { success: false, error: `[Test Push] ${err?.message || "Erreur inattendue lors de l'envoi."}` };
     }
   }
 }

@@ -518,79 +518,122 @@ app.post("/api/notifications/unsubscribe", async (req, res) => {
 
 // 4. Test Notification Endpoint
 app.post("/api/notifications/test", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) {
-    res.status(401).json({ error: "Authentification requise pour déclencher une notification de test." });
-    return;
-  }
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({
+        success: false,
+        stage: 'auth',
+        error: "Authentification requise pour déclencher une notification de test."
+      });
+      return;
+    }
 
-  const subs = userSubscriptions.get(authUser.uid) || [];
-  if (subs.length === 0) {
-    res.status(404).json({
-      success: false,
-      error: "Aucun abonnement push actif trouvé pour cet utilisateur. Veuillez d'abord activer les notifications sur l'appareil."
-    });
-    return;
-  }
+    let subs = userSubscriptions.get(authUser.uid) || [];
+    const { subscription } = req.body || {};
 
-  const payload = JSON.stringify({
-    title: "AfriSOS",
-    body: "Les notifications AfriSOS sont maintenant activées.",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
-    tag: "afrisos_system_test",
-    data: {
-      type: "system_test",
-      route: "notifications",
-      url: "/?route=notifications"
-    },
-    renotify: true,
-    vibrate: [200, 100, 200]
-  });
-
-  let sentCount = 0;
-  const expiredEndpoints: string[] = [];
-
-  for (const sub of subs) {
-    try {
-      await webpush.sendNotification(
-        {
-          endpoint: sub.endpoint,
-          keys: {
-            p256dh: sub.keys.p256dh,
-            auth: sub.keys.auth,
-          }
+    // Support direct subscription passed in request payload for high reliability
+    if (subscription?.endpoint && subscription?.keys?.p256dh && subscription?.keys?.auth) {
+      const directSub: PushSubscriptionPayload = {
+        endpoint: subscription.endpoint,
+        expirationTime: subscription.expirationTime || null,
+        keys: {
+          p256dh: subscription.keys.p256dh,
+          auth: subscription.keys.auth,
         },
-        payload,
-        {
-          TTL: 60, // 60 seconds
-          urgency: 'high'
+        userAgent: req.headers['user-agent'] || '',
+        updatedAt: new Date().toISOString(),
+      };
+      subs = [directSub, ...subs.filter(s => s.endpoint !== directSub.endpoint)];
+    }
+
+    if (subs.length === 0) {
+      res.status(404).json({
+        success: false,
+        stage: 'no_subscription',
+        error: "Aucun abonnement push actif trouvé pour cet utilisateur. Veuillez d'abord activer les notifications sur l'appareil."
+      });
+      return;
+    }
+
+    const payload = JSON.stringify({
+      title: "AfriSOS",
+      body: "Les notifications AfriSOS sont maintenant activées.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: "afrisos_system_test",
+      data: {
+        type: "system_test",
+        route: "notifications",
+        url: "/?route=notifications"
+      },
+      renotify: true,
+      vibrate: [200, 100, 200]
+    });
+
+    let sentCount = 0;
+    const expiredEndpoints: string[] = [];
+
+    for (const sub of subs) {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.keys.p256dh,
+              auth: sub.keys.auth,
+            }
+          },
+          payload,
+          {
+            TTL: 60, // 60 seconds
+            urgency: 'high',
+            vapidDetails: {
+              subject: vapidKeys.subject,
+              publicKey: vapidKeys.publicKey,
+              privateKey: vapidKeys.privateKey,
+            }
+          }
+        );
+        sentCount++;
+      } catch (err: any) {
+        console.warn("[WebPush Send Error]:", err?.statusCode, err?.message);
+        // Clean up dead subscriptions
+        if (err?.statusCode === 404 || err?.statusCode === 410) {
+          expiredEndpoints.push(sub.endpoint);
         }
-      );
-      sentCount++;
-    } catch (err: any) {
-      console.warn("[WebPush Send Error]:", err?.statusCode, err?.message);
-      // Clean up dead subscriptions
-      if (err?.statusCode === 404 || err?.statusCode === 410) {
-        expiredEndpoints.push(sub.endpoint);
       }
     }
-  }
 
-  if (expiredEndpoints.length > 0) {
-    const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
-    userSubscriptions.set(authUser.uid, remaining);
-    persistSubscriptions();
-  }
+    if (expiredEndpoints.length > 0) {
+      const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
+      userSubscriptions.set(authUser.uid, remaining);
+      persistSubscriptions();
+    }
 
-  res.json({
-    success: sentCount > 0,
-    sentCount,
-    cleanedExpiredCount: expiredEndpoints.length,
-    message: sentCount > 0 
-      ? "Notification push système transmise avec succès à l'appareil." 
-      : "Échec de transmission vers l'appareil (abonnement expiré ou invalide)."
-  });
+    if (sentCount > 0) {
+      res.status(200).json({
+        success: true,
+        stage: 'sent',
+        sentCount,
+        cleanedExpiredCount: expiredEndpoints.length,
+        message: "Notification push système transmise avec succès à l'appareil."
+      });
+    } else {
+      res.status(502).json({
+        success: false,
+        stage: 'push_gateway',
+        error: "Impossible de joindre le service de notification Push de l'appareil (abonnement expiré ou passerelle injoignable)."
+      });
+    }
+  } catch (err: any) {
+    console.error("[Test Push Server Error]:", err);
+    res.status(500).json({
+      success: false,
+      stage: 'server_exception',
+      error: err?.message || "Erreur interne lors de l'envoi de la notification test."
+    });
+  }
 });
 
 // Vite middleware & Static serving
