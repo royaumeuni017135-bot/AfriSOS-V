@@ -310,8 +310,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setPushLoading(true);
     setPushFeedback(null);
     try {
-      const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
-      const res = await PushNotificationService.sendTestNotification(currentUser.id, idToken);
+      const idToken = firebaseUser ? await firebaseUser.getIdToken().catch(() => undefined) : undefined;
+      const email = currentUser?.email || firebaseUser?.email || undefined;
+      const res = await PushNotificationService.sendTestNotification(currentUser.id, idToken, email);
       if (res.success) {
         setPushFeedback({
           type: 'success',

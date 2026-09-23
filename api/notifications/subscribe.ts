@@ -1,18 +1,28 @@
-import { authenticateRequest, saveUserPushTokenToFirestore, PushSubscriptionPayload } from '../_pushLib';
+import { 
+  authenticateRequest, 
+  saveUserPushTokenToFirestore, 
+  PushSubscriptionPayload,
+  sendJsonResponse
+} from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-
   if (req.method === 'OPTIONS') {
-    res.status(200).end();
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    }
+    if (typeof res.status === 'function') {
+      res.status(200).end();
+    } else {
+      res.statusCode = 200;
+      res.end();
+    }
     return;
   }
 
   if (req.method !== 'POST') {
-    res.status(405).json({
+    sendJsonResponse(res, 405, {
       success: false,
       error: 'METHOD_NOT_ALLOWED',
       message: 'Seul POST est autorisé.'
@@ -23,7 +33,7 @@ export default async function handler(req: any, res: any) {
   try {
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
-      res.status(401).json({ 
+      sendJsonResponse(res, 401, {
         success: false,
         error: 'UNAUTHORIZED',
         message: 'Authentification requise pour enregistrer un abonnement push.' 
@@ -42,7 +52,7 @@ export default async function handler(req: any, res: any) {
 
     const { subscription, userAgent } = body || {};
     if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
-      res.status(400).json({ 
+      sendJsonResponse(res, 400, {
         success: false,
         error: 'INVALID_PAYLOAD',
         message: 'Format de subscription Web Push incomplet ou invalide.' 
@@ -64,14 +74,14 @@ export default async function handler(req: any, res: any) {
     // Save token to Firestore
     await saveUserPushTokenToFirestore(authUser.uid, newSub, authUser.token);
 
-    res.status(200).json({
+    sendJsonResponse(res, 200, {
       success: true,
       message: 'Abonnement push enregistré avec succès.',
       userId: authUser.uid,
     });
   } catch (err: any) {
     console.error('[Subscribe API Error]:', err?.message || err);
-    res.status(500).json({
+    sendJsonResponse(res, 500, {
       success: false,
       error: 'SERVER_ERROR',
       message: err?.message || 'Erreur interne lors de la souscription push.',

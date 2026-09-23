@@ -1,26 +1,31 @@
-import _webpush from 'web-push';
-const webpush = (_webpush as any).default || _webpush;
 import { 
   authenticateRequest, 
   fetchUserPushTokensFromFirestore, 
   vapidConfig, 
   PushSubscriptionPayload, 
-  isAuthorizedFounderOrAdmin 
+  isAuthorizedFounderOrAdmin,
+  getWebPushInstance,
+  sendJsonResponse
 } from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-
   if (req.method === 'OPTIONS') {
-    res.status(200).end();
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    }
+    if (typeof res.status === 'function') {
+      res.status(200).end();
+    } else {
+      res.statusCode = 200;
+      res.end();
+    }
     return;
   }
 
   if (req.method !== 'POST') {
-    res.status(405).json({
+    sendJsonResponse(res, 405, {
       success: false,
       error: 'METHOD_NOT_ALLOWED',
       message: 'Seul POST est autorisé.'
@@ -32,8 +37,7 @@ export default async function handler(req: any, res: any) {
     // 1. Authenticate
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
-      console.log('[Test Push] Auth failed: no valid user');
-      res.status(401).json({ 
+      sendJsonResponse(res, 401, {
         success: false, 
         error: 'UNAUTHORIZED',
         message: 'Authentification requise.' 
@@ -43,13 +47,8 @@ export default async function handler(req: any, res: any) {
 
     // 2. Strict RBAC check for Founder/Admin
     const isFounder = isAuthorizedFounderOrAdmin(authUser);
-    console.log('[Test Push] User authenticated:', { 
-      hasEmail: Boolean(authUser.email),
-      isAuthorizedFounder: isFounder 
-    });
-
     if (!isFounder) {
-      res.status(403).json({
+      sendJsonResponse(res, 403, {
         success: false,
         error: 'FORBIDDEN'
       });
@@ -85,10 +84,8 @@ export default async function handler(req: any, res: any) {
       allSubs = [directSub, ...allSubs.filter(s => s.endpoint !== directSub.endpoint)];
     }
 
-    console.log('[Test Push] Subscriptions count:', allSubs.length);
-
     if (allSubs.length === 0) {
-      res.status(404).json({
+      sendJsonResponse(res, 404, {
         success: false,
         error: 'NO_SUBSCRIPTION',
         message: "Aucun appareil Android/PWA actif enregistré pour cet utilisateur. Activez d'abord les notifications.",
@@ -114,8 +111,8 @@ export default async function handler(req: any, res: any) {
     });
 
     // 6. Send Push Notifications
+    const webpush = getWebPushInstance();
     let sentCount = 0;
-    const errors: string[] = [];
 
     for (const sub of allSubs) {
       try {
@@ -139,23 +136,20 @@ export default async function handler(req: any, res: any) {
           }
         );
         sentCount++;
-        console.log('[Test Push] Send notification result: SUCCESS');
       } catch (err: any) {
-        const statusCode = err?.statusCode || 'unknown';
-        console.warn('[Test Push] Send notification result: FAILED with statusCode:', statusCode);
-        errors.push(`Status ${statusCode}`);
+        console.warn('[Test Push] Push send error code:', err?.statusCode);
       }
     }
 
     if (sentCount > 0) {
-      res.status(200).json({
+      sendJsonResponse(res, 200, {
         success: true,
         sentCount,
         totalDevices: allSubs.length,
         message: "Notification push système transmise avec succès à l'appareil.",
       });
     } else {
-      res.status(502).json({
+      sendJsonResponse(res, 502, {
         success: false,
         error: 'PUSH_SEND_FAILED',
         message: "Impossible de joindre le service de notification Push de l'appareil (passerelle de notification indisponible ou abonnement expiré).",
@@ -163,7 +157,7 @@ export default async function handler(req: any, res: any) {
     }
   } catch (err: any) {
     console.error('[Test Push Handler Error]:', err?.message || err);
-    res.status(500).json({
+    sendJsonResponse(res, 500, {
       success: false,
       error: 'SERVER_ERROR',
       message: "Erreur interne lors de l'envoi de la notification test.",

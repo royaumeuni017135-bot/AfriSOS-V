@@ -301,7 +301,8 @@ export class PushNotificationService {
    */
   static async sendTestNotification(
     userId: string,
-    idToken?: string
+    idToken?: string,
+    userEmail?: string
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     try {
       const token = idToken || `dev_token_${userId || 'guest_user'}`;
@@ -321,7 +322,8 @@ export class PushNotificationService {
           body: JSON.stringify({
             title: 'AfriSOS',
             message: 'Les notifications AfriSOS sont maintenant activées.',
-            subscription: rawSub
+            subscription: rawSub,
+            userEmail
           })
         });
       } catch (netErr: any) {

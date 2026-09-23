@@ -1,18 +1,23 @@
-import { authenticateRequest } from '../_pushLib';
+import { authenticateRequest, sendJsonResponse } from '../_pushLib';
 
 export default async function handler(req: any, res: any) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-
   if (req.method === 'OPTIONS') {
-    res.status(200).end();
+    if (typeof res.setHeader === 'function') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    }
+    if (typeof res.status === 'function') {
+      res.status(200).end();
+    } else {
+      res.statusCode = 200;
+      res.end();
+    }
     return;
   }
 
   if (req.method !== 'POST') {
-    res.status(405).json({
+    sendJsonResponse(res, 405, {
       success: false,
       error: 'METHOD_NOT_ALLOWED',
       message: 'Seul POST est accepté.'
@@ -23,7 +28,7 @@ export default async function handler(req: any, res: any) {
   try {
     const authUser = await authenticateRequest(req);
     if (!authUser || !authUser.uid) {
-      res.status(401).json({ 
+      sendJsonResponse(res, 401, {
         success: false,
         error: 'UNAUTHORIZED',
         message: "Authentification requise pour désinscrire l'abonnement push." 
@@ -42,7 +47,7 @@ export default async function handler(req: any, res: any) {
 
     const { endpoint } = body || {};
     if (!endpoint) {
-      res.status(400).json({ 
+      sendJsonResponse(res, 400, {
         success: false,
         error: 'INVALID_PAYLOAD',
         message: "Le paramètre 'endpoint' est requis." 
@@ -64,13 +69,13 @@ export default async function handler(req: any, res: any) {
       await fetch(url, { method: 'DELETE', headers }).catch(() => {});
     }
 
-    res.status(200).json({
+    sendJsonResponse(res, 200, {
       success: true,
       message: 'Abonnement push révoqué avec succès.',
     });
   } catch (err: any) {
     console.error('[Unsubscribe API Error]:', err?.message || err);
-    res.status(500).json({
+    sendJsonResponse(res, 500, {
       success: false,
       error: 'SERVER_ERROR',
       message: err?.message || 'Erreur interne lors de la désinscription push.',
