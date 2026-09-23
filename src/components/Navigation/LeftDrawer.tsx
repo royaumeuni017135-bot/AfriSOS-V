@@ -63,7 +63,7 @@ interface LeftDrawerProps {
   onOpenPro: () => void;
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
-  onOpenInbox?: () => void;
+  onOpenCommunications?: () => void;
   onOpenExplore?: () => void;
   onOpenPublications?: () => void;
   onOpenTripProtection?: () => void;
@@ -91,7 +91,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenPro,
   onOpenSentinelHub,
   onOpenIntelligence,
-  onOpenInbox,
+  onOpenCommunications,
   onOpenExplore,
   onOpenPublications,
   onOpenTripProtection,
@@ -502,12 +502,12 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
-                {/* Messagerie & Notifications */}
-                {showInbox && onOpenInbox && (
+                {/* Communications & Alertes */}
+                {showInbox && onOpenCommunications && (
                   <button
                     onClick={() => {
                       onClose();
-                      onOpenInbox();
+                      onOpenCommunications();
                     }}
                     className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
@@ -518,14 +518,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Messagerie & Alertes
+                            Communications & Alertes
                           </span>
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('inbox')} />
                           )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          Flux & diffusions officielles
+                          Annonces & informations officielles
                         </span>
                       </div>
                     </div>

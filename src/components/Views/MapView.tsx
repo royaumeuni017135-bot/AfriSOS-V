@@ -29,7 +29,9 @@ import {
   MessageSquare,
   Clock,
   Radio,
-  Phone
+  Phone,
+  Crown,
+  ArrowLeft
 } from 'lucide-react';
 import { 
   Incident, 
@@ -41,6 +43,7 @@ import {
   SentinelleUser,
   Alert
 } from '../../types';
+import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
 import { formatTimeAgo } from '../../utils/storage';
@@ -54,11 +57,13 @@ import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistr
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface MapViewProps {
   incidents: Incident[];
   selectedCity: CityPreset;
   user?: SentinelleUser;
+  mode?: 'USER' | 'FOUNDER';
   focusedLocation?: CitizenPublicationLocation | null;
   focusedPublicationId?: string | null;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
@@ -67,6 +72,7 @@ interface MapViewProps {
   onOpenPublication?: (pubId: string) => void;
   onClearFocusedLocation?: () => void;
   isActive?: boolean;
+  onBack?: () => void;
 }
 
 const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications'; label: string; icon: string }[] = [
@@ -86,6 +92,7 @@ export const MapView: React.FC<MapViewProps> = ({
   incidents,
   selectedCity,
   user,
+  mode = 'USER',
   focusedLocation,
   focusedPublicationId,
   onVoteIncident,
@@ -93,17 +100,28 @@ export const MapView: React.FC<MapViewProps> = ({
   onOpenReport,
   onOpenPublication,
   onClearFocusedLocation,
-  isActive = true
+  isActive = true,
+  onBack
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
+
+  // Sécurité et vérification d'identité Souveraine : Le mode FOUNDER n'est accordé qu'avec l'authentification Fondateur certifiée
+  const { firebaseUser, user: authUser } = useAuth();
+  const currentUserEmail = (firebaseUser?.email || user?.email || authUser?.email || '').toLowerCase().trim();
+  const isFounderAuthorized = currentUserEmail === 'jhs.kmj7@gmail.com';
+  const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
   const [selectedSOS, setSelectedSOS] = useState<SOSAlertData | null>(null);
+  const [selectedTerritoryNode, setSelectedTerritoryNode] = useState<TerritoryNode | null>(null);
+  const [isTogglingTerritory, setIsTogglingTerritory] = useState(false);
+  const [territoryRevision, setTerritoryRevision] = useState(0);
+  const [showTerritoryLayer, setShowTerritoryLayer] = useState(effectiveMode === 'FOUNDER');
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
@@ -112,6 +130,21 @@ export const MapView: React.FC<MapViewProps> = ({
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
+
+  // Synchronisation en temps réel du registre territorial (onSnapshot / notifyListeners)
+  useEffect(() => {
+    const unsub = TerritoryRegistryRepository.subscribe(() => {
+      setTerritoryRevision(prev => prev + 1);
+    });
+    return () => unsub();
+  }, []);
+
+  // Activation automatique du calque territorial pour le Fondateur
+  useEffect(() => {
+    if (effectiveMode === 'FOUNDER') {
+      setShowTerritoryLayer(true);
+    }
+  }, [effectiveMode]);
 
   // ModuleRegistry context integration for feature flags & module visibility
   const moduleRegistryContext = useModuleRegistry();
@@ -190,6 +223,43 @@ export const MapView: React.FC<MapViewProps> = ({
   const cityPublications = React.useMemo(() => {
     return filterPublicationsForCity(publications, selectedCity);
   }, [publications, selectedCity]);
+
+  // Liste unifiée des territoires géolocalisés (Communes et Villes avec coordonnées)
+  const territoryNodesWithCoords = React.useMemo(() => {
+    const all = TerritoryRegistryRepository.getAllNodes();
+    const filtered = all.filter(n => 
+      typeof n.lat === 'number' && 
+      typeof n.lng === 'number' && 
+      !isNaN(n.lat) && 
+      !isNaN(n.lng) && 
+      (n.lat !== 0 || n.lng !== 0) &&
+      (n.type === 'COMMUNE' || n.type === 'VILLE')
+    );
+    const seen = new Set<string>();
+    const uniqueNodes: TerritoryNode[] = [];
+    for (const n of filtered) {
+      const key = (n.displayName || n.officialName || n.id).toLowerCase().trim();
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueNodes.push(n);
+      }
+    }
+    return uniqueNodes;
+  }, [territoryRevision]);
+
+  // Statistiques d'ouverture / verrouillage pour la console Fondateur
+  const territoryStats = React.useMemo(() => {
+    let openCount = 0;
+    let lockedCount = 0;
+    for (const n of territoryNodesWithCoords) {
+      if (TerritoryRegistryRepository.isTerritoryOpen(n.id)) {
+        openCount++;
+      } else {
+        lockedCount++;
+      }
+    }
+    return { openCount, lockedCount, total: territoryNodesWithCoords.length };
+  }, [territoryNodesWithCoords, territoryRevision]);
 
   const situations = React.useMemo(() => correlateIncidentsIntoSituations(cityIncidents), [cityIncidents]);
 
@@ -346,8 +416,8 @@ export const MapView: React.FC<MapViewProps> = ({
     if (viewMode === 'situations' && isModuleActive('map_situations_ai')) {
       const filteredSituations = situations.filter(
         (sit) => (activeFilter === 'all' || sit.type === activeFilter) &&
-                 // Vérifier si le territoire est ouvert
-                 (!sit.center || TerritoryRegistryRepository.isTerritoryOpen(
+                 // En mode FOUNDER, bypass total des restrictions territoriales ; en mode USER, vérification stricte
+                 (!sit.center || effectiveMode === 'FOUNDER' || TerritoryRegistryRepository.isTerritoryOpen(
                      TerritoryRegistryRepository.getTerritoryForCoordinates(sit.center.lat, sit.center.lng)?.id || ''
                  ))
       );
@@ -437,7 +507,10 @@ export const MapView: React.FC<MapViewProps> = ({
     // 2. INCIDENTS BRUTS
     } else if (viewMode === 'incidents' && isModuleActive('map_incidents')) {
       const filtered = cityIncidents.filter(
-        (inc) => activeFilter === 'all' || inc.type === activeFilter
+        (inc) => (activeFilter === 'all' || inc.type === activeFilter) &&
+                 (effectiveMode === 'FOUNDER' || !inc.location || TerritoryRegistryRepository.isTerritoryOpen(
+                   TerritoryRegistryRepository.getTerritoryForCoordinates(inc.location.lat, inc.location.lng)?.id || ''
+                 ))
       );
 
       filtered.forEach((incident) => {
@@ -510,7 +583,10 @@ export const MapView: React.FC<MapViewProps> = ({
                typeof a.location.lng === 'number' && 
                !isNaN(a.location.lat) && 
                !isNaN(a.location.lng) && 
-               (a.location.lat !== 0 || a.location.lng !== 0)
+               (a.location.lat !== 0 || a.location.lng !== 0) &&
+               (effectiveMode === 'FOUNDER' || TerritoryRegistryRepository.isTerritoryOpen(
+                 TerritoryRegistryRepository.getTerritoryForCoordinates(a.location.lat, a.location.lng)?.id || ''
+               ))
       );
 
       activeAlerts.forEach((alert) => {
@@ -697,6 +773,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
         if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng)) return;
 
+        // Restriction citoyenne territoriale en mode USER
+        if (effectiveMode === 'USER' && !TerritoryRegistryRepository.isTerritoryOpen(
+          TerritoryRegistryRepository.getTerritoryForCoordinates(pLat, pLng)?.id || ''
+        )) {
+          return;
+        }
+
         const isVideo = pub.mediaType === 'VIDEO';
         const pubColor = isVideo ? '#8B5CF6' : '#D4AF37';
 
@@ -775,7 +858,91 @@ export const MapView: React.FC<MapViewProps> = ({
       L.marker([uLat, uLng], { icon: userDotIcon, zIndexOffset: 1000 }).addTo(group);
     }
 
-  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords]);
+    // 8. CALQUE DES TERRITOIRES SOUVERAINS (OPEN / LOCKED)
+    if (showTerritoryLayer || effectiveMode === 'FOUNDER') {
+      territoryNodesWithCoords.forEach((tNode) => {
+        if (typeof tNode.lat !== 'number' || typeof tNode.lng !== 'number') return;
+        const isOpen = TerritoryRegistryRepository.isTerritoryOpen(tNode.id);
+
+        // En mode USER : n'afficher que les zones verrouillées pour information pédagogique (sauf si calque activé manuellement)
+        if (effectiveMode === 'USER' && isOpen && !showTerritoryLayer) {
+          return;
+        }
+
+        const color = isOpen ? '#10B981' : '#EF4444';
+        const fillOpacity = isOpen ? 0.05 : 0.18;
+
+        // Zone circulaire du territoire
+        const circle = L.circle([tNode.lat, tNode.lng], {
+          radius: tNode.type === 'VILLE' ? 3500 : 1800,
+          color,
+          fillColor: color,
+          fillOpacity,
+          weight: isOpen ? 1.5 : 2,
+          dashArray: isOpen ? undefined : '5, 5'
+        }).addTo(group);
+
+        // Badge pill interactif
+        const tHtml = `
+          <div style="
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            background: rgba(10, 10, 10, 0.92);
+            border: 1.5px solid ${color};
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            font-family: monospace;
+            font-weight: 800;
+            font-size: 10.5px;
+            color: #FFFFFF;
+            white-space: nowrap;
+            pointer-events: auto;
+          ">
+            <span style="font-size: 11px;">${isOpen ? '🔓' : '🔒'}</span>
+            <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis;">${tNode.displayName}</span>
+            <span style="
+              font-size: 8px;
+              padding: 1px 4px;
+              border-radius: 4px;
+              font-weight: 900;
+              background: ${isOpen ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'};
+              color: ${isOpen ? '#34D399' : '#F87171'};
+            ">${isOpen ? 'OPEN' : 'LOCKED'}</span>
+          </div>
+        `;
+
+        const tIcon = L.divIcon({
+          html: tHtml,
+          className: 'custom-territory-marker',
+          iconSize: [undefined, 26],
+          iconAnchor: [45, 13]
+        });
+
+        const tMarker = L.marker([tNode.lat, tNode.lng], {
+          icon: tIcon,
+          zIndexOffset: effectiveMode === 'FOUNDER' ? 500 : 100
+        }).addTo(group);
+
+        const handleTerritoryClick = () => {
+          setSelectedTerritoryNode(tNode);
+          setSelectedIncident(null);
+          setSelectedAlert(null);
+          setSelectedSOS(null);
+          setSelectedPublication(null);
+          if (mapInstanceRef.current && tNode.lat && tNode.lng) {
+            mapInstanceRef.current.panTo([tNode.lat, tNode.lng]);
+          }
+        };
+
+        tMarker.on('click', handleTerritoryClick);
+        circle.on('click', handleTerritoryClick);
+      });
+    }
+
+  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {
@@ -814,11 +981,31 @@ export const MapView: React.FC<MapViewProps> = ({
       
       {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
+        {/* Bouton retour si fourni */}
+        {onBack && (
+          <button
+            onClick={onBack}
+            className="p-2 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] hover:text-white transition-colors cursor-pointer shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            title="Retour au Registre des Territoires"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
+
         {/* Indication de Zone / Ville */}
         <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#171513] dark:text-white text-xs font-bold min-h-[40px] truncate max-w-[130px] xs:max-w-[170px]">
           <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
           <span className="truncate">{selectedCity.name}</span>
         </div>
+
+        {/* Badge Souverain Fondateur */}
+        {effectiveMode === 'FOUNDER' && (
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] text-[10.5px] font-mono font-black shrink-0 shadow-sm min-h-[40px]">
+            <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span className="hidden sm:inline">MODE FOUNDER 💎</span>
+            <span className="sm:hidden">FOUNDER</span>
+          </div>
+        )}
 
         {/* Bouton de Sélection du Filtre Catégorie */}
         {isModuleCitizenVisible('map_traffic_filter') && (
@@ -1031,6 +1218,71 @@ export const MapView: React.FC<MapViewProps> = ({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Calque des Territoires & Verrouillage (OPEN / LOCKED) */}
+              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
+                    Territoires (OPEN / LOCKED)
+                  </span>
+                  <button
+                    onClick={() => setShowTerritoryLayer(!showTerritoryLayer)}
+                    className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                      showTerritoryLayer
+                        ? 'bg-[#10B981] text-black font-black'
+                        : 'bg-gray-800 text-gray-400'
+                    }`}
+                  >
+                    {showTerritoryLayer ? 'ACTIF' : 'MASQUÉ'}
+                  </button>
+                </div>
+
+                <div className="p-2 rounded-xl bg-black/40 light:bg-[#EAE6DD] border border-gray-800 light:border-[#D5CEBF] flex items-center justify-between text-[10.5px] font-mono">
+                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                    <span>🔓</span> {territoryStats.openCount} OPEN
+                  </span>
+                  <span className="text-red-400 font-bold flex items-center gap-1">
+                    <span>🔒</span> {territoryStats.lockedCount} LOCKED
+                  </span>
+                </div>
+
+                {/* Sélecteur rapide de commune pour le Fondateur */}
+                {effectiveMode === 'FOUNDER' && (
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-mono text-[#D4AF37] block font-bold">
+                      Gestion rapide commune
+                    </label>
+                    <select
+                      onChange={(e) => {
+                        const t = territoryNodesWithCoords.find(n => n.id === e.target.value);
+                        if (t) {
+                          setSelectedTerritoryNode(t);
+                          setSelectedIncident(null);
+                          setSelectedAlert(null);
+                          setSelectedSOS(null);
+                          setSelectedPublication(null);
+                          if (mapInstanceRef.current && t.lat && t.lng) {
+                            mapInstanceRef.current.panTo([t.lat, t.lng]);
+                          }
+                          setShowLayersMenu(false);
+                        }
+                      }}
+                      value={selectedTerritoryNode?.id || ''}
+                      className="w-full px-2.5 py-2 rounded-xl bg-gray-900 light:bg-white border border-gray-800 light:border-[#D5CEBF] text-white light:text-gray-900 text-xs font-mono focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="">Sélectionner une commune...</option>
+                      {territoryNodesWithCoords.map((n) => {
+                        const isOpen = TerritoryRegistryRepository.isTerritoryOpen(n.id);
+                        return (
+                          <option key={n.id} value={n.id}>
+                            {isOpen ? '🔓' : '🔒'} {n.displayName} [{isOpen ? 'OPEN' : 'LOCKED'}]
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* Légende des risques intégrée */}
@@ -1701,6 +1953,130 @@ export const MapView: React.FC<MapViewProps> = ({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 5. FICHE DÉTAILLÉE DU TERRITOIRE SÉLECTIONNÉ (OPEN / LOCKED) */}
+      {selectedTerritoryNode && (
+        <div className="absolute bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
+          <div className="flex items-start justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-black text-[#D4AF37]">
+                  {selectedTerritoryNode.type || 'COMMUNE'}
+                </span>
+                {TerritoryRegistryRepository.isTerritoryOpen(selectedTerritoryNode.id) ? (
+                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    OPEN (ACTIF)
+                  </span>
+                ) : (
+                  <span className="text-[9.5px] font-mono font-black px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+                    LOCKED (VERROUILLÉ)
+                  </span>
+                )}
+              </div>
+              <h3 className="text-base font-black font-serif text-white light:text-gray-900">
+                {selectedTerritoryNode.displayName}
+              </h3>
+            </div>
+            <button
+              onClick={() => setSelectedTerritoryNode(null)}
+              className="p-1.5 rounded-full bg-gray-900 light:bg-gray-200 text-gray-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Informations territoriales */}
+          <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+            <div className="p-2 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-gray-200">
+              <span className="text-[9px] text-gray-500 uppercase block">Identifiant</span>
+              <span className="font-bold text-gray-300 light:text-gray-800 truncate block">
+                {selectedTerritoryNode.id}
+              </span>
+            </div>
+            <div className="p-2 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-gray-200">
+              <span className="text-[9px] text-gray-500 uppercase block">Coordonnées GPS</span>
+              <span className="font-bold text-[#D4AF37] text-[10.5px]">
+                {selectedTerritoryNode.lat?.toFixed(4)}, {selectedTerritoryNode.lng?.toFixed(4)}
+              </span>
+            </div>
+          </div>
+
+          {/* Contrôle Souverain Fondateur vs Information Citoyen */}
+          {effectiveMode === 'FOUNDER' ? (
+            <div className="space-y-2 pt-1">
+              <div className="text-[10px] text-gray-400 font-mono flex items-center gap-1">
+                <Crown className="w-3 h-3 text-[#D4AF37]" />
+                <span>Console d'administration territoriale Fondateur</span>
+              </div>
+              <button
+                disabled={isTogglingTerritory}
+                onClick={async () => {
+                  const currentlyOpen = TerritoryRegistryRepository.isTerritoryOpen(selectedTerritoryNode.id);
+                  const nextState = currentlyOpen ? 'LOCKED' : 'OPEN';
+                  setIsTogglingTerritory(true);
+                  try {
+                    await TerritoryRegistryRepository.setTerritoryState(selectedTerritoryNode.id, nextState);
+                    setSelectedTerritoryNode({ ...selectedTerritoryNode, territoryState: nextState });
+                    setGpsNotification(`Territoire ${selectedTerritoryNode.displayName} passé en ${nextState}`);
+                    setTimeout(() => setGpsNotification(null), 3000);
+                  } catch (e) {
+                    console.error("Erreur mise à jour territoire:", e);
+                  } finally {
+                    setIsTogglingTerritory(false);
+                  }
+                }}
+                className={`w-full py-2.5 px-3 rounded-2xl text-xs font-mono font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer disabled:opacity-50 ${
+                  TerritoryRegistryRepository.isTerritoryOpen(selectedTerritoryNode.id)
+                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                {isTogglingTerritory ? (
+                  <span>Mise à jour en cours...</span>
+                ) : TerritoryRegistryRepository.isTerritoryOpen(selectedTerritoryNode.id) ? (
+                  <>
+                    <span>🔒</span>
+                    <span>Désactiver la commune (LOCKED)</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🔓</span>
+                    <span>Activer la commune (OPEN)</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-200 light:text-amber-900 text-xs leading-relaxed font-sans">
+              {TerritoryRegistryRepository.isTerritoryOpen(selectedTerritoryNode.id) ? (
+                <p>
+                  ✅ <strong>Zone active :</strong> Les fonctionnalités citoyennes et les signalements d'urgence sont pleinement opérationnels à {selectedTerritoryNode.displayName}.
+                </p>
+              ) : (
+                <p>
+                  🔒 <strong>Zone verrouillée :</strong> Le réseau AfriSOS n'est pas encore déployé sur cette zone lors de la phase de bêta fermée (réservée au Grand Abidjan).
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 pt-1 border-t border-gray-800 light:border-[#E5E0D5]">
+            <button
+              onClick={() => {
+                if (mapInstanceRef.current && selectedTerritoryNode.lat && selectedTerritoryNode.lng) {
+                  mapInstanceRef.current.flyTo([selectedTerritoryNode.lat, selectedTerritoryNode.lng], selectedTerritoryNode.zoomHint || 14, { duration: 1 });
+                }
+              }}
+              className="flex-1 py-2 px-3 rounded-xl bg-white/10 light:bg-gray-200 hover:bg-white/20 text-white light:text-gray-900 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Centrer la vue</span>
+            </button>
           </div>
         </div>
       )}

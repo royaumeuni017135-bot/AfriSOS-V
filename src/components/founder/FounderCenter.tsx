@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Zap, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
+import { TerritoryNode } from '../../types/territory';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
 
@@ -29,6 +30,7 @@ import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
 import { FinanceCenter } from './FinanceCenter';
+import { FeedbackCenter } from './FeedbackCenter';
 
 const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -59,6 +61,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
   // Global Crisis Mode
   const [globalCrisisMode, setGlobalCrisisMode] = useState(false);
+
+  // Territoire ciblé pour synchronisation cartographique
+  const [focusedTerritoryNode, setFocusedTerritoryNode] = useState<TerritoryNode | null>(null);
 
   // Broadcast Form State
   const [broadcastSentSuccess, setBroadcastSentSuccess] = useState(false);
@@ -257,7 +262,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         )}
 
         {activeTab === 'territory' && (
-          <FounderTerritoryCenter />
+          <FounderTerritoryCenter 
+            user={user}
+            onOpenMap={(node) => {
+              setFocusedTerritoryNode(node || null);
+              setActiveTab('map');
+            }}
+          />
         )}
 
         {activeTab === 'emergency' && (
@@ -309,6 +320,8 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         {activeTab === 'map' && (
           <FounderMapCenter 
             incidents={incidents}
+            user={user}
+            focusedTerritoryNode={focusedTerritoryNode}
             onVoteIncident={handleVoteOnMap}
             onShareIncident={() => {}}
           />
@@ -360,6 +373,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
 
         {activeTab === 'support' && (
           <SupportCenter 
+            currentUser={user} 
+            triggerQuickAction={triggerQuickAction} 
+          />
+        )}
+
+        {activeTab === 'feedback' && (
+          <FeedbackCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
           />

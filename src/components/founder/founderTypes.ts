@@ -17,7 +17,8 @@ export type FounderTab =
   | 'broadcast'
   | 'mobility'
   | 'deployment'
-  | 'territory';
+  | 'territory'
+  | 'feedback';
 
 export interface AuditLog {
   id: string;

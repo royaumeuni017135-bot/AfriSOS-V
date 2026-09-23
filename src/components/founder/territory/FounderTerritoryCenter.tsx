@@ -17,9 +17,15 @@ import {
   Info,
   Sparkles,
   RefreshCw,
-  Clock
+  Clock,
+  Map as MapIcon,
+  ArrowLeft,
+  X
 } from 'lucide-react';
 import { TerritoryNode, TerritoryType, TerritoryStatus } from '../../../types/territory';
+import { SentinelleUser } from '../../../types';
+import { MapView } from '../../Views/MapView';
+import { CITY_PRESETS } from '../../../data/mockData';
 import { 
   TerritoryRegistryRepository, 
   Phase11EAuditResult, 
@@ -36,7 +42,18 @@ import {
   Phase11JTestSuiteResult
 } from '../../../repositories/TerritoryRegistryRepository';
 
-export const FounderTerritoryCenter: React.FC = () => {
+interface FounderTerritoryCenterProps {
+  onOpenMap?: (node?: TerritoryNode | null) => void;
+  user?: SentinelleUser;
+}
+
+export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
+  onOpenMap,
+  user
+}) => {
+  const [isMapViewOpen, setIsMapViewOpen] = useState(false);
+  const [mapTargetNode, setMapTargetNode] = useState<TerritoryNode | null>(null);
+
   // Réactive state de la liste des territoires
   const [nodes, setNodes] = useState<TerritoryNode[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1060,12 +1077,31 @@ export const FounderTerritoryCenter: React.FC = () => {
                 </div>
               </div>
             </div>
-            <button 
-              onClick={refreshNodes}
-              className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-200 hover:text-white transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
-            </button>
+            <div className="flex items-center gap-2">
+              <button 
+                onClick={() => {
+                  if (onOpenMap) {
+                    onOpenMap(selectedNode);
+                  } else {
+                    setMapTargetNode(selectedNode);
+                    setIsMapViewOpen(true);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-mono font-black text-xs flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                title="Ouvrir la carte unifiée AfriSOS"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-black" />
+                <span>Ouvrir la carte</span>
+              </button>
+
+              <button 
+                onClick={refreshNodes}
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-200 hover:text-white transition-colors cursor-pointer"
+                title="Actualiser le registre"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+              </button>
+            </div>
           </div>
           
           <div className="relative">
@@ -1274,6 +1310,22 @@ export const FounderTerritoryCenter: React.FC = () => {
 
             {/* BOUTONS D'ACTIONS REELLES */}
             <div className="space-y-2 pt-2 border-t border-gray-800 light:border-gray-200">
+              {/* Bouton direct vers la Carte unifiée */}
+              <button
+                onClick={() => {
+                  if (onOpenMap) {
+                    onOpenMap(selectedNode);
+                  } else {
+                    setMapTargetNode(selectedNode);
+                    setIsMapViewOpen(true);
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-2xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-xs font-mono font-black flex items-center justify-center gap-2 text-[#D4AF37] active:scale-[0.98] transition-all cursor-pointer shadow-sm"
+              >
+                <MapIcon className="w-4 h-4 text-[#D4AF37]" />
+                <span>Ouvrir la carte sur {selectedNode.displayName}</span>
+              </button>
+
               <div className="grid grid-cols-2 gap-2">
                 
                 {/* Modifier */}
@@ -3922,6 +3974,82 @@ export const FounderTerritoryCenter: React.FC = () => {
               </div>
 
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL / PLEIN ÉCRAN CARTE CITOYENNE EN MODE FOUNDER 💎 */}
+      {isMapViewOpen && (
+        <div className="fixed inset-0 z-[1000] bg-black/90 backdrop-blur-md flex flex-col p-2 sm:p-4 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-white mb-2 shadow-xl">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  setIsMapViewOpen(false);
+                  setMapTargetNode(null);
+                }}
+                className="p-2 rounded-xl bg-gray-900 border border-gray-800 text-[#D4AF37] hover:text-white transition-colors cursor-pointer"
+                title="Retour au Registre"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div>
+                <h3 className="text-xs font-mono font-black text-white flex items-center gap-1.5">
+                  <span className="text-[#D4AF37]">💎 CARTE SOUVERAINE FONDATEUR</span>
+                  {mapTargetNode && (
+                    <span className="text-gray-400 font-normal">
+                      — Centrée sur {mapTargetNode.displayName}
+                    </span>
+                  )}
+                </h3>
+                <p className="text-[10px] text-gray-400 font-mono">
+                  Moteur cartographique MapView unifié avec calque territorial et contrôle OPEN / LOCKED en temps réel
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => {
+                setIsMapViewOpen(false);
+                setMapTargetNode(null);
+              }}
+              className="p-2 rounded-full bg-gray-900 border border-gray-800 text-gray-400 hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 w-full relative rounded-3xl overflow-hidden border border-[#D4AF37]/40 shadow-2xl">
+            <MapView
+              incidents={[]}
+              selectedCity={
+                mapTargetNode && typeof mapTargetNode.lat === 'number' && typeof mapTargetNode.lng === 'number'
+                  ? {
+                      id: mapTargetNode.id,
+                      name: mapTargetNode.displayName,
+                      country: "Côte d'Ivoire",
+                      lat: mapTargetNode.lat,
+                      lng: mapTargetNode.lng,
+                      zoom: mapTargetNode.zoomHint || 13,
+                      districts: []
+                    }
+                  : CITY_PRESETS[0]
+              }
+              user={user}
+              mode="FOUNDER"
+              onBack={() => {
+                setIsMapViewOpen(false);
+                setMapTargetNode(null);
+              }}
+              focusedLocation={
+                mapTargetNode && typeof mapTargetNode.lat === 'number' && typeof mapTargetNode.lng === 'number'
+                  ? { lat: mapTargetNode.lat, lng: mapTargetNode.lng }
+                  : null
+              }
+              onVoteIncident={() => {}}
+              onShareIncident={() => {}}
+              onOpenReport={() => {}}
+            />
           </div>
         </div>
       )}

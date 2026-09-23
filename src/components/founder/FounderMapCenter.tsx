@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MapView } from '../Views/MapView';
-import { Incident, SentinelProfile, SentinelMission } from '../../types';
+import { Incident, SentinelProfile, SentinelMission, SentinelleUser } from '../../types';
+import { TerritoryNode } from '../../types/territory';
 import { CITY_PRESETS } from '../../data/mockData';
 import { MapPin, Globe, Shield, Briefcase, AlertTriangle, Users, Target } from 'lucide-react';
 import { SentinelService } from '../../services/SentinelService';
@@ -9,16 +10,34 @@ interface FounderMapCenterProps {
   incidents: Incident[];
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
+  user?: SentinelleUser;
+  focusedTerritoryNode?: TerritoryNode | null;
 }
 
 export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
   incidents,
   onVoteIncident,
-  onShareIncident
+  onShareIncident,
+  user,
+  focusedTerritoryNode
 }) => {
   const [selectedCity, setSelectedCity] = useState(CITY_PRESETS[0]);
   const [activeSentinels, setActiveSentinels] = useState<SentinelProfile[]>([]);
   const [activeMissions, setActiveMissions] = useState<SentinelMission[]>([]);
+
+  useEffect(() => {
+    if (focusedTerritoryNode && typeof focusedTerritoryNode.lat === 'number' && typeof focusedTerritoryNode.lng === 'number') {
+      setSelectedCity({
+        id: focusedTerritoryNode.id,
+        name: focusedTerritoryNode.displayName,
+        country: "Côte d'Ivoire",
+        lat: focusedTerritoryNode.lat,
+        lng: focusedTerritoryNode.lng,
+        zoom: focusedTerritoryNode.zoomHint || 13,
+        districts: []
+      });
+    }
+  }, [focusedTerritoryNode]);
 
   useEffect(() => {
     // Load dynamic data
@@ -86,6 +105,9 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
           <MapView
             incidents={incidents}
             selectedCity={selectedCity}
+            user={user}
+            mode="FOUNDER"
+            focusedLocation={focusedTerritoryNode && focusedTerritoryNode.lat && focusedTerritoryNode.lng ? { lat: focusedTerritoryNode.lat, lng: focusedTerritoryNode.lng } : null}
             onVoteIncident={onVoteIncident}
             onShareIncident={onShareIncident}
             onOpenReport={() => {}}

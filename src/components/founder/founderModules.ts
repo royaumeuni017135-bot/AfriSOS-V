@@ -15,6 +15,7 @@ import {
   Rocket,
   MapPin,
   Wallet,
+  Wrench,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -222,5 +223,15 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Système / Superviseur',
     colorHex: '#64748B',
     badgeClass: 'text-slate-400 light:text-slate-600 border-slate-500/30 bg-slate-500/10'
+  },
+  { 
+    id: 'feedback', 
+    label: '🛠️ Retours Utilisateurs', 
+    icon: Wrench, 
+    desc: 'Bugs & Recommandations citoyens',
+    category: 'governance',
+    categoryLabel: 'Gouvernance / Retours',
+    colorHex: '#EF4444',
+    badgeClass: 'text-red-400 light:text-red-600 border-red-500/30 bg-red-500/10'
   }
 ];

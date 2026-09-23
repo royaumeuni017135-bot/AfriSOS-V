@@ -27,9 +27,17 @@ export class NotificationRepository {
 
   static add(notifData: Omit<NotificationItem, 'id' | 'timeAgo' | 'read'>): NotificationItem[] {
     const all = this.getAll();
+    // Anti-duplication immédiate (même titre, même message non lu)
+    const isDuplicate = all.some(
+      n => n.title === notifData.title && n.message === notifData.message && !n.read
+    );
+    if (isDuplicate) {
+      return all;
+    }
+
     const newNotif: NotificationItem = {
       ...notifData,
-      id: `notif_${Date.now()}`,
+      id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       timeAgo: 'À l\'instant',
       read: false
     };

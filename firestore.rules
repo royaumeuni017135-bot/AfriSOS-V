@@ -250,5 +250,34 @@ service cloud.firestore {
       allow update: if isFounder();
       allow delete: if isFounder();
     }
+
+    // ========================================================
+    // SUPPORT & ASSISTANCE CITOYENNE (PHASE 12.5)
+    // ========================================================
+    match /support_conversations/{userId} {
+      // Un citoyen ne peut lire et mettre à jour que son propre fil de support
+      // Le Fondateur / Administrateur peut tout lire et tout mettre à jour
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow create, update: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow delete: if isFounder();
+
+      match /messages/{messageId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow create: if isFounder() || (
+          isAuthenticated() && 
+          request.auth.uid == userId && 
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.senderRole == 'user'
+        );
+        allow update, delete: if isFounder();
+      }
+    }
+
+    // Registre Feedback & Bugs Citoyens
+    match /afrisos_feedbacks/{feedbackId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated();
+      allow update, delete: if isFounder();
+    }
   }
 }

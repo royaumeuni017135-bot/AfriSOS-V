@@ -238,13 +238,25 @@ export class TerritoryRegistryRepository {
    * Modifie l'état d'ouverture / verrouillage d'un territoire (OPEN / LOCKED) et persiste dans Firestore et LocalStorage.
    */
   static async setTerritoryState(nodeId: string, state: 'OPEN' | 'LOCKED'): Promise<void> {
-    const node = inMemoryTerritoryNodes.find(n => n.id === nodeId);
-    if (!node) {
+    const norm = nodeId.toLowerCase().trim();
+    const cleanNorm = normalizeTerritoryName(norm);
+
+    // Recherche de tous les nœuds correspondants (par id, legacyCityId ou nom normalisé)
+    const matchingNodes = inMemoryTerritoryNodes.filter(n => 
+      n.id.toLowerCase() === norm ||
+      n.legacyCityId?.toLowerCase() === norm ||
+      normalizeTerritoryName(n.displayName) === cleanNorm ||
+      normalizeTerritoryName(n.id) === cleanNorm
+    );
+
+    if (matchingNodes.length === 0) {
       console.warn(`[TerritoryRegistry] Nœud ${nodeId} introuvable pour mise à jour d'état.`);
       return;
     }
 
-    node.territoryState = state;
+    for (const node of matchingNodes) {
+      node.territoryState = state;
+    }
     inMemoryTerritoryNodes = [...inMemoryTerritoryNodes];
     notifyListeners();
 
@@ -255,11 +267,13 @@ export class TerritoryRegistryRepository {
     }
 
     if (isFirebaseConfigured && db) {
-      try {
-        await setDoc(doc(db, 'territories', nodeId), node, { merge: true });
-        console.log(`[TerritoryRegistry] État du territoire ${nodeId} mis à jour dans Firestore : ${state}`);
-      } catch (e) {
-        console.error(`[TerritoryRegistry] Échec persistance Firestore pour ${nodeId}:`, e);
+      for (const node of matchingNodes) {
+        try {
+          await setDoc(doc(db, 'territories', node.id), cleanNodeForFirestore(node), { merge: true });
+          console.log(`[TerritoryRegistry] État du territoire ${node.id} (${node.displayName}) mis à jour dans Firestore : ${state}`);
+        } catch (e) {
+          console.error(`[TerritoryRegistry] Échec persistance Firestore pour ${node.id}:`, e);
+        }
       }
     }
   }
@@ -284,29 +298,59 @@ export class TerritoryRegistryRepository {
     return closestNode;
   }
 
-
   /**
    * Vérifie si un territoire est ouvert (OPEN). Abidjan et ses subdivisions sont ouverts par défaut, les autres verrouillés (LOCKED).
    */
   static isTerritoryOpen(idOrName: string): boolean {
     if (!idOrName) return true;
     const norm = idOrName.toLowerCase().trim();
+    const cleanNorm = normalizeTerritoryName(norm);
+
     const node = inMemoryTerritoryNodes.find(n => 
       n.id.toLowerCase() === norm || 
       n.displayName.toLowerCase() === norm ||
-      n.legacyCityId?.toLowerCase() === norm
+      n.officialName.toLowerCase() === norm ||
+      n.legacyCityId?.toLowerCase() === norm ||
+      normalizeTerritoryName(n.displayName) === cleanNorm ||
+      normalizeTerritoryName(n.id) === cleanNorm
     );
 
     if (node) {
       if (node.territoryState) {
         return node.territoryState === 'OPEN';
       }
+      if (node.parentId) {
+        const parentNode = inMemoryTerritoryNodes.find(p => p.id === node.parentId);
+        if (parentNode && parentNode.territoryState) {
+          return parentNode.territoryState === 'OPEN';
+        }
+      }
       return node.id === 'abidjan' || node.parentId === 'abidjan' || node.id.startsWith('abidjan');
     }
 
-    if (norm.includes('abidjan') || norm.includes('cocody') || norm.includes('yopougon') || norm.includes('plateau') || norm.includes('marcory') || norm.includes('treichville') || norm.includes('adjame') || norm.includes('abobo') || norm.includes('port-bouet') || norm.includes('koumassi') || norm.includes('bingerville') || norm.includes('anyama')) {
+    // Recherche par mot-clé pour communes d'Abidjan
+    for (const key of ['cocody', 'yopougon', 'plateau', 'marcory', 'treichville', 'adjame', 'abobo', 'port-bouet', 'koumassi', 'attecoube', 'bingerville', 'anyama', 'songon']) {
+      if (cleanNorm.includes(key)) {
+        const matchingCommune = inMemoryTerritoryNodes.find(n => 
+          n.id.toLowerCase() === key || 
+          n.legacyCityId?.toLowerCase() === key || 
+          normalizeTerritoryName(n.displayName) === key
+        );
+        if (matchingCommune && matchingCommune.territoryState) {
+          return matchingCommune.territoryState === 'OPEN';
+        }
+        return true; // Abidjan par défaut
+      }
+    }
+
+    if (cleanNorm.includes('abidjan')) {
+      const abidjanNode = inMemoryTerritoryNodes.find(n => n.id === 'abidjan');
+      if (abidjanNode && abidjanNode.territoryState) {
+        return abidjanNode.territoryState === 'OPEN';
+      }
       return true;
     }
+
     return false;
   }
 

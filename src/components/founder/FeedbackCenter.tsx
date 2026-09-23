@@ -1,0 +1,417 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Bug, 
+  Lightbulb, 
+  Search, 
+  Filter, 
+  RefreshCw, 
+  Clock, 
+  User, 
+  Layers, 
+  CheckCircle2, 
+  AlertCircle, 
+  Tag, 
+  ChevronRight,
+  ExternalLink,
+  Trash2,
+  Edit3
+} from 'lucide-react';
+import { 
+  UserFeedbackRepository, 
+  UserFeedbackItem, 
+  BugStatus, 
+  SuggestionStatus 
+} from '../../repositories/UserFeedbackRepository';
+import { SentinelleUser } from '../../types';
+
+interface FeedbackCenterProps {
+  currentUser?: SentinelleUser;
+  triggerQuickAction: (msg: string) => void;
+}
+
+const BUG_STATUSES: BugStatus[] = ['NOUVEAU', 'EN_ANALYSE', 'EN_COURS', 'RESOLU', 'REJETE'];
+const SUGGESTION_STATUSES: SuggestionStatus[] = ['NOUVELLE', 'ANALYSEE', 'PLANIFIEE', 'REALISEE', 'REJETEE'];
+
+export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
+  currentUser,
+  triggerQuickAction
+}) => {
+  const [activeTab, setActiveTab] = useState<'bugs' | 'suggestions'>('bugs');
+  const [bugs, setBugs] = useState<UserFeedbackItem[]>([]);
+  const [suggestions, setSuggestions] = useState<UserFeedbackItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [selectedItem, setSelectedItem] = useState<UserFeedbackItem | null>(null);
+
+  const loadData = () => {
+    const loadedBugs = UserFeedbackRepository.getBugs();
+    const loadedSuggestions = UserFeedbackRepository.getSuggestions();
+    setBugs(loadedBugs);
+    setSuggestions(loadedSuggestions);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleUpdateStatus = async (item: UserFeedbackItem, newStatus: any) => {
+    await UserFeedbackRepository.updateStatus(item.id, newStatus);
+    triggerQuickAction(`Statut mis à jour pour ${item.id} -> ${newStatus}`);
+    loadData();
+    if (selectedItem?.id === item.id) {
+      setSelectedItem(prev => prev ? { ...prev, status: newStatus } : null);
+    }
+  };
+
+  const handleDeleteItem = async (id: string) => {
+    if (!confirm('Supprimer définitivement cet élément ?')) return;
+    await UserFeedbackRepository.deleteItem(id);
+    triggerQuickAction(`Retour #${id} supprimé.`);
+    loadData();
+    if (selectedItem?.id === id) {
+      setSelectedItem(null);
+    }
+  };
+
+  // Filtrage
+  const currentList = activeTab === 'bugs' ? bugs : suggestions;
+  const filteredList = currentList.filter(item => {
+    if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const matchDesc = item.description.toLowerCase().includes(q);
+      const matchCat = item.category.toLowerCase().includes(q);
+      const matchUser = (item.userName || '').toLowerCase().includes(q);
+      const matchMod = (item.affectedModule || '').toLowerCase().includes(q);
+      return matchDesc || matchCat || matchUser || matchMod;
+    }
+    return true;
+  });
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'NOUVEAU':
+      case 'NOUVELLE':
+        return 'bg-blue-500/10 text-blue-500 border-blue-500/30';
+      case 'EN_ANALYSE':
+      case 'ANALYSEE':
+        return 'bg-amber-500/10 text-amber-500 border-amber-500/30';
+      case 'EN_COURS':
+      case 'PLANIFIEE':
+        return 'bg-purple-500/10 text-purple-500 border-purple-500/30';
+      case 'RESOLU':
+      case 'REALISEE':
+        return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30';
+      case 'REJETE':
+      case 'REJETEE':
+        return 'bg-red-500/10 text-red-500 border-red-500/30';
+      default:
+        return 'bg-gray-500/10 text-gray-400 border-gray-500/30';
+    }
+  };
+
+  const formatDate = (isoStr: string) => {
+    try {
+      const d = new Date(isoStr);
+      return `${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    } catch {
+      return isoStr;
+    }
+  };
+
+  return (
+    <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#1C1A17]">
+      
+      {/* Header Banner */}
+      <div className="p-4 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+        <div>
+          <h3 className="text-xs font-black text-white light:text-[#1C1A17] font-serif uppercase tracking-wider flex items-center gap-2">
+            <span className="text-xl">🛠️</span>
+            <span>Retours Utilisateurs (Bugs & Recommandations)</span>
+          </h3>
+          <p className="text-[11px] text-gray-400 light:text-[#6B645C] mt-0.5">
+            Registre technique et produit des signalements citoyens certifiés
+          </p>
+        </div>
+
+        <button 
+          onClick={loadData}
+          className="p-2 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] hover:text-white transition-colors flex items-center gap-1.5 text-xs font-mono cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      {/* Segmented Control - BUGS vs RECOMMANDATIONS */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-gray-900/60 light:bg-gray-100 border border-gray-800 light:border-[#E5E0D5]">
+        <button
+          onClick={() => {
+            setActiveTab('bugs');
+            setStatusFilter('ALL');
+            setSelectedItem(null);
+          }}
+          className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'bugs'
+              ? 'bg-red-500/20 text-red-400 border border-red-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Bug className="w-4 h-4" />
+          <span>BUGS DÉTECTÉS ({bugs.length})</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('suggestions');
+            setStatusFilter('ALL');
+            setSelectedItem(null);
+          }}
+          className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeTab === 'suggestions'
+              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <Lightbulb className="w-4 h-4" />
+          <span>RECOMMANDATIONS ({suggestions.length})</span>
+        </button>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-center gap-2">
+        <div className="relative flex-1 w-full">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+          <input
+            type="text"
+            placeholder={activeTab === 'bugs' ? "Filtrer les bugs par description, module, utilisateur..." : "Filtrer les suggestions..."}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-4 py-2.5 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-black placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+          <button
+            onClick={() => setStatusFilter('ALL')}
+            className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap ${
+              statusFilter === 'ALL'
+                ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                : 'bg-[#0A0D14] light:bg-[#FFFFFF] text-gray-400 border-gray-800 light:border-[#E5E0D5]'
+            }`}
+          >
+            TOUS ({currentList.length})
+          </button>
+
+          {(activeTab === 'bugs' ? BUG_STATUSES : SUGGESTION_STATUSES).map(st => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap ${
+                statusFilter === st
+                  ? 'bg-white text-black border-white'
+                  : 'bg-[#0A0D14] light:bg-[#FFFFFF] text-gray-400 border-gray-800 light:border-[#E5E0D5]'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Split Screen */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        
+        {/* Left Col: List */}
+        <div className="lg:col-span-7 space-y-2.5">
+          {filteredList.length === 0 ? (
+            <div className="p-12 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-gray-900 light:bg-gray-100 flex items-center justify-center mx-auto text-gray-500">
+                {activeTab === 'bugs' ? <Bug className="w-6 h-6" /> : <Lightbulb className="w-6 h-6" />}
+              </div>
+              <h4 className="text-xs font-mono font-bold">Aucun retour trouvé</h4>
+              <p className="text-[11px] text-gray-500">
+                {searchQuery || statusFilter !== 'ALL' ? 'Modifiez vos filtres de recherche.' : 'Aucun élément n\'a été enregistré pour le moment.'}
+              </p>
+            </div>
+          ) : (
+            filteredList.map(item => {
+              const isSelected = selectedItem?.id === item.id;
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => setSelectedItem(item)}
+                  className={`p-4 rounded-2xl border transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#10141D] light:bg-[#FAF7F0] border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-md'
+                      : 'bg-[#0A0D14] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(item.status)}`}>
+                        {item.status}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold text-[#D4AF37] px-2 py-0.5 rounded-full bg-[#D4AF37]/10">
+                        {item.category}
+                      </span>
+                      {item.affectedModule && (
+                        <span className="text-[10px] font-mono text-gray-400 flex items-center gap-1">
+                          <Layers className="w-3 h-3" />
+                          <span>{item.affectedModule}</span>
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] font-mono text-gray-500 whitespace-nowrap flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      <span>{formatDate(item.createdAt)}</span>
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-gray-300 light:text-[#1C1A17] line-clamp-2 leading-relaxed">
+                    {item.description}
+                  </p>
+
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-900 light:border-gray-100 text-[10px] text-gray-500 font-mono">
+                    <span className="flex items-center gap-1">
+                      <User className="w-3 h-3" />
+                      <span>{item.userName || 'Anonyme'} {item.userEmail ? `(${item.userEmail})` : ''}</span>
+                    </span>
+                    {item.mediaUrl && (
+                      <span className="text-[#D4AF37] font-bold">1 capture jointe</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Right Col: Detail & Action Panel */}
+        <div className="lg:col-span-5">
+          {selectedItem ? (
+            <div className="p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 sticky top-4 shadow-xl">
+              
+              <div className="flex items-center justify-between pb-3 border-b border-gray-800 light:border-gray-200">
+                <div className="flex items-center gap-2">
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(selectedItem.status)}`}>
+                    {selectedItem.status}
+                  </span>
+                  <span className="text-[10px] font-mono text-gray-400">
+                    ID: {selectedItem.id}
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => handleDeleteItem(selectedItem.id)}
+                  className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                  title="Supprimer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Description */}
+              <div className="space-y-1">
+                <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                  Description détaillée
+                </span>
+                <p className="text-xs text-gray-200 light:text-gray-800 bg-black/40 light:bg-gray-50 p-3 rounded-2xl border border-gray-800/60 light:border-gray-200 whitespace-pre-wrap leading-relaxed">
+                  {selectedItem.description}
+                </p>
+              </div>
+
+              {/* Context si suggestion */}
+              {selectedItem.context && (
+                <div className="space-y-1">
+                  <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                    Contexte d'usage
+                  </span>
+                  <p className="text-xs text-gray-300 light:text-gray-700 bg-black/20 p-2.5 rounded-xl border border-gray-800/40">
+                    {selectedItem.context}
+                  </p>
+                </div>
+              )}
+
+              {/* Métadonnées */}
+              <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200">
+                  <span className="text-gray-500 block">Catégorie</span>
+                  <strong className="text-[#D4AF37]">{selectedItem.category}</strong>
+                </div>
+
+                {selectedItem.affectedModule && (
+                  <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200">
+                    <span className="text-gray-500 block">Module</span>
+                    <strong>{selectedItem.affectedModule}</strong>
+                  </div>
+                )}
+
+                <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200 col-span-2">
+                  <span className="text-gray-500 block">Auteur</span>
+                  <span>{selectedItem.userName} {selectedItem.userEmail ? `• ${selectedItem.userEmail}` : ''}</span>
+                </div>
+              </div>
+
+              {/* Capture d'écran jointe */}
+              {selectedItem.mediaUrl && (
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                    Capture d'écran
+                  </span>
+                  <a 
+                    href={selectedItem.mediaUrl} 
+                    target="_blank" 
+                    rel="noreferrer"
+                    className="block rounded-2xl overflow-hidden border border-gray-800 hover:border-[#D4AF37] transition-all group relative"
+                  >
+                    <img 
+                      src={selectedItem.mediaUrl} 
+                      alt="Capture jointe" 
+                      className="w-full h-36 object-cover" 
+                    />
+                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <span className="text-xs text-white font-mono font-bold flex items-center gap-1">
+                        <ExternalLink className="w-4 h-4" />
+                        Ouvrir en grand
+                      </span>
+                    </div>
+                  </a>
+                </div>
+              )}
+
+              {/* Modification du statut */}
+              <div className="space-y-2 pt-2 border-t border-gray-800 light:border-gray-200">
+                <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block">
+                  Changer le statut souverain
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(selectedItem.type === 'BUG' ? BUG_STATUSES : SUGGESTION_STATUSES).map(st => (
+                    <button
+                      key={st}
+                      onClick={() => handleUpdateStatus(selectedItem, st)}
+                      className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-black border transition-all cursor-pointer ${
+                        selectedItem.status === st
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                          : 'bg-gray-900 light:bg-gray-100 text-gray-400 border-gray-800 light:border-gray-300 hover:text-white'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          ) : (
+            <div className="p-8 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center text-gray-500 text-xs font-mono">
+              Sélectionnez un signalement dans la liste pour consulter ses détails et modifier son statut.
+            </div>
+          )}
+        </div>
+
+      </div>
+
+    </div>
+  );
+};

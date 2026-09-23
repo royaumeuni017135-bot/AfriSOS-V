@@ -9,7 +9,9 @@ import { ReportView } from './components/Views/ReportView';
 import { ReportBottomSheet } from './components/Views/ReportBottomSheet';
 import { AlertsView } from './components/Views/AlertsView';
 import { ProfileView } from './components/Views/ProfileView';
-import { InboxView } from './components/Views/InboxView';
+import { NotificationsView } from './components/Views/NotificationsView';
+import { CommunicationsView } from './components/Views/CommunicationsView';
+
 import { ExploreView } from './components/Views/ExploreView';
 import { CopilotView } from './components/Views/CopilotView';
 import { SentinelView } from './components/Views/SentinelView';
@@ -26,6 +28,8 @@ import { SettingsView } from './components/Views/SettingsView';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
+import { BugReportView } from './components/Views/BugReportView';
+import { SuggestionView } from './components/Views/SuggestionView';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -103,7 +107,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -114,7 +118,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -129,6 +133,7 @@ function MainAppContent() {
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
 
   const openDrawer = () => {
     window.history.pushState({ modal: 'drawer' }, '');
@@ -143,6 +148,7 @@ function MainAppContent() {
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(2);
+  const [unreadCommunicationsCount, setUnreadCommunicationsCount] = useState(0);
 
   // PWA states
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -241,6 +247,7 @@ function MainAppContent() {
     }
 
     refreshAppData();
+    setSupportChatPrefix(undefined);
   };
 
   const changeView = (view: typeof secondaryView) => {
@@ -578,42 +585,53 @@ function MainAppContent() {
           ) : undefined
         }
       >
-        {/* Secondary View: Inbox */}
-        {secondaryView === 'inbox' && (
-          <ViewScrollContainer viewKey="sec_inbox" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
-            <ModuleStatusGuard moduleId="inbox" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <InboxView 
+        {/* Secondary View: Radar d'Incidents */}
+        {secondaryView === 'radar' && (
+          <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <ModuleStatusGuard moduleId="alerts" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <AlertsView 
                 selectedCity={selectedCity} 
-                onBack={navigateBack} 
-                onNavigate={(target, params) => {
-                  if (target === 'sos') {
-                    window.history.pushState({ modal: 'sos' }, '');
-                    setIsSOSOpen(true);
-                  } else if (target === 'alerts') {
-                    if (params?.alertId) {
-                      setFocusedAlertId(params.alertId);
-                    }
-                    setSecondaryView('none');
-                    setActiveTab('alerts');
-                    window.history.pushState({ tab: 'alerts' }, '');
-                    pushNavigation('alerts', 'none', false);
-                  } else if (target === 'map') {
-                    setSecondaryView('none');
-                    setActiveTab('map');
-                    window.history.pushState({ tab: 'map' }, '');
-                    pushNavigation('map', 'none', false);
-                  } else if (target === 'trip-protection') {
-                    setSecondaryView('trip-protection');
-                    window.history.pushState({ view: 'trip-protection' }, '');
-                    pushNavigation(activeTab, 'trip-protection', false);
-                  } else if (target === 'family') {
-                    setSecondaryView('family');
-                    window.history.pushState({ view: 'family' }, '');
-                    pushNavigation(activeTab, 'family', false);
+                focusedAlertId={focusedAlertId}
+                onClearFocusedAlert={() => setFocusedAlertId(null)}
+                onNavigateToMap={(location) => {
+                  if (location && (location.lat !== 0 || location.lng !== 0)) {
+                    setFocusedMapLocation(location);
                   }
+                  changeTab('map');
                 }}
               />
             </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Communications & Alertes Officielles */}
+        {secondaryView === 'communications' && (
+          <ViewScrollContainer viewKey="sec_communications" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+            <ModuleStatusGuard moduleId="inbox" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <CommunicationsView 
+                onBack={navigateBack} 
+                onOpenSupportChat={(prefix) => {
+                  setSupportChatPrefix(prefix);
+                  changeView('support-chat');
+                }}
+                onOpenBugReport={() => changeView('bug-report')}
+                onOpenSuggestion={() => changeView('suggestion')}
+              />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Signaler un bug */}
+        {secondaryView === 'bug-report' && (
+          <ViewScrollContainer viewKey="sec_bug_report" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+            <BugReportView onBack={navigateBack} />
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Faire une suggestion */}
+        {secondaryView === 'suggestion' && (
+          <ViewScrollContainer viewKey="sec_suggestion" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+            <SuggestionView onBack={navigateBack} />
           </ViewScrollContainer>
         )}
 
@@ -797,6 +815,7 @@ function MainAppContent() {
               <SupportChatView
                 user={user}
                 onBack={navigateBack}
+                initialText={supportChatPrefix}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -955,15 +974,27 @@ function MainAppContent() {
           padding={true}
         >
           <ModuleStatusGuard moduleId="alerts" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
-            <AlertsView 
+            <NotificationsView 
               selectedCity={selectedCity} 
-              focusedAlertId={focusedAlertId}
-              onClearFocusedAlert={() => setFocusedAlertId(null)}
-              onNavigateToMap={(location) => {
-                if (location && (location.lat !== 0 || location.lng !== 0)) {
-                  setFocusedMapLocation(location);
+              onBack={() => changeTab('home')} 
+              onNavigate={(target, params) => {
+                if (target === 'sos') {
+                  window.history.pushState({ modal: 'sos' }, '');
+                  setIsSOSOpen(true);
+                } else if (target === 'alerts') {
+                  if (params?.alertId) {
+                    setFocusedAlertId(params.alertId);
+                  }
+                  setSecondaryView('radar');
+                  window.history.pushState({ view: 'radar' }, '');
+                  pushNavigation(activeTab, 'radar', false);
+                } else if (target === 'map') {
+                  changeTab('map');
+                } else if (target === 'trip-protection') {
+                  changeView('trip-protection');
+                } else if (target === 'family') {
+                  changeView('family');
                 }
-                changeTab('map');
               }}
             />
           </ModuleStatusGuard>
@@ -1070,7 +1101,7 @@ function MainAppContent() {
         onOpenPro={() => openViewFromDrawer('pro')}
         onOpenSentinelHub={() => openViewFromDrawer('sentinel')}
         onOpenIntelligence={() => openViewFromDrawer('intelligence')}
-        onOpenInbox={() => openViewFromDrawer('inbox')}
+        onOpenCommunications={() => openViewFromDrawer('communications')}
         onOpenExplore={() => openViewFromDrawer('explore')}
         onOpenPublications={() => openViewFromDrawer('publications')}
         onOpenTripProtection={() => openViewFromDrawer('trip-protection')}
