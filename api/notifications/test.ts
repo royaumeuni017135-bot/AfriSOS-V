@@ -1,4 +1,5 @@
-import webpush from 'web-push';
+import _webpush from 'web-push';
+const webpush = (_webpush as any).default || _webpush;
 import { 
   authenticateRequest, 
   fetchUserPushTokensFromFirestore, 
