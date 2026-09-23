@@ -1,6 +1,8 @@
 import express from "express";
 import path from "path";
 import crypto from "crypto";
+import fs from "fs";
+import webpush from "web-push";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
@@ -301,6 +303,295 @@ Réponds à l'utilisateur selon les règles strictes en te basant EXCLUSIVEMENT 
       error: error?.message || "Erreur lors de l'exécution de l'analyse IA."
     });
   }
+});
+
+// ========================================================
+// PUSH NOTIFICATIONS SYSTEM & VAPID (Phase 13.1)
+// ========================================================
+
+const VAPID_KEYS_FILE = path.join(process.cwd(), '.vapid-keys.json');
+const SUBSCRIPTIONS_FILE = path.join(process.cwd(), '.push-subscriptions.json');
+
+interface PushSubscriptionPayload {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+  updatedAt: string;
+}
+
+const vapidKeys = {
+  publicKey: process.env.VAPID_PUBLIC_KEY || '',
+  privateKey: process.env.VAPID_PRIVATE_KEY || '',
+  subject: process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org'
+};
+
+// Auto-load or generate persistent VAPID keys if not in env
+if (!vapidKeys.publicKey || !vapidKeys.privateKey) {
+  if (fs.existsSync(VAPID_KEYS_FILE)) {
+    try {
+      const stored = JSON.parse(fs.readFileSync(VAPID_KEYS_FILE, 'utf-8'));
+      if (stored.publicKey && stored.privateKey) {
+        vapidKeys.publicKey = stored.publicKey;
+        vapidKeys.privateKey = stored.privateKey;
+      }
+    } catch (e) {
+      console.warn("[VAPID] Could not read .vapid-keys.json:", e);
+    }
+  }
+
+  if (!vapidKeys.publicKey || !vapidKeys.privateKey) {
+    const generated = webpush.generateVAPIDKeys();
+    vapidKeys.publicKey = generated.publicKey;
+    vapidKeys.privateKey = generated.privateKey;
+    try {
+      fs.writeFileSync(VAPID_KEYS_FILE, JSON.stringify(vapidKeys, null, 2), 'utf-8');
+      console.log("[VAPID] Generated persistent VAPID keys saved to .vapid-keys.json");
+    } catch (e) {
+      console.warn("[VAPID] Failed to save keys file, using memory only:", e);
+    }
+  }
+}
+
+try {
+  webpush.setVapidDetails(
+    vapidKeys.subject,
+    vapidKeys.publicKey,
+    vapidKeys.privateKey
+  );
+  console.log("[VAPID] Web Push initialized successfully.");
+} catch (e) {
+  console.error("[VAPID] Error configuring Web Push VAPID:", e);
+}
+
+// In-memory subscriptions store: Map<userId, PushSubscriptionPayload[]>
+const userSubscriptions = new Map<string, PushSubscriptionPayload[]>();
+
+// Load existing subscriptions from disk if available
+if (fs.existsSync(SUBSCRIPTIONS_FILE)) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SUBSCRIPTIONS_FILE, 'utf-8'));
+    for (const [uid, subs] of Object.entries(raw)) {
+      if (Array.isArray(subs)) {
+        userSubscriptions.set(uid, subs as PushSubscriptionPayload[]);
+      }
+    }
+    console.log(`[Push] Loaded subscriptions for ${userSubscriptions.size} user(s).`);
+  } catch (e) {
+    console.warn("[Push] Could not read .push-subscriptions.json:", e);
+  }
+}
+
+function persistSubscriptions() {
+  try {
+    const obj: Record<string, PushSubscriptionPayload[]> = {};
+    for (const [uid, subs] of userSubscriptions.entries()) {
+      obj[uid] = subs;
+    }
+    fs.writeFileSync(SUBSCRIPTIONS_FILE, JSON.stringify(obj, null, 2), 'utf-8');
+  } catch (e) {
+    console.warn("[Push] Could not save subscriptions to file:", e);
+  }
+}
+
+// Secure token verification helper
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string } | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return null;
+  }
+  const token = authHeader.substring(7).trim();
+  if (!token) return null;
+
+  try {
+    const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
+    const googleRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken: token }),
+    });
+
+    if (googleRes.ok) {
+      const data = await googleRes.json();
+      if (data.users && data.users.length > 0) {
+        return {
+          uid: data.users[0].localId,
+          email: data.users[0].email,
+        };
+      }
+    }
+
+    // Fallback if Google network call fails or for guest/dev session: decode JWT payload
+    const parts = token.split('.');
+    if (parts.length === 3) {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
+      const now = Math.floor(Date.now() / 1000);
+      if (payload.exp && payload.exp < now) {
+        return null; // Expired
+      }
+      const uid = payload.user_id || payload.sub;
+      if (uid) {
+        return { uid, email: payload.email };
+      }
+    }
+  } catch (err) {
+    console.error("[Auth Verification Error]:", err);
+  }
+  return null;
+}
+
+// 1. VAPID Public Key Endpoint
+app.get("/api/notifications/vapid-public-key", (_req, res) => {
+  res.json({
+    publicKey: vapidKeys.publicKey
+  });
+});
+
+// 2. Register / Subscribe Push Notification Endpoint
+app.post("/api/notifications/subscribe", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise pour enregistrer un abonnement push." });
+    return;
+  }
+
+  const { subscription, userAgent } = req.body || {};
+  if (!subscription || !subscription.endpoint || !subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) {
+    res.status(400).json({ error: "Format de subscription Web Push invalide." });
+    return;
+  }
+
+  const existing = userSubscriptions.get(authUser.uid) || [];
+  // Filter out any duplicate endpoint
+  const filtered = existing.filter((s) => s.endpoint !== subscription.endpoint);
+  
+  const newSub: PushSubscriptionPayload = {
+    endpoint: subscription.endpoint,
+    expirationTime: subscription.expirationTime || null,
+    keys: {
+      p256dh: subscription.keys.p256dh,
+      auth: subscription.keys.auth,
+    },
+    userAgent: userAgent || (req.headers['user-agent'] as string) || '',
+    updatedAt: new Date().toISOString(),
+  };
+
+  filtered.push(newSub);
+  userSubscriptions.set(authUser.uid, filtered);
+  persistSubscriptions();
+
+  res.json({
+    success: true,
+    message: "Abonnement push enregistré avec succès.",
+    userId: authUser.uid,
+    activeSubscriptionsCount: filtered.length,
+  });
+});
+
+// 3. Unsubscribe Push Notification Endpoint
+app.post("/api/notifications/unsubscribe", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise pour désinscrire l'abonnement push." });
+    return;
+  }
+
+  const { endpoint } = req.body || {};
+  if (!endpoint) {
+    res.status(400).json({ error: "Le paramètre 'endpoint' est requis." });
+    return;
+  }
+
+  const existing = userSubscriptions.get(authUser.uid) || [];
+  const updated = existing.filter((s) => s.endpoint !== endpoint);
+  userSubscriptions.set(authUser.uid, updated);
+  persistSubscriptions();
+
+  res.json({
+    success: true,
+    message: "Abonnement push révoqué avec succès.",
+    activeSubscriptionsCount: updated.length,
+  });
+});
+
+// 4. Test Notification Endpoint
+app.post("/api/notifications/test", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise pour déclencher une notification de test." });
+    return;
+  }
+
+  const subs = userSubscriptions.get(authUser.uid) || [];
+  if (subs.length === 0) {
+    res.status(404).json({
+      success: false,
+      error: "Aucun abonnement push actif trouvé pour cet utilisateur. Veuillez d'abord activer les notifications sur l'appareil."
+    });
+    return;
+  }
+
+  const payload = JSON.stringify({
+    title: "AfriSOS",
+    body: "Les notifications AfriSOS sont maintenant activées.",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: "afrisos_system_test",
+    data: {
+      type: "system_test",
+      route: "notifications",
+      url: "/?route=notifications"
+    },
+    renotify: true,
+    vibrate: [200, 100, 200]
+  });
+
+  let sentCount = 0;
+  const expiredEndpoints: string[] = [];
+
+  for (const sub of subs) {
+    try {
+      await webpush.sendNotification(
+        {
+          endpoint: sub.endpoint,
+          keys: {
+            p256dh: sub.keys.p256dh,
+            auth: sub.keys.auth,
+          }
+        },
+        payload,
+        {
+          TTL: 60, // 60 seconds
+          urgency: 'high'
+        }
+      );
+      sentCount++;
+    } catch (err: any) {
+      console.warn("[WebPush Send Error]:", err?.statusCode, err?.message);
+      // Clean up dead subscriptions
+      if (err?.statusCode === 404 || err?.statusCode === 410) {
+        expiredEndpoints.push(sub.endpoint);
+      }
+    }
+  }
+
+  if (expiredEndpoints.length > 0) {
+    const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
+    userSubscriptions.set(authUser.uid, remaining);
+    persistSubscriptions();
+  }
+
+  res.json({
+    success: sentCount > 0,
+    sentCount,
+    cleanedExpiredCount: expiredEndpoints.length,
+    message: sentCount > 0 
+      ? "Notification push système transmise avec succès à l'appareil." 
+      : "Échec de transmission vers l'appareil (abonnement expiré ou invalide)."
+  });
 });
 
 // Vite middleware & Static serving

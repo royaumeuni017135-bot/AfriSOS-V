@@ -273,6 +273,11 @@ service cloud.firestore {
       }
     }
 
+    // Push Subscriptions & Tokens (Phase 13.1)
+    match /users/{userId}/push_tokens/{tokenId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
     // Registre Feedback & Bugs Citoyens
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);

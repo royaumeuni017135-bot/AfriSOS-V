@@ -311,6 +311,67 @@ function MainAppContent() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isReportOpen, secondaryView, activeTab]);
 
+  // Support Deep-linking & Clic Notifications Système (Phase 13.1)
+  useEffect(() => {
+    // 1. Détection via paramètre d'URL (?route=... ou ?notification=...)
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const targetRoute = urlParams.get('route') || urlParams.get('notification');
+      if (targetRoute) {
+        if (targetRoute === 'notifications') {
+          setActiveTab('notifications');
+          setSecondaryView('none');
+        } else if (targetRoute === 'alerts') {
+          setActiveTab('alerts');
+          setSecondaryView('none');
+        } else if (targetRoute === 'map') {
+          setActiveTab('map');
+          setSecondaryView('none');
+        } else if (targetRoute === 'profile') {
+          setActiveTab('profile');
+          setSecondaryView('none');
+        } else if (targetRoute === 'settings') {
+          setSecondaryView('settings');
+        } else if (targetRoute === 'support' || targetRoute === 'support-chat') {
+          setSecondaryView('support-chat');
+        }
+      }
+    } catch (e) {
+      console.warn('[App] URL parse route warn:', e);
+    }
+
+    // 2. Écoute des messages postMessage envoyés par le Service Worker lors du clic
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      const handleSwMessage = (event: MessageEvent) => {
+        if (event.data && event.data.type === 'NOTIFICATION_CLICK') {
+          const route = event.data.route;
+          if (route === 'notifications') {
+            setActiveTab('notifications');
+            setSecondaryView('none');
+          } else if (route === 'alerts') {
+            setActiveTab('alerts');
+            setSecondaryView('none');
+          } else if (route === 'map') {
+            setActiveTab('map');
+            setSecondaryView('none');
+          } else if (route === 'profile') {
+            setActiveTab('profile');
+            setSecondaryView('none');
+          } else if (route === 'settings') {
+            setSecondaryView('settings');
+          } else if (route === 'support' || route === 'support-chat') {
+            setSecondaryView('support-chat');
+          }
+        }
+      };
+
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+      return () => {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      };
+    }
+  }, []);
+
   const openFounderDashboard = () => {
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
     setIsFounderRoute(true);

@@ -139,3 +139,81 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   }
 });
+
+// ==========================================
+// PUSH NOTIFICATIONS SYSTÈME ANDROID / PWA (Phase 13.1)
+// ==========================================
+
+self.addEventListener('push', (event) => {
+  console.log('[SW] Push message received');
+  let data = {};
+  
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch (e) {
+      data = { body: event.data.text() };
+    }
+  }
+
+  const title = data.title || 'AfriSOS';
+  const options = {
+    body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: data.badge || '/icons/icon-192.png',
+    tag: data.tag || `afrisos_notif_${Date.now()}`,
+    data: data.data || { 
+      type: data.type || 'system_alert',
+      route: data.route || 'notifications', 
+      url: data.url || `/?route=${data.route || 'notifications'}` 
+    },
+    renotify: data.renotify !== undefined ? data.renotify : true,
+    silent: false,
+    vibrate: [200, 100, 200]
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(title, options)
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  console.log('[SW] Notification clicked');
+  event.notification.close();
+
+  const notifData = event.notification.data || {};
+  const targetRoute = notifData.route || 'notifications';
+  const targetUrl = notifData.url || `/?route=${targetRoute}`;
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      // If a window is already open, focus it and notify client
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if ('postMessage' in client) {
+            client.postMessage({
+              type: 'NOTIFICATION_CLICK',
+              route: targetRoute,
+              url: targetUrl,
+              data: notifData
+            });
+          }
+          if ('navigate' in client && targetUrl) {
+            const currentUrl = new URL(client.url);
+            const destUrl = new URL(targetUrl, self.location.origin);
+            if (currentUrl.pathname !== destUrl.pathname || currentUrl.search !== destUrl.search) {
+              client.navigate(targetUrl);
+            }
+          }
+          return;
+        }
+      }
+      // If no window is currently open, open a new window with the target deep-link
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
+});
+

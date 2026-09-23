@@ -38,6 +38,7 @@ import {
 } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
+import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -205,7 +206,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isSuperFounder = false,
   isModal = false
 }) => {
-  const { signOutUser, isGuest, signInWithGoogle, updateUserProfile, user: authUser } = useAuth();
+  const { signOutUser, isGuest, signInWithGoogle, updateUserProfile, user: authUser, firebaseUser } = useAuth();
   const currentUser = initialUser || authUser;
 
   // Préférences d'alertes & notifications synchronisées
@@ -225,6 +226,108 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const updatedValue = !prefs[key];
     const newPrefs = savePreferences({ [key]: updatedValue });
     setPrefs(newPrefs);
+  };
+
+  // État Push Notifications Android réelles (Phase 13.1)
+  const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
+  const [pushLoading, setPushLoading] = useState<boolean>(false);
+  const [pushFeedback, setPushFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+
+  const refreshPushStatus = async () => {
+    try {
+      const status = await PushNotificationService.getPushStatus();
+      setPushStatus(status);
+      setNotifPerm(status.permission);
+    } catch (e) {
+      console.warn('[SettingsView] Push status check failed:', e);
+    }
+  };
+
+  useEffect(() => {
+    refreshPushStatus();
+  }, []);
+
+  const handleSubscribePush = async () => {
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
+      const res = await PushNotificationService.subscribeToPush(currentUser.id, idToken);
+      if (res.success) {
+        setPushFeedback({
+          type: 'success',
+          message: 'Notifications système Android activées avec succès !'
+        });
+        await refreshPushStatus();
+      } else {
+        setPushFeedback({
+          type: 'error',
+          message: res.error || "Impossible d'activer les notifications."
+        });
+      }
+    } catch (err: any) {
+      setPushFeedback({
+        type: 'error',
+        message: err?.message || 'Erreur inattendue.'
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleUnsubscribePush = async () => {
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
+      const res = await PushNotificationService.unsubscribeFromPush(currentUser.id, idToken);
+      if (res.success) {
+        setPushFeedback({
+          type: 'info',
+          message: 'Notifications système désactivées.'
+        });
+        await refreshPushStatus();
+      } else {
+        setPushFeedback({
+          type: 'error',
+          message: res.error || 'Erreur lors de la désactivation.'
+        });
+      }
+    } catch (err: any) {
+      setPushFeedback({
+        type: 'error',
+        message: err?.message || 'Erreur.'
+      });
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    setPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
+      const res = await PushNotificationService.sendTestNotification(currentUser.id, idToken);
+      if (res.success) {
+        setPushFeedback({
+          type: 'success',
+          message: "Notification envoyée ! Mettez l'application en arrière-plan ou fermez-la pour vérifier la réception Android."
+        });
+      } else {
+        setPushFeedback({
+          type: 'error',
+          message: res.error || "Erreur lors de l'envoi de la notification test."
+        });
+      }
+    } catch (err: any) {
+      setPushFeedback({
+        type: 'error',
+        message: err?.message || 'Erreur.'
+      });
+    } finally {
+      setPushLoading(false);
+    }
   };
 
   // État GPS réel
@@ -942,20 +1045,96 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between py-1 border-b border-gray-800/40 light:border-[#E5E0D5]/40">
-                <div>
-                  <p className="font-semibold text-gray-300 light:text-[#171513]">Notifications d'urgence</p>
-                  <p className="text-[10px] text-gray-400 light:text-[#57524D]">Alertes critiques et réponses de crise</p>
+              <div className="py-2.5 border-b border-gray-800/40 light:border-[#E5E0D5]/40 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Notifications système Android</span>
+                    </p>
+                    <p className="text-[10px] text-gray-400 light:text-[#57524D]">
+                      Alertes reçues en arrière-plan ou application fermée
+                    </p>
+                  </div>
+                  <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${
+                    pushStatus?.subscribed
+                      ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
+                      : pushStatus?.permission === 'denied'
+                      ? 'text-red-400 bg-red-500/10 border border-red-500/20'
+                      : pushStatus?.isIframe
+                      ? 'text-amber-400 bg-amber-500/10 border border-amber-500/20'
+                      : !pushStatus?.supported
+                      ? 'text-gray-400 bg-gray-500/10 border border-gray-500/20'
+                      : 'text-gray-400 bg-gray-500/10 border border-gray-500/20'
+                  }`}>
+                    {pushStatus?.subscribed
+                      ? 'Activées'
+                      : pushStatus?.permission === 'denied'
+                      ? 'Permission refusée'
+                      : pushStatus?.isIframe
+                      ? 'Aperçu Iframe'
+                      : !pushStatus?.supported
+                      ? 'Non disponibles'
+                      : 'Désactivées'}
+                  </span>
                 </div>
-                <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${
-                  notifPerm === 'granted'
-                    ? 'text-emerald-400 bg-emerald-500/10 border border-emerald-500/20'
-                    : notifPerm === 'denied'
-                    ? 'text-red-400 bg-red-500/10 border border-red-500/20'
-                    : 'text-gray-400 bg-gray-500/10 border border-gray-500/20'
-                }`}>
-                  {notifPerm === 'granted' ? 'Autorisé' : notifPerm === 'denied' ? 'Refusé' : 'Non sollicité'}
-                </span>
+
+                {/* Feedback message */}
+                {pushFeedback && (
+                  <div className={`p-2 rounded-lg text-[11px] leading-snug ${
+                    pushFeedback.type === 'success'
+                      ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'
+                      : pushFeedback.type === 'error'
+                      ? 'bg-red-500/10 border border-red-500/30 text-red-300'
+                      : 'bg-amber-500/10 border border-amber-500/30 text-amber-300'
+                  }`}>
+                    {pushFeedback.message}
+                  </div>
+                )}
+
+                {/* Status Notice if Iframe or Denied */}
+                {pushStatus?.isIframe && (
+                  <p className="text-[10px] text-amber-400/90 leading-tight bg-amber-500/10 p-2 rounded-lg border border-amber-500/20">
+                    ℹ️ L'aperçu en conteneur sécurisé restreint les notifications système. Pour activer et recevoir les notifications réelles sur votre téléphone Android, ouvrez l'application directement dans son URL ou son icône PWA installée.
+                  </p>
+                )}
+                {pushStatus?.permission === 'denied' && (
+                  <p className="text-[10px] text-red-400/90 leading-tight bg-red-500/10 p-2 rounded-lg border border-red-500/20">
+                    ⚠️ Les notifications sont bloquées par votre navigateur. Cliquez sur l'icône de cadenas ou de paramètres du site dans la barre d'adresse pour autoriser les notifications pour AfriSOS.
+                  </p>
+                )}
+
+                {/* Action Buttons */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {!pushStatus?.subscribed ? (
+                    <button
+                      onClick={handleSubscribePush}
+                      disabled={pushLoading || pushStatus?.permission === 'denied' || !pushStatus?.supported}
+                      className="px-3 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#C29E30] text-black text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm"
+                    >
+                      <Bell className="w-3.5 h-3.5" />
+                      <span>{pushLoading ? 'Activation en cours...' : 'Activer les notifications'}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleSendTestPush}
+                        disabled={pushLoading}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{pushLoading ? 'Envoi...' : 'Tester la notification'}</span>
+                      </button>
+                      <button
+                        onClick={handleUnsubscribePush}
+                        disabled={pushLoading}
+                        className="px-2.5 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 light:bg-gray-200 light:hover:bg-gray-300 text-gray-300 light:text-gray-700 text-xs font-medium transition-colors disabled:opacity-50"
+                      >
+                        Désactiver
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between py-1">
