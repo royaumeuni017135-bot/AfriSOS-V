@@ -279,47 +279,61 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, [isActive, displayMode]);
 
-  // Initialize or re-center Leaflet map
+    // Initialize or re-center Leaflet map
   useEffect(() => {
-    if (!mapContainerRef.current || displayMode !== 'map') return;
+    if (!mapContainerRef.current) return;
 
-    if (!mapInstanceRef.current) {
-      const initialLat = (focusedLocation && (focusedLocation.lat ?? focusedLocation.latitude)) || 
-                         (coords && typeof coords.latitude === 'number' ? coords.latitude : selectedCity.lat);
-      const initialLng = (focusedLocation && (focusedLocation.lng ?? focusedLocation.longitude)) || 
-                         (coords && typeof coords.longitude === 'number' ? coords.longitude : selectedCity.lng);
+    if (displayMode === 'map') {
+      if (!mapInstanceRef.current) {
+        const initialLat = (focusedLocation && (focusedLocation.lat ?? focusedLocation.latitude)) || 
+                           (coords && typeof coords.latitude === 'number' ? coords.latitude : selectedCity.lat);
+        const initialLng = (focusedLocation && (focusedLocation.lng ?? focusedLocation.longitude)) || 
+                           (coords && typeof coords.longitude === 'number' ? coords.longitude : selectedCity.lng);
 
-      const map = L.map(mapContainerRef.current, {
-        center: [initialLat, initialLng],
-        zoom: focusedLocation ? 16 : selectedCity.zoom,
-        zoomControl: false
-      });
+        const map = L.map(mapContainerRef.current, {
+          center: [initialLat, initialLng],
+          zoom: focusedLocation ? 16 : selectedCity.zoom,
+          zoomControl: false
+        });
 
-      // Primary OpenStreetMap Tile Layer (No API Key required)
-      const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
-      });
+        // Primary OpenStreetMap Tile Layer
+        const osmTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+          maxZoom: 19
+        });
 
-      osmTile.addTo(map);
+        osmTile.addTo(map);
 
-      const markersGroup = L.layerGroup().addTo(map);
-      markersGroupRef.current = markersGroup;
-      mapInstanceRef.current = map;
+        const markersGroup = L.layerGroup().addTo(map);
+        markersGroupRef.current = markersGroup;
+        mapInstanceRef.current = map;
 
-      setTimeout(() => map.invalidateSize(), 200);
-    } else if (!focusedLocation) {
-      mapInstanceRef.current.setView([selectedCity.lat, selectedCity.lng], selectedCity.zoom);
-      setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
+        setTimeout(() => map.invalidateSize(), 200);
+      } else {
+        // Just update view if map exists
+        if (!focusedLocation) {
+          mapInstanceRef.current.setView([selectedCity.lat, selectedCity.lng], selectedCity.zoom);
+          setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
+        }
+      }
+    } else {
+      // If displayMode is NOT 'map', remove the instance
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        markersGroupRef.current = null;
+      }
     }
 
     return () => {
-      if (mapInstanceRef.current && displayMode !== 'map') {
+      // Only remove on actual component unmount
+      if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
+        markersGroupRef.current = null;
       }
     };
-  }, [selectedCity, displayMode]);
+  }, [displayMode, selectedCity.lat, selectedCity.lng, selectedCity.zoom]); // Minimal dependencies for view updates
 
   // Update map markers when incidents, situations, alerts, or SOS change
   useEffect(() => {
@@ -331,7 +345,11 @@ export const MapView: React.FC<MapViewProps> = ({
     // 1. CLUSTERS D'INTELLIGENCE
     if (viewMode === 'situations' && isModuleActive('map_situations_ai')) {
       const filteredSituations = situations.filter(
-        (sit) => activeFilter === 'all' || sit.type === activeFilter
+        (sit) => (activeFilter === 'all' || sit.type === activeFilter) &&
+                 // Vérifier si le territoire est ouvert
+                 (!sit.center || TerritoryRegistryRepository.isTerritoryOpen(
+                     TerritoryRegistryRepository.getTerritoryForCoordinates(sit.center.lat, sit.center.lng)?.id || ''
+                 ))
       );
 
       filteredSituations.forEach((sit) => {

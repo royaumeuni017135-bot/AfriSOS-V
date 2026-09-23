@@ -47,6 +47,7 @@ import { GeographicSearchService } from '../../services/GeographicSearchService'
 import { TripDecisionService } from '../../services/TripDecisionService';
 import { TripProtectionService } from '../../services/TripProtectionService';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { formatTimeAgo } from '../../utils/storage';
@@ -178,6 +179,16 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     dest: GeographicPoint,
     radius: number
   ) => {
+    // Vérification territoire
+    const origTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(orig.lat, orig.lng);
+    const destTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(dest.lat, dest.lng);
+
+    if ((origTerritory && !TerritoryRegistryRepository.isTerritoryOpen(origTerritory.id)) ||
+        (destTerritory && !TerritoryRegistryRepository.isTerritoryOpen(destTerritory.id))) {
+      alert('🔒 Une des zones de votre trajet n\'est pas encore ouverte par AfriSOS.');
+      return;
+    }
+
     setIsAnalyzing(true);
     try {
       const res = await TripDecisionService.analyzeTrip(orig, dest, incidents, radius);

@@ -1,6 +1,7 @@
 import { CITY_PRESETS } from '../data/locations';
 import type { TerritoryNode, MatchResult, MatchStatus, MatchType } from '../types/territory';
 import { buildTerritoryNodesFromLegacyPresets, findTerritoryNodeByLegacyId } from '../utils/territoryAdapters';
+import { calculateDistanceMeters } from '../services/IntelligenceService';
 import { db, isFirebaseConfigured } from '../config/firebase';
 import { collection, doc, getDocs, setDoc, onSnapshot } from 'firebase/firestore';
 import { 
@@ -262,6 +263,27 @@ export class TerritoryRegistryRepository {
       }
     }
   }
+
+  /**
+   * Identifie le territoire le plus proche des coordonnées données pour contrôle d'accès.
+   */
+  static getTerritoryForCoordinates(lat: number, lng: number): TerritoryNode | undefined {
+    let closestNode: TerritoryNode | undefined;
+    let minDistance = Infinity;
+
+    for (const node of inMemoryTerritoryNodes) {
+      if (node.lat !== undefined && node.lng !== undefined) {
+        const dist = calculateDistanceMeters(lat, lng, node.lat, node.lng);
+        // Utilise un rayon arbitraire assez large, mais restreint le type pour plus de précision
+        if (dist < minDistance && (node.type === 'COMMUNE' || node.type === 'VILLE')) {
+          minDistance = dist;
+          closestNode = node;
+        }
+      }
+    }
+    return closestNode;
+  }
+
 
   /**
    * Vérifie si un territoire est ouvert (OPEN). Abidjan et ses subdivisions sont ouverts par défaut, les autres verrouillés (LOCKED).

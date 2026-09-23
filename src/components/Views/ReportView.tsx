@@ -386,6 +386,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       alert('Veuillez fournir au moins une description textuelle, vocale ou une photo.');
       return;
     }
+
+    // Vérification du territoire
+    const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
+    const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
+    const territory = TerritoryRegistryRepository.getTerritoryForCoordinates(lat, lng);
+    
+    if (territory && !TerritoryRegistryRepository.isTerritoryOpen(territory.id)) {
+        alert('🔒 Zone actuellement indisponible. Cette zone n\'est pas encore ouverte par AfriSOS.');
+        return;
+    }
+
     setShowConfirmationModal(true);
   };
 
