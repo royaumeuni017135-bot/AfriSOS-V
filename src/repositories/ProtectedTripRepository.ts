@@ -18,11 +18,73 @@ import {
   limit 
 } from 'firebase/firestore';
 
+import { UserRepository } from './UserRepository';
+
 const ACTIVE_TRIP_KEY = 'afrisos_protected_trip_active_v1';
 const HISTORY_TRIP_KEY = 'afrisos_protected_trip_history_v1';
 const SAVED_ROUTES_KEY = 'afrisos_saved_routes_v1';
 const FAVORITE_PLACES_KEY = 'afrisos_favorite_places_v1';
 const ANALYTICS_COUNTER_KEY = 'afrisos_mobility_analytics_v1';
+
+function getStoredItem(baseKey: string): string | null {
+  try {
+    const user = UserRepository.get();
+    if (user && user.id && user.id !== 'guest_user_id') {
+      const isolatedKey = `${baseKey}_${user.id}`;
+      const isolatedData = localStorage.getItem(isolatedKey);
+      if (isolatedData !== null) {
+        return isolatedData;
+      }
+      // Migration douce
+      const baseData = localStorage.getItem(baseKey);
+      if (baseData !== null) {
+        localStorage.setItem(isolatedKey, baseData);
+        return baseData;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    return localStorage.getItem(baseKey);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredItem(baseKey: string, value: string): void {
+  try {
+    const user = UserRepository.get();
+    if (user && user.id && user.id !== 'guest_user_id') {
+      localStorage.setItem(`${baseKey}_${user.id}`, value);
+      return;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.setItem(baseKey, value);
+  } catch {
+    // ignore
+  }
+}
+
+function removeStoredItem(baseKey: string): void {
+  try {
+    const user = UserRepository.get();
+    if (user && user.id && user.id !== 'guest_user_id') {
+      localStorage.removeItem(`${baseKey}_${user.id}`);
+      return;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(baseKey);
+  } catch {
+    // ignore
+  }
+}
 
 export class ProtectedTripRepository {
   /**
@@ -30,7 +92,7 @@ export class ProtectedTripRepository {
    */
   static getActiveTrip(): ProtectedTrip | null {
     try {
-      const raw = localStorage.getItem(ACTIVE_TRIP_KEY);
+      const raw = getStoredItem(ACTIVE_TRIP_KEY);
       if (!raw) return null;
       const parsed: ProtectedTrip = JSON.parse(raw);
       if (parsed && parsed.status !== 'ARRIVED' && parsed.status !== 'CANCELLED') {
@@ -62,7 +124,7 @@ export class ProtectedTripRepository {
         updatedAt: new Date().toISOString(),
         offlineSyncedAt: new Date().toISOString()
       };
-      localStorage.setItem(ACTIVE_TRIP_KEY, JSON.stringify(updated));
+      setStoredItem(ACTIVE_TRIP_KEY, JSON.stringify(updated));
       this.incrementMobilityAnalytics(trip);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error saving active trip:', e);
@@ -85,7 +147,7 @@ export class ProtectedTripRepository {
       this.addToHistory(finishedTrip);
     }
     try {
-      localStorage.removeItem(ACTIVE_TRIP_KEY);
+      removeStoredItem(ACTIVE_TRIP_KEY);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error clearing active trip:', e);
     }
@@ -120,7 +182,7 @@ export class ProtectedTripRepository {
    */
   static getTripHistory(): ProtectedTrip[] {
     try {
-      const raw = localStorage.getItem(HISTORY_TRIP_KEY);
+      const raw = getStoredItem(HISTORY_TRIP_KEY);
       if (!raw) return [];
       return JSON.parse(raw) as ProtectedTrip[];
     } catch (e) {
@@ -137,7 +199,7 @@ export class ProtectedTripRepository {
       const history = this.getTripHistory();
       const filtered = history.filter(t => t.id !== trip.id);
       const newHistory = [trip, ...filtered].slice(0, 30);
-      localStorage.setItem(HISTORY_TRIP_KEY, JSON.stringify(newHistory));
+      setStoredItem(HISTORY_TRIP_KEY, JSON.stringify(newHistory));
       return newHistory;
     } catch (e) {
       console.error('[ProtectedTripRepository] Error adding trip to history:', e);
@@ -151,7 +213,7 @@ export class ProtectedTripRepository {
 
   static getSavedRoutes(): SavedRoute[] {
     try {
-      const raw = localStorage.getItem(SAVED_ROUTES_KEY);
+      const raw = getStoredItem(SAVED_ROUTES_KEY);
       if (!raw) return [];
       return JSON.parse(raw) as SavedRoute[];
     } catch (e) {
@@ -165,7 +227,7 @@ export class ProtectedTripRepository {
       const routes = this.getSavedRoutes();
       const filtered = routes.filter(r => r.id !== route.id);
       const updated = [route, ...filtered];
-      localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
+      setStoredItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
 
       // Sync with Firestore if authenticated
       if (userId && db) {
@@ -188,7 +250,7 @@ export class ProtectedTripRepository {
     try {
       const routes = this.getSavedRoutes();
       const updated = routes.filter(r => r.id !== routeId);
-      localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
+      setStoredItem(SAVED_ROUTES_KEY, JSON.stringify(updated));
 
       if (userId && db) {
         try {
@@ -212,7 +274,7 @@ export class ProtectedTripRepository {
 
   static getFavoritePlaces(): FavoritePlace[] {
     try {
-      const raw = localStorage.getItem(FAVORITE_PLACES_KEY);
+      const raw = getStoredItem(FAVORITE_PLACES_KEY);
       if (!raw) return [];
       return JSON.parse(raw) as FavoritePlace[];
     } catch (e) {
@@ -226,7 +288,7 @@ export class ProtectedTripRepository {
       const favorites = this.getFavoritePlaces();
       const filtered = favorites.filter(f => f.id !== fav.id);
       const updated = [fav, ...filtered];
-      localStorage.setItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
+      setStoredItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
 
       if (userId && db) {
         try {
@@ -248,7 +310,7 @@ export class ProtectedTripRepository {
     try {
       const favorites = this.getFavoritePlaces();
       const updated = favorites.filter(f => f.id !== favId);
-      localStorage.setItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
+      setStoredItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
 
       if (userId && db) {
         try {
@@ -272,7 +334,7 @@ export class ProtectedTripRepository {
 
   private static incrementMobilityAnalytics(trip: ProtectedTrip) {
     try {
-      const raw = localStorage.getItem(ANALYTICS_COUNTER_KEY);
+      const raw = getStoredItem(ANALYTICS_COUNTER_KEY);
       let data = raw ? JSON.parse(raw) : {
         totalAnalyzed: 0,
         cityCounts: {} as Record<string, number>,
@@ -291,7 +353,7 @@ export class ProtectedTripRepository {
       else data.calmCount += 1;
 
       data.lastTripTime = new Date().toISOString();
-      localStorage.setItem(ANALYTICS_COUNTER_KEY, JSON.stringify(data));
+      setStoredItem(ANALYTICS_COUNTER_KEY, JSON.stringify(data));
     } catch (e) {
       // Non-blocking
     }
@@ -299,7 +361,7 @@ export class ProtectedTripRepository {
 
   static getMobilityAnalytics() {
     try {
-      const raw = localStorage.getItem(ANALYTICS_COUNTER_KEY);
+      const raw = getStoredItem(ANALYTICS_COUNTER_KEY);
       if (!raw) return null;
       return JSON.parse(raw);
     } catch (e) {

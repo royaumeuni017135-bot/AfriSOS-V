@@ -1,15 +1,36 @@
 import { FavoritePlace } from '../types';
 import { INITIAL_FAVORITES } from '../data/mockData';
+import { UserRepository } from './UserRepository';
 
 const FAVORITES_STORAGE_KEY = 'afrisos_favorites_v1';
 
 export class FavoriteRepository {
+  private static getIsolatedKey(): string {
+    try {
+      const user = UserRepository.get();
+      if (user && user.id && user.id !== 'guest_user_id') {
+        return `${FAVORITES_STORAGE_KEY}_${user.id}`;
+      }
+    } catch {
+      // ignore
+    }
+    return FAVORITES_STORAGE_KEY;
+  }
+
   static getAll(): FavoritePlace[] {
     try {
-      const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+      const key = this.getIsolatedKey();
+      let raw = localStorage.getItem(key);
       if (!raw) {
-        this.saveAll(INITIAL_FAVORITES);
-        return INITIAL_FAVORITES;
+        // Migration douce : restore from unisolated key if it exists
+        const baseRaw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+        if (baseRaw) {
+          localStorage.setItem(key, baseRaw);
+          raw = baseRaw;
+        } else {
+          this.saveAll(INITIAL_FAVORITES);
+          return INITIAL_FAVORITES;
+        }
       }
       return JSON.parse(raw);
     } catch {
@@ -19,7 +40,8 @@ export class FavoriteRepository {
 
   static saveAll(favorites: FavoritePlace[]): void {
     try {
-      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites));
+      const key = this.getIsolatedKey();
+      localStorage.setItem(key, JSON.stringify(favorites));
     } catch (e) {
       console.error('Failed to save favorites repository', e);
     }
@@ -55,3 +77,4 @@ export class FavoriteRepository {
     return INITIAL_FAVORITES;
   }
 }
+

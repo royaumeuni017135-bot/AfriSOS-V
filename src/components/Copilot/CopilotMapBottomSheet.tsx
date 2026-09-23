@@ -32,6 +32,8 @@ import { ProtectedTripRepository } from '../../repositories/ProtectedTripReposit
 import { TripDecisionService } from '../../services/TripDecisionService';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
 
+const COPILOT_STORAGE_KEY = 'afrisos_copilot_messages_v2';
+
 interface CopilotMapBottomSheetProps {
   isOpen: boolean;
   onClose: () => void;
@@ -69,31 +71,63 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const bottomSheetRef = useRef<HTMLDivElement>(null);
 
-  // Sync active trip on mount & open
+  // Sync active trip & unified history on mount & open
   useEffect(() => {
     if (isOpen) {
       const trip = ProtectedTripRepository.getActiveTrip();
       setActiveTrip(trip);
       
-      // If messages empty, add contextual initial greeting
-      if (messages.length === 0) {
-        const welcomeText = trip 
-          ? `Bonjour. Je suis votre **Copilote AfriSOS**.\n\n🛡️ **Trajet actif détecté vers :** ${trip.destination.name}\nStatut : **${trip.status}**\n\nQue souhaitez-vous vérifier sur votre itinéraire ?`
-          : `Bonjour. Je suis votre **Copilote AfriSOS** pour la zone de **${selectedCity.name}**.\n\nQue souhaitez-vous vérifier ou analyser ?`;
-        
-        setMessages([
-          {
-            id: `welcome_${Date.now()}`,
-            sender: 'copilot',
-            text: welcomeText,
-            timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-            sourceType: 'SYSTEM_ANALYSIS',
-            confidenceLevel: 'HIGH'
+      const userId = currentUser?.id || 'guest';
+      const key = `${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`;
+      let saved = localStorage.getItem(key);
+      if (!saved) {
+        const oldKey = `${COPILOT_STORAGE_KEY}_${selectedCity.id}`;
+        saved = localStorage.getItem(oldKey);
+        if (saved) {
+          localStorage.setItem(key, saved);
+        }
+      }
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+            return;
           }
-        ]);
+        } catch {
+          // ignore
+        }
+      }
+
+      const welcomeText = trip 
+        ? `Bonjour. Je suis **Raphaël**, votre copilote intelligent AfriSOS.\n\n🛡️ **Trajet actif détecté vers :** ${trip.destination.name}\nStatut : **${trip.status}**\n\nQue souhaitez-vous vérifier sur votre itinéraire ?`
+        : `Bonjour ! Je suis **Raphaël**, votre copilote intelligent de sécurité territoriale pour **${selectedCity.name}**.\n\nEn quoi puis-je vous orienter aujourd'hui ?`;
+      
+      const welcomeMsg: CopilotMessage = {
+        id: `welcome_${Date.now()}`,
+        sender: 'copilot',
+        text: welcomeText,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        sourceType: 'SYSTEM_ANALYSIS',
+        confidenceLevel: 'HIGH'
+      };
+      setMessages([welcomeMsg]);
+      localStorage.setItem(key, JSON.stringify([welcomeMsg]));
+    }
+  }, [isOpen, selectedCity.id, currentUser?.id]);
+
+  // Save conversation state when messages change
+  useEffect(() => {
+    if (isOpen && messages.length > 0) {
+      try {
+        const userId = currentUser?.id || 'guest';
+        const key = `${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`;
+        localStorage.setItem(key, JSON.stringify(messages));
+      } catch {
+        // ignore
       }
     }
-  }, [isOpen, selectedCity.name]);
+  }, [messages, isOpen, selectedCity.id, currentUser?.id]);
 
   // Auto-scroll on new messages
   useEffect(() => {
@@ -514,10 +548,10 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-extrabold text-sm text-[#D4AF37] light:text-[#A98720] tracking-wide font-mono">
-                  AfriSOS Copilot
+                  Raphaël
                 </span>
                 <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] font-mono font-bold">
-                  Carte & Trajet
+                  Copilote IA
                 </span>
               </div>
               <p className="text-[10.5px] text-gray-400 light:text-[#7A746E] truncate">

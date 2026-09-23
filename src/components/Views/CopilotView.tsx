@@ -66,29 +66,42 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isAutoScrollEnabled = useRef<boolean>(true);
 
-  // Initialize or restore conversation history
-  const [messages, setMessages] = useState<CopilotMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`);
+  // Initialize or restore conversation history with user ID isolation
+  const [messages, setMessages] = useState<CopilotMessage[]>([]);
+
+  useEffect(() => {
+    const userId = user?.id || 'guest';
+    const key = `${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`;
+    let saved = localStorage.getItem(key);
+    if (!saved) {
+      // Migration douce
+      const oldKey = `${COPILOT_STORAGE_KEY}_${selectedCity.id}`;
+      saved = localStorage.getItem(oldKey);
       if (saved) {
+        localStorage.setItem(key, saved);
+      }
+    }
+    if (saved) {
+      try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          setMessages(parsed);
+          return;
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
 
     // Default welcome message based on actual incidents
     const cityIncs = incidents.filter(i => i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
     const risk = calculateGeneralRisk(cityIncs);
 
-    return [
+    setMessages([
       {
         id: 'welcome_1',
         sender: 'copilot',
-        text: `Bonjour ! Je suis **AfriSOS Copilot 2.0**, votre assistant intelligent de sécurité territoriale pour **${selectedCity.name}**.\n\n📊 **Synthèse en direct :**\n- **${cityIncs.length} incident(s)** actif(s) enregistré(s).\n- Niveau de risque global : **${risk.label}** (${risk.score}/100).\n- **${risk.interruptedRoutes}** route(s) perturbée(s).\n\n💡 **Recommandation :** ${risk.advice}\n\n*Posez-moi une question précise sur un quartier, un itinéraire, ou une situation d'urgence.*`,
+        text: `Bonjour ! Je suis **Raphaël**, votre copilote intelligent de sécurité territoriale pour **${selectedCity.name}**.\n\n📊 **Synthèse en direct :**\n- **${cityIncs.length} incident(s)** actif(s) enregistré(s).\n- Niveau de risque global : **${risk.label}** (${risk.score}/100).\n- **${risk.interruptedRoutes}** route(s) perturbée(s).\n\n💡 **Recommandation :** ${risk.advice}\n\n*Posez-moi une question précise sur un quartier, un itinéraire, ou une situation d'urgence.*`,
         timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
         sourceType: 'SYSTEM_ANALYSIS',
         confidenceLevel: 'HIGH',
@@ -104,17 +117,20 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           { label: '🚨 Voir les Alertes', actionType: 'NAVIGATE_ALERTS' }
         ]
       }
-    ];
-  });
+    ]);
+  }, [selectedCity.id, user?.id]);
 
   // Save conversation state
   useEffect(() => {
-    try {
-      localStorage.setItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`, JSON.stringify(messages));
-    } catch {
-      // ignore
+    if (messages.length > 0) {
+      try {
+        const userId = user?.id || 'guest';
+        localStorage.setItem(`${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`, JSON.stringify(messages));
+      } catch {
+        // ignore
+      }
     }
-  }, [messages, selectedCity.id]);
+  }, [messages, selectedCity.id, user?.id]);
 
   // Online / Offline listener
   useEffect(() => {
@@ -242,7 +258,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     setMessages([freshWelcome]);
     try {
-      localStorage.removeItem(`${COPILOT_STORAGE_KEY}_${selectedCity.id}`);
+      const userId = user?.id || 'guest';
+      localStorage.removeItem(`${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`);
     } catch {
       // ignore
     }
@@ -400,10 +417,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-sm font-extrabold font-serif tracking-tight text-[#171513] dark:text-white">
-                  AfriSOS Copilot
+                  Raphaël
                 </h1>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
-                  2.0 IA
+                  Copilote IA
                 </span>
               </div>
               <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5">
