@@ -148,58 +148,89 @@ export class PushNotificationService {
 
     try {
       // 1. Request user permission
-      const perm = await this.requestPermission();
+      let perm: NotificationPermission;
+      try {
+        perm = await this.requestPermission();
+      } catch (permErr: any) {
+        return { success: false, error: `[Permission] ${permErr?.message || 'Accès notification non disponible.'}` };
+      }
+
       if (perm !== 'granted') {
         return { 
           success: false, 
           error: perm === 'denied' 
-            ? 'Permission de notification refusée. Activez les notifications dans les paramètres du navigateur/Android.' 
+            ? 'Permission de notification refusée. Activez les notifications dans les paramètres du navigateur ou d\'Android.' 
             : 'Permission non accordée.' 
         };
       }
 
       // 2. Fetch server VAPID key
-      const publicKey = await this.getVapidPublicKey();
+      let publicKey: string;
+      try {
+        publicKey = await this.getVapidPublicKey();
+      } catch (vapidErr: any) {
+        return { success: false, error: `[VAPID] ${vapidErr?.message || 'Impossible de récupérer la clé VAPID.'}` };
+      }
+
       const applicationServerKey = urlBase64ToUint8Array(publicKey);
 
       // 3. Obtain service worker registration
-      const registration = await navigator.serviceWorker.ready;
+      let registration: ServiceWorkerRegistration;
+      try {
+        registration = await navigator.serviceWorker.ready;
+        if (!registration) {
+          throw new Error('Service Worker non actif.');
+        }
+      } catch (swErr: any) {
+        return { success: false, error: `[Service Worker] ${swErr?.message || 'Service Worker indisponible.'}` };
+      }
 
       // 4. Create or get push subscription
-      let subscription = await registration.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKey as any,
-        });
+      let subscription: PushSubscription | null = null;
+      try {
+        subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey as any,
+          });
+        }
+      } catch (pmErr: any) {
+        return { success: false, error: `[PushManager] ${pmErr?.message || 'Échec de création du PushSubscription.'}` };
       }
 
       const rawSub = subscription.toJSON();
       if (!rawSub.endpoint || !rawSub.keys?.p256dh || !rawSub.keys?.auth) {
-        return { success: false, error: 'Format de souscription Push navigateur incomplet.' };
+        return { success: false, error: '[PushManager] Format de souscription Push navigateur incomplet.' };
       }
 
-      // 5. Send subscription to server
-      const token = idToken || `dev_token_${userId}`;
-      const res = await fetch('/api/notifications/subscribe', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          subscription: rawSub,
-          userAgent: navigator.userAgent
-        })
-      });
+      // 5. Send subscription to server backend
+      const token = idToken || `dev_token_${userId || 'guest_user'}`;
+      let res: Response;
+      try {
+        res = await fetch('/api/notifications/subscribe', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            subscription: rawSub,
+            userAgent: navigator.userAgent
+          })
+        });
+      } catch (netErr: any) {
+        return { success: false, error: `[Backend Network] ${netErr?.message || 'Serveur injoignable.'}` };
+      }
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || `Erreur serveur ${res.status}`);
+        const stage = errJson.stage ? `[Backend/${errJson.stage}] ` : '[Backend] ';
+        return { success: false, error: `${stage}${errJson.error || `Erreur serveur HTTP ${res.status}`}` };
       }
 
-      // 6. Also mirror subscription into Firestore for cross-session redundancy if online
-      if (db && userId && userId !== 'guest_user_id') {
+      // 6. Non-blocking mirror into Firestore for cross-session redundancy if online
+      if (db && userId && userId !== 'guest_user_id' && !userId.startsWith('guest_')) {
         try {
           const tokenHash = btoa(rawSub.endpoint.slice(-24)).replace(/[^a-zA-Z0-9]/g, '_');
           const tokenRef = doc(db, 'users', userId, 'push_tokens', tokenHash);

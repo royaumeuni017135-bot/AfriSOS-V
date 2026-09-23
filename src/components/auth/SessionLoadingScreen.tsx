@@ -232,15 +232,6 @@ export const SessionLoadingScreen: React.FC = () => {
         }}
       />
 
-      {/* Grille technique globale */}
-      <div 
-        className="absolute inset-0 pointer-events-none opacity-[0.03] dark:opacity-[0.05]"
-        style={{
-          backgroundImage: `linear-gradient(${isDark ? '#D4AF37' : '#000'} 1px, transparent 1px), linear-gradient(90deg, ${isDark ? '#D4AF37' : '#000'} 1px, transparent 1px)`,
-          backgroundSize: '28px 28px'
-        }}
-      />
-
       {/* Halo lumineux supérieur */}
       <div 
         className="absolute -top-32 left-1/2 -translate-x-1/2 w-[500px] sm:w-[750px] h-[300px] rounded-full blur-3xl pointer-events-none opacity-30 dark:opacity-40"

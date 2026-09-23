@@ -1,5 +1,5 @@
-@import "tailwindcss";
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;600;700&family=Marck+Script&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700&family=Roboto:wght@400;500;700&display=swap');
+@import "tailwindcss";
 
 @variant light (&:where(.light, .light *));
 @variant dark (&:where(.dark, .dark *));
@@ -763,69 +763,6 @@ a[href*="wa.me"],
 .light .btn-secondary-light,
 .light .card-unselected {
     color: #1C1C1E !important;
-}
-
-/* CORRECTION : EMPILAGE Z-INDEX DU MENU LATÉRAL ET DES BOUTONS FLOTTANTS */
-
-/* 1. Donner la priorité absolue au menu latéral / tiroir de navigation */
-.drawer,
-.side-menu,
-.sidebar,
-[class*="drawer"],
-[class*="sidebar"] {
-    z-index: 9999 !important; /* Force le menu à passer devant tout le reste */
-}
-
-/* 1b. S'assurer que le contenu du menu latéral passe devant son propre backdrop */
-.drawer aside,
-[class*="drawer"] aside {
-    z-index: 9995 !important;
-}
-
-/* 2. Assurer que le fond sombre d'arrière-plan (backdrop) passe au-dessus des boutons de la carte */
-.drawer-backdrop,
-.modal-backdrop,
-.overlay {
-    z-index: 9990 !important;
-}
-
-/* 3. Réduire le z-index des contrôles et boutons flottants sur la carte */
-.map-controls,
-.floating-buttons,
-.map-floating-menu,
-[class*="map-control"] {
-    z-index: 10 !important; /* Reste au-dessus de la carte, mais passe sous le menu latéral */
-}
-
-/* CORRECTION : POSITIONNEMENT DE LA BARRE DE LOCALISATION SUR LA CARTE */
-
-/* 1. Remonter la barre de localisation pour qu'elle flotte sur la carte sans masquer la navigation */
-.location-bar,
-.bottom-info-bar,
-[class*="location-bar"],
-[class*="bottom-bar"] {
-    position: absolute !important;
-    bottom: 80px !important; /* Déplace la barre au-dessus de la barre de navigation */
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    z-index: 50 !important; /* Doit être au-dessus de la carte mais sous les menus système */
-    width: auto !important;
-    max-width: 90% !important;
-    box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.15) !important; /* Effet flottant propre */
-    border-radius: 20px !important;
-}
-
-/* 2. Fixer la barre de navigation tout en bas pour qu'elle reste toujours visible et accessible */
-.bottom-navigation,
-.tab-bar,
-nav.bottom-nav,
-[class*="bottom-nav"] {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    z-index: 100 !important; /* Priorité absolue sur la carte */
-    background-color: #FFFFFF !important;
 }
 
 
