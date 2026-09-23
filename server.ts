@@ -323,36 +323,25 @@ interface PushSubscriptionPayload {
   updatedAt: string;
 }
 
+const DEFAULT_VAPID_PUBLIC_KEY = "BK0-zhWysxxUP88Tbn1m79I5RAclOQD8MSba5j1Y4mp5jOgLIvtpD3aLp4MD0T1vqSFiGxKZCxkUsNkSrgxOaJM";
+const DEFAULT_VAPID_PRIVATE_KEY = "t9x6kFhWKTcQ5m3FnYK2TMq2d3RNCHmYskS4w9lNoXo";
+
 const vapidKeys = {
-  publicKey: process.env.VAPID_PUBLIC_KEY || '',
-  privateKey: process.env.VAPID_PRIVATE_KEY || '',
+  publicKey: process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY,
+  privateKey: process.env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY,
   subject: process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org'
 };
 
 // Auto-load or generate persistent VAPID keys if not in env
-if (!vapidKeys.publicKey || !vapidKeys.privateKey) {
-  if (fs.existsSync(VAPID_KEYS_FILE)) {
-    try {
-      const stored = JSON.parse(fs.readFileSync(VAPID_KEYS_FILE, 'utf-8'));
-      if (stored.publicKey && stored.privateKey) {
-        vapidKeys.publicKey = stored.publicKey;
-        vapidKeys.privateKey = stored.privateKey;
-      }
-    } catch (e) {
-      console.warn("[VAPID] Could not read .vapid-keys.json:", e);
+if (fs.existsSync(VAPID_KEYS_FILE)) {
+  try {
+    const stored = JSON.parse(fs.readFileSync(VAPID_KEYS_FILE, 'utf-8'));
+    if (stored.publicKey && stored.privateKey) {
+      vapidKeys.publicKey = stored.publicKey;
+      vapidKeys.privateKey = stored.privateKey;
     }
-  }
-
-  if (!vapidKeys.publicKey || !vapidKeys.privateKey) {
-    const generated = webpush.generateVAPIDKeys();
-    vapidKeys.publicKey = generated.publicKey;
-    vapidKeys.privateKey = generated.privateKey;
-    try {
-      fs.writeFileSync(VAPID_KEYS_FILE, JSON.stringify(vapidKeys, null, 2), 'utf-8');
-      console.log("[VAPID] Generated persistent VAPID keys saved to .vapid-keys.json");
-    } catch (e) {
-      console.warn("[VAPID] Failed to save keys file, using memory only:", e);
-    }
+  } catch (e) {
+    console.warn("[VAPID] Could not read .vapid-keys.json:", e);
   }
 }
 
@@ -636,4 +625,10 @@ async function startServer() {
   });
 }
 
-startServer();
+// Only start standalone server when running directly, not in Vercel Serverless environment
+if (!process.env.VERCEL && !process.env.NOW_REGION) {
+  startServer();
+}
+
+export { app };
+export default app;
