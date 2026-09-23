@@ -31,6 +31,7 @@ import { LocationService, PositionResult } from '../../services/LocationService'
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { TripDecisionService } from '../../services/TripDecisionService';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
+import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 
 const COPILOT_STORAGE_KEY = 'afrisos_copilot_messages_v2';
 
@@ -85,6 +86,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         saved = localStorage.getItem(oldKey);
         if (saved) {
           localStorage.setItem(key, saved);
+          localStorage.removeItem(oldKey);
         }
       }
       if (saved) {
@@ -196,6 +198,23 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
       });
 
       setMessages(prev => [...prev, response.message]);
+
+      // Award XP via RaphaelProgressService
+      try {
+        const isSafetyQuery = queryText.toLowerCase().includes('danger') || 
+                              queryText.toLowerCase().includes('sécurité') || 
+                              queryText.toLowerCase().includes('risque') || 
+                              queryText.toLowerCase().includes('accident') || 
+                              queryText.toLowerCase().includes('itinéraire') || 
+                              queryText.toLowerCase().includes('route');
+        if (isSafetyQuery) {
+          await RaphaelProgressService.triggerSafetyAction();
+        } else {
+          await RaphaelProgressService.triggerConversationUse();
+        }
+      } catch (xpErr) {
+        console.warn('XP award failed', xpErr);
+      }
     } catch {
       const errorMsg: CopilotMessage = {
         id: `err_${Date.now()}`,

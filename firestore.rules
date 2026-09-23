@@ -278,6 +278,17 @@ service cloud.firestore {
       allow read, write: if isAuthenticated() && request.auth.uid == userId;
     }
 
+    // Raphaël Personal Progress & Evolution System (Fondation)
+    match /users/{userId}/raphaelProgress/{documentId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Raphaël Global Features Catalog (Founder Control)
+    match /raphaelFeatures/{featureId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
     // Registre Feedback & Bugs Citoyens
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);

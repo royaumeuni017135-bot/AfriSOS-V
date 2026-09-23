@@ -1201,3 +1201,10 @@ export interface SharedLocation {
   expiresAt: string;
   status: 'ACTIVE' | 'REVOKED' | 'EXPIRED';
 }
+
+// ============================================================================
+// RAPHAËL PROGRESS & EVOLUTION SYSTEM
+// ============================================================================
+
+export * from './types/raphaelProgress';
+

@@ -503,6 +503,47 @@
         }
       },
       "required": ["id", "userId", "amount", "currency", "method", "operatorReference", "status", "createdAt"]
+    },
+    "raphaelProgress": {
+      "title": "RaphaelProgress",
+      "description": "Progress, XP, Level, and Evolution state of user's Raphaël AI Copilote",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner user identifier"
+        },
+        "xp": {
+          "type": "number",
+          "description": "Current cumulative Experience Points"
+        },
+        "level": {
+          "type": "number",
+          "description": "Current level"
+        },
+        "evolution": {
+          "type": "string",
+          "enum": ["RAPHAEL_INITIE", "RAPHAEL_SAGE", "RAPHAEL_GRAND_SAGE", "RAPHAEL_SOUVERAIN"],
+          "description": "Current evolution stage of Raphaël"
+        },
+        "skills": {
+          "type": "object",
+          "description": "Unlocked status of specific capabilities mapped from RAPHAEL_SKILLS_CATALOG"
+        },
+        "missionsCompleted": {
+          "type": "array",
+          "description": "List of completed mission keys"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "xp", "level", "evolution", "skills", "missionsCompleted", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -533,6 +574,10 @@
     "/creditTopups/{topupId}": {
       "schema": "#/entities/creditTopup",
       "description": "Mobile money prepaid credit topup requests awaiting sovereign Founder validation"
+    },
+    "/users/{userId}/raphaelProgress/{documentId}": {
+      "schema": "#/entities/raphaelProgress",
+      "description": "Progress, XP, Level, and Evolution state of the user's Raphaël AI Copilote"
     }
   }
 }

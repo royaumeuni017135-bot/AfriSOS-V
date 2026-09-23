@@ -26,6 +26,7 @@ export class FavoriteRepository {
         const baseRaw = localStorage.getItem(FAVORITES_STORAGE_KEY);
         if (baseRaw) {
           localStorage.setItem(key, baseRaw);
+          localStorage.removeItem(FAVORITES_STORAGE_KEY);
           raw = baseRaw;
         } else {
           this.saveAll(INITIAL_FAVORITES);

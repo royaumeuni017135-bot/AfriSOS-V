@@ -28,6 +28,7 @@ import {
 } from '../../types';
 import { CopilotService } from '../../services/CopilotService';
 import { LocationService, PositionResult } from '../../services/LocationService';
+import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -79,6 +80,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       saved = localStorage.getItem(oldKey);
       if (saved) {
         localStorage.setItem(key, saved);
+        localStorage.removeItem(oldKey);
       }
     }
     if (saved) {
@@ -156,6 +158,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       }
     });
 
+    // Trigger regular active check-in XP once per day
+    RaphaelProgressService.triggerRegularCheckin().catch(() => {});
+
     return () => {
       mounted = false;
     };
@@ -211,6 +216,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setMessages(prev => [...prev, response.message]);
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
+      
+      // Award XP via RaphaelProgressService
+      try {
+        const isSafetyQuery = query.toLowerCase().includes('danger') || 
+                              query.toLowerCase().includes('sécurité') || 
+                              query.toLowerCase().includes('risque') || 
+                              query.toLowerCase().includes('accident') || 
+                              query.toLowerCase().includes('itinéraire') || 
+                              query.toLowerCase().includes('route');
+        if (isSafetyQuery) {
+          await RaphaelProgressService.triggerSafetyAction();
+        } else {
+          await RaphaelProgressService.triggerConversationUse();
+        }
+      } catch (xpErr) {
+        console.warn('XP award failed', xpErr);
+      }
     } catch (err: any) {
       console.error('[CopilotView] Error in query handler:', err);
       setLastError('Le Copilot est momentanément indisponible. Veuillez réessayer.');

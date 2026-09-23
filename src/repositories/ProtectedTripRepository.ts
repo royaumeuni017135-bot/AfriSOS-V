@@ -39,6 +39,7 @@ function getStoredItem(baseKey: string): string | null {
       const baseData = localStorage.getItem(baseKey);
       if (baseData !== null) {
         localStorage.setItem(isolatedKey, baseData);
+        localStorage.removeItem(baseKey);
         return baseData;
       }
     }
