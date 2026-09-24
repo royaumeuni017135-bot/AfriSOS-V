@@ -159,6 +159,7 @@ function MainAppContent() {
   // Focus synchronisé Publications Citoyennes <-> Carte
   const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
   const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
+  const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE'>('ALL');
 
   const refreshAppData = () => {
     setIncidents(getStoredIncidents());
@@ -188,6 +189,7 @@ function MainAppContent() {
   // Déclenché depuis un marqueur de publication sur la carte (« Voir la publication »)
   const handleOpenPublicationFromMap = (publicationId: string) => {
     setFocusedPublicationId(publicationId);
+    setPublicationsInitialFilter('ALL');
     changeView('publications');
   };
 
@@ -898,6 +900,7 @@ function MainAppContent() {
                 selectedCity={selectedCity}
                 incidents={incidents}
                 focusedPublicationId={focusedPublicationId}
+                initialFilter={publicationsInitialFilter}
                 onBack={navigateBack}
                 onOpenSOS={() => {
                   window.history.pushState({ modal: 'sos' }, '');
@@ -928,7 +931,10 @@ function MainAppContent() {
             }}
             onOpenCopilot={() => changeView('copilot')}
             onOpenExplore={() => changeView('explore')}
-            onOpenPublications={() => changeView('publications')}
+            onOpenPublications={() => {
+              setPublicationsInitialFilter('ALL');
+              changeView('publications');
+            }}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
             onOpenSentinelHub={() => changeView('sentinel')}
@@ -964,7 +970,10 @@ function MainAppContent() {
               }}
               onOpenCopilot={() => changeView('copilot')}
               onOpenExplore={() => changeView('explore')}
-              onOpenPublications={() => changeView('publications')}
+              onOpenPublications={() => {
+                setPublicationsInitialFilter('ALL');
+                changeView('publications');
+              }}
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenServices={() => changeView('services')}
               onOpenSentinelHub={() => changeView('sentinel')}
@@ -1084,6 +1093,10 @@ function MainAppContent() {
                 onOpenProDashboard={() => changeView('pro')}
                 onOpenWallet={() => changeView('wallet')}
                 onOpenFamily={() => changeView('family')}
+                onOpenMyPublications={() => {
+                  setPublicationsInitialFilter('MINE');
+                  changeView('publications');
+                }}
                 onBack={navigateBack}
                 openEditMode={openProfileEditRequested}
                 onEditModeHandled={() => setOpenProfileEditRequested(false)}

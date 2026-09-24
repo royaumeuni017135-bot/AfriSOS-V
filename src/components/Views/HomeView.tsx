@@ -55,6 +55,7 @@ import {
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
+import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
@@ -135,6 +136,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [quickCaption, setQuickCaption] = useState('');
   const [quickMediaType, setQuickMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
   const [quickMediaPreview, setQuickMediaPreview] = useState<string | null>(null);
+  const [quickMediaFile, setQuickMediaFile] = useState<File | null>(null);
   const [quickDistrict, setQuickDistrict] = useState(selectedCity.districts?.[0] || selectedCity.name);
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
@@ -311,8 +313,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     });
 
-    // C. PUBLICATIONS CITOYENNES (Photos, Vidéos) DE LA ZONE
+    // C. PUBLICATIONS CITOYENNES (Photos, Vidéos) DE LA ZONE (avec déduplication stricte)
+    const seenIncidentIds = new Set(validCityIncidents.map(i => i.id));
+    const seenPubIds = new Set<string>();
+
     cityPubs.forEach((pub) => {
+      // Ignorer les publications virtuelles créées pour des incidents déjà affichés
+      if (pub.id.startsWith('pub_inc_')) return;
+      if (pub.incidentId && seenIncidentIds.has(pub.incidentId)) return;
+      if (seenPubIds.has(pub.id)) return;
+      seenPubIds.add(pub.id);
+
       let badgeLabel = '📰 PUBLICATION CITOYENNE';
       if (pub.mediaType === 'VIDEO') badgeLabel = '🎥 VIDÉO CITOYENNE';
       else if (pub.mediaType === 'PHOTO') badgeLabel = '📷 PHOTO TERRAIN';
@@ -401,6 +412,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setQuickMediaFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setQuickMediaPreview(reader.result as string);
@@ -414,6 +426,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setQuickMediaFile(file);
       const reader = new FileReader();
       reader.onloadend = () => {
         setQuickMediaPreview(reader.result as string);
@@ -424,16 +437,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  // Soumission réelle de la publication rapide (PHOTO ou VIDÉO obligatoire)
-  const handlePublishSubmit = (e: React.FormEvent) => {
+  // Soumission réelle de la publication rapide (PHOTO ou VIDÉO obligatoire avec upload R2)
+  const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickMediaPreview) {
+    if (!quickMediaPreview && !quickMediaFile) {
       setQuickError('Une photo ou une vidéo est obligatoire pour publier. Le texte seul est interdit.');
       return;
     }
 
     setIsSubmittingQuick(true);
     setQuickError(null);
+
+    let finalMediaUrl = quickMediaPreview || '';
+
+    // Téléversement sécurisé vers Cloudflare R2
+    if (quickMediaFile) {
+      try {
+        const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
+        const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
+        if (uploadRes.success && uploadRes.mediaUrl) {
+          finalMediaUrl = uploadRes.mediaUrl;
+        } else if (!uploadRes.success) {
+          setQuickError(uploadRes.error || 'Erreur lors du transfert sécurisé vers Cloudflare R2.');
+          setIsSubmittingQuick(false);
+          return;
+        }
+      } catch (err: any) {
+        setQuickError(err.message || 'Erreur lors du téléversement du média.');
+        setIsSubmittingQuick(false);
+        return;
+      }
+    }
 
     const result = PublicationService.createPublication({
       authorId: user.id,
@@ -442,11 +476,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
       authorLevel: user.level,
       caption: quickCaption.trim(), // Facultatif
       mediaType: quickMediaType,
-      mediaUrl: quickMediaPreview,
+      mediaUrl: finalMediaUrl,
       location: {
         city: selectedCity.name,
         district: quickDistrict,
-        addressName: `${quickDistrict}, ${selectedCity.name}`
+        addressName: `${quickDistrict}, ${selectedCity.name}`,
+        lat: selectedCity.lat,
+        lng: selectedCity.lng,
+        latitude: selectedCity.lat,
+        longitude: selectedCity.lng,
+        isGpsConfirmed: false
       },
       visibility: 'PUBLIC'
     });
@@ -456,6 +495,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     if (result.success) {
       setQuickCaption('');
       setQuickMediaPreview(null);
+      setQuickMediaFile(null);
       setQuickMediaType('PHOTO');
       setIsPublishModalOpen(false);
       showToast('✅ Publication citoyenne partagée avec la communauté.');
@@ -464,26 +504,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  // Action Soutenir / Like d'une publication
+  // Action Soutenir / Like d'une publication (persistant Firestore)
   const handleToggleLike = (pubId: string) => {
-    const all = PublicationRepository.getAll();
-    const pub = all.find(p => p.id === pubId);
-    if (!pub) return;
-
-    const likedBy = pub.likedBy || [];
-    const isLiked = likedBy.includes(user.id);
-    const updatedLikedBy = isLiked 
-      ? likedBy.filter(id => id !== user.id)
-      : [...likedBy, user.id];
-    const updatedLikesCount = isLiked 
-      ? Math.max(0, (pub.likesCount || 1) - 1)
-      : (pub.likesCount || 0) + 1;
-
-    PublicationRepository.update({
-      ...pub,
-      likedBy: updatedLikedBy,
-      likesCount: updatedLikesCount
-    });
+    PublicationService.toggleLike(pubId, user.id);
   };
 
   // Action Partage d'une publication
@@ -1120,6 +1143,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     return (
                       <div className="flex items-center justify-between gap-1 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap">
+                          {/* ❤️ J'aime */}
+                          <button
+                            onClick={() => handleToggleLike(pub.id)}
+                            className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] ${
+                              isLiked
+                                ? 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-400 font-black'
+                                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-rose-500'
+                            }`}
+                            title={isLiked ? "Je n'aime plus" : "J'aime / Soutien"}
+                          >
+                            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-rose-500' : ''}`} />
+                            <span>{pub.likesCount || 0}</span>
+                          </button>
+
                           {/* 💬 Commenter -> Ouvre PublicationsView */}
                           {onOpenPublications && (
                             <button

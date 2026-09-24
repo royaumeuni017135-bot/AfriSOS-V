@@ -571,9 +571,42 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "name", "description", "branch", "requiredLevel", "requiredXp", "prerequisiteSkillIds", "requiredMissions", "order", "enabled", "createdAt", "updatedAt"]
+    },
+    "citizenPublication": {
+      "title": "CitizenPublication",
+      "description": "Global community citizen publication with photo or video uploaded via R2",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatar": { "type": "string" },
+        "authorLevel": { "type": "string" },
+        "caption": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["PHOTO", "VIDEO"] },
+        "mediaUrl": { "type": "string" },
+        "mediaThumbnail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "location": { "type": "object" },
+        "status": { "type": "string", "enum": ["PUBLISHED", "PENDING", "HIDDEN", "REMOVED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "COMMUNITY", "PRIVATE"] },
+        "reportCount": { "type": "number" },
+        "reportedBy": { "type": "array" },
+        "likesCount": { "type": "number" },
+        "likedBy": { "type": "array" },
+        "comments": { "type": "array" },
+        "emergencyEventId": { "type": "string" },
+        "emergencyTitle": { "type": "string" },
+        "incidentId": { "type": "string" }
+      },
+      "required": ["id", "authorId", "caption", "mediaType", "mediaUrl", "createdAt", "status"]
     }
   },
   "firestore": {
+    "/publications/{publicationId}": {
+      "schema": "#/entities/citizenPublication",
+      "description": "Shared community publications feed visible to all citizens with R2 media"
+    },
     "/situations/{situationId}": {
       "schema": "#/entities/situation",
       "description": "Situations collection storing aggregated crisis data managed by AfriSOS Intelligence"

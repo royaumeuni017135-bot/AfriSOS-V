@@ -17,11 +17,14 @@ interface ModuleRegistryContextType {
   isSuperFounder: boolean;
   stats: ModuleRegistryStats;
   getModule: (id: string) => SystemModuleConfig | undefined;
+  getParentModule: (childId: string) => SystemModuleConfig | undefined;
+  getChildModules: (parentId: string) => SystemModuleConfig[];
   getModuleStatus: (id: string) => ModuleStatus;
   isModuleActive: (id: string) => boolean;
   isModuleVisible: (id: string, surface?: AppSurface) => boolean;
   isModuleCitizenVisible: (id: string) => boolean;
   canAccessModule: (id: string) => { allowed: boolean; status: ModuleStatus; reason?: string };
+  validateStatusChange: (moduleId: string, newStatus: ModuleStatus) => { allowed: boolean; reason?: string };
   updateModule: (moduleId: string, partialConfig: Partial<SystemModuleConfig>) => Promise<boolean>;
   setModuleStatus: (moduleId: string, status: ModuleStatus) => Promise<boolean>;
   setModuleCitizenVisibility: (moduleId: string, isVisible: boolean) => Promise<boolean>;
@@ -83,21 +86,56 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     return modules[id] || CANONICAL_DEFAULT_MODULES.find(m => m.id === id);
   };
 
+  const getParentModule = (childId: string): SystemModuleConfig | undefined => {
+    const mod = getModule(childId);
+    if (!mod || !mod.parentId) return undefined;
+    return getModule(mod.parentId);
+  };
+
+  const getChildModules = (parentId: string): SystemModuleConfig[] => {
+    const parent = getModule(parentId);
+    const childIds = parent?.childrenIds || [];
+    return modulesList.filter(m => m.parentId === parentId || childIds.includes(m.id));
+  };
+
   const getModuleStatus = (id: string): ModuleStatus => {
     const mod = getModule(id);
     return mod ? mod.status : 'ACTIVE';
   };
 
   const isModuleActive = (id: string): boolean => {
-    return getModuleStatus(id) === 'ACTIVE';
+    const mod = getModule(id);
+    if (!mod) return true;
+
+    // Règle Parent / Enfant : Si le parent est inactif, l'enfant hérite automatiquement
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent && (parent.status !== 'ACTIVE' || parent.isCitizenVisible === false)) {
+        return false;
+      }
+    }
+
+    return mod.status === 'ACTIVE';
   };
 
   /**
-   * Check if a module is visible to regular citizens regardless of operational status
+   * Check if a module or sub-feature is visible to regular citizens regardless of operational status
+   * Règle Parent / Enfant : Si le parent est INACTIF ou MASQUÉ, les enfants ne sont pas accessibles
    */
   const isModuleCitizenVisible = (id: string): boolean => {
     const mod = getModule(id);
     if (!mod) return true;
+
+    // Si c'est un enfant, vérifier l'état du parent en premier
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent) {
+        if (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false) {
+          return false;
+        }
+      }
+    }
+
     if (mod.status === 'HIDDEN') return false;
     if (mod.isCitizenVisible === false) return false;
     return true;
@@ -121,6 +159,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
     // If citizen visibility is explicitly set to false (MASQUÉ), module is hidden for citizens on all surfaces
     if (mod.isCitizenVisible === false) return false;
 
+    // Parent / Enfant check for surface visibility
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent && (parent.status === 'HIDDEN' || parent.status === 'INACTIVE' || parent.isCitizenVisible === false)) {
+        return false;
+      }
+    }
+
     if (!surface) return true;
 
     switch (surface) {
@@ -140,6 +186,27 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   };
 
   /**
+   * Règle de cohérence Parent / Enfant :
+   * Empêche la désactivation d'un sous-élément obligatoire si son parent est actif.
+   */
+  const validateStatusChange = (moduleId: string, newStatus: ModuleStatus): { allowed: boolean; reason?: string } => {
+    const mod = getModule(moduleId);
+    if (!mod) return { allowed: true };
+
+    if (mod.parentId && mod.isRequiredForParent) {
+      const parent = getModule(mod.parentId);
+      if (parent && parent.status === 'ACTIVE' && (newStatus === 'INACTIVE' || newStatus === 'HIDDEN')) {
+        return {
+          allowed: false,
+          reason: `La fonctionnalité "${mod.name}" est essentielle au module "${parent.name}". Sa désactivation rendrait le parent incohérent.`
+        };
+      }
+    }
+
+    return { allowed: true };
+  };
+
+  /**
    * Check if the current authenticated context has access to a module
    */
   const canAccessModule = (id: string): { allowed: boolean; status: ModuleStatus; reason?: string } => {
@@ -148,11 +215,46 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
 
     const status = mod.status;
 
-    // Super founder always bypasses operational blocks for verification
+    // Super founder always bypasses operational blocks for inspection
     const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
     const isSuperFounder = currentUserEmail === 'jhs.kmj7@gmail.com';
     if (isSuperFounder) {
       return { allowed: true, status };
+    }
+
+    // Règle Parent / Enfant : Si le parent a un statut bloquant, l'enfant hérite de l'inaccessibilité
+    if (mod.parentId) {
+      const parent = getModule(mod.parentId);
+      if (parent) {
+        if (parent.status === 'INACTIVE') {
+          return {
+            allowed: false,
+            status: 'INACTIVE',
+            reason: `Le module parent "${parent.name}" est actuellement désactivé.`
+          };
+        }
+        if (parent.status === 'HIDDEN' || parent.isCitizenVisible === false) {
+          return {
+            allowed: false,
+            status: 'HIDDEN',
+            reason: `Le module parent "${parent.name}" est masqué par l'administration.`
+          };
+        }
+        if (parent.status === 'MAINTENANCE') {
+          return {
+            allowed: false,
+            status: 'MAINTENANCE',
+            reason: parent.maintenanceMessage || `Le module parent "${parent.name}" est en maintenance.`
+          };
+        }
+        if (parent.status === 'COMING_SOON') {
+          return {
+            allowed: false,
+            status: 'COMING_SOON',
+            reason: parent.comingSoonMessage || `Le module parent "${parent.name}" sera bientôt disponible.`
+          };
+        }
+      }
     }
 
     if (mod.isCitizenVisible === false) {
@@ -283,11 +385,14 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         isSuperFounder,
         stats,
         getModule,
+        getParentModule,
+        getChildModules,
         getModuleStatus,
         isModuleActive,
         isModuleVisible,
         isModuleCitizenVisible,
         canAccessModule,
+        validateStatusChange,
         updateModule,
         setModuleStatus,
         setModuleCitizenVisibility,
@@ -321,6 +426,15 @@ const defaultFallbackContext: ModuleRegistryContextType = {
     error: CANONICAL_DEFAULT_MODULES.filter(m => m.status === 'ERROR').length
   },
   getModule: (id: string) => fallbackModulesRecord[id],
+  getParentModule: (childId: string) => {
+    const mod = fallbackModulesRecord[childId];
+    return mod?.parentId ? fallbackModulesRecord[mod.parentId] : undefined;
+  },
+  getChildModules: (parentId: string) => {
+    const parent = fallbackModulesRecord[parentId];
+    const childIds = parent?.childrenIds || [];
+    return CANONICAL_DEFAULT_MODULES.filter(m => m.parentId === parentId || childIds.includes(m.id));
+  },
   getModuleStatus: (id: string) => fallbackModulesRecord[id]?.status || 'ACTIVE',
   isModuleActive: (id: string) => {
     const mod = fallbackModulesRecord[id];
@@ -357,6 +471,7 @@ const defaultFallbackContext: ModuleRegistryContextType = {
       reason: mod.status === 'MAINTENANCE' ? 'Module en maintenance' : undefined
     };
   },
+  validateStatusChange: () => ({ allowed: true }),
   updateModule: async () => false,
   setModuleStatus: async () => false,
   setModuleCitizenVisibility: async () => false,

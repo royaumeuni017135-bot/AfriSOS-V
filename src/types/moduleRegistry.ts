@@ -34,6 +34,13 @@ export interface SystemModuleConfig {
   route: string;
   componentName: string;
   
+  // Hiérarchie Parent / Enfant (Déploiement Souverain)
+  parentId?: string; // ID du module parent (ex: 'report', 'map', 'copilot')
+  isSubFeature?: boolean; // Vrai si sous-fonctionnalité/élément enfant
+  isRequiredForParent?: boolean; // Indispensable pour le parent (ne peut être désactivé sans incohérence)
+  childrenIds?: string[]; // IDs des éléments enfants
+  featureOrder?: number; // Ordre d'affichage dans la hiérarchie
+
   // Access control
   allowGuest: boolean;
   allowUser: boolean;

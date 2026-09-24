@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ShieldCheck, 
   Award, 
@@ -46,6 +46,8 @@ import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth } from '../../context/AuthContext';
+import { PublicationService } from '../../services/PublicationService';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { SubscriptionPlansModal } from '../SubscriptionPlansModal';
 import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
@@ -76,6 +78,7 @@ interface ProfileViewProps {
   onOpenProDashboard?: () => void;
   onOpenWallet?: () => void;
   onOpenFamily?: () => void;
+  onOpenMyPublications?: () => void;
   onBack?: () => void;
   openEditMode?: boolean;
   onEditModeHandled?: () => void;
@@ -97,6 +100,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenProDashboard, 
   onOpenWallet, 
   onOpenFamily,
+  onOpenMyPublications,
   onBack,
   openEditMode,
   onEditModeHandled
@@ -131,6 +135,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
+  const [myPubsCount, setMyPubsCount] = useState<number>(0);
+
+  // Synchronisation du nombre de publications de l'utilisateur
+  useEffect(() => {
+    const updateCount = () => {
+      setMyPubsCount(PublicationService.getMyPublications(user.id).length);
+    };
+    updateCount();
+    const unsub = PublicationRepository.subscribe(updateCount);
+    return () => unsub();
+  }, [user.id]);
 
   // Sync user prop changes to edit state when not editing
   React.useEffect(() => {
@@ -1105,6 +1120,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className="text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wider font-semibold block">Utiles</span>
             </div>
           </div>
+
+          {/* Point d'accès direct vers Mes Publications */}
+          {onOpenMyPublications && (
+            <button
+              type="button"
+              onClick={onOpenMyPublications}
+              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">
+                  📰
+                </div>
+                <div className="text-left min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                      Mes publications
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37]">
+                      {myPubsCount}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
+                    Gérer et consulter vos photos et vidéos partagées
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            </button>
+          )}
 
           {/* Level Progression */}
           <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-4 shadow-sm">

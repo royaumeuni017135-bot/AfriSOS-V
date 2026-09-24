@@ -54,6 +54,48 @@ service cloud.firestore {
       allow update, delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }
 
+    // Citizen Publications collection (Community Feed)
+    match /publications/{publicationId} {
+      // 1. All users can read community publications
+      allow read: if true;
+
+      // 2. Authenticated users can create their own publication
+      allow create: if isAuthenticated() && (
+        request.resource.data.authorId == request.auth.uid || isFounder()
+      );
+
+      // 3. Strict deletion: ONLY original author or Founder
+      allow delete: if isFounder() || (
+        isAuthenticated() && resource.data.authorId == request.auth.uid
+      );
+
+      // 4. Update: Author can update their own post, Founder can moderate, 
+      // or community members can toggle like, report, or add comments
+      allow update: if isFounder() || (
+        isAuthenticated() && (
+          // Author modifying caption, media, etc.
+          (resource.data.authorId == request.auth.uid) ||
+          // Community member liking (only likesCount, likedBy, updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'updatedAt']) ||
+          // Community member reporting (only reportCount, reportedBy, status, updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'reportedBy', 'status', 'updatedAt']) ||
+          // Community member adding comments
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'updatedAt'])
+        )
+      );
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isAuthenticated() && (
+          request.resource.data.authorId == request.auth.uid || isFounder()
+        );
+        allow update, delete: if isFounder() || (
+          isAuthenticated() && resource.data.authorId == request.auth.uid
+        );
+      }
+    }
+
     // Situations / Clusters collection (AfriSOS Intelligence Engine)
     match /situations/{situationId} {
       allow read: if true;

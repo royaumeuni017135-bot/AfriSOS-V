@@ -1176,6 +1176,7 @@ export interface CreatePublicationInput {
   caption: string;
   mediaType: CitizenPublicationMediaType;
   mediaUrl?: string;
+  mediaThumbnail?: string;
   location?: CitizenPublicationLocation;
   emergencyEventId?: string;
   emergencyTitle?: string;

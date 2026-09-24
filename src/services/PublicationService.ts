@@ -1,10 +1,11 @@
 import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
+import { calculateDistanceKm } from '../data/locations';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
 
-// Cache pour bloquer les doubles clics rapides
+// Cache anti-rebond pour éviter les soumissions accidentelles en double
 const recentSubmissionsCache = new Map<string, number>();
 
 export class PublicationService {
@@ -47,6 +48,14 @@ export class PublicationService {
   }
 
   /**
+   * Récupère uniquement les publications de l'utilisateur connecté ("Mes publications").
+   */
+  static getMyPublications(currentUserId: string): CitizenPublication[] {
+    const all = PublicationRepository.getAll();
+    return all.filter(pub => pub.authorId === currentUserId && pub.status !== 'REMOVED');
+  }
+
+  /**
    * Récupère uniquement les publications citoyennes visibles disposant de coordonnées GPS valides.
    */
   static getGeolocatedPublications(currentUserId: string, currentUserEmail?: string): CitizenPublication[] {
@@ -55,6 +64,65 @@ export class PublicationService {
       const lat = pub.location?.lat ?? pub.location?.latitude;
       const lng = pub.location?.lng ?? pub.location?.longitude;
       return typeof lat === 'number' && typeof lng === 'number' && !isNaN(lat) && !isNaN(lng);
+    });
+  }
+
+  /**
+   * Ordonnancement / Classement du flux communautaire commun :
+   * - Le flux reste ENTIER et COMMUN à tous les utilisateurs (aucune publication n'est éliminée).
+   * - Publications pertinentes et proches géographiquement en priorité.
+   * - Publications associées à une urgence récente (< 24h) en avant.
+   * - Puis publications globales récentes par ordre chronologique décroissant.
+   */
+  static rankPublicationsForViewer(
+    publications: CitizenPublication[],
+    viewerCoords?: { lat: number; lng: number } | null
+  ): CitizenPublication[] {
+    const now = Date.now();
+
+    return [...publications].sort((a, b) => {
+      const timeA = new Date(a.createdAt).getTime() || 0;
+      const timeB = new Date(b.createdAt).getTime() || 0;
+      const ageHoursA = (now - timeA) / (1000 * 3600);
+      const ageHoursB = (now - timeB) / (1000 * 3600);
+
+      const isEmA = Boolean(a.emergencyEventId) && ageHoursA < 24;
+      const isEmB = Boolean(b.emergencyEventId) && ageHoursB < 24;
+
+      // 1. Urgence active récente prioritaire absolue
+      if (isEmA && !isEmB) return -1;
+      if (isEmB && !isEmA) return 1;
+
+      // 2. Proximité géographique si des coordonnées de l'utilisateur sont fournies
+      if (viewerCoords && typeof viewerCoords.lat === 'number' && typeof viewerCoords.lng === 'number') {
+        const latA = a.location?.lat ?? a.location?.latitude;
+        const lngA = a.location?.lng ?? a.location?.longitude;
+        const latB = b.location?.lat ?? b.location?.latitude;
+        const lngB = b.location?.lng ?? b.location?.longitude;
+
+        const hasGeoA = typeof latA === 'number' && typeof lngA === 'number' && !isNaN(latA);
+        const hasGeoB = typeof latB === 'number' && typeof lngB === 'number' && !isNaN(latB);
+
+        const distA = hasGeoA ? calculateDistanceKm(viewerCoords.lat, viewerCoords.lng, latA!, lngA!) : 9999;
+        const distB = hasGeoB ? calculateDistanceKm(viewerCoords.lat, viewerCoords.lng, latB!, lngB!) : 9999;
+
+        const isNearbyA = distA <= 25;
+        const isNearbyB = distB <= 25;
+
+        // Si l'une est dans le périmètre proche (< 25km) et pas l'autre (pour des publications récentes < 72h)
+        if (isNearbyA && !isNearbyB && ageHoursA < 72) return -1;
+        if (isNearbyB && !isNearbyA && ageHoursB < 72) return 1;
+
+        // Si les deux sont proches, la plus proche et la plus récente est mise en avant
+        if (isNearbyA && isNearbyB) {
+          const scoreA = (distA * 0.4) + (ageHoursA * 0.6);
+          const scoreB = (distB * 0.4) + (ageHoursB * 0.6);
+          return scoreA - scoreB;
+        }
+      }
+
+      // 3. Décroissant chronologique strict par défaut
+      return timeB - timeA;
     });
   }
 
@@ -75,7 +143,7 @@ export class PublicationService {
       };
     }
 
-    // 2. Protection contre les doubles publications rapides (multi-clics dans les 3 secondes)
+    // 2. Protection contre les doubles publications rapides (multi-clics dans les 3.5 secondes)
     const idempotencyKey = `${input.authorId}_${captionTrimmed.slice(0, 30)}_${input.mediaType}`;
     const now = Date.now();
     const lastSubTime = recentSubmissionsCache.get(idempotencyKey);
@@ -87,7 +155,7 @@ export class PublicationService {
     }
     recentSubmissionsCache.set(idempotencyKey, now);
 
-    // 3. Construction du modèle de publication avec synchronisation lat/lng et latitude/longitude
+    // 3. Construction du modèle de publication avec coordonnées unifiées
     const loc = input.location ? {
       ...input.location,
       lat: input.location.lat ?? input.location.latitude,
@@ -106,6 +174,7 @@ export class PublicationService {
       caption: captionTrimmed,
       mediaType: input.mediaType,
       mediaUrl: input.mediaUrl,
+      mediaThumbnail: input.mediaThumbnail,
       createdAt: new Date().toISOString(),
       location: loc,
       status: 'PUBLISHED',
@@ -119,7 +188,7 @@ export class PublicationService {
       emergencyTitle: input.emergencyTitle
     };
 
-    // 4. Enregistrement pérenne
+    // 4. Enregistrement pérenne et synchronisation
     PublicationRepository.add(newPublication);
 
     return { 
@@ -201,7 +270,8 @@ export class PublicationService {
   }
 
   /**
-   * Mention de soutien citoyen (J'aime / Soutien d'information)
+   * Mention de soutien citoyen (J'aime / Soutien d'information).
+   * Persistant et synchronisé dans Firestore.
    */
   static toggleLike(
     publicationId: string, 
@@ -213,7 +283,7 @@ export class PublicationService {
       return { success: false, likesCount: 0, isLiked: false };
     }
 
-    const likedBy = pub.likedBy || [];
+    const likedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
     const isAlreadyLiked = likedBy.includes(userId);
 
     let updatedLikedBy: string[];
@@ -267,6 +337,7 @@ export class PublicationService {
 
   /**
    * Ajoute un commentaire réel à une publication citoyenne.
+   * Enregistre dans l'array du document et dans la sous-collection Firestore.
    */
   static addComment(
     publicationId: string,
@@ -294,13 +365,8 @@ export class PublicationService {
       createdAt: new Date().toISOString()
     };
 
-    const updatedComments = [...(pub.comments || []), newComment];
-    const updatedPub: CitizenPublication = {
-      ...pub,
-      comments: updatedComments
-    };
+    PublicationRepository.addComment(publicationId, newComment);
 
-    PublicationRepository.update(updatedPub);
     return { success: true, comment: newComment };
   }
 

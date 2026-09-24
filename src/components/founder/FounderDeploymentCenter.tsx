@@ -56,6 +56,7 @@ import {
   ModuleCategory 
 } from '../../types/moduleRegistry';
 import { CountryConfig, CountryStatus } from '../../types/countryRegistry';
+import { AppPreviewControl } from './preview/AppPreviewControl';
 
 const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'all', label: 'Toutes les catégories', icon: Layers },
@@ -262,7 +263,7 @@ export const FounderDeploymentCenter: React.FC = () => {
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'modules' | 'countries' | 'fonts' | 'audit'>('modules');
+  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
   const handleToggleFontStatus = (fontId: string) => {
@@ -964,11 +965,24 @@ export const FounderDeploymentCenter: React.FC = () => {
       </div>
 
       {/* 4. TABS NAVIGATION */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#0A0D18] light:bg-[#F5F2EB] border border-gray-800/80 light:border-[#E5E0D5]">
+      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#0A0D18] light:bg-[#F5F2EB] border border-gray-800/80 light:border-[#E5E0D5] overflow-x-auto pb-1 sm:pb-0">
+        <button
+          type="button"
+          onClick={() => setActiveCenterTab('preview')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
+            activeCenterTab === 'preview'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
+          }`}
+        >
+          <Smartphone className="w-4 h-4" />
+          <span>APP — Aperçu & Contrôle</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveCenterTab('modules')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'modules'
               ? 'bg-[#D4AF37] text-black shadow-md'
               : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
@@ -981,7 +995,7 @@ export const FounderDeploymentCenter: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveCenterTab('countries')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'countries'
               ? 'bg-[#D4AF37] text-black shadow-md'
               : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
@@ -994,7 +1008,7 @@ export const FounderDeploymentCenter: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveCenterTab('fonts')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'fonts'
               ? 'bg-[#D4AF37] text-black shadow-md'
               : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
@@ -1022,7 +1036,7 @@ export const FounderDeploymentCenter: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveCenterTab('audit')}
-          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] ${
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'audit'
               ? 'bg-[#D4AF37] text-black shadow-md'
               : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
@@ -1032,6 +1046,13 @@ export const FounderDeploymentCenter: React.FC = () => {
           <span>Journal ({auditLogs.length})</span>
         </button>
       </div>
+
+      {/* ========================================================================= */}
+      {/* SECTION : APP — APERÇU MINIATURE & CONTRÔLE SOUVERAIN                    */}
+      {/* ========================================================================= */}
+      {activeCenterTab === 'preview' && (
+        <AppPreviewControl />
+      )}
 
       {/* ========================================================================= */}
       {/* SECTION : POLICES & STYLES (DÉPLOIEMENT & GESTION) */}

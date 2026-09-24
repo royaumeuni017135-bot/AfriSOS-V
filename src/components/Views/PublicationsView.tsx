@@ -12,18 +12,18 @@ import {
   Check, 
   Clock, 
   MessageSquare, 
-  Maximize2,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  Navigation,
-  FileText,
-  Compass
+  Maximize2, 
+  AlertCircle, 
+  Eye, 
+  EyeOff, 
+  Navigation, 
+  Heart,
+  User,
+  Sparkles
 } from 'lucide-react';
 import { 
   CitizenPublication, 
-  CitizenPublicationLocation,
-  CitizenPublicationMediaType, 
+  CitizenPublicationLocation, 
   CitizenPublicationStatus, 
   CityPreset, 
   Incident, 
@@ -34,33 +34,41 @@ import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
-import { filterPublicationsForCity } from '../../data/locations';
 import { MediaUploadService } from '../../services/MediaUploadService';
+
+export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
 
 interface PublicationsViewProps {
   user: SentinelleUser;
   selectedCity: CityPreset;
   incidents?: Incident[];
   focusedPublicationId?: string | null;
+  initialFilter?: FeedFilter;
   onBack: () => void;
   onOpenSOS?: () => void;
   onOpenMap?: (location?: CitizenPublicationLocation, publicationId?: string) => void;
 }
-
-type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES';
 
 export const PublicationsView: React.FC<PublicationsViewProps> = ({
   user,
   selectedCity,
   incidents = [],
   focusedPublicationId,
+  initialFilter = 'ALL',
   onBack,
   onOpenSOS,
   onOpenMap
 }) => {
   // Publications en temps réel
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
-  const [filter, setFilter] = useState<FeedFilter>('ALL');
+  const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+
+  // Synchronisation avec initialFilter si passé par les props
+  useEffect(() => {
+    if (initialFilter) {
+      setFilter(initialFilter);
+    }
+  }, [initialFilter]);
 
   // Identifiants des publications sauvegardées en local
   const [savedIds, setSavedIds] = useState<string[]>(() => {
@@ -72,7 +80,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const [composerMediaType, setComposerMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
   const [caption, setCaption] = useState('');
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
-  const [mediaSourcePicker, setMediaSourcePicker] = useState<'PHOTO' | 'VIDEO' | null>(null);
 
   // Localisation de la publication
   const [isLocating, setIsLocating] = useState(false);
@@ -96,9 +103,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
-  // État des commentaires ouverts par publication (pubId -> boolean)
-  const [openCommentsPubId, setOpenCommentsPubId] = useState<string | null>(null);
-  const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  // État de la Bottom-Sheet dédiée aux commentaires (Android First)
+  const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);
+  const [newCommentText, setNewCommentText] = useState('');
   const [isPostingComment, setIsPostingComment] = useState(false);
 
   // Modale de signalement
@@ -117,8 +124,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const photoCameraInputRef = useRef<HTMLInputElement>(null);
   const videoGalleryInputRef = useRef<HTMLInputElement>(null);
   const videoCameraInputRef = useRef<HTMLInputElement>(null);
-  const videoBlobUrlRef = useRef<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const commentsEndRef = useRef<HTMLDivElement>(null);
 
   const isSuperFounder = useMemo(() => {
     return PublicationService.isFounder(user.email);
@@ -129,6 +135,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const loadPublications = () => {
       const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
       setPublications(allowed);
+
+      // Si une modale de commentaires est ouverte, synchroniser ses données fraîches
+      if (commentModalPub) {
+        const fresh = allowed.find(p => p.id === commentModalPub.id);
+        if (fresh) {
+          setCommentModalPub(fresh);
+        }
+      }
     };
 
     loadPublications();
@@ -138,7 +152,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     });
 
     return () => unsubscribe();
-  }, [user.id, user.email]);
+  }, [user.id, user.email, commentModalPub?.id]);
 
   // Mise à jour de la localisation par défaut lors d'un changement de métropole
   useEffect(() => {
@@ -201,91 +215,49 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }
   };
 
-  // Sélection de photo (galerie ou caméra)
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Sélection d'une photo depuis l'appareil
+  const handlePhotoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 15 * 1024 * 1024) {
-      setSubmitError('La photo dépasse la limite autorisée de 15 Mo.');
-      return;
+    if (file) {
+      setSelectedMediaFile(file);
+      setComposerMediaType('PHOTO');
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setMediaPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
-
-    setSubmitError(null);
-    setComposerMediaType('PHOTO');
-    setSelectedMediaFile(file);
-    setIsComposerOpen(true);
-
-    // Nettoyer l'ancienne vidéo éventuelle
-    if (videoBlobUrlRef.current) {
-      URL.revokeObjectURL(videoBlobUrlRef.current);
-      videoBlobUrlRef.current = null;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      setMediaPreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
   };
 
-  // Sélection de vidéo (galerie ou caméra)
-  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Sélection d'une vidéo depuis l'appareil
+  const handleVideoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 50 * 1024 * 1024) {
-      setSubmitError('La vidéo dépasse la limite autorisée de 50 Mo.');
-      return;
+    if (file) {
+      setSelectedMediaFile(file);
+      setComposerMediaType('VIDEO');
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setMediaPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
-
-    setSubmitError(null);
-    setComposerMediaType('VIDEO');
-    setSelectedMediaFile(file);
-    setIsComposerOpen(true);
-
-    // Nettoyer l'ancienne vidéo éventuelle
-    if (videoBlobUrlRef.current) {
-      URL.revokeObjectURL(videoBlobUrlRef.current);
-    }
-
-    const videoUrl = URL.createObjectURL(file);
-    videoBlobUrlRef.current = videoUrl;
-    setMediaPreview(videoUrl);
   };
 
-  // Retirer le média actuellement sélectionné
-  const removeMedia = () => {
-    if (videoBlobUrlRef.current) {
-      URL.revokeObjectURL(videoBlobUrlRef.current);
-      videoBlobUrlRef.current = null;
-    }
+  const handleCancelComposer = () => {
+    setIsComposerOpen(false);
+    setCaption('');
     setMediaPreview(null);
     setSelectedMediaFile(null);
-    if (photoGalleryInputRef.current) photoGalleryInputRef.current.value = '';
-    if (photoCameraInputRef.current) photoCameraInputRef.current.value = '';
-    if (videoGalleryInputRef.current) videoGalleryInputRef.current.value = '';
-    if (videoCameraInputRef.current) videoCameraInputRef.current.value = '';
-  };
-
-  // Annuler et fermer le compositeur
-  const handleCancelComposer = () => {
-    removeMedia();
-    setCaption('');
-    setIsComposerOpen(false);
+    setSelectedEmergencyId('');
     setSubmitError(null);
     setSubmitSuccess(false);
-    setSelectedEmergencyId('');
-    setSelectedMediaFile(null);
-    setMediaSourcePicker(null);
     setGpsErrorMsg(null);
   };
 
-  // 1. « Utiliser ma position » : Géolocalisation réelle du navigateur / appareil
-  const handleUseDeviceLocation = () => {
+  // Localisation GPS réelle pour la publication
+  const handleGeolocate = () => {
     if (!navigator.geolocation) {
       setGpsErrorMsg('La géolocalisation n\'est pas supportée par cet appareil.');
-      showToast('Géolocalisation indisponible.');
       return;
     }
 
@@ -294,49 +266,31 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setIsLocating(false);
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setSelectedLocation({
-          city: selectedCity.name,
-          district: selectedCity.districts?.[0] || selectedCity.name,
-          zone: selectedCity.name,
-          addressName: `Position GPS (${lat.toFixed(4)}, ${lng.toFixed(4)}) • ${selectedCity.name}`,
-          lat,
-          lng,
-          latitude: lat,
-          longitude: lng,
+        const { latitude, longitude } = pos.coords;
+        setSelectedLocation(prev => ({
+          ...prev,
+          lat: latitude,
+          lng: longitude,
+          latitude,
+          longitude,
+          addressName: `Position GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
           isGpsConfirmed: true
-        });
-        showToast('📍 Position GPS réelle verrouillée.');
+        }));
+        setIsLocating(false);
+        showToast('Localisation GPS détectée avec succès.');
       },
       (err) => {
         setIsLocating(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsErrorMsg('Accès GPS refusé. Vous pouvez choisir manuellement sur la carte ci-dessous.');
-          showToast('GPS refusé. Utilisez « Choisir sur la carte ».');
-        } else {
-          setGpsErrorMsg('Position GPS introuvable. Vous pouvez choisir sur la carte.');
-          showToast('Position GPS inaccessible.');
-        }
+        setGpsErrorMsg('Impossible de déterminer la position. Activez le GPS ou choisissez sur la carte.');
       },
-      { timeout: 8000, enableHighAccuracy: true }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
   };
 
-  // 2. « Choisir sur la carte » : confirmation depuis le modal Leaflet
-  const handleConfirmMapLocation = (loc: CitizenPublicationLocation) => {
-    setSelectedLocation(loc);
-    setGpsErrorMsg(null);
-    showToast(`📍 Position enregistrée : ${loc.addressName}`);
-  };
-
-  // Soumission de publication citoyenne (PHOTO ou VIDÉO obligatoire, texte facultatif)
+  // Soumission de la publication vers R2 + Firestore
   const handleSubmitPublication = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
 
-    // VALIDATION STRICTE : PHOTO ou VIDÉO obligatoire, texte seul strictement interdit
     if (!mediaPreview && !selectedMediaFile) {
       setSubmitError('Une photo ou une vidéo est obligatoire. Sélectionnez un média pour publier.');
       return;
@@ -350,7 +304,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     try {
       let finalMediaUrl = mediaPreview || '';
 
-      // Real direct upload to Cloudflare R2 if file is selected
+      // Téléversement direct sécurisé vers Cloudflare R2
       if (selectedMediaFile) {
         const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
         const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
@@ -369,7 +323,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
-        caption: caption.trim(), // Facultatif !
+        caption: caption.trim(),
         mediaType: composerMediaType,
         mediaUrl: finalMediaUrl,
         location: {
@@ -377,10 +331,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           district: selectedLocation.district || selectedCity.districts?.[0] || selectedCity.name,
           zone: selectedLocation.zone || selectedCity.name,
           addressName: selectedLocation.addressName || selectedCity.name,
-          lat: selectedLocation.lat ?? selectedLocation.latitude,
-          lng: selectedLocation.lng ?? selectedLocation.longitude,
-          latitude: selectedLocation.latitude ?? selectedLocation.lat,
-          longitude: selectedLocation.longitude ?? selectedLocation.lng,
+          lat: selectedLocation.lat ?? selectedLocation.latitude ?? selectedCity.lat,
+          lng: selectedLocation.lng ?? selectedLocation.longitude ?? selectedCity.lng,
+          latitude: selectedLocation.latitude ?? selectedLocation.lat ?? selectedCity.lat,
+          longitude: selectedLocation.longitude ?? selectedLocation.lng ?? selectedCity.lng,
           isGpsConfirmed: selectedLocation.isGpsConfirmed
         },
         emergencyEventId: linkedIncident?.id,
@@ -395,12 +349,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
       setIsSubmitting(false);
       setSubmitSuccess(true);
-      showToast('Publication partagée avec succès !');
+      showToast('Publication citoyenne partagée avec la communauté !');
 
-      // Réinitialisation complète du compositeur
+      // Réinitialisation du compositeur
       setTimeout(() => {
         handleCancelComposer();
-      }, 900);
+      }, 700);
 
     } catch (err: any) {
       setIsSubmitting(false);
@@ -408,39 +362,53 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }
   };
 
-  // 1. Commenter : bascule de la section de commentaires
-  const toggleComments = (pubId: string) => {
-    setOpenCommentsPubId(prev => (prev === pubId ? null : pubId));
+  // Action Like citoyen persistant et synchronisé
+  const handleToggleLike = (pubId: string) => {
+    PublicationService.toggleLike(pubId, user.id);
   };
 
-  // 2. Ajout de commentaire réel
-  const handleAddComment = (pubId: string) => {
-    const text = (commentInputs[pubId] || '').trim();
-    if (!text || isPostingComment) return;
+  // Soumission d'un commentaire dans la modale
+  const handlePostComment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentModalPub) return;
+
+    const trimmed = newCommentText.trim();
+    if (!trimmed) return;
 
     setIsPostingComment(true);
     const res = PublicationService.addComment(
-      pubId,
+      commentModalPub.id,
       {
         id: user.id,
         name: user.name,
         avatar: user.avatar,
         level: user.level
       },
-      text
+      trimmed
     );
 
     setIsPostingComment(false);
 
-    if (res.success) {
-      setCommentInputs(prev => ({ ...prev, [pubId]: '' }));
+    if (res.success && res.comment) {
+      setNewCommentText('');
+      setCommentModalPub(prev => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          comments: [...(prev.comments || []), res.comment!]
+        };
+      });
+      // Scroll to bottom of comments
+      setTimeout(() => {
+        commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 100);
       showToast('Commentaire publié.');
     } else {
       showToast(res.error || 'Erreur lors de l\'envoi du commentaire.');
     }
   };
 
-  // 3. Partager avec le partage natif ou copie clipboard
+  // Partager la publication
   const handleShare = async (pub: CitizenPublication) => {
     const shareText = `[AfriSOS - Témoignage Citoyen de ${pub.authorName}] : ${pub.caption || 'Observation terrain'}`;
     const shareUrl = window.location.href;
@@ -454,19 +422,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         });
         showToast('Publication partagée.');
       } catch {
-        // Ignorer l'annulation de la boîte de dialogue native
+        // Ignorer l'annulation
       }
     } else {
       try {
         await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
         showToast('Lien de la publication copié dans le presse-papier.');
       } catch {
-        showToast('Partage indisponible sur ce navigateur.');
+        showToast('Partage indisponible sur cet appareil.');
       }
     }
   };
 
-  // 4. Enregistrer : persistance locale réelle
+  // Enregistrer dans les favoris locaux
   const handleToggleSave = (pubId: string) => {
     const isNowSaved = PublicationService.toggleSavePublication(pubId, user.id);
     const updated = PublicationService.getSavedPublicationIds(user.id);
@@ -479,7 +447,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }
   };
 
-  // 5. Signaler
+  // Signaler un abus
   const handleOpenReportModal = (pubId: string) => {
     setReportingPubId(pubId);
     setReportReason('Contenu trompeur ou fausse information');
@@ -495,14 +463,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       setTimeout(() => {
         setReportingPubId(null);
         setReportSuccessMsg(null);
-      }, 1600);
+      }, 1500);
     } else {
       showToast(res.error || 'Erreur lors du signalement.');
       setReportingPubId(null);
     }
   };
 
-  // 6. Supprimer (auteur ou Fondateur)
+  // Suppression autorisée STRICTEMENT pour l'auteur ou le Fondateur
   const handleDelete = (pubId: string) => {
     if (!window.confirm('Voulez-vous supprimer définitivement cette publication ?')) {
       return;
@@ -511,75 +479,50 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const res = PublicationService.deletePublication(pubId, user.id, user.email);
     if (res.success) {
       showToast('Publication supprimée.');
+      if (commentModalPub?.id === pubId) {
+        setCommentModalPub(null);
+      }
     } else {
       showToast(res.error || 'Suppression impossible.');
     }
   };
 
-  // 7. Modération Fondateur
+  // Modération Fondateur
   const handleFounderStatusChange = (pubId: string, status: CitizenPublicationStatus) => {
     PublicationService.setPublicationStatus(pubId, status, user.email);
     showToast(`Statut mis à jour : ${status}`);
   };
 
-  // Synchronisation de la localisation par défaut avec le territoire sélectionné
-  useEffect(() => {
-    setSelectedLocation({
-      city: selectedCity.name,
-      district: selectedCity.districts?.[0] || selectedCity.name,
-      zone: selectedCity.name,
-      addressName: selectedCity.districts?.[0] ? `${selectedCity.districts[0]}, ${selectedCity.name}` : selectedCity.name,
-      lat: selectedCity.lat,
-      lng: selectedCity.lng,
-      latitude: selectedCity.lat,
-      longitude: selectedCity.lng,
-      isGpsConfirmed: false
-    });
-  }, [selectedCity]);
-
-  // 8. Filtrage territorial et ordonnancement chronologique strict
+  // Flux communautaire commun classé intelligemment (proximité puis récence)
   const filteredAndSortedPublications = useMemo(() => {
-    // Les publications enregistrées (favoris) sont personnelles, les autres sont filtrées par territoire
-    const scopedPubs = filter === 'SAVED' 
-      ? publications 
-      : filterPublicationsForCity(publications, selectedCity);
-
-    const filtered = scopedPubs.filter(p => {
+    // 1. Filtrage thématique actif
+    const filtered = publications.filter(p => {
       if (filter === 'PHOTOS') return p.mediaType === 'PHOTO';
       if (filter === 'VIDEOS') return p.mediaType === 'VIDEO';
       if (filter === 'SAVED') return savedIds.includes(p.id);
-      if (filter === 'EMERGENCIES') return Boolean(p.emergencyEventId);
+      if (filter === 'EMERGENCIES') return Boolean(p.emergencyEventId || p.incidentId);
+      if (filter === 'MINE') return p.authorId === user.id;
       return true;
     });
 
-    // Tri par priorité temporelle réelle (1. récente, 2. active/urgente, 3. plus ancienne)
-    return filtered.sort((a, b) => {
-      const isEmA = Boolean(a.emergencyEventId);
-      const isEmB = Boolean(b.emergencyEventId);
-      const timeA = new Date(a.createdAt).getTime() || 0;
-      const timeB = new Date(b.createdAt).getTime() || 0;
-      const now = Date.now();
-
-      // Urgences actives récentes (< 24h) en tête
-      if (isEmA && !isEmB && (now - timeA) < 24 * 3600 * 1000) return -1;
-      if (isEmB && !isEmA && (now - timeB) < 24 * 3600 * 1000) return 1;
-
-      // Décroissant strict par timestamp
-      return timeB - timeA;
+    // 2. Classement de pertinence géographique (proximité) + urgences + récence chronologique
+    return PublicationService.rankPublicationsForViewer(filtered, {
+      lat: selectedCity.lat,
+      lng: selectedCity.lng
     });
-  }, [publications, filter, savedIds, selectedCity]);
+  }, [publications, filter, savedIds, selectedCity, user.id]);
 
-  // Compteurs réels exacts sans chiffres artificiels pour le territoire actif
+  // Compteurs réels exacts
   const counts = useMemo(() => {
-    const cityPubs = filterPublicationsForCity(publications, selectedCity);
     return {
-      all: cityPubs.length,
-      photos: cityPubs.filter(p => p.mediaType === 'PHOTO').length,
-      videos: cityPubs.filter(p => p.mediaType === 'VIDEO').length,
+      all: publications.length,
+      photos: publications.filter(p => p.mediaType === 'PHOTO').length,
+      videos: publications.filter(p => p.mediaType === 'VIDEO').length,
       saved: publications.filter(p => savedIds.includes(p.id)).length,
-      emergencies: cityPubs.filter(p => Boolean(p.emergencyEventId)).length
+      emergencies: publications.filter(p => Boolean(p.emergencyEventId || p.incidentId)).length,
+      mine: publications.filter(p => p.authorId === user.id).length
     };
-  }, [publications, savedIds, selectedCity]);
+  }, [publications, savedIds, user.id]);
 
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
@@ -598,376 +541,325 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 1. HEADER MOBILE                                   */}
       {/* -------------------------------------------------- */}
-      <header className="flex items-center justify-between gap-3 border-b border-gray-800/80 light:border-[#E5E0D5] pb-3" id="publications-header">
+      <header className="flex items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800/80 pb-3" id="publications-header">
         <div className="flex items-center gap-2.5 min-w-0">
           <AndroidBackButton onClick={onBack} label="Retour" />
           <div className="min-w-0">
-            <h1 className="text-sm font-black text-[#171513] dark:text-white font-serif truncate">
-              Publications citoyennes
+            <h1 className="text-base font-black font-serif text-gray-900 dark:text-white uppercase tracking-wider truncate">
+              Publications Citoyennes
             </h1>
-            <p className="text-[10px] text-gray-400 light:text-[#6B6661] truncate">
-              Fil d'information & témoignages • {selectedCity.name}
+            <p className="text-[10px] text-gray-600 dark:text-gray-400 truncate">
+              Fil communautaire en direct • {selectedCity.name}
             </p>
           </div>
         </div>
 
-        {/* Bouton SOS d'urgence distinct */}
+        {/* Bouton d'urgence SOS */}
         {onOpenSOS && (
           <button
-            id="publications-sos-button"
+            type="button"
             onClick={onOpenSOS}
-            className="px-3 py-1.5 rounded-xl bg-red-600 text-white font-serif font-black text-[11px] shadow-sm hover:bg-red-700 active:scale-95 transition-all shrink-0 min-h-[44px] flex items-center gap-1.5"
-            title="SOS d'Urgence Immédiate"
+            className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0 min-h-[44px]"
+            title="Déclencher une alerte vitale"
           >
-            <span>🚨</span>
+            <ShieldAlert className="w-4 h-4" />
             <span>SOS</span>
           </button>
         )}
       </header>
 
       {/* -------------------------------------------------- */}
-      {/* DISTINCTION EXPLICITE PUBLICATION VS SOS          */}
+      {/* 2. BANNIÈRE PÉDAGOGIQUE                            */}
       {/* -------------------------------------------------- */}
-      <section 
-        id="publications-distinction-banner"
-        className="p-3 rounded-2xl bg-[#D4AF37]/10 light:bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-xs flex items-start gap-2.5"
+      <div 
+        id="publications-info-banner"
+        className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs flex items-start gap-2.5"
       >
-        <AlertCircle className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0 mt-0.5" />
-        <div className="text-[11px] text-gray-300 light:text-[#171513] leading-relaxed">
-          <span className="font-bold text-[#D4AF37] light:text-[#A98720]">Information & Témoignage : </span>
-          Ce fil sert à partager observations, conditions routières et événements locaux. Une publication citoyenne <strong className="text-white light:text-black">n'est pas un SOS</strong>. En cas de détresse vitale immédiate, utilisez le bouton 🚨 SOS.
+        <AlertCircle className="w-4 h-4 text-amber-700 dark:text-[#D4AF37] shrink-0 mt-0.5" />
+        <div className="text-[11px] text-gray-800 dark:text-gray-200 leading-relaxed">
+          <span className="font-bold text-amber-800 dark:text-[#D4AF37]">Information & Témoignage : </span>
+          Ce fil sert à partager observations, conditions routières et événements locaux. Une publication citoyenne <strong className="text-gray-900 dark:text-white">n'est pas un SOS</strong>. En cas de détresse vitale immédiate, utilisez le bouton 🚨 SOS.
         </div>
-      </section>
+      </div>
 
       {/* -------------------------------------------------- */}
-      {/* 2. ZONE COMPACTE DE CRÉATION CITOYENNE (PHOTO/VIDÉO)*/}
+      {/* 3. COMPOSITEUR COMPACT ANDROID-FIRST               */}
       {/* -------------------------------------------------- */}
-      <section 
-        id="publications-creator-card"
-        className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/90 light:border-[#E5E0D5] shadow-sm space-y-3"
+      <div 
+        id="publications-composer-card"
+        className="p-3.5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/90 shadow-sm space-y-3"
       >
-        {/* Titre explicite */}
-        <div className="flex items-center justify-between px-0.5">
+        {/* Entête du compositeur */}
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-base">📸</span>
-            <h2 className="text-xs font-black uppercase text-[#171513] dark:text-white tracking-wide">
-              Créer une publication
-            </h2>
+            <span className="text-xs font-bold font-serif text-gray-900 dark:text-white uppercase tracking-wider">
+              Partager un Témoignage
+            </span>
           </div>
-          <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-medium">
+          <span className="text-[10px] text-gray-600 dark:text-gray-400 font-medium">
             Photo ou Vidéo obligatoire
           </span>
         </div>
 
-        {/* Inputs de fichiers cachés (Galerie & Caméra native) */}
-        <input
-          type="file"
-          ref={photoGalleryInputRef}
-          onChange={handlePhotoSelect}
-          accept="image/*"
-          className="hidden"
-          id="photo-gallery-input"
+        {/* Inputs cachés pour Photo & Vidéo */}
+        <input 
+          type="file" 
+          ref={photoGalleryInputRef} 
+          accept="image/*" 
+          className="hidden" 
+          onChange={handlePhotoFileSelected} 
         />
-        <input
-          type="file"
-          ref={photoCameraInputRef}
-          onChange={handlePhotoSelect}
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          id="photo-camera-input"
+        <input 
+          type="file" 
+          ref={photoCameraInputRef} 
+          accept="image/*" 
+          capture="environment" 
+          className="hidden" 
+          onChange={handlePhotoFileSelected} 
         />
-        <input
-          type="file"
-          ref={videoGalleryInputRef}
-          onChange={handleVideoSelect}
-          accept="video/*"
-          className="hidden"
-          id="video-gallery-input"
+        <input 
+          type="file" 
+          ref={videoGalleryInputRef} 
+          accept="video/*" 
+          className="hidden" 
+          onChange={handleVideoFileSelected} 
         />
-        <input
-          type="file"
-          ref={videoCameraInputRef}
-          onChange={handleVideoSelect}
-          accept="video/*"
-          capture="environment"
-          className="hidden"
-          id="video-camera-input"
+        <input 
+          type="file" 
+          ref={videoCameraInputRef} 
+          accept="video/*" 
+          capture="environment" 
+          className="hidden" 
+          onChange={handleVideoFileSelected} 
         />
 
-        {/* SÉLECTEUR ANDROID-FIRST : UNIQUEMENT DEUX CHOIX (PHOTO / VIDÉO) */}
+        {/* Deux boutons d'action d'ouverture : Photo et Vidéo */}
         <div className="grid grid-cols-2 gap-2">
-          {/* 1. CHOIX PHOTO */}
           <button
             type="button"
-            id="publications-btn-choice-photo"
-            onClick={() => handleOpenComposer('PHOTO', 'DIRECT')}
-            className={`py-3 px-3 rounded-2xl border text-xs font-black flex items-center justify-center gap-2 transition-all min-h-[48px] active:scale-95 ${
+            id="composer-photo-btn"
+            onClick={() => handleOpenComposer('PHOTO', 'GALLERY')}
+            className={`py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95 min-h-[48px] ${
               composerMediaType === 'PHOTO' && isComposerOpen
-                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-black shadow-sm'
-                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-200 light:text-[#171513]'
+                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm'
+                : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200'
             }`}
           >
-            <Camera className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span className="text-xs font-bold">📷 Photo</span>
+            <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>📷 Ajouter Photo</span>
           </button>
 
-          {/* 2. CHOIX VIDÉO */}
           <button
             type="button"
-            id="publications-btn-choice-video"
-            onClick={() => handleOpenComposer('VIDEO', 'DIRECT')}
-            className={`py-3 px-3 rounded-2xl border text-xs font-black flex items-center justify-center gap-2 transition-all min-h-[48px] active:scale-95 ${
+            id="composer-video-btn"
+            onClick={() => handleOpenComposer('VIDEO', 'GALLERY')}
+            className={`py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95 min-h-[48px] ${
               composerMediaType === 'VIDEO' && isComposerOpen
-                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white light:text-black shadow-sm'
-                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-gray-200 light:text-[#171513]'
+                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm'
+                : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200'
             }`}
           >
-            <Video className="w-5 h-5 text-cyan-400 shrink-0" />
-            <span className="text-xs font-bold">🎥 Vidéo</span>
+            <Video className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+            <span>🎥 Ajouter Vidéo</span>
           </button>
         </div>
 
-        {/* Accès direct Caméra / Galerie rapide si le compositeur est ouvert mais sans média */}
-        {isComposerOpen && !mediaPreview && (
-          <div className="p-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2 animate-in fade-in duration-150">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-300 light:text-[#171513]">
-                Sélection {composerMediaType === 'PHOTO' ? 'Photo' : 'Vidéo'} :
-              </span>
-              <button
-                type="button"
-                onClick={handleCancelComposer}
-                className="text-[10px] text-gray-400 hover:text-white"
-              >
-                Annuler
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleOpenComposer(composerMediaType, 'CAMERA')}
-                className="py-2.5 px-2 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-[11px] font-bold text-white light:text-black flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95"
-              >
-                <span>{composerMediaType === 'PHOTO' ? '📸' : '📹'}</span>
-                <span>Prendre {composerMediaType === 'PHOTO' ? 'Photo' : 'Vidéo'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleOpenComposer(composerMediaType, 'GALLERY')}
-                className="py-2.5 px-2 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-[11px] font-bold text-white light:text-black flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95"
-              >
-                <span>{composerMediaType === 'PHOTO' ? '🖼️' : '🎞️'}</span>
-                <span>Ouvrir Galerie</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* COMPOSITEUR COMPLET LORSQU'UN MÉDIA EST SÉLECTIONNÉ (ZÉRO ESPACE VIDE) */}
-        {mediaPreview && (
-          <form 
-            onSubmit={handleSubmitPublication} 
-            id="publications-composer-form"
-            className="pt-2 space-y-3 animate-in fade-in duration-150"
-          >
-            {/* 1. APERÇU RÉEL DU MÉDIA AVEC COMMANDES */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1">
-                  {composerMediaType === 'PHOTO' ? '📷 Aperçu Photo' : '🎥 Aperçu Vidéo'}
+        {/* Formulaire complet développé si un média est sélectionné ou en cours d'édition */}
+        {isComposerOpen && (
+          <form onSubmit={handleSubmitPublication} className="space-y-3 pt-2 border-t border-gray-200 dark:border-gray-800">
+            
+            {/* Options Source : Caméra directe ou Galerie */}
+            {!mediaPreview && (
+              <div className="p-3 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800/80 space-y-2 animate-in fade-in duration-150">
+                <span className="text-[11px] font-bold text-gray-800 dark:text-gray-200">
+                  Choisir la source pour {composerMediaType === 'PHOTO' ? 'la Photo' : 'la Vidéo'} :
                 </span>
-                
-                {/* Actions sur le média : Remplacer / Retirer */}
-                <div className="flex items-center gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handleOpenComposer(composerMediaType, 'DIRECT')}
-                    className="px-2.5 py-1 rounded-lg bg-white/10 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-[10px] font-bold text-gray-200 light:text-black hover:text-white flex items-center gap-1 min-h-[36px]"
-                    title="Remplacer le média"
+                    onClick={() => {
+                      if (composerMediaType === 'PHOTO') photoCameraInputRef.current?.click();
+                      else videoCameraInputRef.current?.click();
+                    }}
+                    className="py-2.5 px-2 rounded-xl bg-white dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-[11px] font-bold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 shadow-xs"
                   >
-                    <span>🔄</span>
-                    <span>Remplacer</span>
+                    <span>📸</span>
+                    <span>Prendre en direct</span>
                   </button>
-
                   <button
                     type="button"
-                    onClick={removeMedia}
-                    className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white border border-red-500/30 text-[10px] font-bold flex items-center gap-1 min-h-[36px] transition-colors"
-                    title="Retirer ce média"
+                    onClick={() => {
+                      if (composerMediaType === 'PHOTO') photoGalleryInputRef.current?.click();
+                      else videoGalleryInputRef.current?.click();
+                    }}
+                    className="py-2.5 px-2 rounded-xl bg-white dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-[11px] font-bold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 shadow-xs"
                   >
-                    <span>🗑️</span>
-                    <span>Retirer</span>
+                    <span>🖼️</span>
+                    <span>Choisir galerie</span>
                   </button>
                 </div>
               </div>
+            )}
 
-              {/* Conteneur d'aperçu réel */}
-              <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-64 flex items-center justify-center">
-                {composerMediaType === 'PHOTO' ? (
-                  <img
-                    src={mediaPreview}
-                    alt="Aperçu du média"
-                    className="w-full max-h-60 object-contain mx-auto"
-                  />
-                ) : (
-                  <video
-                    src={mediaPreview}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="w-full max-h-60 mx-auto bg-black"
-                  />
-                )}
+            {/* Aperçu du Média sélectionné */}
+            {mediaPreview && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{composerMediaType === 'PHOTO' ? 'Photo sélectionnée' : 'Vidéo sélectionnée'}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaPreview(null);
+                      setSelectedMediaFile(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/20 border border-gray-300 dark:border-white/10 text-[10px] font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1 min-h-[36px]"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Changer</span>
+                  </button>
+                </div>
+
+                <div className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black max-h-64 flex items-center justify-center">
+                  {composerMediaType === 'PHOTO' ? (
+                    <img 
+                      src={mediaPreview} 
+                      alt="Aperçu publication" 
+                      className="w-full max-h-60 object-contain mx-auto" 
+                    />
+                  ) : (
+                    <video 
+                      src={mediaPreview} 
+                      controls 
+                      className="w-full max-h-60 object-contain mx-auto bg-black" 
+                    />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* 2. CHAMP DE TEXTE FACULTATIF SOUS LE MÉDIA */}
+            {/* Description (facultative) */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between px-0.5">
-                <label 
-                  htmlFor="publications-composer-textarea"
-                  className="text-[10px] font-mono font-bold uppercase text-gray-400 light:text-[#6B6661]"
-                >
-                  Description (facultative)
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-mono font-bold uppercase text-gray-600 dark:text-gray-400">
+                  Description / Témoignage (facultatif)
                 </label>
                 <span className="text-[10px] text-gray-500 font-mono">
                   {caption.length}/600
                 </span>
               </div>
               <textarea
-                ref={textareaRef}
-                id="publications-composer-textarea"
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Écrire une description... (facultatif)"
-                rows={3}
+                placeholder="Décrivez ce que vous observez (ex: route inondée, circulation bloquée, feu maîtrisé...)"
+                rows={2}
                 maxLength={600}
-                className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed transition-all"
+                className="w-full p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed transition-all"
               />
             </div>
 
-            {/* 3. LOCALISATION (EXACTEMENT 2 CHOIX : « Utiliser ma position » & « Choisir sur la carte ») */}
-            <div className="space-y-2 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5]">
+            {/* Localisation précise */}
+            <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-gray-800">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-gray-300 light:text-[#171513] flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Localisation territoriale</span>
+                <span className="text-[10px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37]" />
+                  <span>Localisation de l'événement</span>
                 </span>
-                <span className="text-[10px] text-gray-400 font-mono">
-                  {selectedLocation.isGpsConfirmed ? '🟢 GPS Verrouillé' : '📍 Point défini'}
-                </span>
+                {selectedLocation.isGpsConfirmed && (
+                  <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold">
+                    ✓ GPS vérifié
+                  </span>
+                )}
               </div>
 
-              {/* Les 2 boutons stricts de sélection de position */}
               <div className="grid grid-cols-2 gap-2">
-                {/* 1. Utiliser ma position (GPS natif) */}
                 <button
                   type="button"
-                  id="publications-btn-use-gps"
-                  onClick={handleUseDeviceLocation}
+                  onClick={handleGeolocate}
                   disabled={isLocating}
-                  className="py-2.5 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/60 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
-                  title="Utiliser la géolocalisation native du navigateur"
+                  className="py-2.5 px-3 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
                 >
-                  <Navigation className={`w-3.5 h-3.5 text-emerald-400 ${isLocating ? 'animate-spin' : ''}`} />
-                  <span className="text-[11px] font-bold">{isLocating ? 'Recherche GPS...' : 'Utiliser ma position'}</span>
+                  <Navigation className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{isLocating ? 'Détection...' : 'Ma position GPS'}</span>
                 </button>
 
-                {/* 2. Choisir sur la carte (Modal Leaflet interactif) */}
                 <button
                   type="button"
-                  id="publications-btn-pick-map"
                   onClick={() => setIsMapPickerOpen(true)}
-                  className="py-2.5 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/60 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
-                  title="Ouvrir la carte pour pointer manuellement la position"
+                  className="py-2.5 px-3 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
                 >
-                  <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span className="text-[11px] font-bold">Choisir sur la carte</span>
+                  <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                  <span>Choisir sur carte</span>
                 </button>
               </div>
 
-              {/* Message d'explication si le GPS est refusé */}
               {gpsErrorMsg && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 light:text-amber-800 text-[11px] flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{gpsErrorMsg}</span>
                 </div>
               )}
 
-              {/* Récapitulatif du lieu sélectionné avec latitude/longitude */}
-              <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[11px] space-y-1">
+              {/* Adresse retenue */}
+              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-[11px] space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white light:text-black truncate">
-                    {selectedLocation.addressName || selectedLocation.city}
+                  <span className="font-bold text-gray-900 dark:text-white truncate">
+                    {selectedLocation.addressName || selectedLocation.district || selectedCity.name}
                   </span>
-                  <span className="font-mono text-[10px] text-[#D4AF37] light:text-[#A98720] shrink-0">
-                    {typeof selectedLocation.lat === 'number' ? `${selectedLocation.lat.toFixed(4)}, ${selectedLocation.lng.toFixed(4)}` : ''}
+                  <span className="font-mono text-[10px] text-amber-700 dark:text-[#D4AF37] shrink-0">
+                    {selectedLocation.city || selectedCity.name}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Association facultative à un incident */}
-            {incidents.length > 0 && (
-              <div className="space-y-1 pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                <span className="text-[10px] font-bold text-gray-300 light:text-[#171513] block">
-                  Lier à un incident en cours (facultatif)
-                </span>
+            {/* Rattachement optionnel à un incident ou alerte active */}
+            {incidents && incidents.length > 0 && (
+              <div className="space-y-1 pt-1">
+                <label className="text-[10px] font-mono font-bold uppercase text-gray-600 dark:text-gray-400">
+                  Rattacher à une alerte en cours (optionnel)
+                </label>
                 <select
                   value={selectedEmergencyId}
                   onChange={(e) => setSelectedEmergencyId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none min-h-[44px]"
                 >
-                  <option value="">-- Aucun incident associé --</option>
-                  {incidents.map(inc => (
+                  <option value="">Aucune urgence liée (Publication générale)</option>
+                  {incidents.slice(0, 10).map((inc) => (
                     <option key={inc.id} value={inc.id}>
-                      {inc.title} ({inc.location.addressName})
+                      🚨 {inc.title} ({inc.location.district || inc.location.city})
                     </option>
                   ))}
                 </select>
               </div>
             )}
 
-            {/* Message d'erreur */}
             {submitError && (
-              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{submitError}</span>
+              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-bold">
+                ⚠️ {submitError}
               </div>
             )}
 
-            {/* Message de succès */}
-            {submitSuccess && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
-                <span>Publication enregistrée dans le fil communautaire !</span>
-              </div>
-            )}
-
-            {/* 4. BOUTONS D'ACTION : [ Annuler ]   [ Publier ] */}
+            {/* Actions : [ Annuler ] [ Publier ] */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                id="publications-composer-cancel-btn"
                 onClick={handleCancelComposer}
-                className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:bg-white/10 text-gray-300 light:text-[#171513] font-bold text-xs transition-all active:scale-[0.98] min-h-[44px] flex items-center justify-center gap-1.5"
+                className="py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-gray-800 dark:text-gray-200 font-bold text-xs flex items-center justify-center min-h-[46px]"
               >
-                <X className="w-4 h-4" />
-                <span>Annuler</span>
+                Annuler
               </button>
 
               <button
                 type="submit"
-                id="publications-composer-submit-btn"
-                disabled={!mediaPreview || isSubmitting || submitSuccess}
-                className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-md transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-2 min-h-[44px]"
+                disabled={isSubmitting || (!mediaPreview && !selectedMediaFile)}
+                className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[46px]"
               >
                 {isSubmitting ? (
-                  <>
-                    <span className="animate-spin text-sm">⏳</span>
-                    <span>Publication...</span>
-                  </>
+                  <span>Téléversement...</span>
                 ) : (
                   <>
                     <Send className="w-4 h-4" />
@@ -978,125 +870,156 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </div>
           </form>
         )}
-      </section>
+      </div>
 
       {/* -------------------------------------------------- */}
-      {/* 3. FILTRES COMPACTS ANDROID-FIRST                  */}
+      {/* 4. BARRE DE FILTRES THÉMATIQUES                    */}
       {/* -------------------------------------------------- */}
-      <section className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1" id="publications-filters">
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
         <button
+          type="button"
           onClick={() => setFilter('ALL')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all min-h-[44px] flex items-center gap-1.5 ${
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
             filter === 'ALL'
               ? 'bg-[#D4AF37] text-black shadow-sm'
-              : 'bg-[#0A0A0A] light:bg-[#FAF7F0] text-gray-300 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
           }`}
         >
-          <span>Tout ({counts.all})</span>
+          <span>Tous</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+            {counts.all}
+          </span>
         </button>
 
         <button
+          type="button"
+          onClick={() => setFilter('MINE')}
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
+            filter === 'MINE'
+              ? 'bg-[#D4AF37] text-black shadow-sm'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
+          }`}
+        >
+          <User className="w-3.5 h-3.5" />
+          <span>Mes publications</span>
+          {counts.mine > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+              {counts.mine}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setFilter('PHOTOS')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all min-h-[44px] flex items-center gap-1.5 ${
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
             filter === 'PHOTOS'
               ? 'bg-[#D4AF37] text-black shadow-sm'
-              : 'bg-[#0A0A0A] light:bg-[#FAF7F0] text-gray-300 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
           }`}
         >
-          <Camera className="w-3.5 h-3.5" />
-          <span>Photos ({counts.photos})</span>
+          <span>📷 Photos</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+            {counts.photos}
+          </span>
         </button>
 
         <button
+          type="button"
           onClick={() => setFilter('VIDEOS')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all min-h-[44px] flex items-center gap-1.5 ${
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
             filter === 'VIDEOS'
               ? 'bg-[#D4AF37] text-black shadow-sm'
-              : 'bg-[#0A0A0A] light:bg-[#FAF7F0] text-gray-300 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
           }`}
         >
-          <Video className="w-3.5 h-3.5" />
-          <span>Vidéos ({counts.videos})</span>
+          <span>🎥 Vidéos</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+            {counts.videos}
+          </span>
         </button>
 
         <button
+          type="button"
+          onClick={() => setFilter('EMERGENCIES')}
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
+            filter === 'EMERGENCIES'
+              ? 'bg-red-600 text-white shadow-sm'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
+          }`}
+        >
+          <span>🚨 Urgences</span>
+          {counts.emergencies > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/20 text-white">
+              {counts.emergencies}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setFilter('SAVED')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all min-h-[44px] flex items-center gap-1.5 ${
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
             filter === 'SAVED'
               ? 'bg-[#D4AF37] text-black shadow-sm'
-              : 'bg-[#0A0A0A] light:bg-[#FAF7F0] text-gray-300 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
           }`}
         >
           <Bookmark className="w-3.5 h-3.5" />
-          <span>Enregistrés ({counts.saved})</span>
+          <span>Favoris</span>
+          {counts.saved > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+              {counts.saved}
+            </span>
+          )}
         </button>
-
-        {counts.emergencies > 0 && (
-          <button
-            onClick={() => setFilter('EMERGENCIES')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all min-h-[44px] flex items-center gap-1.5 ${
-              filter === 'EMERGENCIES'
-                ? 'bg-[#D4AF37] text-black shadow-sm'
-                : 'bg-[#0A0A0A] light:bg-[#FAF7F0] text-gray-300 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
-            }`}
-          >
-            <span>🚨 Liées à une alerte ({counts.emergencies})</span>
-          </button>
-        )}
-      </section>
+      </div>
 
       {/* -------------------------------------------------- */}
-      {/* 4. FIL DES PUBLICATIONS (CARTES DE FIL SOCIAL)     */}
+      {/* 5. FLUX PRINCIPAL DES PUBLICATIONS                 */}
       {/* -------------------------------------------------- */}
-      <section className="space-y-4" id="publications-feed-container">
+      <div className="space-y-4" id="publications-list">
         {filteredAndSortedPublications.length === 0 ? (
-          <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-2">
-            <span className="text-2xl block">📰</span>
-            <h3 className="text-xs font-black text-[#171513] dark:text-white">
-              {filter === 'SAVED' 
-                ? 'Aucune publication enregistrée' 
-                : 'Aucune publication disponible dans ce filtre'}
+          <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
+            <span className="text-3xl block">📡</span>
+            <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+              {filter === 'MINE' 
+                ? 'Vous n\'avez encore partagé aucune publication.' 
+                : filter === 'SAVED'
+                ? 'Aucune publication enregistrée dans vos favoris.'
+                : 'Aucune publication citoyenne pour le moment.'}
             </h3>
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-xs mx-auto">
-              {filter === 'SAVED'
-                ? 'Utilisez l\'action Enregistrer (🔖) sous une publication pour la retrouver ici.'
-                : `Partagez une information ou observation pour le secteur de ${selectedCity.name}.`
-              }
+            <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
+              {filter === 'MINE'
+                ? 'Prenez une photo ou vidéo sur le terrain pour alerter et informer votre communauté.'
+                : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
-            {filter !== 'SAVED' && (
-              <button
-                type="button"
-                onClick={() => handleOpenComposer('PHOTO')}
-                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4AF37] text-black font-black text-xs min-h-[44px]"
-              >
-                <span>Créer une publication</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => handleOpenComposer('PHOTO', 'GALLERY')}
+              className="py-2.5 px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 active:scale-95 transition-all shadow-sm"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Publier une photo</span>
+            </button>
           </div>
         ) : (
           filteredAndSortedPublications.map((pub) => {
+            const isLiked = (pub.likedBy || []).includes(user.id);
+            const isSaved = savedIds.includes(pub.id);
             const isAuthor = pub.authorId === user.id;
             const canDelete = isAuthor || isSuperFounder;
-            const isSaved = savedIds.includes(pub.id);
-            const hasReported = (pub.reportedBy || []).includes(user.id);
             const commentsCount = pub.comments?.length || 0;
-            const areCommentsOpen = openCommentsPubId === pub.id;
-            
-            const pubLat = Number(pub.location?.lat ?? pub.location?.latitude);
-            const pubLng = Number(pub.location?.lng ?? pub.location?.longitude);
-            const hasLocation = Boolean(
-              pub.location && 
-              !isNaN(pubLat) && 
-              !isNaN(pubLng) && 
-              pubLat !== 0 && 
-              pubLng !== 0
-            );
+            const pubLat = pub.location?.lat ?? pub.location?.latitude;
+            const pubLng = pub.location?.lng ?? pub.location?.longitude;
+            const hasLocation = typeof pubLat === 'number' && typeof pubLng === 'number';
+            const hasReported = (pub.reportedBy || []).includes(user.id);
 
             return (
               <article
                 key={pub.id}
                 id={`pub-card-${pub.id}`}
-                className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 transition-all"
+                className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
               >
                 {/* Entête Auteur & Badge */}
                 <div className="flex items-start justify-between gap-2.5">
@@ -1109,23 +1032,28 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       />
                     ) : (
                       <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0">
-                        {pub.authorName.slice(0, 2).toUpperCase()}
+                        {pub.authorName ? pub.authorName.slice(0, 2).toUpperCase() : 'CI'}
                       </div>
                     )}
 
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-black text-[#171513] dark:text-white truncate">
+                        <span className="text-xs font-black text-gray-900 dark:text-white truncate">
                           {pub.authorName}
                         </span>
+                        {isAuthor && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37] font-bold">
+                            Vous
+                          </span>
+                        )}
                         {pub.authorLevel && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] font-bold truncate">
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                             {pub.authorLevel}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[10px] text-gray-400 light:text-[#6B6661] mt-0.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           <span>{formatTimeAgo(pub.createdAt)}</span>
@@ -1140,20 +1068,20 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Badge citoyen & outils modérateur */}
+                  {/* Badge Média & Modération */}
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-white/5 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border border-white/10 light:border-[#E5E0D5]">
-                      {pub.mediaType === 'PHOTO' ? '📷 Photo' : pub.mediaType === 'VIDEO' ? '🎥 Vidéo' : '📢 Témoignage'}
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10">
+                      {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
                     </span>
 
-                    {/* Statut spécial ou Fondateur */}
+                    {/* Statut si modéré ou Fondateur */}
                     {(isSuperFounder || pub.status !== 'PUBLISHED') && (
                       <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border ${
                         pub.status === 'PUBLISHED'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
                           : pub.status === 'PENDING'
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                          : 'bg-red-500/10 text-red-400 border-red-500/30'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                          : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
                       }`}>
                         {pub.status}
                       </span>
@@ -1164,7 +1092,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                         {pub.status !== 'HIDDEN' ? (
                           <button
                             onClick={() => handleFounderStatusChange(pub.id, 'HIDDEN')}
-                            className="p-1 rounded bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20 text-[10px]"
+                            className="p-1 rounded bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 text-[10px]"
                             title="Masquer (Fondateur)"
                           >
                             <EyeOff className="w-3.5 h-3.5" />
@@ -1172,7 +1100,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                         ) : (
                           <button
                             onClick={() => handleFounderStatusChange(pub.id, 'PUBLISHED')}
-                            className="p-1 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 text-[10px]"
+                            className="p-1 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px]"
                             title="Publier (Fondateur)"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -1185,16 +1113,16 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
                 {/* Contenu textuel */}
                 {pub.caption && (
-                  <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed whitespace-pre-line">
+                  <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal">
                     {pub.caption}
                   </p>
                 )}
 
-                {/* Média : Photo avec loading="lazy" et zoom */}
+                {/* Média : Photo avec loading lazy et zoom */}
                 {pub.mediaUrl && pub.mediaType === 'PHOTO' && (
                   <div 
                     onClick={() => setZoomImageUrl(pub.mediaUrl!)}
-                    className="relative rounded-2xl overflow-hidden border border-gray-800/80 light:border-[#E5E0D5] bg-black/40 cursor-pointer group"
+                    className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group"
                   >
                     <img
                       src={pub.mediaUrl}
@@ -1209,9 +1137,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   </div>
                 )}
 
-                {/* Média : Vidéo avec preload="metadata" sans autoplay abusif */}
+                {/* Média : Vidéo */}
                 {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
-                  <div className="rounded-2xl overflow-hidden border border-gray-800/80 light:border-[#E5E0D5] bg-black">
+                  <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
                     <video
                       src={pub.mediaUrl}
                       controls
@@ -1222,131 +1150,109 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   </div>
                 )}
 
-                {/* Badge d'urgence liée (si rattachée à un événement de sécurité ou signalement d'incident) */}
-                {pub.incidentId ? (
-                  <div className="p-3 rounded-2xl bg-red-500/10 light:bg-red-500/15 border border-red-500/30 text-red-500 light:text-red-800 text-[11px] flex flex-col gap-1 shadow-2xs">
-                    <div className="flex items-center gap-1.5 font-black">
-                      <ShieldAlert className="w-4 h-4 text-red-500" />
-                      <span>⚠️ SIGNALEMENT D'INCIDENT CITOYEN</span>
-                    </div>
-                    <div className="text-[10px] text-gray-700 dark:text-gray-300 font-medium">
-                      Type d'événement : <strong className="text-gray-900 dark:text-white font-extrabold uppercase">{pub.emergencyTitle || 'Incident'}</strong>
-                    </div>
-                  </div>
-                ) : pub.emergencyEventId ? (
-                  <div className="p-2 rounded-xl bg-amber-500/10 light:bg-amber-500/15 border border-amber-500/30 text-amber-400 light:text-amber-800 text-[11px] flex items-center gap-2">
-                    <span>🚨</span>
+                {/* Badge d'urgence liée */}
+                {pub.emergencyEventId && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
+                    <span className="text-base">🚨</span>
                     <span className="font-bold truncate">
                       Lié à la vigilance : {pub.emergencyTitle || 'Alerte active'}
                     </span>
                   </div>
-                ) : null}
+                )}
 
-                {/* Localisation précise */}
-                {hasLocation && pub.location?.addressName ? (
-                  <div className="flex items-center gap-1.5 text-[11px] text-gray-400 light:text-[#6B6661]">
-                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                {/* Localisation */}
+                {hasLocation && pub.location?.addressName && (
+                  <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
+                    <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37] shrink-0" />
                     <span className="truncate">{pub.location.addressName}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-[11px] text-red-500/80 light:text-red-700 font-mono italic">
-                    <MapPin className="w-3.5 h-3.5 text-red-500/50 shrink-0" />
-                    <span>⚠️ Localisation territoriale non disponible</span>
                   </div>
                 )}
 
                 {/* -------------------------------------------------- */}
-                {/* 5. BARRE D'ACTIONS COMPLÈTE & RÉELLE               */}
-                {/* 💬 Commenter • ↗️ Partager • 🔖 Enregistrer • ⚠️ Signaler */}
-                {/* + 📍 Voir sur la carte (uniquement si localisé)    */}
+                {/* BARRE D'ACTIONS COMPLÈTE                           */}
+                {/* ❤️ J'aime • 💬 Commenter • ↗️ Partager • 🔖 Favoris */}
+                {/* + 📍 Carte • 🗑️ Supprimer                          */}
                 {/* -------------------------------------------------- */}
-                <div className="pt-2 border-t border-gray-800/70 light:border-[#E5E0D5] flex items-center justify-between gap-1 flex-wrap">
-                  <div className="flex items-center gap-1 flex-wrap">
-                    {/* 💬 Commenter (affiche le compte réel uniquement si > 0) */}
+                <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {/* ❤️ J'AIME (Persistant et interactif) */}
+                    <button
+                      type="button"
+                      id={`pub-like-btn-${pub.id}`}
+                      onClick={() => handleToggleLike(pub.id)}
+                      className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all min-h-[44px] ${
+                        isLiked
+                          ? 'bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 font-black'
+                          : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:text-rose-500'
+                      }`}
+                      title={isLiked ? "Je n'aime plus" : "Soutenir l'information"}
+                    >
+                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-current text-rose-500' : ''}`} />
+                      <span>{pub.likesCount || 0}</span>
+                    </button>
+
+                    {/* 💬 COMMENTER (Ouvre la bottom-sheet dédiée) */}
                     <button
                       type="button"
                       id={`pub-comment-btn-${pub.id}`}
-                      onClick={() => toggleComments(pub.id)}
-                      className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all min-h-[44px] ${
-                        areCommentsOpen
-                          ? 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40'
-                          : 'text-gray-300 light:text-[#4A453F] hover:bg-white/5 light:hover:bg-[#FAF7F0]'
-                      }`}
+                      onClick={() => setCommentModalPub(pub)}
+                      className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:text-[#D4AF37] transition-all min-h-[44px]"
                       title="Ouvrir les commentaires"
                     >
                       <MessageSquare className="w-4 h-4" />
                       <span>Commenter</span>
                       {commentsCount > 0 && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-white/10 light:bg-[#E5E0D5]">
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
                           {commentsCount}
                         </span>
                       )}
                     </button>
 
-                    {/* ↗️ Partager (sans faux compteur) */}
+                    {/* ↗️ PARTAGER */}
                     <button
                       type="button"
                       id={`pub-share-btn-${pub.id}`}
                       onClick={() => handleShare(pub)}
-                      className="flex items-center gap-1.5 text-xs font-bold text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] px-2.5 py-1.5 rounded-xl hover:bg-white/5 light:hover:bg-[#FAF7F0] transition-all min-h-[44px]"
+                      className="p-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:text-[#D4AF37] transition-all min-h-[44px] min-w-[44px] flex items-center justify-center"
                       title="Partager cette publication"
                     >
                       <Share2 className="w-4 h-4" />
-                      <span>Partager</span>
                     </button>
 
-                    {/* 🔖 Enregistrer (stockage local pérenne réel) */}
+                    {/* 🔖 ENREGISTRER (FAVORIS) */}
                     <button
                       type="button"
                       id={`pub-save-btn-${pub.id}`}
                       onClick={() => handleToggleSave(pub.id)}
-                      className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all min-h-[44px] ${
+                      className={`p-2.5 rounded-xl border transition-all min-h-[44px] min-w-[44px] flex items-center justify-center ${
                         isSaved
-                          ? 'text-[#D4AF37] light:text-[#A98720] bg-[#D4AF37]/15'
-                          : 'text-gray-300 light:text-[#4A453F] hover:text-white light:hover:text-black hover:bg-white/5 light:hover:bg-[#FAF7F0]'
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37]/40 text-amber-800 dark:text-[#D4AF37]'
+                          : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
                       }`}
-                      title={isSaved ? 'Retirer des enregistrés' : 'Enregistrer la publication'}
+                      title={isSaved ? 'Retirer des favoris' : 'Enregistrer'}
                     >
                       <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current text-[#D4AF37]' : ''}`} />
-                      <span>{isSaved ? 'Enregistré' : 'Enregistrer'}</span>
-                    </button>
-
-                    {/* ⚠️ Signaler (modération réelle) */}
-                    <button
-                      type="button"
-                      id={`pub-report-btn-${pub.id}`}
-                      onClick={() => handleOpenReportModal(pub.id)}
-                      disabled={hasReported}
-                      className={`flex items-center gap-1 text-xs font-bold px-2 py-1.5 rounded-xl transition-all min-h-[44px] ${
-                        hasReported
-                          ? 'text-gray-500 cursor-not-allowed opacity-60'
-                          : 'text-gray-400 light:text-[#6B6661] hover:text-amber-400 hover:bg-amber-500/10'
-                      }`}
-                      title="Signaler ce contenu"
-                    >
-                      <ShieldAlert className="w-3.5 h-3.5" />
-                      <span>{hasReported ? 'Signalé' : 'Signaler'}</span>
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    {/* 📍 Voir sur la carte (uniquement si une localisation réelle existe) */}
+                  <div className="flex items-center gap-1.5">
+                    {/* 📍 VOIR SUR LA CARTE */}
                     {hasLocation && onOpenMap && (
                       <button
                         type="button"
                         id={`pub-map-btn-${pub.id}`}
                         onClick={() => {
                           onOpenMap({
-                            lat: pubLat,
-                            lng: pubLng,
-                            latitude: pubLat,
-                            longitude: pubLng,
+                            lat: pubLat!,
+                            lng: pubLng!,
+                            latitude: pubLat!,
+                            longitude: pubLng!,
                             addressName: pub.location?.addressName || 'Localisation Publication',
-                            city: pub.location?.city || 'Abidjan',
-                            district: pub.location?.district || 'Cocody'
+                            city: pub.location?.city || selectedCity.name,
+                            district: pub.location?.district || selectedCity.name
                           }, pub.id);
                         }}
-                        className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#A98720] text-xs font-bold flex items-center gap-1 min-h-[44px] active:scale-95 transition-all cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-amber-800 dark:text-[#D4AF37] text-xs font-bold flex items-center gap-1 min-h-[44px] active:scale-95 transition-all"
                         title="Localiser sur la carte"
                       >
                         <Navigation className="w-3.5 h-3.5" />
@@ -1354,13 +1260,29 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       </button>
                     )}
 
-                    {/* Supprimer (auteur ou Fondateur) */}
+                    {/* ⚠️ SIGNALER */}
+                    <button
+                      type="button"
+                      id={`pub-report-btn-${pub.id}`}
+                      onClick={() => handleOpenReportModal(pub.id)}
+                      disabled={hasReported}
+                      className={`text-[10px] font-bold px-2 py-1.5 rounded-xl transition-all min-h-[44px] flex items-center ${
+                        hasReported
+                          ? 'text-gray-400 cursor-not-allowed'
+                          : 'text-gray-500 hover:text-amber-600 dark:text-gray-400 dark:hover:text-amber-400'
+                      }`}
+                      title="Signaler ce contenu"
+                    >
+                      {hasReported ? 'Signalé' : 'Signaler'}
+                    </button>
+
+                    {/* 🗑️ SUPPRIMER (Strictement auteur ou Fondateur) */}
                     {canDelete && (
                       <button
                         type="button"
                         id={`pub-delete-btn-${pub.id}`}
                         onClick={() => handleDelete(pub.id)}
-                        className="p-2 rounded-xl text-red-400/80 hover:text-red-500 hover:bg-red-500/10 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center"
+                        className="p-2.5 rounded-xl text-red-500 hover:bg-red-500/10 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center"
                         title="Supprimer la publication"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1368,180 +1290,216 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     )}
                   </div>
                 </div>
-
-                {/* -------------------------------------------------- */}
-                {/* SECTION DE COMMENTAIRES RÉELS DÉVELOPPÉE           */}
-                {/* -------------------------------------------------- */}
-                {areCommentsOpen && (
-                  <div 
-                    id={`pub-comments-section-${pub.id}`}
-                    className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-3 animate-in fade-in duration-150"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-[#171513] dark:text-white uppercase tracking-wider">
-                        Commentaires ({commentsCount})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => toggleComments(pub.id)}
-                        className="text-[10px] text-gray-400 hover:text-white"
-                      >
-                        Fermer
-                      </button>
-                    </div>
-
-                    {/* Liste des commentaires */}
-                    {commentsCount === 0 ? (
-                      <p className="text-[11px] text-gray-500 light:text-[#8C867E] italic py-1">
-                        Aucun commentaire pour l'instant. Soyez le premier citoyen à répondre.
-                      </p>
-                    ) : (
-                      <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                        {pub.comments?.map((comment) => (
-                          <div 
-                            key={comment.id}
-                            className="p-2.5 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/5 light:border-[#E5E0D5] space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {comment.authorAvatar ? (
-                                  <img
-                                    src={comment.authorAvatar}
-                                    alt={comment.authorName}
-                                    className="w-5 h-5 rounded-full object-cover shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-5 h-5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[9px] font-bold flex items-center justify-center shrink-0">
-                                    {comment.authorName.charAt(0)}
-                                  </div>
-                                )}
-                                <span className="text-[11px] font-bold text-[#171513] dark:text-white truncate">
-                                  {comment.authorName}
-                                </span>
-                                {comment.authorLevel && (
-                                  <span className="text-[8px] px-1 py-0.2 rounded bg-[#D4AF37]/10 text-[#D4AF37] font-bold truncate">
-                                    {comment.authorLevel}
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-[9px] font-mono text-gray-400 light:text-[#8C867E] shrink-0">
-                                {formatTimeAgo(comment.createdAt)}
-                              </span>
-                            </div>
-
-                            <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed pl-6">
-                              {comment.content}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Champ d'ajout de commentaire */}
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={commentInputs[pub.id] || ''}
-                        onChange={(e) => setCommentInputs(prev => ({ ...prev, [pub.id]: e.target.value }))}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddComment(pub.id);
-                          }
-                        }}
-                        placeholder="Écrire une précision ou remarque..."
-                        className="flex-1 p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none min-h-[44px]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleAddComment(pub.id)}
-                        disabled={isPostingComment || !(commentInputs[pub.id] || '').trim()}
-                        className="px-3.5 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs disabled:opacity-40 min-h-[44px] flex items-center justify-center shrink-0 transition-all active:scale-95"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
               </article>
             );
           })
         )}
-      </section>
+      </div>
 
       {/* -------------------------------------------------- */}
-      {/* MODALE : SIGNALEMENT / MODÉRATION                  */}
+      {/* 6. MODALE / BOTTOM-SHEET COMMENTAIRES (Android-First) */}
+      {/* -------------------------------------------------- */}
+      {commentModalPub && (
+        <div 
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+          onClick={() => setCommentModalPub(null)}
+        >
+          <div 
+            className="w-full max-w-lg bg-white dark:bg-[#0F0F0F] border border-gray-200 dark:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[85vh] shadow-2xl animate-bottom-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header de la Bottom-Sheet */}
+            <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="text-lg">💬</span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider font-serif">
+                    Commentaires ({commentModalPub.comments?.length || 0})
+                  </h3>
+                  <p className="text-[10px] text-gray-500 truncate">
+                    Témoignage de {commentModalPub.authorName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommentModalPub(null)}
+                className="p-2 rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Extrait de la publication */}
+            <div className="px-4 py-2.5 bg-gray-50 dark:bg-black/30 border-b border-gray-100 dark:border-gray-800/80 text-xs text-gray-600 dark:text-gray-300 italic shrink-0 line-clamp-2">
+              "{commentModalPub.caption || (commentModalPub.mediaType === 'PHOTO' ? 'Photo partagée' : 'Vidéo partagée')}"
+            </div>
+
+            {/* Liste scrollable des commentaires avec défilement fluide indépendant */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[160px]">
+              {(!commentModalPub.comments || commentModalPub.comments.length === 0) ? (
+                <div className="py-12 text-center space-y-2">
+                  <span className="text-2xl block">💬</span>
+                  <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                    Aucun commentaire pour le moment.
+                  </p>
+                  <p className="text-[11px] text-gray-500">
+                    Soyez le premier citoyen à réagir ou apporter des précisions !
+                  </p>
+                </div>
+              ) : (
+                commentModalPub.comments.map((comm) => (
+                  <div 
+                    key={comm.id}
+                    className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {comm.authorAvatar ? (
+                          <img
+                            src={comm.authorAvatar}
+                            alt={comm.authorName}
+                            className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]/50"
+                          />
+                        ) : (
+                          <div className="w-6 h-6 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[10px] font-bold flex items-center justify-center">
+                            {comm.authorName.charAt(0)}
+                          </div>
+                        )}
+                        <span className="text-xs font-bold text-gray-900 dark:text-white">
+                          {comm.authorName}
+                        </span>
+                        {comm.authorId === user.id && (
+                          <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37]">
+                            Vous
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-mono text-gray-500">
+                        {formatTimeAgo(comm.createdAt)}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed pl-8 whitespace-pre-line">
+                      {comm.content}
+                    </p>
+                  </div>
+                ))
+              )}
+              <div ref={commentsEndRef} />
+            </div>
+
+            {/* Barre de saisie sticky en bas de la Bottom-Sheet */}
+            <form 
+              onSubmit={handlePostComment}
+              className="p-3 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0A0A0A] rounded-b-3xl flex items-center gap-2 shrink-0"
+            >
+              <input
+                type="text"
+                value={newCommentText}
+                onChange={(e) => setNewCommentText(e.target.value)}
+                placeholder="Ajouter une observation citoyenne..."
+                maxLength={300}
+                className="flex-1 p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none min-h-[46px]"
+              />
+              <button
+                type="submit"
+                disabled={isPostingComment || !newCommentText.trim()}
+                className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[46px] min-w-[46px]"
+                title="Envoyer le commentaire"
+              >
+                <Send className="w-4 h-4" />
+                <span className="hidden sm:inline">Envoyer</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* -------------------------------------------------- */}
+      {/* 7. MODALE DE CHOIX DE LOCALISATION SUR CARTE       */}
+      {/* -------------------------------------------------- */}
+      <LocationMapPickerModal
+        isOpen={isMapPickerOpen}
+        selectedCity={selectedCity}
+        initialLocation={selectedLocation}
+        onClose={() => setIsMapPickerOpen(false)}
+        onConfirm={(loc) => {
+          setSelectedLocation(loc);
+          setIsMapPickerOpen(false);
+          showToast(`Position définie : ${loc.addressName}`);
+        }}
+      />
+
+      {/* -------------------------------------------------- */}
+      {/* 8. MODALE DE SIGNALEMENT CITOYEN                   */}
       {/* -------------------------------------------------- */}
       {reportingPubId && (
-        <div 
-          id="publications-report-modal"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-        >
-          <div className="w-full max-w-sm rounded-3xl bg-[#0F0F0F] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] p-5 space-y-4 shadow-2xl text-left">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-amber-400">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-sm bg-white dark:bg-[#0A0A0A] border border-gray-300 dark:border-gray-800 rounded-3xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-800">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
                 <ShieldAlert className="w-5 h-5" />
-                <h3 className="text-xs font-black text-[#171513] dark:text-white">
-                  Signaler une publication
+                <h3 className="text-xs font-black uppercase tracking-wider text-gray-900 dark:text-white">
+                  Signaler un abus
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setReportingPubId(null)}
-                className="p-1 rounded-full text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
+                className="p-1 text-gray-500 hover:text-gray-900 dark:hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {reportSuccessMsg ? (
-              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
-                <span>{reportSuccessMsg}</span>
+              <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 text-xs font-bold text-center">
+                {reportSuccessMsg}
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                  Sélectionnez le motif de votre signalement citoyen :
+                <p className="text-xs text-gray-600 dark:text-gray-300">
+                  Pourquoi signalez-vous cette publication ?
                 </p>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {[
                     'Contenu trompeur ou fausse information',
-                    'Propos diffamatoires ou agressifs',
-                    'Fausse urgence ou provocation de panique',
-                    'Spam ou contenu commercial inapproprié'
-                  ].map((reasonOption) => (
-                    <label
-                      key={reasonOption}
-                      className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5] text-xs text-gray-300 light:text-[#171513] cursor-pointer hover:border-[#D4AF37]/50"
+                    'Diffamation ou incitation à la haine',
+                    'Fausse alerte ou panique injustifiée',
+                    'Spam commercial ou hors-sujet'
+                  ].map((reason, idx) => (
+                    <label 
+                      key={idx}
+                      className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50 cursor-pointer text-xs text-gray-800 dark:text-gray-200"
                     >
                       <input
                         type="radio"
                         name="reportReason"
-                        checked={reportReason === reasonOption}
-                        onChange={() => setReportReason(reasonOption)}
-                        className="text-[#D4AF37] focus:ring-[#D4AF37]"
+                        checked={reportReason === reason}
+                        onChange={() => setReportReason(reason)}
+                        className="accent-[#D4AF37]"
                       />
-                      <span className="text-[11px] leading-tight">{reasonOption}</span>
+                      <span>{reason}</span>
                     </label>
                   ))}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setReportingPubId(null)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] min-h-[44px]"
+                    className="py-2.5 px-3 rounded-xl bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200"
                   >
                     Annuler
                   </button>
                   <button
                     type="button"
                     onClick={handleConfirmReport}
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-black text-xs min-h-[44px]"
+                    className="py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black uppercase tracking-wider shadow-sm active:scale-95"
                   >
-                    Confirmer le signalement
+                    Confirmer
                   </button>
                 </div>
               </div>
@@ -1551,39 +1509,29 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* MODALE : ZOOM PHOTO PLEIN ÉCRAN                    */}
+      {/* 9. MODALE DE ZOOM SUR IMAGE PLEIN ÉCRAN            */}
       {/* -------------------------------------------------- */}
       {zoomImageUrl && (
         <div 
-          id="publications-zoom-modal"
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col items-center justify-center p-2 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 animate-in fade-in"
           onClick={() => setZoomImageUrl(null)}
         >
           <button
+            type="button"
             onClick={() => setZoomImageUrl(null)}
-            className="absolute top-4 right-4 p-3 rounded-full bg-white/10 text-white hover:bg-white/20 min-h-[44px] min-w-[44px] flex items-center justify-center z-10"
-            title="Fermer le plein écran"
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white min-h-[44px] min-w-[44px] flex items-center justify-center z-10"
+            title="Fermer"
           >
             <X className="w-6 h-6" />
           </button>
           <img
             src={zoomImageUrl}
-            alt="Image agrandie"
-            className="max-w-full max-h-[85vh] object-contain rounded-2xl"
+            alt="Média agrandi"
+            className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
           />
         </div>
       )}
-
-      {/* -------------------------------------------------- */}
-      {/* MODALE : SÉLECTEUR DE POSITION SUR CARTE LEAFLET    */}
-      {/* -------------------------------------------------- */}
-      <LocationMapPickerModal
-        isOpen={isMapPickerOpen}
-        selectedCity={selectedCity}
-        initialLocation={selectedLocation}
-        onClose={() => setIsMapPickerOpen(false)}
-        onConfirm={handleConfirmMapLocation}
-      />
 
     </div>
   );
