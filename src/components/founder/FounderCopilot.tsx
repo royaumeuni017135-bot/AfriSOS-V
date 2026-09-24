@@ -77,7 +77,7 @@ export const FounderCopilot: React.FC<FounderCopilotProps> = ({
         </div>
 
         {/* Priority Filter Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 sm:pt-0">
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 sm:pt-0">
           <button
             onClick={() => setFilterLevel('ALL')}
             className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold transition-all min-h-[36px] ${

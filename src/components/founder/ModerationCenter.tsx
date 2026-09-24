@@ -36,7 +36,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-gray-900/80 light:bg-[#FAF7F0] p-1 rounded-2xl border border-gray-800 light:border-[#E2DCD2] overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-1.5 bg-gray-900/80 light:bg-[#FAF7F0] p-1 rounded-2xl border border-gray-800 light:border-[#E2DCD2]">
             {[
               { id: 'suspects', label: 'Signalements Suspects' },
               { id: 'reported', label: 'Contenus Signalés' },

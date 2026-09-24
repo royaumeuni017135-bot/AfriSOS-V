@@ -376,7 +376,7 @@ export const IntelligenceCenter: React.FC = () => {
             
             {/* Left Column: Situations List */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-1 overflow-x-auto pb-1">
+              <div className="flex flex-wrap items-center gap-1.5 pb-1">
                 {[
                   { id: 'all', label: 'Toutes' },
                   { id: 'critical', label: 'Critiques' },
@@ -729,39 +729,68 @@ export const IntelligenceCenter: React.FC = () => {
                 Aucune zone de risque détectée à cette heure.
               </div>
             ) : (
-              <div className="space-y-2 overflow-x-auto">
-                <table className="w-full text-[11px] font-mono text-left border-collapse">
-                  <thead>
-                    <tr className="text-gray-400 border-b border-gray-800 pb-1">
-                      <th className="py-1.5 font-bold">Zone ID</th>
-                      <th className="py-1.5 font-bold">Secteur</th>
-                      <th className="py-1.5 font-bold text-center">Gravité Risque</th>
-                      <th className="py-1.5 font-bold text-center">Foyers</th>
-                      <th className="py-1.5 font-bold text-center">Indice Confiance</th>
-                      <th className="py-1.5 font-bold text-right">Dernier signal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {riskZones.map((z) => (
-                      <tr key={z.zoneId} className="border-b border-gray-800/50 hover:bg-black/40">
-                        <td className="py-2 text-[#D4AF37] font-bold">#{z.zoneId.split('_').pop()}</td>
-                        <td className="py-2 text-white">{z.center.district}</td>
-                        <td className="py-2 text-center font-bold">
-                          <span className={`px-1.5 py-0.5 rounded ${
-                            z.riskScore >= 75 ? 'bg-red-500/20 text-red-400' :
-                            z.riskScore >= 45 ? 'bg-amber-500/20 text-amber-300' :
-                            'bg-emerald-500/20 text-emerald-400'
-                          }`}>
-                            {z.riskScore}/100
-                          </span>
-                        </td>
-                        <td className="py-2 text-center text-gray-300">{z.eventCount}</td>
-                        <td className="py-2 text-center text-[#D4AF37] font-bold">{z.confidence}%</td>
-                        <td className="py-2 text-right text-gray-400">{formatTimeAgo(z.updatedAt)}</td>
+              <div className="space-y-2">
+                {/* Mobile stacked cards (< sm) */}
+                <div className="sm:hidden space-y-2">
+                  {riskZones.map((z) => (
+                    <div key={z.zoneId} className="p-2.5 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#D4AF37] font-bold">#{z.zoneId.split('_').pop()}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          z.riskScore >= 75 ? 'bg-red-500/20 text-red-400' :
+                          z.riskScore >= 45 ? 'bg-amber-500/20 text-amber-300' :
+                          'bg-emerald-500/20 text-emerald-400'
+                        }`}>
+                          Score: {z.riskScore}/100
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-gray-300 text-[11px]">
+                        <span className="text-white font-bold">{z.center.district}</span>
+                        <span>{z.eventCount} foyer{z.eventCount > 1 ? 's' : ''}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-gray-400 border-t border-gray-900 pt-1">
+                        <span>Confiance : <strong className="text-[#D4AF37]">{z.confidence}%</strong></span>
+                        <span>{formatTimeAgo(z.updatedAt)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop table (sm+) */}
+                <div className="hidden sm:block overflow-x-hidden">
+                  <table className="w-full text-[11px] font-mono text-left border-collapse">
+                    <thead>
+                      <tr className="text-gray-400 border-b border-gray-800 pb-1">
+                        <th className="py-1.5 font-bold">Zone ID</th>
+                        <th className="py-1.5 font-bold">Secteur</th>
+                        <th className="py-1.5 font-bold text-center">Gravité Risque</th>
+                        <th className="py-1.5 font-bold text-center">Foyers</th>
+                        <th className="py-1.5 font-bold text-center">Indice Confiance</th>
+                        <th className="py-1.5 font-bold text-right">Dernier signal</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {riskZones.map((z) => (
+                        <tr key={z.zoneId} className="border-b border-gray-800/50 hover:bg-black/40">
+                          <td className="py-2 text-[#D4AF37] font-bold">#{z.zoneId.split('_').pop()}</td>
+                          <td className="py-2 text-white">{z.center.district}</td>
+                          <td className="py-2 text-center font-bold">
+                            <span className={`px-1.5 py-0.5 rounded ${
+                              z.riskScore >= 75 ? 'bg-red-500/20 text-red-400' :
+                              z.riskScore >= 45 ? 'bg-amber-500/20 text-amber-300' :
+                              'bg-emerald-500/20 text-emerald-400'
+                            }`}>
+                              {z.riskScore}/100
+                            </span>
+                          </td>
+                          <td className="py-2 text-center text-gray-300">{z.eventCount}</td>
+                          <td className="py-2 text-center text-[#D4AF37] font-bold">{z.confidence}%</td>
+                          <td className="py-2 text-right text-gray-400">{formatTimeAgo(z.updatedAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -936,7 +965,36 @@ export const IntelligenceCenter: React.FC = () => {
           </div>
 
           <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800">
-            <div className="overflow-x-auto">
+            {/* Mobile stacked cards (< sm) */}
+            <div className="sm:hidden space-y-2">
+              {authorsTrustData.map((a, i) => (
+                <div key={i} className="p-2.5 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-white font-bold">{a.name}</span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      a.flag === 'TRUSTWORTHY' ? 'bg-emerald-500/20 text-emerald-400' :
+                      a.flag === 'SUSPECTED_SPAMMER' ? 'bg-rose-500/20 text-rose-400 animate-pulse' :
+                      'bg-gray-800 text-gray-400'
+                    }`}>
+                      {a.flag === 'TRUSTWORTHY' ? 'FIABLE' : a.flag === 'SUSPECTED_SPAMMER' ? 'SUSPECTÉ' : 'STABLE'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#D4AF37] font-bold">{a.level}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-emerald-400 font-bold">+{a.confirmed}</span>
+                      <span className="text-rose-400 font-bold">-{a.rejected}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-gray-900 border border-gray-800 text-white font-bold">
+                        {a.trustScore}/100
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table (sm+) */}
+            <div className="hidden sm:block overflow-x-hidden">
               <table className="w-full text-xs font-mono text-left border-collapse">
                 <thead>
                   <tr className="text-gray-400 border-b border-gray-800 pb-1">

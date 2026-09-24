@@ -240,7 +240,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              <div className="flex flex-wrap items-center gap-1.5 pb-1">
                 {[
                   { id: 'all', label: 'Tous' },
                   { id: 'NOUVEAU', label: 'Nouveau' },
@@ -468,7 +468,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-1.5">
               {['ALL', 'NOUVEAU', 'EN_ANALYSE', 'EN_COURS', 'RESOLU', 'REJETE'].map(st => (
                 <button
                   key={st}
@@ -552,7 +552,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-1.5">
               {['ALL', 'NOUVELLE', 'ANALYSEE', 'PLANIFIEE', 'REALISEE', 'REJETEE'].map(st => (
                 <button
                   key={st}

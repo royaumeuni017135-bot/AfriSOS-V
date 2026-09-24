@@ -218,10 +218,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const pendingSentinelsCount = sentinelsList.filter(s => !s.badgeGranted).length;
 
   return (
-    <div className="w-screen h-screen bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] animate-in fade-in duration-300">
+    <div className="w-full max-w-full h-full max-h-full bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
-      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
+      <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
 
       {/* Top Regal Header Bar */}
       <FounderHeader
@@ -255,7 +255,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
       />
 
       {/* MAIN WORKSPACE VIEW AREA */}
-      <main className="flex-1 w-full overflow-y-auto p-3 sm:p-6 space-y-6 max-w-7xl mx-auto scroll-smooth pb-20 md:pb-6">
+      <main className="flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden touch-pan-y p-3 sm:p-6 space-y-6 max-w-7xl mx-auto scroll-smooth pb-24 md:pb-6">
         
         {activeTab === 'overview' && (
           <FounderOverview 

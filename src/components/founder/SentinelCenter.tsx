@@ -297,7 +297,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex p-1 rounded-2xl bg-black/80 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E2DCD2] text-xs overflow-x-auto no-scrollbar gap-1">
+        <div className="flex flex-wrap p-1 rounded-2xl bg-black/80 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E2DCD2] text-xs gap-1">
           <button
             onClick={() => setActiveTab('roster')}
             className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
@@ -344,7 +344,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       {activeTab === 'roster' && (
         <div className="space-y-3">
           {/* Status Sub-filter chips */}
-          <div className="flex flex-wrap items-center gap-1.5 px-1 py-1 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-1.5 px-1 py-1">
             {[
               { id: 'ALL', label: 'Toutes', color: 'bg-gray-800 light:bg-[#EFEAE1] text-gray-300 light:text-[#1C1A17]' },
               { id: 'ACTIVE', label: '🟢 Actives', color: 'bg-emerald-950/40 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border border-emerald-800/40 light:border-emerald-300' },

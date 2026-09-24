@@ -368,7 +368,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
       </div>
 
       {/* Sub-Tabs Selector */}
-      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-gray-800 pb-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1 border-b border-gray-800 pb-2 text-xs">
         {[
           { id: 'active', label: `🔴 Actives (${alerts.filter(a => a.status === 'ACTIVE' || a.status === 'ACKNOWLEDGED').length})` },
           { id: 'pending', label: `⏳ Modération (${countPending})` },
@@ -485,7 +485,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
             </div>
 
             {/* Inner Tabs for console segments */}
-            <div className="flex items-center gap-1 border-b border-gray-900 pb-2 overflow-x-auto no-scrollbar text-[10px] font-mono">
+            <div className="flex flex-wrap items-center gap-1 border-b border-gray-900 pb-2 text-[10px] font-mono">
               {[
                 { id: 'moderation', label: '📋 Souveraineté', icon: ShieldAlert },
                 { id: 'dryrun', label: '🎯 Moteur Dry-Run', icon: Compass },

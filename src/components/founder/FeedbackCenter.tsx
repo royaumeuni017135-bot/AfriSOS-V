@@ -191,7 +191,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => setStatusFilter('ALL')}
             className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap ${

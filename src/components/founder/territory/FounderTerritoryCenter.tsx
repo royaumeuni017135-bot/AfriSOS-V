@@ -2353,7 +2353,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                     </div>
 
                     {/* FILTRES D'AFFICHAGE */}
-                    <div className="flex items-center gap-1 pt-1 overflow-x-auto scrollbar-none text-[8.5px]">
+                    <div className="flex flex-wrap items-center gap-1 pt-1 text-[8.5px]">
                       <button
                         onClick={() => setPhase11EFilter('ALL')}
                         className={`px-2 py-1 rounded-lg font-bold transition-all ${
@@ -2579,7 +2579,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                     </div>
 
                     {/* FILTRES INTERACTIFS ANDROID-FIRST */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[8.5px]">
+                    <div className="flex flex-wrap items-center gap-1.5 pb-1 text-[8.5px]">
                       <button
                         onClick={() => setPhase11FFilter('ALL')}
                         className={`px-2 py-1 rounded-lg font-bold uppercase transition-all whitespace-nowrap ${
@@ -2882,7 +2882,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                     </div>
 
                     {/* ONGLETS DE FILTRAGE PHASE 11G */}
-                    <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[8px] font-bold">
+                    <div className="flex flex-wrap items-center gap-1 pb-1 text-[8px] font-bold">
                       <button
                         onClick={() => setPhase11GFilter('ALL')}
                         className={`px-2 py-0.5 rounded-lg border transition-all ${phase11GFilter === 'ALL' ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-gray-900/60 text-gray-400 border-gray-800'}`}
@@ -3048,7 +3048,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                     </div>
 
                     {/* ONGLETS DE FILTRAGE PHASE 11H */}
-                    <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[8px] font-bold">
+                    <div className="flex flex-wrap items-center gap-1 pb-1 text-[8px] font-bold">
                       <button
                         onClick={() => setPhase11HFilter('ALL')}
                         className={`px-2 py-0.5 rounded-lg border transition-all ${phase11HFilter === 'ALL' ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-gray-900/60 text-gray-400 border-gray-800'}`}
@@ -3253,7 +3253,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                     </div>
 
                     {/* FILTRES PHASE 11I */}
-                    <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[8px] font-bold scrollbar-none">
+                    <div className="flex flex-wrap items-center gap-1 pb-1 text-[8px] font-bold">
                       <button
                         onClick={() => setPhase11IFilter('ALL')}
                         className={`px-2 py-0.5 rounded-lg border transition-all ${phase11IFilter === 'ALL' ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-gray-900/60 text-gray-400 border-gray-800'}`}

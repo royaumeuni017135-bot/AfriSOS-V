@@ -166,14 +166,27 @@ function initTerritoryNodes() {
 
         if (firestoreNodes.length > 0) {
           const tempMap = new Map<string, TerritoryNode>();
-          for (const node of baseNodes) {
+          // 1. Préserver tous les nœuds actuels en mémoire (y compris imports officiels)
+          for (const node of inMemoryTerritoryNodes) {
             tempMap.set(node.id, node);
+          }
+          for (const node of baseNodes) {
+            if (!tempMap.has(node.id)) {
+              tempMap.set(node.id, node);
+            }
           }
           for (const node of localCustomizations) {
-            tempMap.set(node.id, node);
+            const existing = tempMap.get(node.id);
+            tempMap.set(node.id, existing ? { ...existing, ...node } : node);
           }
+          // 2. Fusionner les nœuds de Firestore (priorité absolue pour l'état territoryState global)
           for (const node of firestoreNodes) {
-            tempMap.set(node.id, node);
+            const existing = tempMap.get(node.id);
+            if (existing) {
+              tempMap.set(node.id, { ...existing, ...node });
+            } else {
+              tempMap.set(node.id, node);
+            }
           }
 
           inMemoryTerritoryNodes = Array.from(tempMap.values());
@@ -254,8 +267,18 @@ export class TerritoryRegistryRepository {
       return;
     }
 
+    const nodesToPersist: TerritoryNode[] = [];
+
     for (const node of matchingNodes) {
       node.territoryState = state;
+      nodesToPersist.push(node);
+
+      // Si c'est un parent (ex: abidjan), propager l'état à tous ses enfants
+      const childNodes = inMemoryTerritoryNodes.filter(c => c.parentId === node.id || c.id.startsWith(node.id + '--'));
+      for (const child of childNodes) {
+        child.territoryState = state;
+        nodesToPersist.push(child);
+      }
     }
     inMemoryTerritoryNodes = [...inMemoryTerritoryNodes];
     notifyListeners();
@@ -267,7 +290,7 @@ export class TerritoryRegistryRepository {
     }
 
     if (isFirebaseConfigured && db) {
-      for (const node of matchingNodes) {
+      for (const node of nodesToPersist) {
         try {
           await setDoc(doc(db, 'territories', node.id), cleanNodeForFirestore(node), { merge: true });
           console.log(`[TerritoryRegistry] État du territoire ${node.id} (${node.displayName}) mis à jour dans Firestore : ${state}`);
@@ -316,6 +339,13 @@ export class TerritoryRegistryRepository {
     );
 
     if (node) {
+      // Si le parent du nœud est explicitement verrouillé (LOCKED), le territoire est verrouillé
+      if (node.parentId) {
+        const parentNode = inMemoryTerritoryNodes.find(p => p.id === node.parentId);
+        if (parentNode && parentNode.territoryState === 'LOCKED') {
+          return false;
+        }
+      }
       if (node.territoryState) {
         return node.territoryState === 'OPEN';
       }
@@ -331,6 +361,11 @@ export class TerritoryRegistryRepository {
     // Recherche par mot-clé pour communes d'Abidjan
     for (const key of ['cocody', 'yopougon', 'plateau', 'marcory', 'treichville', 'adjame', 'abobo', 'port-bouet', 'koumassi', 'attecoube', 'bingerville', 'anyama', 'songon']) {
       if (cleanNorm.includes(key)) {
+        // Vérifier si Abidjan en tant que ville est verrouillée
+        const abidjanNode = inMemoryTerritoryNodes.find(n => n.id === 'abidjan');
+        if (abidjanNode && abidjanNode.territoryState === 'LOCKED') {
+          return false;
+        }
         const matchingCommune = inMemoryTerritoryNodes.find(n => 
           n.id.toLowerCase() === key || 
           n.legacyCityId?.toLowerCase() === key || 

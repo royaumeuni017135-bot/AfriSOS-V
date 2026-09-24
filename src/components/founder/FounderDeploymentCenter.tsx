@@ -977,7 +977,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       </div>
 
       {/* 4. TABS NAVIGATION */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#0A0D18] light:bg-[#F5F2EB] border border-gray-800/80 light:border-[#E5E0D5] overflow-x-auto pb-1 sm:pb-0">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#0A0D18] light:bg-[#F5F2EB] border border-gray-800/80 light:border-[#E5E0D5] pb-1 sm:pb-1.5">
         <button
           type="button"
           onClick={() => setActiveCenterTab('preview')}
@@ -1187,7 +1187,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             </div>
 
             {/* Quick Status Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex flex-wrap items-center gap-1.5 pb-1">
               {[
                 { id: 'all', label: 'Tous les états' },
                 { id: 'active', label: '🟢 Actifs' },
@@ -1214,7 +1214,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             </div>
 
             {/* Category Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex flex-wrap items-center gap-1.5 pb-1">
               {CATEGORIES.map(cat => {
                 const Icon = cat.icon;
                 const isSelected = selectedCategory === cat.id;
@@ -1650,7 +1650,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex flex-wrap items-center gap-1.5 pb-1">
               {[
                 { id: 'all', label: 'Tous les pays' },
                 { id: 'active', label: '🟢 Déployés' },

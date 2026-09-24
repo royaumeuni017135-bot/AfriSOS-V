@@ -29,8 +29,45 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
 
   return (
     <>
-      {/* MOBILE & DESKTOP CATEGORIZED HORIZONTAL MODULE NAVIGATION BAR */}
-      <div className="w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-2 sm:px-3 py-2 shrink-0 overflow-x-auto scrollbar-none flex items-center gap-1.5 sm:gap-2">
+      {/* MOBILE COMPACT MODULE INDICATOR BAR (< md) - ZERO HORIZONTAL OVERFLOW */}
+      <div className="md:hidden w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-3 py-2 shrink-0 flex items-center justify-between">
+        <div className="flex items-center gap-2 min-w-0">
+          {(() => {
+            const currentMod = FOUNDER_MODULES.find(m => m.id === activeTab) || FOUNDER_MODULES[0];
+            const Icon = currentMod.icon;
+            const badgeCount = getBadgeCount(currentMod.badgeKey);
+            return (
+              <>
+                <Icon className="w-4 h-4 shrink-0" style={{ color: currentMod.colorHex }} />
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-black font-mono text-white light:text-[#171513] truncate">
+                    {currentMod.label}
+                  </span>
+                  <span className="text-[9px] text-[#D4AF37] font-mono uppercase tracking-wider hidden xs:inline truncate">
+                    • {currentMod.categoryLabel}
+                  </span>
+                  {Boolean(badgeCount > 0) && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shadow-sm">
+                      {badgeCount}
+                    </span>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsPlusMenuOpen(true)}
+          className="px-2.5 py-1 rounded-xl bg-gray-900 light:bg-[#EFEAE1] border border-gray-800 light:border-[#E2DCD2] text-xs font-mono text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+        >
+          <MoreHorizontal className="w-3.5 h-3.5" />
+          <span>Modules</span>
+        </button>
+      </div>
+
+      {/* DESKTOP CATEGORIZED MODULE NAVIGATION BAR (md+) */}
+      <div className="hidden md:flex w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-2 sm:px-3 py-2 shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
         {FOUNDER_MODULES.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;

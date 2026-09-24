@@ -885,89 +885,92 @@ export const MapView: React.FC<MapViewProps> = ({
       L.marker([uLat, uLng], { icon: userDotIcon, zIndexOffset: 1000 }).addTo(group);
     }
 
-    // 8. CALQUE DES TERRITOIRES SOUVERAINS (OPEN / LOCKED)
-    if (showTerritoryLayer || effectiveMode === 'FOUNDER') {
-      territoryNodesWithCoords.forEach((tNode) => {
-        if (typeof tNode.lat !== 'number' || typeof tNode.lng !== 'number') return;
-        const isOpen = TerritoryRegistryRepository.isTerritoryOpen(tNode.id);
+    // 8. CALQUE DES TERRITOIRES SOUVERAINS (LOCKED UNIQUEMENT SUR LA CARTE)
+    // RÈGLES STRICTES :
+    // - Un territoire LOCKED affiche un périmètre rouge visible + indication/cadenas rouge 🔒 + X rouge
+    // - Un territoire OPEN n'affiche AUCUN cercle de verrouillage, AUCUN cadenas ouvert, AUCUN X, AUCUN élément rouge
+    // - Le rendu du verrouillage est strictement IDENTIQUE pour Founder et pour Citoyens
+    territoryNodesWithCoords.forEach((tNode) => {
+      if (typeof tNode.lat !== 'number' || typeof tNode.lng !== 'number') return;
+      const isOpen = TerritoryRegistryRepository.isTerritoryOpen(tNode.id);
 
-        // En mode USER : n'afficher que les zones verrouillées pour information pédagogique (sauf si calque activé manuellement)
-        if (effectiveMode === 'USER' && isOpen && !showTerritoryLayer) {
-          return;
-        }
+      // Si le territoire est OPEN : aucun cercle de verrouillage, aucun cadenas ouvert, aucun X, aucun élément rouge
+      // Le territoire apparaît simplement normalement sur la carte (sans surcharge visuelle)
+      if (isOpen) {
+        return;
+      }
 
-        const color = isOpen ? '#10B981' : '#EF4444';
-        const fillOpacity = isOpen ? 0.05 : 0.18;
+      // TERRITOIRE VERROUILLÉ (LOCKED) : visible immédiatement pour tous (Founder & Citoyens)
+      // 1. Périmètre rouge visible
+      const circle = L.circle([tNode.lat, tNode.lng], {
+        radius: tNode.type === 'VILLE' ? 3500 : 1800,
+        color: '#DC2626',
+        fillColor: '#EF4444',
+        fillOpacity: 0.18,
+        weight: 2,
+        dashArray: '6, 6'
+      }).addTo(group);
 
-        // Zone circulaire du territoire
-        const circle = L.circle([tNode.lat, tNode.lng], {
-          radius: tNode.type === 'VILLE' ? 3500 : 1800,
-          color,
-          fillColor: color,
-          fillOpacity,
-          weight: isOpen ? 1.5 : 2,
-          dashArray: isOpen ? undefined : '5, 5'
-        }).addTo(group);
+      // 2. Indication / cadenas rouge + X rouge
+      const tHtml = `
+        <div style="
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 3px 8px;
+          border-radius: 9999px;
+          background: rgba(18, 5, 5, 0.95);
+          border: 1.5px solid #EF4444;
+          box-shadow: 0 4px 14px rgba(220, 38, 38, 0.4);
+          cursor: pointer;
+          font-family: monospace;
+          font-weight: 800;
+          font-size: 10.5px;
+          color: #FFFFFF;
+          white-space: nowrap;
+          pointer-events: auto;
+        ">
+          <span style="font-size: 11px; color: #EF4444;">🔒</span>
+          <span style="font-weight: 900; color: #EF4444;">✕</span>
+          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #FFFFFF;">${tNode.displayName}</span>
+          <span style="
+            font-size: 8px;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-weight: 900;
+            background: rgba(239, 68, 68, 0.25);
+            color: #F87171;
+            border: 0.5px solid rgba(239, 68, 68, 0.4);
+          ">VERROUILLÉ</span>
+        </div>
+      `;
 
-        // Badge pill interactif
-        const tHtml = `
-          <div style="
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 3px 8px;
-            border-radius: 9999px;
-            background: rgba(10, 10, 10, 0.92);
-            border: 1.5px solid ${color};
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
-            cursor: pointer;
-            font-family: monospace;
-            font-weight: 800;
-            font-size: 10.5px;
-            color: #FFFFFF;
-            white-space: nowrap;
-            pointer-events: auto;
-          ">
-            <span style="font-size: 11px;">${isOpen ? '🔓' : '🔒'}</span>
-            <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis;">${tNode.displayName}</span>
-            <span style="
-              font-size: 8px;
-              padding: 1px 4px;
-              border-radius: 4px;
-              font-weight: 900;
-              background: ${isOpen ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'};
-              color: ${isOpen ? '#34D399' : '#F87171'};
-            ">${isOpen ? 'OPEN' : 'LOCKED'}</span>
-          </div>
-        `;
-
-        const tIcon = L.divIcon({
-          html: tHtml,
-          className: 'custom-territory-marker',
-          iconSize: [undefined, 26],
-          iconAnchor: [45, 13]
-        });
-
-        const tMarker = L.marker([tNode.lat, tNode.lng], {
-          icon: tIcon,
-          zIndexOffset: effectiveMode === 'FOUNDER' ? 500 : 100
-        }).addTo(group);
-
-        const handleTerritoryClick = () => {
-          setSelectedTerritoryNode(tNode);
-          setSelectedIncident(null);
-          setSelectedAlert(null);
-          setSelectedSOS(null);
-          setSelectedPublication(null);
-          if (mapInstanceRef.current && tNode.lat && tNode.lng) {
-            mapInstanceRef.current.panTo([tNode.lat, tNode.lng]);
-          }
-        };
-
-        tMarker.on('click', handleTerritoryClick);
-        circle.on('click', handleTerritoryClick);
+      const tIcon = L.divIcon({
+        html: tHtml,
+        className: 'custom-territory-marker custom-territory-locked',
+        iconSize: [undefined, 26],
+        iconAnchor: [45, 13]
       });
-    }
+
+      const tMarker = L.marker([tNode.lat, tNode.lng], {
+        icon: tIcon,
+        zIndexOffset: 300
+      }).addTo(group);
+
+      const handleTerritoryClick = () => {
+        setSelectedTerritoryNode(tNode);
+        setSelectedIncident(null);
+        setSelectedAlert(null);
+        setSelectedSOS(null);
+        setSelectedPublication(null);
+        if (mapInstanceRef.current && tNode.lat && tNode.lng) {
+          mapInstanceRef.current.panTo([tNode.lat, tNode.lng]);
+        }
+      };
+
+      tMarker.on('click', handleTerritoryClick);
+      circle.on('click', handleTerritoryClick);
+    });
 
   }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
 

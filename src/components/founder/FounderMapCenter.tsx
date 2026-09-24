@@ -82,7 +82,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {CITY_PRESETS.map((city) => (
             <button
               key={city.id}
