@@ -10,6 +10,185 @@ import {
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
 
+const INITIAL_PUBLICATIONS: CitizenPublication[] = [
+  {
+    id: 'pub_seed_1',
+    authorId: 'sentinel_01',
+    authorName: 'Aka Kouassi',
+    authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+    authorLevel: 'Sentinelle Expert',
+    caption: 'Intervention rapide sur l\'avenue principale suite à un obstacle sur la chaussée. Circulation rétablie par l\'équipe de quartier.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1584467735871-8e853e5cf6af?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Cocody',
+      zone: 'Riviera Palmeraie',
+      addressName: 'Boulevard Mitterrand, Abidjan',
+      lat: 5.3599,
+      lng: -4.0083,
+      latitude: 5.3599,
+      longitude: -4.0083,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 14,
+    likedBy: ['user_1', 'user_2'],
+    comments: [
+      {
+        id: 'comm_1',
+        authorId: 'user_2',
+        authorName: 'Marie Diallo',
+        content: 'Merci pour la vigilance ! Signal bien reçu.',
+        createdAt: new Date(Date.now() - 1000 * 60 * 15).toISOString()
+      }
+    ]
+  },
+  {
+    id: 'pub_seed_2',
+    authorId: 'sentinel_02',
+    authorName: 'Fatou Traoré',
+    authorAvatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150',
+    authorLevel: 'Sentinelle Citoyenne',
+    caption: 'Travaux de curage des caniveaux en cours pour prévenir les inondations en saison des pluies. Bravo aux riverains mobilisés.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f86f6?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Yopougon',
+      zone: 'Toits Rouges',
+      addressName: 'Avenue Principale, Yopougon',
+      lat: 5.3364,
+      lng: -4.0783,
+      latitude: 5.3364,
+      longitude: -4.0783,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 28,
+    likedBy: ['user_1'],
+    comments: []
+  },
+  {
+    id: 'pub_seed_3',
+    authorId: 'sentinel_03',
+    authorName: 'Marc Kouadio',
+    authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+    authorLevel: 'Capitaine de Zone',
+    caption: 'Veille nocturne active au point de contrôle de quartier. RAS, tout est calme et sécurisé.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266f0d0?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Marcory',
+      zone: 'Biétry',
+      addressName: 'Zone 4C, Marcory',
+      lat: 5.2979,
+      lng: -3.9903,
+      latitude: 5.2979,
+      longitude: -3.9903,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 42,
+    likedBy: [],
+    comments: []
+  },
+  {
+    id: 'pub_seed_4',
+    authorId: 'sentinel_04',
+    authorName: 'Kassi Jean',
+    authorAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
+    authorLevel: 'Sentinelle Citoyenne',
+    caption: 'Distribution de kits de premier secours et sensibilisation aux bons réflexes en cas d’urgence.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Plateau',
+      zone: 'Centre Affaires',
+      addressName: 'Avenue Chardy, Plateau',
+      lat: 5.3201,
+      lng: -4.0187,
+      latitude: 5.3201,
+      longitude: -4.0187,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 19,
+    likedBy: [],
+    comments: []
+  },
+  {
+    id: 'pub_seed_5',
+    authorId: 'sentinel_05',
+    authorName: 'Aïcha Koné',
+    authorAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
+    authorLevel: 'Sentinelle Expert',
+    caption: 'Signalement pris en compte : feu tricolore défectueux signalé aux services techniques compétents.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1508739773434-c26b3d09e071?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 480).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Cocody',
+      zone: 'Angré',
+      addressName: 'Boulevard Latrille, Cocody',
+      lat: 5.3789,
+      lng: -3.9921,
+      latitude: 5.3789,
+      longitude: -3.9921,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 31,
+    likedBy: [],
+    comments: []
+  },
+  {
+    id: 'pub_seed_6',
+    authorId: 'sentinel_06',
+    authorName: 'Serge N\'Guessan',
+    authorAvatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150',
+    authorLevel: 'Capitaine de Zone',
+    caption: 'Exercice de simulation d’évacuation et de premiers secours mené avec succès avec les jeunes du quartier.',
+    mediaType: 'PHOTO',
+    mediaUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800',
+    createdAt: new Date(Date.now() - 1000 * 60 * 600).toISOString(),
+    location: {
+      city: 'Abidjan',
+      district: 'Adjamé',
+      zone: '220 Logements',
+      addressName: 'Avenue de la République, Adjamé',
+      lat: 5.3542,
+      lng: -4.0231,
+      latitude: 5.3542,
+      longitude: -4.0231,
+      isGpsConfirmed: true
+    },
+    status: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    reportCount: 0,
+    likesCount: 55,
+    likedBy: [],
+    comments: []
+  }
+];
+
 type PublicationListener = (publications: CitizenPublication[]) => void;
 const listeners: Set<PublicationListener> = new Set();
 let isFirestoreSubscribed = false;
@@ -68,6 +247,13 @@ export class PublicationRepository {
         }
       }
 
+      if (parsed.length === 0) {
+        parsed = INITIAL_PUBLICATIONS;
+        try {
+          localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(INITIAL_PUBLICATIONS));
+        } catch {}
+      }
+
       const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => ({
         ...pub,
         likesCount: typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0),
@@ -112,7 +298,16 @@ export class PublicationRepository {
 
       onSnapshot(pubCol, (snapshot) => {
         if (snapshot.empty) {
-          // Si la collection Firestore est vide, vider la mémoire et le cache local (aucun fantôme réinjecté)
+          // Si Firestore est vide mais que nous avons des publications locales, les préserver et les synchroniser
+          const localExisting = this.getAll();
+          if (localExisting.length > 0) {
+            console.log('[PublicationRepository] Firestore is empty, preserving and syncing local publications:', localExisting.length);
+            localExisting.forEach(pub => {
+              const pubRef = doc(db, 'publications', pub.id);
+              setDoc(pubRef, sanitizeForFirestore(pub), { merge: true }).catch(() => {});
+            });
+            return;
+          }
           inMemoryPublications = [];
           localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
           notifyListeners([]);

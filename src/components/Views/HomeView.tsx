@@ -1501,7 +1501,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px]"
                 >
                   {isSubmittingQuick ? (
-                    <span>Publication...</span>
+                    <span className="flex items-center gap-2">
+                      <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+                      <span>Envoi en cours...</span>
+                    </span>
                   ) : (
                     <>
                       <Send className="w-4 h-4" />

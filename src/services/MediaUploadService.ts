@@ -1,3 +1,5 @@
+import { auth } from '../config/firebase';
+
 export type R2Folder = 
   | 'reports/images' 
   | 'reports/videos' 
@@ -69,93 +71,102 @@ export class MediaUploadService {
         };
       }
 
-      // 3. Détermination du dossier cible
+      // 3. Compression logic for images
+      let processedFile = file;
+      if (file.type.startsWith('image/')) {
+        try {
+          processedFile = await this.compressImage(file);
+          console.log(`[MediaUploadService] Image compressed: ${file.size} -> ${processedFile.size} bytes`);
+        } catch (e) {
+          console.warn('[MediaUploadService] Compression failed, using original', e);
+        }
+      }
+
+      // 4. Détermination du dossier cible
       const folder: R2Folder = targetFolder || (isVideo ? 'reports/videos' : 'reports/images');
 
-      // 4. Appel de l'API backend pour obtenir l'URL pré-signée S3/R2
-      const presignResponse = await fetch('/api/storage/presigned-url', {
+      // 5. Obtenir l'URL présignée
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        return { success: false, error: 'Utilisateur non authentifié.' };
+      }
+
+      const presignedResponse = await fetch('/api/storage/presigned-url', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           fileName: file.name || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
-          contentType,
-          folder
+          contentType: processedFile.type,
+          folder: folder
         })
       });
 
-      if (!presignResponse.ok) {
-        console.error('[MediaUploadService] Impossible d\'obtenir une URL signée R2.');
-        return {
-          success: false,
-          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
-        };
+      if (!presignedResponse.ok) {
+        const errJson = await presignedResponse.json().catch(() => ({}));
+        return { success: false, error: errJson.error || 'Erreur lors de la génération de l\'URL.' };
       }
 
-      const { uploadUrl, objectKey } = await presignResponse.json();
+      const { uploadUrl, objectKey } = await presignedResponse.json();
 
-      if (!uploadUrl || !objectKey) {
-        return {
-          success: false,
-          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
-        };
-      }
-
-      // 5. Envoi direct du binaire vers Cloudflare R2 (PUT direct client-to-R2)
-      console.log(`[DIAGNOSTIC R2] PUT START`);
-      try {
-        const r2UploadResponse = await fetch(uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': contentType
-          },
-          body: file
-        });
-
-        console.log(`[DIAGNOSTIC R2] PUT RESULT: HTTP ${r2UploadResponse.status}`);
-
-        if (!r2UploadResponse.ok) {
-          console.error('[MediaUploadService] Échec du transfert vers Cloudflare R2, status:', r2UploadResponse.status);
-          return {
-            success: false,
-            error: "Impossible d'envoyer la photo pour le moment. Réessayez."
-          };
+      // 6. Upload binaire direct vers R2
+      console.log(`[MediaUploadService] Uploading binary directly to R2...`);
+      
+      const uploadResponse = await fetch(uploadUrl, {
+        method: 'PUT',
+        body: processedFile,
+        headers: {
+          'Content-Type': processedFile.type
         }
+      });
 
-        // Trigger HeadObject Verification on the server to prove actual storage
-        try {
-          const verifyRes = await fetch(`/api/storage/verify-object?key=${encodeURIComponent(objectKey)}`);
-          if (verifyRes.ok) {
-            const verifyData = await verifyRes.json();
-            console.log(`[DIAGNOSTIC R2] VERIFY OBJECT RESULT:`, verifyData);
-          }
-        } catch (vErr) {
-          console.warn(`[DIAGNOSTIC R2] Could not verify object with HeadObject via backend:`, vErr);
-        }
-
-      } catch (err) {
-        console.error('[MediaUploadService] Erreur réseau PUT R2:', err);
-        return {
-          success: false,
-          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
-        };
+      if (!uploadResponse.ok) {
+        throw new Error(`Échec de l'upload vers R2: ${uploadResponse.statusText}`);
       }
-
-      // 6. Construction de l'URL d'accès média sécurisée utilisable par l'application
-      const mediaUrl = `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
 
       return {
         success: true,
-        mediaUrl,
+        mediaUrl: `/api/storage/media?key=${encodeURIComponent(objectKey)}`,
         objectKey
       };
     } catch (error: any) {
       console.error('[MediaUploadService] Upload exception:', error);
       return {
         success: false,
-        error: error?.message || "Impossible d'envoyer la photo pour le moment. Réessayez."
+        error: error?.message || "Impossible d'envoyer le média."
       };
     }
+  }
+
+  private static async compressImage(file: File): Promise<File> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.src = URL.createObjectURL(file);
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+
+        if (width > 1920) {
+          height = (1920 * height) / width;
+          width = 1920;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
+
+        canvas.toBlob((blob) => {
+          if (blob) {
+            resolve(new File([blob], file.name, { type: 'image/jpeg' }));
+          } else {
+            resolve(file);
+          }
+        }, 'image/jpeg', 0.8);
+      };
+    });
   }
 }

@@ -300,6 +300,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     setIsSubmitting(true);
     setSubmitError(null);
+    console.log("[DEBUG] handleSubmitPublication started");
 
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
@@ -308,21 +309,26 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
       // Téléversement direct sécurisé obligatoire vers Cloudflare R2
       if (!selectedMediaFile) {
+        console.error("[DEBUG] No media file selected");
         setIsSubmitting(false);
         setSubmitError("Impossible d'envoyer la photo pour le moment. Réessayez.");
         return;
       }
 
+      console.log("[DEBUG] Attempting upload with file:", selectedMediaFile.name);
       const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
+      console.log("[DEBUG] uploadResult:", uploadResult);
 
       if (!uploadResult.success || !uploadResult.mediaUrl || uploadResult.mediaUrl.startsWith('data:')) {
+        console.error("[DEBUG] Upload failed:", uploadResult.error);
         setIsSubmitting(false);
         setSubmitError(uploadResult.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
         return;
       }
 
       finalMediaUrl = uploadResult.mediaUrl;
+      console.log("[DEBUG] Upload successful, URL:", finalMediaUrl);
 
       const res = PublicationService.createPublication({
         authorId: user.id,
@@ -348,11 +354,13 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       });
 
       if (!res.success) {
+        console.error("[DEBUG] Publication creation failed:", res.error);
         setIsSubmitting(false);
         setSubmitError(res.error || 'Erreur lors de la publication.');
         return;
       }
 
+      console.log("[DEBUG] Publication created successfully!");
       setIsSubmitting(false);
       setSubmitSuccess(true);
       showToast('Publication citoyenne partagée avec la communauté !');
@@ -869,7 +877,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[46px]"
               >
                 {isSubmitting ? (
-                  <span>Téléversement...</span>
+                  <span className="flex items-center gap-2">
+                    <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+                    <span>Envoi et sécurisation...</span>
+                  </span>
                 ) : (
                   <>
                     <Send className="w-4 h-4" />

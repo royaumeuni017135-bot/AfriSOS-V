@@ -3,7 +3,9 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs";
 import webpush from "web-push";
+import multer from "multer";
 import { initializeApp, getApps } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
@@ -91,6 +93,13 @@ const ALLOWED_R2_FOLDERS = new Set([
   "publications/videos",
 ]);
 
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB max for video
+  },
+});
+
 const ALLOWED_R2_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -122,6 +131,14 @@ app.get("/api/health", (_req, res) => {
 // Cloudflare R2 Presigned URL Generation Endpoint
 app.post("/api/storage/presigned-url", async (req, res) => {
   try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Non autorisé" });
+    }
+    const token = authHeader.split("Bearer ")[1];
+    const decodedToken = await getAuth().verifyIdToken(token);
+    const uid = decodedToken.uid;
+
     const { fileName, contentType, folder } = req.body || {};
 
     if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
@@ -184,6 +201,75 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
+  }
+});
+
+// Server-side R2 direct upload proxy endpoint (bypasses browser CORS / Failed to fetch errors)
+app.post("/api/storage/upload", upload.single("file"), async (req, res) => {
+  console.log("[UPLOAD] request received");
+  
+  try {
+    const file = req.file;
+    const { folder, fileName, contentType } = req.body;
+
+    if (!file) {
+      console.error("[UPLOAD] No file received");
+      res.status(400).json({ error: "Aucun fichier reçu." });
+      return;
+    }
+    console.log(`[UPLOAD] file received: ${file.originalname}, size: ${file.size}`);
+    console.log(`[UPLOAD] folder: ${folder}, filename: ${fileName}, contentType: ${contentType}`);
+
+    if (!contentType || !ALLOWED_R2_MIME_TYPES.has(contentType.toLowerCase())) {
+      res.status(400).json({ error: "Type MIME invalide." });
+      return;
+    }
+
+    if (!folder || !ALLOWED_R2_FOLDERS.has(folder)) {
+      res.status(400).json({ error: "Dossier cible invalide." });
+      return;
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      res.status(503).json({ error: "R2 non configuré." });
+      return;
+    }
+
+    const sanitizedFileName = path.basename(fileName || file.originalname).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const objectKey = `${folder}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+
+    console.log(`[UPLOAD] object key: ${objectKey}`);
+
+    const command = new PutObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+      Body: file.buffer,
+      ContentType: contentType,
+    });
+
+    await s3.send(command);
+    console.log("[UPLOAD] PutObject success");
+
+    // HeadObject Verification
+    const headCommand = new HeadObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+    });
+    await s3.send(headCommand);
+    console.log("[UPLOAD] HeadObject success");
+
+    const mediaUrl = `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
+    res.json({
+      success: true,
+      mediaUrl,
+      objectKey
+    });
+  } catch (error: any) {
+    console.error("[UPLOAD] Error:", error);
+    res.status(500).json({ error: `Échec de l'upload : ${error?.message || "Erreur"}` });
   }
 });
 
@@ -1185,6 +1271,15 @@ app.post("/api/notifications/test", async (req, res) => {
 
 // Vite middleware & Static serving
 async function startServer() {
+  // 1. API Routes (Always before Vite/SPA middleware)
+  app.use('/api', (req, res, next) => {
+    // Basic logger
+    if (req.path === '/storage/upload' && req.method === 'POST') {
+      console.log(`[API] POST /api/storage/upload RECEIVED`);
+    }
+    next();
+  });
+
   // Explicit PWA headers middleware
   app.get("/sw.js", (_req, res, next) => {
     res.setHeader("Content-Type", "application/javascript");
@@ -1199,6 +1294,7 @@ async function startServer() {
     next();
   });
 
+  // 2. Vite Middleware / Static Serving
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1215,7 +1311,11 @@ async function startServer() {
         }
       }
     }));
-    app.get('*', (_req, res) => {
+    app.get('*', (_req, res, next) => {
+      // Don't capture API routes in SPA fallback
+      if (_req.path.startsWith('/api/')) {
+        return next();
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
