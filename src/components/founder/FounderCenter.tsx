@@ -36,13 +36,25 @@ const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
 interface FounderCenterProps {
   onBack: () => void;
+  initialTab?: FounderTab;
+  initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
 }
 
-export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
+export const FounderCenter: React.FC<FounderCenterProps> = ({ 
+  onBack,
+  initialTab = 'overview',
+  initialDeploymentTab = 'preview'
+}) => {
   const { user, firebaseUser, loading, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<FounderTab>('overview');
+  const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Incidents state
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -258,7 +270,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({ onBack }) => {
         )}
 
         {activeTab === 'deployment' && (
-          <FounderDeploymentCenter />
+          <FounderDeploymentCenter initialCenterTab={initialDeploymentTab} />
         )}
 
         {activeTab === 'territory' && (

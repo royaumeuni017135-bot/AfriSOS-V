@@ -19,6 +19,7 @@ import { IntelligenceView } from './components/Views/IntelligenceView';
 import { ProDashboardView } from './components/Views/ProDashboardView';
 import { WalletView } from './components/Views/WalletView';
 import { SuperFounderDashboardView } from './components/Views/SuperFounderDashboardView';
+import { FounderTab } from './components/founder/founderTypes';
 import { PwaDiagnosticView } from './components/Views/PwaDiagnosticView';
 import { SharedPositionView } from './components/Views/SharedPositionView';
 import { ServicesView } from './components/Views/ServicesView';
@@ -376,20 +377,39 @@ function MainAppContent() {
     }
   }, []);
 
-  const openFounderDashboard = () => {
+  const [founderInitialTab, setFounderInitialTab] = useState<FounderTab>('overview');
+  const [founderInitialDeploymentTab, setFounderInitialDeploymentTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
+
+  const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
+    if (!isSuperFounder) return;
+    setFounderInitialTab(initialTab);
+    setFounderInitialDeploymentTab('preview');
+    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    setIsFounderRoute(true);
+    pushNavigation(activeTab, 'founder', false);
+  };
+
+  const openFounderApp = () => {
+    if (!isSuperFounder) return;
+    setFounderInitialTab('deployment');
+    setFounderInitialDeploymentTab('preview');
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', false);
   };
 
   const openFounderDashboardFromDrawer = () => {
+    if (!isSuperFounder) return;
     setIsDrawerOpen(false);
+    setFounderInitialTab('overview');
+    setFounderInitialDeploymentTab('preview');
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', true);
   };
 
   const closeFounderDashboard = () => {
+    setFounderInitialTab('overview');
     navigateBack();
   };
 
@@ -588,7 +608,12 @@ function MainAppContent() {
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
       {(isFounderRoute || secondaryView === 'founder') && (
         <div className="fixed inset-0 z-50 bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden animate-in fade-in duration-300">
-          <SuperFounderDashboardView onBack={closeFounderDashboard} />
+          <SuperFounderDashboardView 
+            onBack={closeFounderDashboard}
+            initialTab={founderInitialTab}
+            initialDeploymentTab={founderInitialDeploymentTab}
+            skipAnimation={founderInitialTab === 'deployment'}
+          />
         </div>
       )}
 
@@ -618,6 +643,8 @@ function MainAppContent() {
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
             onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+            onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
+            isSuperFounder={isSuperFounder}
             onOpenSettings={() => {
               window.history.pushState({ modal: 'settings' }, '');
               setIsSettingsOpen(true);

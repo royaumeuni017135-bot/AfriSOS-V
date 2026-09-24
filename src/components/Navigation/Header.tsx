@@ -14,7 +14,8 @@ import {
   Compass,
   Building2,
   Sparkles,
-  Clock
+  Clock,
+  Smartphone
 } from 'lucide-react';
 import { CityPreset } from '../../types';
 import { 
@@ -37,6 +38,8 @@ interface HeaderProps {
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
   onOpenFounderDashboard?: () => void;
+  onOpenFounderApp?: () => void;
+  isSuperFounder?: boolean;
   onOpenSettings?: () => void;
   onOpenProfile?: () => void;
   onOpenDrawer?: () => void;
@@ -52,6 +55,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenProfile,
   onOpenDrawer,
+  onOpenFounderApp,
+  isSuperFounder: propIsSuperFounder,
   theme,
   deferredPrompt,
   onInstallPwa
@@ -62,9 +67,17 @@ export const Header: React.FC<HeaderProps> = ({
   const [avatarError, setAvatarError] = useState(false);
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
 
-  const { user, isAuthenticated, isGuest } = useAuth();
+  const { user, firebaseUser, isAuthenticated, isGuest } = useAuth();
   const { visibleCountriesList } = useCountryRegistry();
-  const { isModuleVisible } = useModuleRegistry();
+  const { isModuleVisible, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
+
+  // Contrôle d'accès souverain Fondateur strict
+  const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const isFounderUser = Boolean(
+    propIsSuperFounder ||
+    isRegistrySuperFounder ||
+    ((firebaseUser || (user && user?.email)) && userEmail === 'jhs.kmj7@gmail.com')
+  );
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
   const syncData = useHeaderSyncContext();
@@ -183,7 +196,23 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {showSettings && onOpenSettings && (
+            {/* Si Fondateur connecté : Remplacement visuel strict de la roue ⚙️ par le bouton APP */}
+            {isFounderUser && onOpenFounderApp ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isFounderUser && onOpenFounderApp) {
+                    onOpenFounderApp();
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#B38F26] text-black font-mono font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md hover:brightness-110 active:scale-95 transition-all shrink-0 min-h-[36px] border border-[#F5D061]/50 cursor-pointer"
+                title="APP — Aperçu & Contrôle Souverain"
+                aria-label="APP — Aperçu & Contrôle"
+              >
+                <Smartphone className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>APP</span>
+              </button>
+            ) : showSettings && onOpenSettings ? (
               <button
                 onClick={onOpenSettings}
                 className="p-2 rounded-xl bg-[#101010] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all shrink-0 flex items-center justify-center min-w-[36px] min-h-[36px] shadow-2xs"
@@ -192,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Settings className="w-4 h-4" />
               </button>
-            )}
+            ) : null}
 
             {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button

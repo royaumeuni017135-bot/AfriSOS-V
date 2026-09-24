@@ -243,7 +243,13 @@ interface ConfirmationDialogState {
   onConfirm: () => Promise<void>;
 }
 
-export const FounderDeploymentCenter: React.FC = () => {
+interface FounderDeploymentCenterProps {
+  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+}
+
+export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = ({
+  initialCenterTab = 'preview'
+}) => {
   const { 
     modulesList, 
     stats, 
@@ -263,8 +269,14 @@ export const FounderDeploymentCenter: React.FC = () => {
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>('preview');
+  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
+
+  useEffect(() => {
+    if (initialCenterTab) {
+      setActiveCenterTab(initialCenterTab);
+    }
+  }, [initialCenterTab]);
 
   const handleToggleFontStatus = (fontId: string) => {
     const current = getDisabledFonts();
