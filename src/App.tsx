@@ -115,6 +115,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
@@ -392,6 +393,7 @@ function MainAppContent() {
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
     if (!isSuperFounder) return;
+    setFounderAppOnlyMode(false);
     setFounderInitialTab(initialTab);
     setFounderInitialDeploymentTab('preview');
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -401,6 +403,7 @@ function MainAppContent() {
 
   const openFounderApp = () => {
     if (!isSuperFounder) return;
+    setFounderAppOnlyMode(true);
     setFounderInitialTab('deployment');
     setFounderInitialDeploymentTab('preview');
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -411,6 +414,7 @@ function MainAppContent() {
   const openFounderDashboardFromDrawer = () => {
     if (!isSuperFounder) return;
     setIsDrawerOpen(false);
+    setFounderAppOnlyMode(false);
     setFounderInitialTab('overview');
     setFounderInitialDeploymentTab('preview');
     window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
@@ -623,7 +627,8 @@ function MainAppContent() {
               onBack={closeFounderDashboard}
               initialTab={founderInitialTab}
               initialDeploymentTab={founderInitialDeploymentTab}
-              skipAnimation={founderInitialTab === 'deployment'}
+              skipAnimation={false}
+              appOnly={founderAppOnlyMode}
             />
           </ErrorBoundary>
         </div>

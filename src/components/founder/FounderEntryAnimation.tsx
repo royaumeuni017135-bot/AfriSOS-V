@@ -16,21 +16,21 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
       return;
     }
 
-    // 2. Choregraphed Vector/CSS sequence (total duration: ~1050ms)
-    // Stage 1 (0ms): Backdrop dims, golden vector ring appears
+    // 2. Choregraphed Vector/CSS sequence (total duration: ~2600ms)
+    // Stage 1 (100ms): Backdrop dims, golden vector ring appears
     const timer1 = setTimeout(() => setStage(1), 100);
-    // Stage 2 (300ms): Ring expansion & golden luminous line
-    const timer2 = setTimeout(() => setStage(2), 320);
-    // Stage 3 (550ms): "AFRISOS" display title appears
-    const timer3 = setTimeout(() => setStage(3), 550);
-    // Stage 4 (750ms): "CENTRE DE PILOTAGE FONDATEUR" appears
-    const timer4 = setTimeout(() => setStage(4), 750);
-    // Fadeout (950ms) -> Transition to Founder Center
-    const timer5 = setTimeout(() => setIsFadingOut(true), 950);
-    // Completion callback (1100ms)
+    // Stage 2 (600ms): Ring expansion & golden luminous line
+    const timer2 = setTimeout(() => setStage(2), 600);
+    // Stage 3 (1200ms): "AFRISOS" display title appears
+    const timer3 = setTimeout(() => setStage(3), 1200);
+    // Stage 4 (1800ms): "CENTRE DE PILOTAGE FONDATEUR" appears
+    const timer4 = setTimeout(() => setStage(4), 1800);
+    // Fadeout (2300ms) -> Transition to Founder Center
+    const timer5 = setTimeout(() => setIsFadingOut(true), 2300);
+    // Completion callback (2600ms)
     const timerEnd = setTimeout(() => {
       onComplete?.();
-    }, 1100);
+    }, 2600);
 
     return () => {
       clearTimeout(timer1);

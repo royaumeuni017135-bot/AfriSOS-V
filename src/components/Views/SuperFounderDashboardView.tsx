@@ -8,13 +8,15 @@ interface SuperFounderDashboardViewProps {
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
   skipAnimation?: boolean;
+  appOnly?: boolean;
 }
 
 export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps> = ({ 
   onBack,
   initialTab,
   initialDeploymentTab,
-  skipAnimation = false
+  skipAnimation = false,
+  appOnly = false
 }) => {
   const [hasEntered, setHasEntered] = useState<boolean>(skipAnimation);
 
@@ -27,6 +29,7 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
       onBack={onBack} 
       initialTab={initialTab}
       initialDeploymentTab={initialDeploymentTab}
+      appOnly={appOnly}
     />
   );
 };

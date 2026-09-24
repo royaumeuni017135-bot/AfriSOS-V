@@ -29,6 +29,7 @@ import { MobilityCenter } from './MobilityCenter';
 import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
+import { AppPreviewControl } from './preview/AppPreviewControl';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
@@ -39,12 +40,14 @@ interface FounderCenterProps {
   onBack: () => void;
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+  appOnly?: boolean;
 }
 
 export const FounderCenter: React.FC<FounderCenterProps> = ({ 
   onBack,
   initialTab = 'overview',
-  initialDeploymentTab = 'preview'
+  initialDeploymentTab = 'preview',
+  appOnly = false
 }) => {
   const { user, firebaseUser, loading, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
@@ -217,6 +220,39 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
   const pendingSentinelsCount = sentinelsList.filter(s => !s.badgeGranted).length;
+
+  if (appOnly) {
+    return (
+      <div className="w-full max-w-full h-full max-h-full bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
+        {/* Minimal Regal Header Bar for App Only Mode */}
+        <header className="px-4 py-3 bg-[#0C101A] light:bg-white border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between shrink-0 shadow-lg z-10">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onBack}
+              className="p-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center active:scale-95"
+              title="Retour à l'accueil"
+            >
+              <ArrowLeft className="w-4 h-4 text-white light:text-[#171513]" />
+            </button>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-[#D4AF37] font-mono font-bold tracking-widest uppercase">ESPACE FONDATEUR</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              </div>
+              <h1 className="text-sm font-black font-serif uppercase tracking-tight text-white light:text-gray-900 -mt-0.5">
+                Aperçu & Contrôle de l'Application
+              </h1>
+            </div>
+          </div>
+        </header>
+
+        {/* Work Area rendering AppPreviewControl */}
+        <div className="flex-1 overflow-y-auto p-4 max-w-5xl mx-auto w-full pb-20">
+          <AppPreviewControl />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-full h-full max-h-full bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
