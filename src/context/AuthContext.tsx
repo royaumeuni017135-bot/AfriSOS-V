@@ -13,10 +13,12 @@ import { UserRepository } from '../repositories/UserRepository';
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
 
+export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200';
+
 export const GUEST_USER: SentinelleUser = {
   id: GUEST_USER_ID,
   name: 'Invité AfriSOS',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
+  avatar: AFRICAN_DEFAULT_AVATAR,
   city: 'Abidjan',
   district: 'Plateau',
   level: 'Nouveau',
@@ -153,7 +155,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem(AUTH_MODE_KEY, 'google');
         } else {
           setFirebaseUser(null);
-          if (savedAuthMode === 'guest') {
+          // Check if a saved member user profile exists in UserRepository localStorage
+          const storedUser = UserRepository.get();
+          if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
+            setUser(storedUser);
+            setIsGuest(false);
+            setShowOnboarding(false);
+          } else if (savedAuthMode === 'guest') {
             setIsGuest(true);
             setUser(GUEST_USER);
             setShowOnboarding(false);
@@ -167,20 +175,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       }, (error) => {
         console.warn('[Auth] Auth state observer error:', error);
-        setIsGuest(true);
-        setUser(GUEST_USER);
+        const storedUser = UserRepository.get();
+        if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
+          setUser(storedUser);
+          setIsGuest(false);
+          setShowOnboarding(false);
+        } else {
+          setIsGuest(true);
+          setUser(GUEST_USER);
+        }
         setLoading(false);
       });
 
       return () => unsubscribe();
     } else {
-      // Firebase not configured or missing keys -> default guest mode cleanly
-      if (savedAuthMode === 'google') {
-        // Fallback demo Google user if explicitly previously logged in
-        const mockMember: SentinelleUser = {
-          id: 'demo_google_id',
-          name: 'Membre AfriSOS (Demo)',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+      // Firebase not configured or missing keys -> default guest or restore stored user cleanly
+      const storedUser = UserRepository.get();
+      if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
+        setUser(storedUser);
+        setIsGuest(false);
+        setShowOnboarding(false);
+      } else if (savedAuthMode === 'google' || savedAuthMode === 'member') {
+        // Fallback demo Google/Member user if explicitly previously logged in
+        const mockMember: SentinelleUser = storedUser && storedUser.id !== GUEST_USER_ID ? storedUser : {
+          id: 'demo_member_id',
+          name: 'Membre AfriSOS',
+          avatar: AFRICAN_DEFAULT_AVATAR,
           city: 'Abidjan',
           district: 'Cocody',
           level: 'Nouveau',

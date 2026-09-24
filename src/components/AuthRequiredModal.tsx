@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShieldAlert, Lock, ArrowRight } from 'lucide-react';
+import { X, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AfriSOSLogo } from './branding/AfriSOSLogo';
 
@@ -29,16 +29,16 @@ export const AuthRequiredModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 dark:bg-black/85 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
-        className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF8] border border-[#D4AF37]/30 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative space-y-4 text-[#171513] dark:text-white text-center animate-bottom-sheet"
+        className="w-full max-w-sm bg-[#FFFDF8] dark:bg-[#0A0A0A] text-[#171513] dark:text-white border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative space-y-4 text-center animate-bottom-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Close Button */}
         <button
           onClick={closeAuthRequiredModal}
-          className="absolute top-4 right-4 p-2.5 rounded-full bg-white/5 light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-white/10 light:border-[#E5E0D5] min-w-[44px] min-h-[44px] flex items-center justify-center active:scale-95 transition-all"
+          className="absolute top-4 right-4 p-2.5 rounded-full bg-[#F7F4EC] dark:bg-white/10 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white border border-[#E5E0D5] dark:border-white/10 min-w-[44px] min-h-[44px] flex items-center justify-center active:scale-95 transition-all cursor-pointer"
           aria-label="Fermer"
         >
           <X className="w-4 h-4" />
@@ -46,31 +46,31 @@ export const AuthRequiredModal: React.FC = () => {
 
         {/* Top Symbol Icon */}
         <div className="flex justify-center pt-2">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#2D220E] via-[#1A160D] to-[#0A0A0A] light:from-[#F7F4EC] light:to-[#EFECE3] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] shadow-lg flex items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-[#F7F4EC] dark:bg-gradient-to-br dark:from-[#2D220E] dark:via-[#1A160D] dark:to-[#0A0A0A] border border-[#D4AF37]/40 text-[#A98720] dark:text-[#D4AF37] shadow-md flex items-center justify-center">
             <Lock className="w-7 h-7" />
           </div>
         </div>
 
         {/* Brand & Title */}
         <div className="space-y-1 flex flex-col items-center">
-          <div className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-[#3A3A3A] border border-white/10 shadow-xs mx-auto">
+          <div className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-[#3A3A3A] border border-[#E5E0D5] dark:border-white/10 shadow-xs mx-auto">
             <AfriSOSLogo variant="compact" size="sm" className="justify-center" />
           </div>
           <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white pt-1">
             Compte AfriSOS Requis
           </h2>
-          <p className="text-xs text-[#D4AF37] light:text-[#A98720] font-bold">
+          <p className="text-xs text-[#A98720] dark:text-[#D4AF37] font-bold">
             {authModalReason || "Cette fonctionnalité nécessite un compte AfriSOS."}
           </p>
         </div>
 
-        <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed px-1">
+        <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed px-1">
           Connectez-vous rapidement avec votre compte Google ou Apple pour publier des alertes, gagner des points de confiance et rejoindre la communauté des Sentinelles.
         </p>
 
         {/* Error message if any */}
         {authError && (
-          <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 light:text-red-600 text-xs font-medium">
+          <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-medium">
             {authError}
           </div>
         )}
@@ -81,7 +81,7 @@ export const AuthRequiredModal: React.FC = () => {
           <button
             onClick={handleGoogleClick}
             disabled={isSigningInGoogle}
-            className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-3 shadow-md hover:bg-gray-100 border border-gray-200 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+            className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-white text-gray-900 font-black text-xs flex items-center justify-center gap-3 shadow-md hover:bg-gray-50 border border-gray-300 dark:border-gray-700 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
           >
             {isSigningInGoogle ? (
               <span className="flex items-center gap-2 font-bold">
@@ -118,16 +118,16 @@ export const AuthRequiredModal: React.FC = () => {
           <button
             onClick={handleAppleClick}
             disabled={isSigningInApple}
-            className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-[#141414] light:bg-[#171513] text-white border border-gray-700 light:border-[#171513] font-black text-xs flex items-center justify-center gap-3 shadow-md hover:bg-black active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
+            className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-[#171513] dark:bg-white text-white dark:text-black border border-black dark:border-white font-black text-xs flex items-center justify-center gap-3 shadow-md hover:bg-black dark:hover:bg-gray-100 active:scale-[0.98] transition-all disabled:opacity-50 cursor-pointer"
           >
             {isSigningInApple ? (
               <span className="flex items-center gap-2 font-bold">
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span className="w-4 h-4 border-2 border-white dark:border-black border-t-transparent rounded-full animate-spin" />
                 Connexion Apple...
               </span>
             ) : (
               <>
-                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 fill-current shrink-0 text-white dark:text-black" viewBox="0 0 24 24">
                   <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
                 </svg>
                 <span>Continuer avec Apple</span>
@@ -138,13 +138,13 @@ export const AuthRequiredModal: React.FC = () => {
           {/* Guest cancel button */}
           <button
             onClick={closeAuthRequiredModal}
-            className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-transparent hover:bg-white/5 light:hover:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] font-bold text-xs border border-white/10 light:border-[#E5E0D5] active:scale-[0.98] transition-all cursor-pointer"
+            className="w-full min-h-[44px] py-2.5 px-4 rounded-2xl bg-[#F2EFE8] dark:bg-white/10 text-[#171513] dark:text-gray-200 hover:bg-[#EAE6DC] dark:hover:bg-white/15 font-black text-xs border border-[#D4AF37]/50 dark:border-white/20 active:scale-[0.98] transition-all cursor-pointer shadow-xs"
           >
-            Annuler (Rester Invité)
+            Continuer en mode invité
           </button>
         </div>
 
-        <p className="text-[10px] text-gray-500 light:text-[#857F76] pt-1">
+        <p className="text-[10px] text-[#857F76] dark:text-gray-400 pt-1">
           Vous pourrez également vous connecter à tout moment depuis le profil.
         </p>
 

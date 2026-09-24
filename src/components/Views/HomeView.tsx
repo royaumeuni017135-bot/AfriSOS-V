@@ -49,14 +49,15 @@ import {
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
-  filterAlertsForCity, 
-  filterPublicationsForCity 
+  filterAlertsForCity,
+  calculateDistanceKm
 } from '../../data/locations';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
 interface HomeViewProps {
@@ -124,6 +125,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident
 }) => {
   const { isModuleCitizenVisible } = useModuleRegistry();
+  const { isGuest, triggerAuthRequiredModal } = useAuth();
   const showMap = isModuleCitizenVisible('map');
 
   // États du fil et des données réelles
@@ -255,7 +257,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const cityAlerts = filterAlertsForCity(alerts, selectedCity);
     const validCityIncidents = filterIncidentsForCity(incidents, selectedCity);
-    const cityPubs = filterPublicationsForCity(publications, selectedCity);
+    // Publications citoyennes globales et communes, classées par pertinence & proximité territoriale
+    const rankedPubs = PublicationService.rankPublicationsForViewer(publications, {
+      lat: selectedCity.lat,
+      lng: selectedCity.lng
+    });
 
     // A. ALERTES ACTIVES OU RÉCENTES DE LA ZONE
     cityAlerts.forEach((alt) => {
@@ -313,16 +319,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     });
 
-    // C. PUBLICATIONS CITOYENNES (Photos, Vidéos) DE LA ZONE (avec déduplication stricte)
+    // C. PUBLICATIONS CITOYENNES COMMUNES (Photos, Vidéos) CLASSEE PAR PROXIMITÉ & RÉCENCE
     const seenIncidentIds = new Set(validCityIncidents.map(i => i.id));
     const seenPubIds = new Set<string>();
 
-    cityPubs.forEach((pub) => {
+    rankedPubs.forEach((pub) => {
       // Ignorer les publications virtuelles créées pour des incidents déjà affichés
       if (pub.id.startsWith('pub_inc_')) return;
       if (pub.incidentId && seenIncidentIds.has(pub.incidentId)) return;
       if (seenPubIds.has(pub.id)) return;
       seenPubIds.add(pub.id);
+
+      // Calcul de proximité territoriale pour le filtre "Proches"
+      const pLat = pub.location?.lat ?? pub.location?.latitude;
+      const pLng = pub.location?.lng ?? pub.location?.longitude;
+      const hasCoords = typeof pLat === 'number' && typeof pLng === 'number';
+      const isNearby = hasCoords ? calculateDistanceKm(selectedCity.lat, selectedCity.lng, pLat, pLng) <= 25 : true;
 
       let badgeLabel = '📰 PUBLICATION CITOYENNE';
       if (pub.mediaType === 'VIDEO') badgeLabel = '🎥 VIDÉO CITOYENNE';
@@ -339,7 +351,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         badgeType: 'community',
         status: 'RECENT',
         isCritical: false,
-        isNearby: true,
+        isNearby,
         locationName: `${pub.location?.district || pub.location?.addressName || pub.location?.city || selectedCity.name}`,
         publicationData: pub
       });
@@ -379,21 +391,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       case 'NEARBY':
         return unifiedFeedItems.filter(item => item.isNearby);
       case 'PUBLICATIONS': {
-        // Aperçu limité aux 3 publications les plus récentes
-        const pubs = unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION');
-        return pubs.slice(0, 3);
+        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION');
       }
       case 'ALL':
       default: {
-        // Dans le fil général de l'accueil, afficher alertes & incidents + aperçu de 2 publications
-        let pubCount = 0;
-        return unifiedFeedItems.filter(item => {
-          if (item.itemType === 'PUBLICATION') {
-            pubCount++;
-            return pubCount <= 2;
-          }
-          return true;
-        });
+        return unifiedFeedItems;
       }
     }
   }, [unifiedFeedItems, activeFilter]);
@@ -450,23 +452,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     let finalMediaUrl = quickMediaPreview || '';
 
-    // Téléversement sécurisé vers Cloudflare R2
-    if (quickMediaFile) {
-      try {
-        const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
-        const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
-        if (uploadRes.success && uploadRes.mediaUrl) {
-          finalMediaUrl = uploadRes.mediaUrl;
-        } else if (!uploadRes.success) {
-          setQuickError(uploadRes.error || 'Erreur lors du transfert sécurisé vers Cloudflare R2.');
-          setIsSubmittingQuick(false);
-          return;
-        }
-      } catch (err: any) {
-        setQuickError(err.message || 'Erreur lors du téléversement du média.');
+    // Téléversement obligatoire vers Cloudflare R2
+    if (!quickMediaFile) {
+      setQuickError("Impossible d'envoyer la photo pour le moment. Réessayez.");
+      setIsSubmittingQuick(false);
+      return;
+    }
+
+    try {
+      const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
+      const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
+      if (uploadRes.success && uploadRes.mediaUrl && !uploadRes.mediaUrl.startsWith('data:')) {
+        finalMediaUrl = uploadRes.mediaUrl;
+      } else {
+        setQuickError(uploadRes.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
         setIsSubmittingQuick(false);
         return;
       }
+    } catch (err: any) {
+      setQuickError("Impossible d'envoyer la photo pour le moment. Réessayez.");
+      setIsSubmittingQuick(false);
+      return;
     }
 
     const result = PublicationService.createPublication({
@@ -1212,8 +1218,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                           {/* ⚠️ Signaler */}
                           <button
-                            onClick={() => setReportingPubId(pub.id)}
-                            className="text-[10px] text-gray-500 light:text-[#8C867E] hover:text-red-400 font-bold transition-colors px-2 py-1 min-h-[44px] flex items-center"
+                            onClick={() => {
+                              if (isGuest || !user || user.id === 'guest_user_id') {
+                                triggerAuthRequiredModal("Pour signaler un contenu ou un abus, vous devez vous connecter.");
+                                return;
+                              }
+                              setReportingPubId(pub.id);
+                            }}
+                            className="text-[10px] text-gray-500 light:text-[#8C867E] hover:text-red-400 font-bold transition-colors px-2 py-1 min-h-[44px] flex items-center cursor-pointer"
                           >
                             Signaler
                           </button>
@@ -1229,15 +1241,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })
         )}
 
-        {/* Action compacte : Voir toutes les publications (Aperçu maîtrisé) */}
-        {counts.publications > 0 && onOpenPublications && (
+        {/* Action compacte : Voir toutes les publications (Toujours accessible) */}
+        {onOpenPublications && (
           <div className="pt-1">
             <button
               onClick={onOpenPublications}
               className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-98 min-h-[44px]"
             >
               <Newspaper className="w-4 h-4" />
-              <span>Voir toutes les publications ({counts.publications})</span>
+              <span>Voir toutes les publications ({publications.length})</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>

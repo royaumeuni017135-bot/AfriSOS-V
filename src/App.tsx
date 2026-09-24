@@ -54,6 +54,7 @@ import {
 
 import { CITY_PRESETS } from './data/mockData';
 import { IncidentRepository } from './repositories/IncidentRepository';
+import { PublicationRepository } from './repositories/PublicationRepository';
 import { 
   getStoredIncidents, 
   getStoredNotifications, 
@@ -84,6 +85,11 @@ import { HeaderSyncProvider } from './context/HeaderSyncContext';
 function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
+
+  // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage
+  useEffect(() => {
+    PublicationRepository.initFirestoreSync();
+  }, []);
 
   // Durée d'affichage de l'animation d'ouverture (3 secondes pour visualiser l'intervention)
   const [minSplashDone, setMinSplashDone] = useState(false);
@@ -144,6 +150,10 @@ function MainAppContent() {
   };
 
   const openReportModal = () => {
+    if (isGuest || !user || user.id === 'guest_user_id') {
+      triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter.");
+      return;
+    }
     window.history.pushState({ modal: 'report' }, '');
     setIsReportOpen(true);
   };
@@ -608,12 +618,14 @@ function MainAppContent() {
       {/* FULL SCREEN SUPER FOUNDER DASHBOARD ("LE TRÔNE") */}
       {(isFounderRoute || secondaryView === 'founder') && (
         <div className="fixed inset-0 z-50 bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden animate-in fade-in duration-300">
-          <SuperFounderDashboardView 
-            onBack={closeFounderDashboard}
-            initialTab={founderInitialTab}
-            initialDeploymentTab={founderInitialDeploymentTab}
-            skipAnimation={founderInitialTab === 'deployment'}
-          />
+          <ErrorBoundary fallbackTitle="Espace Fondateur (Le Trône)">
+            <SuperFounderDashboardView 
+              onBack={closeFounderDashboard}
+              initialTab={founderInitialTab}
+              initialDeploymentTab={founderInitialDeploymentTab}
+              skipAnimation={founderInitialTab === 'deployment'}
+            />
+          </ErrorBoundary>
         </div>
       )}
 
@@ -774,14 +786,16 @@ function MainAppContent() {
         {/* Secondary View: AfriSOS Intelligence */}
         {secondaryView === 'intelligence' && (
           <ViewScrollContainer viewKey="sec_intelligence" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
-            <ModuleStatusGuard moduleId="intelligence" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <IntelligenceView
-                incidents={incidents}
-                selectedCity={selectedCity}
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-                onBack={navigateBack}
-              />
-            </ModuleStatusGuard>
+            <ErrorBoundary fallbackTitle="AfriSOS Intelligence">
+              <ModuleStatusGuard moduleId="intelligence" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+                <IntelligenceView
+                  incidents={incidents}
+                  selectedCity={selectedCity}
+                  onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                  onBack={navigateBack}
+                />
+              </ModuleStatusGuard>
+            </ErrorBoundary>
           </ViewScrollContainer>
         )}
 

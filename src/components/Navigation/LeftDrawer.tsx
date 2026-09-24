@@ -108,7 +108,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 }) => {
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
-  const { signOutUser } = useAuth();
+  const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal } = useAuth();
 
   const showMap = isModuleVisible('map', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
@@ -187,55 +187,74 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-5 scroll-smooth">
           
           {/* A. MINI-CARTE PROFIL (Haut du Drawer) */}
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
-            <div className="flex items-start gap-3">
-              <img 
-                src={user.avatar} 
-                alt={user.name} 
-                className="w-12 h-12 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1">
-                  <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
-                    {user.name}
-                  </h3>
-                  {user.role === 'SENTINEL' && (
-                    <span title="Sentinelle Certifiée">
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+          {(!isGuest && user && user.id !== 'guest_user_id') ? (
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
+              <div className="flex items-start gap-3">
+                <img 
+                  src={user.avatar} 
+                  alt={user.name} 
+                  className="w-12 h-12 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1">
+                    <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
+                      {user.name}
+                    </h3>
+                    {user.role === 'SENTINEL' && (
+                      <span title="Sentinelle Certifiée">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661] font-medium mt-0.5">
+                    <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">{selectedCity.name}</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
+                      {user.level}
                     </span>
-                  )}
+                    <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+                      {user.trustScore}/100 Confiance
+                    </span>
+                  </div>
                 </div>
+              </div>
 
-                <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661] font-medium mt-0.5">
-                  <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                  <span className="truncate">{selectedCity.name}</span>
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenProfile();
+                }}
+                className="w-full pt-2.5 border-t border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline active:opacity-80"
+              >
+                <span className="flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5" />
+                  <span>Voir mon profil</span>
+                </span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-gray-800/80 light:bg-gray-200 border border-gray-700 light:border-gray-300 flex items-center justify-center shrink-0 text-gray-400 light:text-gray-600">
+                  <User className="w-6 h-6" />
                 </div>
-
-                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
-                    {user.level}
-                  </span>
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                    {user.trustScore}/100 Confiance
-                  </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
+                    Non connecté
+                  </h3>
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661] font-medium mt-0.5">
+                    <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
+                    <span className="truncate">{selectedCity.name}</span>
+                  </div>
                 </div>
               </div>
             </div>
-
-            <button
-              onClick={() => {
-                onClose();
-                onOpenProfile();
-              }}
-              className="w-full pt-2.5 border-t border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline active:opacity-80"
-            >
-              <span className="flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5" />
-                <span>Voir mon profil</span>
-              </span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+          )}
 
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {(showMap || showTripProtection || showFamily || showCopilot) && (
@@ -810,17 +829,31 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
         {/* Drawer Footer */}
         <div className="p-3 border-t border-gray-800/80 light:border-[#E5E0D5] bg-[#050505] light:bg-[#FFFFFF] text-center space-y-2">
-          <button
-            type="button"
-            onClick={async () => {
-              onClose();
-              await signOutUser();
-            }}
-            className="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 light:bg-red-600 light:hover:bg-red-700 border border-red-500 text-white font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px] shadow-lg"
-          >
-            <LogOut className="w-4 h-4 text-white" />
-            <span>Se Déconnecter</span>
-          </button>
+          {(!isGuest && user && user.id !== 'guest_user_id') ? (
+            <button
+              type="button"
+              onClick={async () => {
+                onClose();
+                await signOutUser();
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 light:bg-red-600 light:hover:bg-red-700 border border-red-500 text-white font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px] shadow-lg"
+            >
+              <LogOut className="w-4 h-4 text-white" />
+              <span>Se Déconnecter</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                triggerAuthRequiredModal('Connexion au compte citoyen');
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] min-h-[44px] shadow-lg"
+            >
+              <User className="w-4 h-4 text-black" />
+              <span>Se Connecter / Rejoindre AfriSOS</span>
+            </button>
+          )}
 
           <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#57524D]">
             AfriSOS v1.0 • Infrastructure Territory

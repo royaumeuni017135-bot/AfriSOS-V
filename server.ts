@@ -184,11 +184,22 @@ app.post("/api/storage/presigned-url", async (req, res) => {
 // Cloudflare R2 Media Streaming Proxy for Private Buckets
 app.get("/api/storage/media", async (req, res) => {
   try {
-    const objectKey = req.query.key as string;
-    if (!objectKey || typeof objectKey !== "string") {
+    let rawKey = (req.query.key as string) || "";
+    if (!rawKey || typeof rawKey !== "string") {
       res.status(400).send("Clé d'objet requise");
       return;
     }
+
+    // Safely decode in case key was URI-component encoded or double-encoded
+    let objectKey = rawKey;
+    try {
+      objectKey = decodeURIComponent(rawKey);
+    } catch {
+      objectKey = rawKey;
+    }
+
+    // Remove any leading slash
+    objectKey = objectKey.replace(/^\/+/, '');
 
     // Security check: validate that the key belongs to allowed directories
     const isValidFolder = Array.from(ALLOWED_R2_FOLDERS).some((folder) =>

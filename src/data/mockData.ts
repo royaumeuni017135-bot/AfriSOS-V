@@ -89,7 +89,7 @@ export const CURRENT_USER: SentinelleUser = {
   name: 'Koffi Diallo',
   pseudo: 'Koffi_Civ',
   bio: 'Citoyen vigilant engagé pour la sécurité et l\'entraide à Cocody et Riviera.',
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=300',
+  avatar: 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=300',
   city: 'Abidjan',
   district: 'Riviera 3',
   level: 'Éclaireur',

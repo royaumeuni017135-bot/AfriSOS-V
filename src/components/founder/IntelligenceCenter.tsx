@@ -79,10 +79,7 @@ export const IntelligenceCenter: React.FC = () => {
     async function loadAndSync() {
       setIsLoadingReal(true);
       try {
-        // Sync calculated ones to Firestore database (handles creation/update securely)
         await SituationRepository.syncWithFirestore(computedSituations);
-        
-        // Fetch the fresh real records
         const fresh = await SituationRepository.getFromFirestore();
         if (fresh && fresh.length > 0) {
           setRealSituations(fresh);
@@ -121,8 +118,6 @@ export const IntelligenceCenter: React.FC = () => {
   // Source Reliability Audit State
   const uniqueAuthors = useMemo(() => {
     const authorsMap = new Map<string, { name: string; level: string }>();
-    
-    // Add real incidents authors
     incidents.forEach(inc => {
       if (inc.authorName) {
         authorsMap.set(inc.authorName.trim().toLowerCase(), {
@@ -132,7 +127,6 @@ export const IntelligenceCenter: React.FC = () => {
       }
     });
 
-    // Fallbacks if list is empty to provide real sample structures
     if (authorsMap.size === 0) {
       authorsMap.set('moussa_diop', { name: 'Moussa Diop', level: 'Sentinelle' });
       authorsMap.set('awa_kone', { name: 'Awa Koné', level: 'Protecteur' });
@@ -157,14 +151,16 @@ export const IntelligenceCenter: React.FC = () => {
 
   // Double Vision selection
   const activeSituationsList = useMemo(() => {
-    return visionMode === 'real' ? realSituations : computedSituations;
+    const list = visionMode === 'real' ? realSituations : computedSituations;
+    return (list || []).filter(Boolean);
   }, [visionMode, realSituations, computedSituations]);
 
-  const criticalSituations = activeSituationsList.filter(s => s.severity === 'critique' || s.severity === 'eleve');
-  const confirmingSituations = activeSituationsList.filter(s => s.status === 'CONFIRMING' || s.status === 'DETECTED');
-  const mergedCount = activeSituationsList.filter(s => s.reportCount > 1).length;
+  const criticalSituations = activeSituationsList.filter(s => s?.severity === 'critique' || s?.severity === 'eleve');
+  const confirmingSituations = activeSituationsList.filter(s => s?.status === 'CONFIRMING' || s?.status === 'DETECTED');
+  const mergedCount = activeSituationsList.filter(s => (s?.reportCount || 0) > 1).length;
 
   const filteredSituations = activeSituationsList.filter(s => {
+    if (!s) return false;
     if (filter === 'critical') return s.severity === 'critique' || s.severity === 'eleve';
     if (filter === 'active') return s.status === 'ACTIVE';
     if (filter === 'confirming') return s.status === 'CONFIRMING' || s.status === 'DETECTED';
@@ -174,9 +170,10 @@ export const IntelligenceCenter: React.FC = () => {
   const districtsToMonitor = ['Cocody', 'Plateau', 'Yopougon', 'Treichville', 'Abobo'];
   const districtIndices = districtsToMonitor.map(d => calculateZoneIndex(d, 'Abidjan', activeSituationsList));
 
-  // Handle fallback or selected situation matching
+  // Handle fallback or selected situation matching safely
   const selectedSituation = useMemo(() => {
-    return activeSituationsList.find(s => s.id === selectedSituationId) || activeSituationsList[0];
+    if (!activeSituationsList || activeSituationsList.length === 0) return null;
+    return activeSituationsList.find(s => s && s.id === selectedSituationId) || activeSituationsList[0] || null;
   }, [selectedSituationId, activeSituationsList]);
 
   // Engine trend & anomaly diagnostics
@@ -188,26 +185,29 @@ export const IntelligenceCenter: React.FC = () => {
   // Gap Audit Analysis (Mode Diagnostic)
   const gapsAnalysis = useMemo(() => {
     const list: string[] = [];
-    const computedMap = new Map<string, Situation>(computedSituations.map(s => [s.id, s]));
-    const realMap = new Map<string, Situation>(realSituations.map(s => [s.id, s]));
+    const computedMap = new Map<string, Situation>(computedSituations.filter(s => s && s.id).map(s => [s.id, s]));
+    const realMap = new Map<string, Situation>(realSituations.filter(s => s && s.id).map(s => [s.id, s]));
 
     computedSituations.forEach(comp => {
+      if (!comp || !comp.id) return;
+      const compShortId = comp.id.split('_').pop() || comp.id;
       const stored = realMap.get(comp.id);
       if (!stored) {
-        list.push(`⚡ Situation [${comp.id.split('_').pop()}] "${comp.title}" : Présente uniquement localement. En attente de persistance.`);
+        list.push(`⚡ Situation [${compShortId}] "${comp.title || 'Situation'}" : Présente uniquement localement. En attente de persistance.`);
       } else {
         if (stored.confidenceScore !== comp.confidenceScore) {
-          list.push(`⚖️ Écart Confiance [${comp.id.split('_').pop()}] : Firestore = ${stored.confidenceScore}%, Instantané = ${comp.confidenceScore}%`);
+          list.push(`⚖️ Écart Confiance [${compShortId}] : Firestore = ${stored.confidenceScore}%, Instantané = ${comp.confidenceScore}%`);
         }
         if (stored.status !== comp.status) {
-          list.push(`🔄 Écart Statut [${comp.id.split('_').pop()}] : Firestore = ${stored.status}, Instantané = ${comp.status}`);
+          list.push(`🔄 Écart Statut [${compShortId}] : Firestore = ${stored.status}, Instantané = ${comp.status}`);
         }
       }
     });
 
     realSituations.forEach(stored => {
-      if (!computedMap.has(stored.id)) {
-        list.push(`📁 Archive Firestore [${stored.id.split('_').pop()}] "${stored.title}" : Stockée sur le Cloud, absente des incidents actifs actuels.`);
+      if (stored && stored.id && !computedMap.has(stored.id)) {
+        const storedShortId = stored.id.split('_').pop() || stored.id;
+        list.push(`📁 Archive Firestore [${storedShortId}] "${stored.title || 'Situation'}" : Stockée sur le Cloud, absente des incidents actifs actuels.`);
       }
     });
 
@@ -248,7 +248,7 @@ export const IntelligenceCenter: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 border-t border-gray-800/80 light:border-[#E5E0D5] pt-3">
             <button
               onClick={() => setActiveSubTab('situations')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'situations'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                   : 'bg-[#0A0A0A] light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
@@ -260,7 +260,7 @@ export const IntelligenceCenter: React.FC = () => {
 
             <button
               onClick={() => setActiveSubTab('diagnostics')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'diagnostics'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                   : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
@@ -272,7 +272,7 @@ export const IntelligenceCenter: React.FC = () => {
 
             <button
               onClick={() => setActiveSubTab('simulation')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'simulation'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                   : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
@@ -284,7 +284,7 @@ export const IntelligenceCenter: React.FC = () => {
 
             <button
               onClick={() => setActiveSubTab('reliability')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'reliability'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                   : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
@@ -310,7 +310,7 @@ export const IntelligenceCenter: React.FC = () => {
             <div className="flex items-center gap-1.5 bg-black p-1 rounded-xl border border-gray-800 self-end sm:self-auto">
               <button
                 onClick={() => setVisionMode('real')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
                   visionMode === 'real'
                     ? 'bg-[#D4AF37] text-black font-extrabold'
                     : 'text-gray-400 hover:text-white'
@@ -320,7 +320,7 @@ export const IntelligenceCenter: React.FC = () => {
               </button>
               <button
                 onClick={() => setVisionMode('diagnostic')}
-                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
                   visionMode === 'diagnostic'
                     ? 'bg-amber-500 text-black font-extrabold'
                     : 'text-gray-400 hover:text-white'
@@ -386,7 +386,7 @@ export const IntelligenceCenter: React.FC = () => {
                   <button
                     key={f.id}
                     onClick={() => setFilter(f.id as any)}
-                    className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all border ${
+                    className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all border cursor-pointer ${
                       filter === f.id
                         ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                         : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
@@ -404,12 +404,21 @@ export const IntelligenceCenter: React.FC = () => {
                     <p>Chargement et synchronisation avec Firestore...</p>
                   </div>
                 ) : filteredSituations.length === 0 ? (
-                  <div className="p-6 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400">
-                    Aucune situation ne correspond à ce filtre.
+                  <div className="p-6 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-1">
+                    <p className="font-bold text-gray-300">Aucune situation détectée.</p>
+                    <p className="text-[10px] text-gray-500">Données insuffisantes pour établir une synthèse actuellement.</p>
                   </div>
                 ) : (
                   filteredSituations.map(s => {
+                    if (!s || !s.id) return null;
                     const isSelected = selectedSituation?.id === s.id;
+                    const shortId = s.id ? s.id.split('_').pop() || s.id : 'N/A';
+                    const districtName = s.center?.district || s.center?.city || 'Zone non spécifiée';
+                    const severityVal = s.severity || 'modere';
+                    const confidenceScoreVal = s.confidenceScore ?? 0;
+                    const reportCountVal = s.reportCount ?? 0;
+                    const sourcesCountVal = s.independentSourcesCount ?? 0;
+                    const lastSeenStr = s.lastSeenAt ? formatTimeAgo(s.lastSeenAt) : 'Temps inconnu';
 
                     return (
                       <div
@@ -423,29 +432,29 @@ export const IntelligenceCenter: React.FC = () => {
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-mono text-[#D4AF37] font-bold">
-                            #{s.id.split('_').pop()} • {s.center.district}
+                            #{shortId} • {districtName}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
-                              s.severity === 'critique' ? 'bg-rose-500/20 text-rose-400' :
-                              s.severity === 'eleve' ? 'bg-orange-500/20 text-orange-400' :
-                              s.severity === 'modere' ? 'bg-amber-500/20 text-amber-300' :
+                              severityVal === 'critique' ? 'bg-rose-500/20 text-rose-400' :
+                              severityVal === 'eleve' ? 'bg-orange-500/20 text-orange-400' :
+                              severityVal === 'modere' ? 'bg-amber-500/20 text-amber-300' :
                               'bg-gray-500/20 text-gray-400'
                             }`}>
-                              RISQUE {s.severity.toUpperCase()}
+                              RISQUE {severityVal.toUpperCase()}
                             </span>
                             <span className="text-xs font-extrabold text-[#D4AF37] font-mono">
-                              Confiance {s.confidenceScore}/100
+                              Confiance {confidenceScoreVal}/100
                             </span>
                           </div>
                         </div>
 
-                        <h4 className="text-xs font-bold text-white line-clamp-1">{s.title}</h4>
+                        <h4 className="text-xs font-bold text-white line-clamp-1">{s.title || 'Situation sans titre'}</h4>
 
                         <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono">
-                          <span>{s.reportCount} rapport(s)</span>
-                          <span>{s.independentSourcesCount} source(s) indép.</span>
-                          <span>{formatTimeAgo(s.lastSeenAt)}</span>
+                          <span>{reportCountVal} rapport(s)</span>
+                          <span>{sourcesCountVal} source(s) indép.</span>
+                          <span>{lastSeenStr}</span>
                         </div>
                       </div>
                     );
@@ -463,7 +472,7 @@ export const IntelligenceCenter: React.FC = () => {
                       <span className="text-[10px] font-mono text-[#D4AF37] font-bold uppercase">
                         SÉPARATION RISQUE / CONFIANCE (CRITIQUE)
                       </span>
-                      <h3 className="text-xs font-extrabold text-white mt-0.5">{selectedSituation.title}</h3>
+                      <h3 className="text-xs font-extrabold text-white mt-0.5">{selectedSituation.title || 'Situation sélectionnée'}</h3>
                     </div>
                   </div>
 
@@ -476,38 +485,46 @@ export const IntelligenceCenter: React.FC = () => {
                         selectedSituation.severity === 'eleve' ? 'text-orange-400' :
                         selectedSituation.severity === 'modere' ? 'text-amber-400' : 'text-gray-400'
                       }`}>
-                        {selectedSituation.severity.toUpperCase()}
+                        {(selectedSituation.severity || 'MODERE').toUpperCase()}
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-black border border-gray-800 text-center">
                       <div className="text-[10px] font-mono text-gray-400 uppercase">INDICE DE CONFIANCE</div>
                       <div className="text-lg font-mono font-black text-[#D4AF37]">
-                        {selectedSituation.confidenceScore}/100
+                        {selectedSituation.confidenceScore ?? 0}/100
                       </div>
                     </div>
                   </div>
 
                   <div className="space-y-2 text-xs">
                     <div className="text-[11px] font-mono text-gray-400 uppercase">
-                      Spécifications de confiance ({selectedSituation.confidenceLabel}) :
+                      Spécifications de confiance ({selectedSituation.confidenceLabel || 'Donnée indisponible'}) :
                     </div>
 
                     <div className="p-3 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-[11px]">
                       <div className="text-gray-300 font-bold mb-1">Piliers Positifs :</div>
-                      {selectedSituation.explanation.positiveFactors.map((f, i) => (
-                        <div key={i} className="text-emerald-400 flex items-start gap-1.5 leading-tight">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          <span>{f}</span>
-                        </div>
-                      ))}
+                      {(selectedSituation.explanation?.positiveFactors || []).length > 0 ? (
+                        (selectedSituation.explanation?.positiveFactors || []).map((f, i) => (
+                          <div key={i} className="text-emerald-400 flex items-start gap-1.5 leading-tight">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>{f}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-gray-500 italic text-[10px]">Aucun facteur positif spécifique.</div>
+                      )}
 
                       <div className="text-gray-300 font-bold mt-3 mb-1">Contre-poids / Risques :</div>
-                      {selectedSituation.explanation.negativeFactors.map((f, i) => (
-                        <div key={i} className="text-amber-400 flex items-start gap-1.5 leading-tight">
-                          <XCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{f}</span>
-                        </div>
-                      ))}
+                      {(selectedSituation.explanation?.negativeFactors || []).length > 0 ? (
+                        (selectedSituation.explanation?.negativeFactors || []).map((f, i) => (
+                          <div key={i} className="text-amber-400 flex items-start gap-1.5 leading-tight">
+                            <XCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{f}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-gray-500 italic text-[10px]">Aucun facteur négatif identifié.</div>
+                      )}
                     </div>
 
                     {/* Decisive policy mapping output */}
@@ -515,7 +532,8 @@ export const IntelligenceCenter: React.FC = () => {
                       <div className="text-[10px] font-mono text-gray-400 uppercase">DÉCISION DU MOTEUR (DECISION_POLICY)</div>
                       {(() => {
                         const alertEval = evaluateAlert(selectedSituation);
-                        const policy = DECISION_POLICY_CONFIG[alertEval.level as keyof typeof DECISION_POLICY_CONFIG] || DECISION_POLICY_CONFIG.OBSERVE;
+                        const policyKey = (alertEval?.level || 'INFO') as keyof typeof DECISION_POLICY_CONFIG;
+                        const policy = DECISION_POLICY_CONFIG[policyKey] || DECISION_POLICY_CONFIG.OBSERVE;
                         return (
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
@@ -534,7 +552,7 @@ export const IntelligenceCenter: React.FC = () => {
                       <div className="font-bold flex items-center gap-1">
                         <Zap className="w-3.5 h-3.5" /> Recommandation Moteur Générée :
                       </div>
-                      <p className="text-[11px] leading-relaxed text-gray-200">{selectedSituation.recommendation}</p>
+                      <p className="text-[11px] leading-relaxed text-gray-200">{selectedSituation.recommendation || 'Observer et suivre la situation.'}</p>
                     </div>
 
                     {/* Interactive Evolution Timeline & Audit Trail */}
@@ -550,10 +568,10 @@ export const IntelligenceCenter: React.FC = () => {
                           <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] border-2 border-black" />
                           <div className="text-[11px] font-bold text-white">Détection Spatio-temporelle Initiale</div>
                           <div className="text-[9px] text-gray-400 font-mono mt-0.5">
-                            {new Date(selectedSituation.firstSeenAt).toLocaleString('fr-FR')}
+                            {selectedSituation.firstSeenAt ? new Date(selectedSituation.firstSeenAt).toLocaleString('fr-FR') : 'Date indisponible'}
                           </div>
                           <p className="text-[10px] text-gray-400 mt-1 leading-snug">
-                            Corrélation automatique de {selectedSituation.reportCount} signalements bruts d'incidents de type <strong className="text-white">{selectedSituation.type.toUpperCase()}</strong>.
+                            Corrélation automatique de {selectedSituation.reportCount ?? 0} signalements bruts d'incidents de type <strong className="text-white">{(selectedSituation.type || 'Inconnu').toUpperCase()}</strong>.
                           </p>
                         </div>
 
@@ -562,7 +580,7 @@ export const IntelligenceCenter: React.FC = () => {
                           <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-black" />
                           <div className="text-[11px] font-bold text-white">Consolidation des Sources Indépendantes</div>
                           <div className="text-[10px] text-gray-300 mt-1 leading-snug">
-                            Identifié <span className="text-emerald-400 font-bold">{selectedSituation.independentSourcesCount}</span> source(s) d'information indépendante(s).
+                            Identifié <span className="text-emerald-400 font-bold">{selectedSituation.independentSourcesCount ?? 0}</span> source(s) d'information indépendante(s).
                           </div>
                         </div>
 
@@ -571,7 +589,7 @@ export const IntelligenceCenter: React.FC = () => {
                           <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-blue-400 border-2 border-black" />
                           <div className="text-[11px] font-bold text-white">Audit des Confirmations & Contestations</div>
                           <div className="text-[10px] text-gray-300 mt-1 leading-snug">
-                            Prise en compte de <span className="text-emerald-400 font-bold">{selectedSituation.confirmationCount}</span> vote(s) de validation et <span className="text-rose-400 font-bold">{selectedSituation.rejectionCount}</span> contestation(s) terrain.
+                            Prise en compte de <span className="text-emerald-400 font-bold">{selectedSituation.confirmationCount ?? 0}</span> vote(s) de validation et <span className="text-rose-400 font-bold">{selectedSituation.rejectionCount ?? 0}</span> contestation(s) terrain.
                           </div>
                         </div>
 
@@ -580,24 +598,26 @@ export const IntelligenceCenter: React.FC = () => {
                           <div className="absolute -left-[21px] mt-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] animate-pulse border-2 border-black" />
                           <div className="text-[11px] font-bold text-[#D4AF37]">État de Stabilisation Courant</div>
                           <div className="text-[9px] text-gray-400 font-mono mt-0.5">
-                            Mise à jour : {new Date(selectedSituation.updatedAt).toLocaleString('fr-FR')}
+                            Mise à jour : {selectedSituation.updatedAt ? new Date(selectedSituation.updatedAt).toLocaleString('fr-FR') : 'Date indisponible'}
                           </div>
                           <div className="text-[10px] text-gray-300 mt-1 leading-snug">
-                            Situation verrouillée sur le statut <strong className="text-[#D4AF37]">{selectedSituation.status}</strong> avec une évolution évaluée à <strong className="text-white">{selectedSituation.evolution}</strong>.
+                            Situation verrouillée sur le statut <strong className="text-[#D4AF37]">{selectedSituation.status || 'STABLE'}</strong> avec une évolution évaluée à <strong className="text-white">{selectedSituation.evolution || 'Stable'}</strong>.
                           </div>
                         </div>
                       </div>
                     </div>
 
                     <div className="pt-2 text-[10px] text-gray-500 font-mono flex items-center justify-between">
-                      <span>ID : {selectedSituation.id}</span>
+                      <span>ID : {selectedSituation.id || 'N/A'}</span>
                       <span>v{ENGINE_VERSION}</span>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="p-8 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400">
-                  Sélectionnez une situation pour inspecter son score de confiance et sa traçabilité.
+                <div className="p-8 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-2">
+                  <Info className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
+                  <p>Données insuffisantes pour établir une synthèse détaillée.</p>
+                  <p className="text-[10px] text-gray-500">Sélectionnez une situation ou attendez de nouveaux signalements.</p>
                 </div>
               )}
             </div>
@@ -735,7 +755,7 @@ export const IntelligenceCenter: React.FC = () => {
                   {riskZones.map((z) => (
                     <div key={z.zoneId} className="p-2.5 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="text-[#D4AF37] font-bold">#{z.zoneId.split('_').pop()}</span>
+                        <span className="text-[#D4AF37] font-bold">#{z.zoneId ? z.zoneId.split('_').pop() : 'N/A'}</span>
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                           z.riskScore >= 75 ? 'bg-red-500/20 text-red-400' :
                           z.riskScore >= 45 ? 'bg-amber-500/20 text-amber-300' :
@@ -745,12 +765,12 @@ export const IntelligenceCenter: React.FC = () => {
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-gray-300 text-[11px]">
-                        <span className="text-white font-bold">{z.center.district}</span>
+                        <span className="text-white font-bold">{z.center?.district || z.center?.city || 'Zone non spécifiée'}</span>
                         <span>{z.eventCount} foyer{z.eventCount > 1 ? 's' : ''}</span>
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-gray-400 border-t border-gray-900 pt-1">
                         <span>Confiance : <strong className="text-[#D4AF37]">{z.confidence}%</strong></span>
-                        <span>{formatTimeAgo(z.updatedAt)}</span>
+                        <span>{z.updatedAt ? formatTimeAgo(z.updatedAt) : 'Inconnu'}</span>
                       </div>
                     </div>
                   ))}
@@ -772,8 +792,8 @@ export const IntelligenceCenter: React.FC = () => {
                     <tbody>
                       {riskZones.map((z) => (
                         <tr key={z.zoneId} className="border-b border-gray-800/50 hover:bg-black/40">
-                          <td className="py-2 text-[#D4AF37] font-bold">#{z.zoneId.split('_').pop()}</td>
-                          <td className="py-2 text-white">{z.center.district}</td>
+                          <td className="py-2 text-[#D4AF37] font-bold">#{z.zoneId ? z.zoneId.split('_').pop() : 'N/A'}</td>
+                          <td className="py-2 text-white">{z.center?.district || z.center?.city || 'Zone non spécifiée'}</td>
                           <td className="py-2 text-center font-bold">
                             <span className={`px-1.5 py-0.5 rounded ${
                               z.riskScore >= 75 ? 'bg-red-500/20 text-red-400' :
@@ -785,7 +805,7 @@ export const IntelligenceCenter: React.FC = () => {
                           </td>
                           <td className="py-2 text-center text-gray-300">{z.eventCount}</td>
                           <td className="py-2 text-center text-[#D4AF37] font-bold">{z.confidence}%</td>
-                          <td className="py-2 text-right text-gray-400">{formatTimeAgo(z.updatedAt)}</td>
+                          <td className="py-2 text-right text-gray-400">{z.updatedAt ? formatTimeAgo(z.updatedAt) : 'Inconnu'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -844,7 +864,7 @@ export const IntelligenceCenter: React.FC = () => {
               <div className="pt-2">
                 <button
                   onClick={handleRunSimulation}
-                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 hover:bg-[#bfa032] transition-colors"
+                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 hover:bg-[#bfa032] transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Lancer la Simulation</span>
@@ -862,7 +882,7 @@ export const IntelligenceCenter: React.FC = () => {
                 {simulationResults && (
                   <button
                     onClick={handleResetSimulation}
-                    className="p-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-all"
+                    className="p-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-all cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -907,32 +927,32 @@ export const IntelligenceCenter: React.FC = () => {
                         return (
                           <div key={i} className="p-3.5 rounded-xl bg-black border border-gray-800 space-y-2">
                             <div className="flex items-center justify-between border-b border-gray-800/80 pb-1.5">
-                              <span className="text-[11px] font-extrabold text-[#D4AF37]">{sit.title}</span>
-                              <span className="text-[10px] font-mono text-gray-400">Gravité: {sit.severity.toUpperCase()}</span>
+                              <span className="text-[11px] font-extrabold text-[#D4AF37]">{sit.title || 'Situation sans titre'}</span>
+                              <span className="text-[10px] font-mono text-gray-400">Gravité: {(sit.severity || 'MODERE').toUpperCase()}</span>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3 text-[10px] font-mono text-gray-300">
-                              <div>• Sources Indépendantes : <span className="text-[#D4AF37] font-bold">{sit.independentSourcesCount}</span></div>
-                              <div>• Confiance Evaluée : <span className="text-[#D4AF37] font-bold">{sit.confidenceScore}/100 ({sit.confidenceLabel})</span></div>
-                              <div>• Votes (Confirm/Contest) : <span className="text-emerald-400 font-bold">{sit.confirmationCount}</span> / <span className="text-rose-400 font-bold">{sit.rejectionCount}</span></div>
-                              <div>• Évolution : <span className="text-white font-bold">{sit.evolution}</span></div>
+                              <div>• Sources Indépendantes : <span className="text-[#D4AF37] font-bold">{sit.independentSourcesCount ?? 0}</span></div>
+                              <div>• Confiance Évaluée : <span className="text-[#D4AF37] font-bold">{sit.confidenceScore ?? 0}/100 ({sit.confidenceLabel || 'N/A'})</span></div>
+                              <div>• Votes (Confirm/Contest) : <span className="text-emerald-400 font-bold">{sit.confirmationCount ?? 0}</span> / <span className="text-rose-400 font-bold">{sit.rejectionCount ?? 0}</span></div>
+                              <div>• Évolution : <span className="text-white font-bold">{sit.evolution || 'Stable'}</span></div>
                             </div>
 
                             {/* Reasoning display */}
                             <div className="p-2 rounded bg-gray-900/50 border border-gray-800 space-y-1">
                               <div className="text-[9px] font-mono text-gray-400 uppercase">Piliers de raisonnement :</div>
-                              {sit.explanation.positiveFactors.slice(0, 2).map((pf, pfi) => (
+                              {(sit.explanation?.positiveFactors || []).slice(0, 2).map((pf, pfi) => (
                                 <div key={pfi} className="text-[9px] text-emerald-400 font-mono flex items-center gap-1">• {pf}</div>
                               ))}
-                              {sit.explanation.negativeFactors.slice(0, 2).map((nf, nfi) => (
+                              {(sit.explanation?.negativeFactors || []).slice(0, 2).map((nf, nfi) => (
                                 <div key={nfi} className="text-[9px] text-amber-400 font-mono flex items-center gap-1">• {nf}</div>
                               ))}
                             </div>
 
                             {/* Decisions policy match */}
                             <div className="pt-1.5 flex items-center justify-between">
-                              <span className="text-[9px] text-gray-400 font-mono">Décision : <strong className="text-white">{alertEval.level}</strong></span>
-                              <span className="text-[10px] text-gray-300 italic">Recommandation : {sit.recommendation}</span>
+                              <span className="text-[9px] text-gray-400 font-mono">Décision : <strong className="text-white">{alertEval?.level || 'INFO'}</strong></span>
+                              <span className="text-[10px] text-gray-300 italic">Recommandation : {sit.recommendation || 'Observer'}</span>
                             </div>
                           </div>
                         );

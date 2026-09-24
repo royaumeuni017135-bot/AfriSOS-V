@@ -85,11 +85,11 @@ interface ProfileViewProps {
 }
 
 const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', // Female elegant
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', // Male elegant
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150', // Guardian/Protector
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150', // Executive Leader
-  'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=150', // Tech Professional
+  'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200', // Homme africain
+  'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=200', // Femme africaine
+  'https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?w=200', // Sentinelle africain
+  'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=200', // Citoyenne africaine
+  'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200', // Professionnel africain
 ];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ 
@@ -927,9 +927,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
               <button
                 onClick={signInWithApple}
-                className="w-full py-3 px-4 rounded-xl bg-black hover:bg-gray-900 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-gray-800"
+                className="w-full py-3 px-4 rounded-xl bg-[#171513] dark:bg-white text-white dark:text-black hover:bg-black dark:hover:bg-gray-100 font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[44px] border border-black dark:border-white cursor-pointer"
               >
-                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 fill-current shrink-0 text-white dark:text-black" viewBox="0 0 24 24">
                   <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
                 </svg>
                 <span>Se connecter avec Apple</span>

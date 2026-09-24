@@ -8,6 +8,7 @@ import { CITY_PRESETS } from '../../data/mockData';
 
 import { AccessDeniedScreen } from './screens/AccessDeniedScreen';
 import { CredentialCheckScreen } from './screens/CredentialCheckScreen';
+import { ErrorBoundary } from '../ErrorBoundary';
 
 import { FounderTab, AuditLog, SentinelItem, CityStatusMap } from './founderTypes';
 import { FounderHeader } from './FounderHeader';
@@ -326,7 +327,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         )}
 
         {activeTab === 'intelligence' && (
-          <IntelligenceCenter />
+          <ErrorBoundary fallbackTitle="Intelligence Center Fondateur">
+            <IntelligenceCenter />
+          </ErrorBoundary>
         )}
 
         {activeTab === 'map' && (

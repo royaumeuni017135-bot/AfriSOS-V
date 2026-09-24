@@ -60,8 +60,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [expandedSituationId, setExpandedSituationId] = useState<string | null>(null);
   
   // User Plan Check
-  const userPlan = useMemo(() => getStoredUserPlan(), []);
-  const isPremiumChauffeur = userPlan.planId === 'PREMIUM_CHAUFFEUR' || userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
+  const userPlan = useMemo(() => {
+    try {
+      return getStoredUserPlan();
+    } catch {
+      return { planId: 'FREE' };
+    }
+  }, []);
+  const isPremiumChauffeur = userPlan?.planId === 'PREMIUM_CHAUFFEUR' || userPlan?.planId === 'PRO' || userPlan?.planId === 'ENTERPRISE';
 
   // Chauffeur Interactive Router state
   const [routeStart, setRouteStart] = useState('');
@@ -78,9 +84,10 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [isAsking, setIsAsking] = useState(false);
 
   // Derive situations from real raw incidents
+  const safeIncidents = useMemo(() => incidents || [], [incidents]);
   const situations = useMemo(() => {
-    return correlateIncidentsIntoSituations(incidents);
-  }, [incidents]);
+    return correlateIncidentsIntoSituations(safeIncidents);
+  }, [safeIncidents]);
 
   // Derive Risk Zones
   const riskZones = useMemo(() => {
@@ -88,10 +95,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   }, [situations]);
 
   // Derive district zone index for selected city
-  const activeDistrict = selectedCity.districts[0] || selectedCity.name;
+  const cityName = selectedCity?.name || 'Métropole';
+  const activeDistrict = selectedCity?.districts?.[0] || cityName;
   const zoneIndex = useMemo(() => {
-    return calculateZoneIndex(activeDistrict, selectedCity.name, situations);
-  }, [activeDistrict, selectedCity.name, situations]);
+    return calculateZoneIndex(activeDistrict, cityName, situations);
+  }, [activeDistrict, cityName, situations]);
 
   // Trend detection (Step 9)
   const trendResult = useMemo(() => {

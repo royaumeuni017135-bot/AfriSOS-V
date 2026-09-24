@@ -385,7 +385,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 {pendingRecharges.map(r => (
                   <div key={r.requestId} className="p-2.5 rounded-xl bg-black/40 border border-amber-500/20 flex items-center justify-between text-xs">
                     <div>
-                      <span className="font-bold text-white block">{r.amount.toLocaleString('fr-FR')} XOF</span>
+                      <span className="font-bold text-white light:text-[#171513] block">{r.amount.toLocaleString('fr-FR')} XOF</span>
                       <span className="text-[10px] text-gray-400">{r.method} • Réf: {r.reference || 'En attente'}</span>
                     </div>
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
@@ -864,7 +864,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   <div className="p-3.5 rounded-2xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 text-left space-y-2 text-xs font-mono">
                     <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
                       <span className="text-gray-400">Service :</span>
-                      <span className="text-white font-bold">{selectedItemForCheckout.name}</span>
+                      <span className="text-white light:text-[#171513] font-bold">{selectedItemForCheckout.name}</span>
                     </div>
                     <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
                       <span className="text-gray-400">Montant décrémenté :</span>

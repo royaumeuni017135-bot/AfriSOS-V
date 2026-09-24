@@ -134,12 +134,12 @@ export class PublicationService {
     publication?: CitizenPublication; 
     error?: string; 
   } {
-    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO (texte seul interdit)
+    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO hébergée R2 (Base64 et texte seul interdits)
     const captionTrimmed = (input.caption || '').trim();
-    if (!input.mediaUrl || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
+    if (!input.mediaUrl || input.mediaUrl.startsWith('data:') || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
       return { 
         success: false, 
-        error: 'Une photo ou une vidéo est obligatoire. Les publications citoyennes au format texte seul sont interdites.' 
+        error: "Impossible d'envoyer la photo pour le moment. Réessayez." 
       };
     }
 

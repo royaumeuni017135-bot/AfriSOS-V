@@ -101,6 +101,7 @@ export class PublicationRepository {
 
   /**
    * Initialise la synchronisation temps réel avec la collection Firestore globale /publications.
+   * Firestore est l'unique source de vérité absolue.
    */
   static initFirestoreSync(): void {
     if (!db || isFirestoreSubscribed) return;
@@ -110,43 +111,38 @@ export class PublicationRepository {
       const pubCol = collection(db, 'publications');
 
       onSnapshot(pubCol, (snapshot) => {
-        if (!snapshot.empty) {
-          const firestorePubs: CitizenPublication[] = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as CitizenPublication;
-            if (data && data.id && data.caption && !data.id.startsWith('pub_inc_')) {
-              firestorePubs.push({
-                ...data,
-                id: docSnap.id || data.id,
-                likesCount: typeof data.likesCount === 'number' ? data.likesCount : (data.likedBy?.length || 0),
-                likedBy: Array.isArray(data.likedBy) ? data.likedBy : [],
-                comments: Array.isArray(data.comments) ? data.comments : []
-              });
-            }
-          });
-
-          if (firestorePubs.length > 0) {
-            const localPubs = this.getAll();
-            const map = new Map<string, CitizenPublication>();
-
-            // 1. Ajouter d'abord les locaux (non synchronisés encore)
-            localPubs.forEach(p => map.set(p.id, p));
-
-            // 2. Écraser avec les documents Firestore (source de vérité globale)
-            firestorePubs.forEach(p => map.set(p.id, p));
-
-            // 3. Ordonner par date décroissante
-            const merged = Array.from(map.values())
-              .filter(p => !p.id.startsWith('pub_inc_'))
-              .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-            inMemoryPublications = merged;
-            localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(merged));
-            notifyListeners(merged);
-          }
+        if (snapshot.empty) {
+          // Si la collection Firestore est vide, vider la mémoire et le cache local (aucun fantôme réinjecté)
+          inMemoryPublications = [];
+          localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
+          notifyListeners([]);
+          return;
         }
+
+        const firestorePubs: CitizenPublication[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as CitizenPublication;
+          if (data && data.id && !data.id.startsWith('pub_inc_')) {
+            firestorePubs.push({
+              ...data,
+              id: docSnap.id || data.id,
+              likesCount: typeof data.likesCount === 'number' ? data.likesCount : (data.likedBy?.length || 0),
+              likedBy: Array.isArray(data.likedBy) ? data.likedBy : [],
+              comments: Array.isArray(data.comments) ? data.comments : []
+            });
+          }
+        });
+
+        // Ordonner strictement par date décroissante (plus récent en premier)
+        const sorted = firestorePubs.sort((a, b) => 
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+
+        inMemoryPublications = sorted;
+        localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(sorted));
+        notifyListeners(sorted);
       }, (err) => {
-        console.warn('[PublicationRepository] Firestore realtime listener warning (mode local actif):', err);
+        console.warn('[PublicationRepository] Firestore realtime listener warning (mode cache local actif):', err);
       });
     } catch (e) {
       console.warn('[PublicationRepository] Could not initialize Firestore sync:', e);

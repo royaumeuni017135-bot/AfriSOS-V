@@ -86,32 +86,19 @@ export class MediaUploadService {
       });
 
       if (!presignResponse.ok) {
-        // En cas de service R2 non encore configuré ou indisponible, bascule en repli local (Offline-first)
-        console.warn('[MediaUploadService] R2 non configuré ou indisponible. Bascule sur le stockage local temporaire.');
-        const fallbackUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.readAsDataURL(file);
-        });
+        console.error('[MediaUploadService] Impossible d\'obtenir une URL signée R2.');
         return {
-          success: true,
-          mediaUrl: fallbackUrl,
-          objectKey: `local_${Date.now()}`
+          success: false,
+          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
         };
       }
 
       const { uploadUrl, objectKey } = await presignResponse.json();
 
       if (!uploadUrl || !objectKey) {
-        const fallbackUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.readAsDataURL(file);
-        });
         return {
-          success: true,
-          mediaUrl: fallbackUrl,
-          objectKey: `local_${Date.now()}`
+          success: false,
+          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
         };
       }
 
@@ -126,29 +113,17 @@ export class MediaUploadService {
         });
 
         if (!r2UploadResponse.ok) {
-          console.warn('[MediaUploadService] Échec PUT R2, utilisation du repli local.');
-          const fallbackUrl = await new Promise<string>((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result as string);
-            reader.readAsDataURL(file);
-          });
+          console.error('[MediaUploadService] Échec du transfert vers Cloudflare R2, status:', r2UploadResponse.status);
           return {
-            success: true,
-            mediaUrl: fallbackUrl,
-            objectKey: `local_${Date.now()}`
+            success: false,
+            error: "Impossible d'envoyer la photo pour le moment. Réessayez."
           };
         }
       } catch (err) {
-        console.warn('[MediaUploadService] Erreur réseau PUT R2, utilisation du repli local.', err);
-        const fallbackUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.readAsDataURL(file);
-        });
+        console.error('[MediaUploadService] Erreur réseau PUT R2:', err);
         return {
-          success: true,
-          mediaUrl: fallbackUrl,
-          objectKey: `local_${Date.now()}`
+          success: false,
+          error: "Impossible d'envoyer la photo pour le moment. Réessayez."
         };
       }
 
@@ -164,7 +139,7 @@ export class MediaUploadService {
       console.error('[MediaUploadService] Upload exception:', error);
       return {
         success: false,
-        error: error?.message || 'Erreur réseau lors du transfert vers le stockage Cloudflare R2.'
+        error: error?.message || "Impossible d'envoyer la photo pour le moment. Réessayez."
       };
     }
   }

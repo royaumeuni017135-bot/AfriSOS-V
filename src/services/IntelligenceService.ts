@@ -688,7 +688,21 @@ export function evaluateAlert(situation: Situation): {
   reason: string;
   alertDetails?: SafetyAlert;
 } {
-  const { confidenceScore, severity, reportCount, center, type } = situation;
+  if (!situation) {
+    return {
+      level: 'INFO',
+      title: 'Situation indisponible',
+      message: 'Données insuffisantes pour établir une alerte.',
+      warrantsNotification: false,
+      reason: 'Donnée indisponible'
+    };
+  }
+
+  const confidenceScore = situation.confidenceScore ?? 0;
+  const severity = situation.severity || 'faible';
+  const reportCount = situation.reportCount ?? 0;
+  const center = situation.center || { district: 'Secteur', city: 'Ville' };
+  const type = situation.type || 'Inconnu';
 
   let level: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' = 'INFO';
   let warrantsNotification = false;
@@ -939,8 +953,11 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
       conf.negativeFactors.push(`⚠️ ${coordCheck.reason}`);
     }
 
+    const safeDistrictKey = (primary.location.district || primary.location.city || 'zone').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const primaryIdClean = (primary.id || `inc_${idx}`).replace(/[^a-z0-9]/g, '_');
+
     return {
-      id: `sit_${primary.location.district || 'zone'}_${idx}_${Date.now().toString().slice(-4)}`,
+      id: `sit_${safeDistrictKey}_${primaryIdClean}`,
       title: cluster.length > 1 ? `${cluster.length} signalements regroupés : ${primary.title}` : primary.title,
       type: primary.type,
       category: primary.type.toUpperCase(),
@@ -982,19 +999,25 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
  * Calculates District/Zone situation index (0-100) based strictly on active real situations
  */
 export function calculateZoneIndex(
-  districtName: string, 
-  city: string, 
-  situations: Situation[]
+  districtName: string = '', 
+  city: string = '', 
+  situations: Situation[] = []
 ): ZoneSituationIndex {
-  const districtSituations = situations.filter(s => 
-    s.center.district.toLowerCase().includes(districtName.toLowerCase()) ||
-    s.center.city.toLowerCase().includes(city.toLowerCase())
-  );
+  const safeDistrictName = (districtName || '').toLowerCase();
+  const safeCity = (city || '').toLowerCase();
+
+  const districtSituations = (situations || []).filter(s => {
+    if (!s || !s.center) return false;
+    const sDistrict = (s.center.district || '').toLowerCase();
+    const sCity = (s.center.city || '').toLowerCase();
+    return (safeDistrictName && sDistrict.includes(safeDistrictName)) ||
+           (safeCity && sCity.includes(safeCity));
+  });
 
   if (districtSituations.length === 0) {
     return {
-      zoneName: districtName,
-      city,
+      zoneName: districtName || 'Secteur',
+      city: city || 'Ville',
       indexScore: 0,
       activeSituationsCount: 0,
       criticalSituationsCount: 0,
@@ -1013,7 +1036,7 @@ export function calculateZoneIndex(
     else if (s.severity === 'modere') { weight = 15; }
     else { weight = 5; }
 
-    rawScore += weight * (s.confidenceScore / 100);
+    rawScore += weight * ((s.confidenceScore || 0) / 100);
   });
 
   const indexScore = Math.min(100, Math.round(rawScore));
@@ -1024,8 +1047,8 @@ export function calculateZoneIndex(
   else if (indexScore >= 20) levelLabel = 'Vigilance';
 
   return {
-    zoneName: districtName,
-    city,
+    zoneName: districtName || 'Secteur',
+    city: city || 'Ville',
     indexScore,
     activeSituationsCount: districtSituations.length,
     criticalSituationsCount: criticals,
@@ -1037,28 +1060,31 @@ export function calculateZoneIndex(
 /**
  * Derives RiskZone abstractions from real situations
  */
-export function deriveRiskZones(situations: Situation[]): RiskZone[] {
+export function deriveRiskZones(situations: Situation[] = []): RiskZone[] {
+  if (!situations || !Array.isArray(situations)) return [];
   return situations.map((s, idx) => {
-    const hoursElapsed = (Date.now() - new Date(s.lastSeenAt).getTime()) / (1000 * 60 * 60);
+    const lastSeen = s.lastSeenAt ? new Date(s.lastSeenAt).getTime() : Date.now();
+    const hoursElapsed = (Date.now() - (isNaN(lastSeen) ? Date.now() : lastSeen)) / (1000 * 60 * 60);
+    const center = s.center || { lat: 0, lng: 0, district: 'Inconnu', city: 'Inconnue', addressName: 'Lieu non spécifié' };
     
-    const dummyIncidents: Incident[] = Array.from({ length: s.reportCount }).map((_, i) => ({
+    const dummyIncidents: Incident[] = Array.from({ length: s.reportCount || 1 }).map((_, i) => ({
       id: `dummy_${i}`,
-      type: s.type,
-      title: s.title,
-      description: s.recommendation,
+      type: s.type || 'autre',
+      title: s.title || 'Situation',
+      description: s.recommendation || '',
       location: {
-        lat: s.center.lat,
-        lng: s.center.lng,
-        addressName: s.center.addressName,
-        city: s.center.city,
-        district: s.center.district
+        lat: center.lat,
+        lng: center.lng,
+        addressName: center.addressName,
+        city: center.city,
+        district: center.district
       },
-      severity: s.severity,
-      confidenceStatus: s.confidenceScore >= 60 ? 'confirme' : 'en_verification',
-      confirmationsCount: s.confirmationCount,
-      contestationsCount: s.rejectionCount,
-      createdAt: s.lastSeenAt,
-      updatedAt: s.lastSeenAt,
+      severity: s.severity || 'faible',
+      confidenceStatus: (s.confidenceScore || 0) >= 60 ? 'confirme' : 'en_verification',
+      confirmationsCount: s.confirmationCount || 0,
+      contestationsCount: s.rejectionCount || 0,
+      createdAt: s.lastSeenAt || new Date().toISOString(),
+      updatedAt: s.lastSeenAt || new Date().toISOString(),
       authorName: 'System',
       authorLevel: 'Sentinelle'
     }));
@@ -1066,14 +1092,14 @@ export function deriveRiskZones(situations: Situation[]): RiskZone[] {
     const riskEval = calculateRiskScore(dummyIncidents, hoursElapsed);
 
     return {
-      zoneId: `zone_${s.id.split('_').slice(1).join('_')}`,
-      center: s.center,
-      radius: s.radiusMeters,
+      zoneId: `zone_${(s.id || `sit_${idx}`).split('_').slice(1).join('_')}`,
+      center,
+      radius: s.radiusMeters || 200,
       riskScore: riskEval.score,
-      dominantIncident: s.type,
-      eventCount: s.reportCount,
-      confidence: s.confidenceScore,
-      updatedAt: s.lastSeenAt
+      dominantIncident: s.type || 'autre',
+      eventCount: s.reportCount || 1,
+      confidence: s.confidenceScore || 50,
+      updatedAt: s.lastSeenAt || new Date().toISOString()
     };
   });
 }

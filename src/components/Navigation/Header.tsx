@@ -226,12 +226,12 @@ export const Header: React.FC<HeaderProps> = ({
             {(showProfile || !!onOpenProfile) && onOpenProfile && (
               <button
                 onClick={onOpenProfile}
-                className="p-0.5 rounded-full bg-[#101010] light:bg-[#FFFFFF] border border-[#D4AF37]/40 hover:border-[#D4AF37] transition-all shrink-0 relative group min-w-[34px] min-h-[34px] flex items-center justify-center shadow-2xs"
+                className="p-0.5 rounded-full transition-all shrink-0 relative group min-w-[34px] min-h-[34px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
                 title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
                 aria-label="Mon profil"
               >
-                {user?.avatar && !avatarError ? (
-                  <div className="w-7 h-7 rounded-full overflow-hidden bg-gray-900 flex items-center justify-center">
+                {!isGuest && user && user.id !== 'guest_user_id' && user?.avatar && !avatarError ? (
+                  <div className="w-7 h-7 rounded-full overflow-hidden border-2 border-[#D4AF37] flex items-center justify-center shrink-0">
                     <img
                       src={user.avatar}
                       alt={user.name || 'Profil'}
@@ -241,12 +241,8 @@ export const Header: React.FC<HeaderProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="w-7 h-7 rounded-full bg-[#1A1A1A] light:bg-[#EFECE3] text-[#D4AF37] font-bold text-[10px] flex items-center justify-center">
-                    {user?.name ? (
-                      user.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
-                    ) : (
-                      <User className="w-4 h-4 text-gray-300 light:text-[#171513]" />
-                    )}
+                  <div className="w-7 h-7 rounded-full bg-gray-800/80 dark:bg-gray-800 light:bg-gray-200 border border-gray-700 light:border-gray-300 text-gray-400 light:text-gray-600 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4 text-gray-400 light:text-gray-600" />
                   </div>
                 )}
                 {isAuthenticated && !isGuest && (

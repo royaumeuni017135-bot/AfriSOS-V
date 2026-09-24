@@ -55,7 +55,7 @@ import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
-import { filterIncidentsForCity, filterPublicationsForCity } from '../../data/locations';
+import { filterIncidentsForCity } from '../../data/locations';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
@@ -229,10 +229,6 @@ export const MapView: React.FC<MapViewProps> = ({
   const cityIncidents = React.useMemo(() => {
     return filterIncidentsForCity(incidents, selectedCity);
   }, [incidents, selectedCity]);
-
-  const cityPublications = React.useMemo(() => {
-    return filterPublicationsForCity(publications, selectedCity);
-  }, [publications, selectedCity]);
 
   // Liste unifiée des territoires géolocalisés (Communes et Villes avec coordonnées)
   const territoryNodesWithCoords = React.useMemo(() => {
@@ -792,20 +788,13 @@ export const MapView: React.FC<MapViewProps> = ({
       L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon }).addTo(group);
     }
 
-    // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES
-    if ((viewMode === 'publications' || activeFilter === 'publications') && isModuleActive('map_publications')) {
-      cityPublications.forEach((pub) => {
+    // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES GLOBALES (Communes à tous les utilisateurs & invités)
+    if ((viewMode === 'publications' || activeFilter === 'publications' || activeFilter === 'all' || Boolean(focusedPublicationId)) && isModuleActive('map_publications')) {
+      publications.forEach((pub) => {
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
 
-        if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng)) return;
-
-        // Restriction citoyenne territoriale en mode USER
-        if (effectiveMode === 'USER' && !TerritoryRegistryRepository.isTerritoryOpen(
-          TerritoryRegistryRepository.getTerritoryForCoordinates(pLat, pLng)?.id || ''
-        )) {
-          return;
-        }
+        if (typeof pLat !== 'number' || typeof pLng !== 'number' || isNaN(pLat) || isNaN(pLng) || (pLat === 0 && pLng === 0)) return;
 
         const isVideo = pub.mediaType === 'VIDEO';
         const pubColor = isVideo ? '#8B5CF6' : '#D4AF37';
@@ -972,7 +961,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [cityIncidents, situations, cityPublications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
+  }, [cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords]);
 
   // Recentrage GPS réel via LocationService (Aucun fallback vers Abidjan ni coordonnées inventées)
   const handleRecenter = async () => {

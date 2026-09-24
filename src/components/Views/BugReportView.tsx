@@ -45,7 +45,7 @@ const MODULE_OPTIONS = [
 ];
 
 export const BugReportView: React.FC<BugReportViewProps> = ({ onBack, defaultModule }) => {
-  const { user } = useAuth();
+  const { user, isGuest, triggerAuthRequiredModal } = useAuth();
   
   const [category, setCategory] = useState<string>(BUG_CATEGORIES[0]);
   const [affectedModule, setAffectedModule] = useState<string>(defaultModule || MODULE_OPTIONS[0]);
@@ -87,6 +87,10 @@ export const BugReportView: React.FC<BugReportViewProps> = ({ onBack, defaultMod
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isGuest || !user || user.id === 'guest_user_id') {
+      triggerAuthRequiredModal("Pour signaler un bug technique, vous devez vous connecter.");
+      return;
+    }
     if (!description.trim()) {
       setErrorMessage('Veuillez décrire le problème rencontré.');
       return;

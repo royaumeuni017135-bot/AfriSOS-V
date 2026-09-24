@@ -373,7 +373,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               <button 
                 onClick={() => setActiveDistrict(null)}
                 aria-label="Fermer"
-                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -440,7 +440,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               <button 
                 onClick={() => setActiveService(null)}
                 aria-label="Fermer"
-                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -499,7 +499,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               <button 
                 onClick={() => setActiveHub(null)}
                 aria-label="Fermer"
-                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -549,7 +549,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             <button 
               onClick={() => setActiveSentinel(null)}
               aria-label="Fermer"
-              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white flex items-center justify-center"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/5 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>

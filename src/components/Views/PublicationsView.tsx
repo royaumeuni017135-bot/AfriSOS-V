@@ -35,6 +35,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { useAuth } from '../../context/AuthContext';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
 
@@ -59,6 +60,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenSOS,
   onOpenMap
 }) => {
+  const { isGuest, triggerAuthRequiredModal } = useAuth();
   // Publications en temps réel
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
@@ -302,21 +304,25 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
     try {
-      let finalMediaUrl = mediaPreview || '';
+      let finalMediaUrl = '';
 
-      // Téléversement direct sécurisé vers Cloudflare R2
-      if (selectedMediaFile) {
-        const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
-        const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
-
-        if (!uploadResult.success || !uploadResult.mediaUrl) {
-          setIsSubmitting(false);
-          setSubmitError(uploadResult.error || 'Erreur lors du transfert sécurisé vers Cloudflare R2.');
-          return;
-        }
-
-        finalMediaUrl = uploadResult.mediaUrl;
+      // Téléversement direct sécurisé obligatoire vers Cloudflare R2
+      if (!selectedMediaFile) {
+        setIsSubmitting(false);
+        setSubmitError("Impossible d'envoyer la photo pour le moment. Réessayez.");
+        return;
       }
+
+      const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
+      const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
+
+      if (!uploadResult.success || !uploadResult.mediaUrl || uploadResult.mediaUrl.startsWith('data:')) {
+        setIsSubmitting(false);
+        setSubmitError(uploadResult.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
+        return;
+      }
+
+      finalMediaUrl = uploadResult.mediaUrl;
 
       const res = PublicationService.createPublication({
         authorId: user.id,
@@ -449,6 +455,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Signaler un abus
   const handleOpenReportModal = (pubId: string) => {
+    if (isGuest || !user || user.id === 'guest_user_id') {
+      triggerAuthRequiredModal("Pour signaler du contenu ou un abus, vous devez vous connecter.");
+      return;
+    }
     setReportingPubId(pubId);
     setReportReason('Contenu trompeur ou fausse information');
     setReportSuccessMsg(null);

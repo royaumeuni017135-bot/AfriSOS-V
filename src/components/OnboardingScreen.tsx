@@ -29,16 +29,16 @@ export const OnboardingScreen: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/90 light:bg-black/40 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 dark:bg-black/90 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-300">
       
       {/* Background radial gold glow */}
       <div className="absolute inset-0 bg-radial from-[#D4AF37]/10 via-transparent to-transparent pointer-events-none" />
 
-      <div className="w-full max-w-sm bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-6 text-[#171513] dark:text-white text-center my-auto animate-bottom-sheet">
+      <div className="w-full max-w-sm bg-[#FFFDF8] dark:bg-gradient-to-b dark:from-[#1A1A1A] dark:via-[#0E0E0E] dark:to-[#000000] border border-[#D4AF37]/50 dark:border-[#D4AF37]/30 rounded-3xl p-6 shadow-2xl relative space-y-6 text-[#171513] dark:text-white text-center my-auto animate-bottom-sheet">
         
         {/* Brand Header */}
         <div className="space-y-3 pt-2 flex flex-col items-center">
-          <div className="p-4 rounded-2xl bg-[#3A3A3A] light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] shadow-md flex items-center justify-center">
+          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-[#3A3A3A] border border-[#E5E0D5] dark:border-white/10 shadow-md flex items-center justify-center">
             <AfriSOSLogo variant="full" size="lg" showTagline={false} />
           </div>
           
@@ -46,31 +46,31 @@ export const OnboardingScreen: React.FC = () => {
             <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white tracking-wide">
               Bienvenue sur AfriSOS
             </h1>
-            <p className="text-xs text-[#D4AF37] font-extrabold uppercase tracking-widest">
+            <p className="text-xs text-[#A98720] dark:text-[#D4AF37] font-extrabold uppercase tracking-widest">
               Votre sécurité. Notre communauté.
             </p>
           </div>
         </div>
 
         {/* Value Proposition Highlights */}
-        <div className="p-3.5 rounded-2xl bg-black/50 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-left space-y-2.5 text-xs text-gray-300 light:text-[#57524D]">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-left space-y-2.5 text-xs text-[#57524D] dark:text-gray-300 shadow-xs">
           <div className="flex items-center gap-2.5">
-            <Shield className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <Shield className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
             <span>Alertes géolocalisées en temps réel</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <UserCheck className="w-4 h-4 text-emerald-400 light:text-emerald-700 shrink-0" />
+            <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>Réseau de Sentinelles de quartier</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <Sparkles className="w-4 h-4 text-amber-400 light:text-amber-700 shrink-0" />
+            <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>Assistance intelligente et mode hors-ligne</span>
           </div>
         </div>
 
         {/* Display Auth Error if any */}
         {authError && (
-          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 light:text-red-700 text-[10px] font-medium">
+          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-[10px] font-medium">
             {authError}
           </div>
         )}
@@ -82,11 +82,11 @@ export const OnboardingScreen: React.FC = () => {
           <button
             onClick={handleGoogleSignIn}
             disabled={isSigningInGoogle}
-            className="w-full py-3.5 px-4 rounded-2xl bg-white light:bg-[#FAF7F0] text-gray-900 light:text-[#171513] border border-transparent light:border-[#E5E0D5] font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-100 light:hover:bg-[#E5E0D5] active:scale-98 transition-all disabled:opacity-60"
+            className="w-full py-3.5 px-4 rounded-2xl bg-white text-gray-900 border border-gray-300 dark:border-gray-700 font-extrabold text-xs flex items-center justify-center gap-3 shadow-md hover:bg-gray-50 active:scale-98 transition-all disabled:opacity-60 cursor-pointer"
           >
             {isSigningInGoogle ? (
               <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-gray-900 light:border-black border-t-transparent rounded-full animate-spin" />
+                <span className="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin" />
                 Connexion Google...
               </span>
             ) : (
@@ -118,16 +118,16 @@ export const OnboardingScreen: React.FC = () => {
           <button
             onClick={handleAppleSignIn}
             disabled={isSigningInApple}
-            className="w-full py-3.5 px-4 rounded-2xl bg-black light:bg-[#171513] text-white border border-gray-700 light:border-black font-extrabold text-xs flex items-center justify-center gap-3 shadow-xl hover:bg-gray-900 active:scale-98 transition-all disabled:opacity-60"
+            className="w-full py-3.5 px-4 rounded-2xl bg-[#171513] dark:bg-white text-white dark:text-black border border-black dark:border-white font-black text-xs flex items-center justify-center gap-3 shadow-md hover:bg-black dark:hover:bg-gray-100 active:scale-98 transition-all disabled:opacity-60 cursor-pointer"
           >
             {isSigningInApple ? (
               <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span className="w-4 h-4 border-2 border-white dark:border-black border-t-transparent rounded-full animate-spin" />
                 Connexion Apple...
               </span>
             ) : (
               <>
-                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 fill-current shrink-0 text-white dark:text-black" viewBox="0 0 24 24">
                   <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.82 5.08c.67-.82 1.12-1.96.99-3.1-.97.04-2.16.65-2.85 1.47-.62.72-1.16 1.88-1 3.01 1.09.08 2.19-.56 2.86-1.38z"/>
                 </svg>
                 <span>Continuer avec Apple</span>
@@ -138,13 +138,13 @@ export const OnboardingScreen: React.FC = () => {
           {/* Secondary: Guest Mode */}
           <button
             onClick={continueAsGuest}
-            className="w-full py-3 px-4 rounded-2xl bg-black/40 light:bg-black/5 hover:bg-gray-900 light:hover:bg-black/10 text-[#D4AF37] border border-[#D4AF37]/50 font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-98"
+            className="w-full py-3 px-4 rounded-2xl bg-[#F2EFE8] dark:bg-black/40 text-[#171513] dark:text-[#D4AF37] border border-[#D4AF37]/60 dark:border-[#D4AF37]/50 font-black text-xs flex items-center justify-center gap-2 transition-all active:scale-98 hover:bg-[#EAE6DC] dark:hover:bg-gray-900 cursor-pointer shadow-xs"
           >
             <span>Continuer en tant qu'invité</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 
-          <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic pt-1">
+          <p className="text-[10px] text-[#857F76] dark:text-gray-400 italic pt-1">
             Vous pourrez créer votre profil plus tard.
           </p>
 
