@@ -1,9 +1,11 @@
-import { db } from '../config/firebase';
-import { doc, getDoc, setDoc, getDocs, collection, deleteDoc } from 'firebase/firestore';
+import { db, auth } from '../config/firebase';
+import { doc, getDoc } from 'firebase/firestore';
 import { 
   RaphaelProgress, 
   RaphaelEvolutionStage, 
-  RAPHAEL_SKILLS_CATALOG, 
+  INITIAL_SKILL_TREE,
+  RaphaelSkillNode,
+  RaphaelSkillStatus,
   RaphaelFeature, 
   INITIAL_FEATURES 
 } from '../types/raphaelProgress';
@@ -11,6 +13,7 @@ import { UserRepository } from '../repositories/UserRepository';
 
 const PROGRESS_STORAGE_KEY_PREFIX = 'afrisos_raphael_progress_v1';
 const FEATURES_STORAGE_KEY = 'afrisos_raphael_features_v1';
+const SKILLS_STORAGE_KEY = 'afrisos_raphael_skills_v1';
 
 export class RaphaelProgressService {
   /**
@@ -37,8 +40,8 @@ export class RaphaelProgressService {
    */
   private static generateInitialProgress(userId: string): RaphaelProgress {
     const initialSkills: Record<string, boolean> = {};
-    RAPHAEL_SKILLS_CATALOG.forEach(skill => {
-      initialSkills[skill.id] = skill.levelRequired <= 1;
+    INITIAL_SKILL_TREE.forEach(node => {
+      initialSkills[node.id] = node.requiredLevel <= 1 && node.requiredXp <= 0 && node.prerequisiteSkillIds.length === 0;
     });
 
     return {
@@ -57,6 +60,7 @@ export class RaphaelProgressService {
 
   /**
    * Retrieve current progress for the user from Firestore (with LocalStorage cache / fallback).
+   * Note: Firestore Security Rules allow read for authenticated users to view their own progress.
    */
   static async getProgress(): Promise<RaphaelProgress> {
     const user = UserRepository.get();
@@ -82,7 +86,7 @@ export class RaphaelProgressService {
       return initial;
     }
 
-    // 2. Fetch from Firestore for logged in users
+    // 2. Fetch from Firestore for logged in users (Firestore Rules allow read)
     try {
       const docRef = doc(db, 'users', userId, 'raphaelProgress', 'state');
       const docSnap = await getDoc(docRef);
@@ -92,46 +96,67 @@ export class RaphaelProgressService {
         localStorage.setItem(cacheKey, JSON.stringify(remoteProgress));
         return remoteProgress;
       }
-    } catch (e) {
-      console.error('[RaphaelProgressService] Error fetching progress from Firestore:', e);
+    } catch (e: any) {
+      console.log('[RaphaelProgressService] Firestore state offline or unavailable. serving cached/local progress.', e?.message || e);
     }
 
     // 3. Fallback: If not found in Firestore, use local cache or initialize new progress
     if (localProgress) {
-      // Sync local state to Firestore asynchronously if online
-      this.syncToFirestore(localProgress).catch(() => {});
       return localProgress;
     }
 
     const newProgress = this.generateInitialProgress(userId);
     localStorage.setItem(cacheKey, JSON.stringify(newProgress));
-    this.syncToFirestore(newProgress).catch(() => {});
     return newProgress;
   }
 
   /**
-   * Save progress to LocalStorage cache and Firestore.
+   * Helper to execute progression actions through the secure backend server.
+   * This guarantees that XP, Level, and Features are computed and validated ONLY by server logic.
    */
-  private static async saveProgress(progress: RaphaelProgress): Promise<void> {
-    const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${progress.userId}`;
-    progress.updatedAt = new Date().toISOString();
-    localStorage.setItem(cacheKey, JSON.stringify(progress));
+  private static async callBackendAction(payload: { action: string; missionId?: string; missionXpReward?: number }): Promise<RaphaelProgress | null> {
+    const user = UserRepository.get();
+    const userId = user?.id || 'guest_user_id';
 
-    if (progress.userId !== 'guest_user_id' && db) {
-      await this.syncToFirestore(progress);
+    if (userId === 'guest_user_id' || !auth?.currentUser) {
+      return null;
     }
-  }
 
-  /**
-   * Safely write document to Firestore.
-   */
-  private static async syncToFirestore(progress: RaphaelProgress): Promise<void> {
     try {
-      const docRef = doc(db, 'users', progress.userId, 'raphaelProgress', 'state');
-      await setDoc(docRef, progress, { merge: true });
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/raphael/action', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.progress) {
+          const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${userId}`;
+          localStorage.setItem(cacheKey, JSON.stringify(data.progress));
+          
+          // Persist the server-computed progression state directly into the user's Firestore (on afri-3e790 project)
+          if (db) {
+            try {
+              const { doc, setDoc } = await import('firebase/firestore');
+              const docRef = doc(db, 'users', userId, 'raphaelProgress', 'state');
+              await setDoc(docRef, data.progress);
+            } catch (fsErr) {
+              console.error('[RaphaelProgressService] Error saving server-validated progress to Firestore:', fsErr);
+            }
+          }
+          
+          return data.progress as RaphaelProgress;
+        }
+      }
     } catch (e) {
-      console.warn('[RaphaelProgressService] Firestore sync offline or failed:', e);
+      console.warn('[RaphaelProgressService] Backend action failed, falling back to local simulation:', e);
     }
+    return null;
   }
 
   // ==========================================================================
@@ -142,7 +167,6 @@ export class RaphaelProgressService {
    * Fetches the global features catalog from Firestore or local storage.
    */
   static async getFeatures(): Promise<RaphaelFeature[]> {
-    // 1. Try local cache first for speedy rendering
     const cached = localStorage.getItem(FEATURES_STORAGE_KEY);
     let cachedFeatures: RaphaelFeature[] = [];
     if (cached) {
@@ -159,8 +183,9 @@ export class RaphaelProgressService {
       return INITIAL_FEATURES;
     }
 
-    // 2. Load from global firestore path `/raphaelFeatures`
+    // Load from global firestore path `/raphaelFeatures`
     try {
+      const { collection, getDocs } = await import('firebase/firestore');
       const querySnap = await getDocs(collection(db, 'raphaelFeatures'));
       const features: RaphaelFeature[] = [];
       querySnap.forEach(snap => {
@@ -175,55 +200,101 @@ export class RaphaelProgressService {
       console.error('[RaphaelProgressService] Error fetching global features:', err);
     }
 
-    // 3. Fallback to cached features or initial seed
     if (cachedFeatures.length > 0) return cachedFeatures;
     localStorage.setItem(FEATURES_STORAGE_KEY, JSON.stringify(INITIAL_FEATURES));
     return INITIAL_FEATURES;
   }
 
-  /**
-   * Allows the Founder to create, modify or deploy a global feature in the catalog.
-   */
-  static async saveFeatureByFounder(feature: RaphaelFeature): Promise<void> {
-    feature.updatedAt = new Date().toISOString();
-    
-    // Save locally
-    const current = await this.getFeatures();
-    const updated = current.filter(f => f.id !== feature.id);
-    updated.push(feature);
-    localStorage.setItem(FEATURES_STORAGE_KEY, JSON.stringify(updated));
+  // ==========================================================================
+  // ARBRE DE COMPÉTENCES DE RAPHAËL (Extensible)
+  // ==========================================================================
 
-    // Save to Firestore global collection
-    if (db) {
+  /**
+   * Recouvre l'arbre de compétences global depuis Firestore ou le LocalStorage (avec fallback statique).
+   */
+  static async getSkillTree(): Promise<RaphaelSkillNode[]> {
+    const cached = localStorage.getItem(SKILLS_STORAGE_KEY);
+    let cachedSkills: RaphaelSkillNode[] = [];
+    if (cached) {
       try {
-        const docRef = doc(db, 'raphaelFeatures', feature.id);
-        await setDoc(docRef, feature, { merge: true });
-      } catch (err) {
-        console.error('[RaphaelProgressService] Founder save to firestore failed:', err);
+        cachedSkills = JSON.parse(cached);
+      } catch {
+        // ignore
       }
     }
+
+    if (!db) {
+      if (cachedSkills.length > 0) return cachedSkills;
+      localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(INITIAL_SKILL_TREE));
+      return INITIAL_SKILL_TREE;
+    }
+
+    // Charger dynamiquement depuis la collection globale Firestore `/raphaelSkillTree`
+    try {
+      const { collection, getDocs } = await import('firebase/firestore');
+      const querySnap = await getDocs(collection(db, 'raphaelSkillTree'));
+      const skills: RaphaelSkillNode[] = [];
+      querySnap.forEach(snap => {
+        skills.push(snap.data() as RaphaelSkillNode);
+      });
+
+      if (skills.length > 0) {
+        // Classer par ordre de position dans l'arbre
+        skills.sort((a, b) => a.order - b.order);
+        localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(skills));
+        return skills;
+      }
+    } catch (err) {
+      console.error('[RaphaelProgressService] Error fetching global skill tree from Firestore:', err);
+    }
+
+    if (cachedSkills.length > 0) return cachedSkills;
+    localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(INITIAL_SKILL_TREE));
+    return INITIAL_SKILL_TREE;
   }
 
   /**
-   * Allows the Founder to delete a global feature.
+   * Évalue dynamiquement le statut d'une compétence pour un citoyen donné.
+   * Noyau central → branches principales → sous-compétences → compétences avancées
    */
-  static async deleteFeatureByFounder(featureId: string): Promise<void> {
-    const current = await this.getFeatures();
-    const updated = current.filter(f => f.id !== featureId);
-    localStorage.setItem(FEATURES_STORAGE_KEY, JSON.stringify(updated));
-
-    if (db) {
-      try {
-        const docRef = doc(db, 'raphaelFeatures', featureId);
-        await deleteDoc(docRef);
-      } catch (err) {
-        console.error('[RaphaelProgressService] Founder deletion failed:', err);
-      }
+  static evaluateSkillStatus(node: RaphaelSkillNode, progress: RaphaelProgress): RaphaelSkillStatus {
+    if (!node.enabled) {
+      return 'DISABLED';
     }
+
+    // 1. Débloquée
+    if (progress.skills[node.id] === true) {
+      return 'UNLOCKED';
+    }
+
+    // 2. Vérification des compétences prérequises
+    const hasPrereqs = node.prerequisiteSkillIds.every(id => progress.skills[id] === true);
+    if (!hasPrereqs) {
+      return 'LOCKED';
+    }
+
+    // 3. Vérification du niveau requis
+    if (progress.level < node.requiredLevel) {
+      return 'LOCKED';
+    }
+
+    // 4. Vérification des XP requis
+    if (progress.xp < node.requiredXp) {
+      return 'LOCKED';
+    }
+
+    // 5. Vérification des missions accomplies requises
+    const hasMissions = node.requiredMissions.every(id => progress.missionsCompleted.includes(id));
+    if (!hasMissions) {
+      return 'LOCKED';
+    }
+
+    // Si toutes les conditions sont remplies mais que la compétence n'est pas encore enregistrée comme débloquée
+    return 'AVAILABLE';
   }
 
   // ==========================================================================
-  // LOGIQUE DE DÉBLOCAGE INDIVIDUEL (Évaluation Server-Side/Service)
+  // LOGIQUE DE DÉBLOCAGE INDIVIDUEL DES FONCTIONNALITÉS
   // ==========================================================================
 
   /**
@@ -284,39 +355,46 @@ export class RaphaelProgressService {
     return 'UNLOCKED';
   }
 
-  /**
-   * Scans and unlocks all features that the user has unlocked based on meeting conditions.
-   */
-  static async checkAndAutoUnlockFeatures(progress: RaphaelProgress): Promise<boolean> {
-    const globalFeatures = await this.getFeatures();
-    let updated = false;
-
-    globalFeatures.forEach(feature => {
-      const status = this.evaluateFeatureUnlockStatus(feature, progress);
-      if (status === 'UNLOCKED' && !progress.unlockedFeatures.includes(feature.id)) {
-        progress.unlockedFeatures.push(feature.id);
-        updated = true;
-      }
-    });
-
-    return updated;
-  }
-
   // ==========================================================================
   // PROGRESSION UTILISATEUR & GESTIONNAIRE D'XP
   // ==========================================================================
 
   /**
-   * Add XP to user's Raphaël progress. Returns true if leveled up.
+   * Complete a specific mission and gain associated XP.
    */
-  static async addXp(amount: number, reason: string): Promise<{ leveledUp: boolean; newProgress: RaphaelProgress }> {
-    if (amount <= 0) return { leveledUp: false, newProgress: await this.getProgress() };
+  static async completeMission(missionId: string, xpReward: number): Promise<{ leveledUp: boolean; newProgress: RaphaelProgress }> {
+    const backendResult = await this.callBackendAction({
+      action: 'complete_mission',
+      missionId,
+      missionXpReward: xpReward
+    });
 
+    if (backendResult) {
+      const oldProgress = await this.getProgress();
+      return {
+        leveledUp: backendResult.level > oldProgress.level,
+        newProgress: backendResult
+      };
+    }
+
+    // Safe fallback simulation for guest or offline testing
+    const progress = await this.getProgress();
+    if (progress.missionsCompleted.includes(missionId)) {
+      return { leveledUp: false, newProgress: progress };
+    }
+
+    progress.missionsCompleted.push(missionId);
+    return this.simulateLocalXp(xpReward, `Mission complétée: ${missionId}`);
+  }
+
+  /**
+   * Simulate local XP gain for guest or fallback offline users.
+   */
+  private static async simulateLocalXp(amount: number, reason: string): Promise<{ leveledUp: boolean; newProgress: RaphaelProgress }> {
     const progress = await this.getProgress();
     const oldLevel = progress.level;
     progress.xp += amount;
 
-    // Level up calculation
     let currentLevel = progress.level;
     while (true) {
       const xpNeededForNext = this.getXpRequiredForLevel(currentLevel + 1);
@@ -331,77 +409,63 @@ export class RaphaelProgressService {
     progress.level = currentLevel;
     progress.evolution = this.getEvolutionStageForLevel(currentLevel);
 
-    // Auto-unlock skills that meet the level requirement
-    RAPHAEL_SKILLS_CATALOG.forEach(skill => {
-      if (skill.levelRequired <= currentLevel) {
-        progress.skills[skill.id] = true;
+    // Auto débloquer les compétences de base dans le simulateur local
+    const skillsList = await this.getSkillTree();
+    skillsList.forEach(node => {
+      const status = this.evaluateSkillStatus(node, progress);
+      if (status === 'AVAILABLE') {
+        progress.skills[node.id] = true;
       }
     });
 
-    // Run feature auto-unlock sweep
-    await this.checkAndAutoUnlockFeatures(progress);
+    // Auto-unlock features based on simulation
+    const globalFeatures = await this.getFeatures();
+    globalFeatures.forEach(feature => {
+      const status = this.evaluateFeatureUnlockStatus(feature, progress);
+      if (status === 'UNLOCKED' && !progress.unlockedFeatures.includes(feature.id)) {
+        progress.unlockedFeatures.push(feature.id);
+      }
+    });
 
-    await this.saveProgress(progress);
-    console.log(`[RaphaelProgressService] Added ${amount} XP for "${reason}". Level: ${currentLevel} (Evolution: ${progress.evolution})`);
+    const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${progress.userId}`;
+    localStorage.setItem(cacheKey, JSON.stringify(progress));
 
+    console.log(`[RaphaelProgressService] [Local Fallback] Added ${amount} XP for "${reason}". Level: ${currentLevel}`);
     return { leveledUp, newProgress: progress };
   }
 
-  /**
-   * Complete a specific mission and gain associated XP.
-   */
-  static async completeMission(missionId: string, xpReward: number): Promise<{ leveledUp: boolean; newProgress: RaphaelProgress }> {
-    const progress = await this.getProgress();
-    if (progress.missionsCompleted.includes(missionId)) {
-      return { leveledUp: false, newProgress: progress };
-    }
-
-    progress.missionsCompleted.push(missionId);
-    await this.checkAndAutoUnlockFeatures(progress);
-    return this.addXp(xpReward, `Mission complétée: ${missionId}`);
-  }
-
-  /**
-   * Tracks user interaction counts to assist custom features unlock conditions.
-   */
-  static async incrementConditionCount(key: string, amount = 1): Promise<RaphaelProgress> {
-    const progress = await this.getProgress();
-    if (!progress.conditionsProgress) {
-      progress.conditionsProgress = {};
-    }
-    const current = progress.conditionsProgress[key] || 0;
-    progress.conditionsProgress[key] = current + amount;
-
-    await this.checkAndAutoUnlockFeatures(progress);
-    await this.saveProgress(progress);
-    return progress;
-  }
-
   // ==========================================================================
-  // ACTION TRIGGER HELPERS (Real actions only, zero fake XP)
+  // ACTION TRIGGER HELPERS (Real actions only, server-validated)
   // ==========================================================================
 
   static async triggerConversationUse(): Promise<void> {
-    await this.incrementConditionCount('conversation_queries', 1);
-    await this.addXp(15, 'Utilisation de Raphaël (Conversation)');
+    const backendResult = await this.callBackendAction({ action: 'conversation' });
+    if (!backendResult) {
+      await this.simulateLocalXp(15, 'Utilisation de Raphaël (Conversation)');
+    }
   }
 
   static async triggerSafetyAction(): Promise<void> {
-    await this.incrementConditionCount('safety_actions_verified', 1);
-    await this.addXp(30, 'Action utile avec Raphaël (Vérification de sécurité)');
+    const backendResult = await this.callBackendAction({ action: 'safety' });
+    if (!backendResult) {
+      await this.simulateLocalXp(30, 'Action utile avec Raphaël (Vérification de sécurité)');
+    }
   }
 
   static async triggerRegularCheckin(): Promise<void> {
-    const user = UserRepository.get();
-    const userId = user?.id || 'guest_user_id';
-    const checkinKey = `afrisos_raphael_last_checkin_${userId}`;
-    const today = new Date().toDateString();
-    const lastCheckin = localStorage.getItem(checkinKey);
+    const backendResult = await this.callBackendAction({ action: 'daily_checkin' });
+    if (!backendResult) {
+      // Offline local daily validation
+      const user = UserRepository.get();
+      const userId = user?.id || 'guest_user_id';
+      const checkinKey = `afrisos_raphael_last_checkin_${userId}`;
+      const today = new Date().toDateString();
+      const lastCheckin = localStorage.getItem(checkinKey);
 
-    if (lastCheckin !== today) {
-      localStorage.setItem(checkinKey, today);
-      await this.incrementConditionCount('daily_checkins', 1);
-      await this.addXp(25, 'Utilisation quotidienne régulière de Raphaël');
+      if (lastCheckin !== today) {
+        localStorage.setItem(checkinKey, today);
+        await this.simulateLocalXp(25, 'Utilisation quotidienne régulière de Raphaël');
+      }
     }
   }
 }

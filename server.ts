@@ -3,10 +3,36 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs";
 import webpush from "web-push";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+// Initialize Firebase Admin for server-side trusted state updates (bypassing Firestore rules)
+let adminDb: Firestore | null = null;
+try {
+  const targetProjectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+  if (getApps().length === 0) {
+    initializeApp({
+      projectId: targetProjectId
+    });
+  }
+  adminDb = getFirestore();
+  console.log(`[Firebase Admin] Initialized successfully with target projectId: ${targetProjectId}`);
+} catch (err: any) {
+  console.log(`[Firebase Admin] Target project ID initialization skipped (${err?.message || err}). Trying default auto-discovery...`);
+  try {
+    if (getApps().length === 0) {
+      initializeApp();
+    }
+    adminDb = getFirestore();
+    console.log("[Firebase Admin] Initialized successfully with auto-discovery credentials.");
+  } catch (innerErr: any) {
+    console.log(`[Firebase Admin] Initialization info: local in-memory fallback active. Reason: ${innerErr?.message || innerErr}`);
+  }
+}
 
 const app = express();
 const PORT = 3000;
@@ -302,6 +328,415 @@ Réponds à l'utilisateur selon les règles strictes en te basant EXCLUSIVEMENT 
       useLocalEngine: true,
       error: error?.message || "Erreur lors de l'exécution de l'analyse IA."
     });
+  }
+});
+
+// ========================================================
+// RAPHAËL SECURE PROGRESSION SERVER-SIDE VALIDATION
+// ========================================================
+
+interface ServerRaphaelProgress {
+  userId: string;
+  xp: number;
+  level: number;
+  evolution: string;
+  skills: Record<string, boolean>;
+  unlockedFeatures: string[];
+  missionsCompleted: string[];
+  conditionsProgress: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ServerSkillNode {
+  id: string;
+  name: string;
+  description: string;
+  branch: string;
+  requiredLevel: number;
+  requiredXp: number;
+  prerequisiteSkillIds: string[];
+  requiredMissions: string[];
+  order: number;
+  enabled: boolean;
+}
+
+const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
+  {
+    id: 'raphael_nexus',
+    name: 'Noyau de Conscience',
+    description: 'Noyau central de Raphaël, permettant la compréhension sémantique de base et l\'analyse territoriale passive.',
+    branch: 'core',
+    requiredLevel: 1,
+    requiredXp: 0,
+    prerequisiteSkillIds: [],
+    requiredMissions: [],
+    order: 1,
+    enabled: true
+  },
+  {
+    id: 'spatial_intelligence',
+    name: 'Intelligence Spatiale',
+    description: 'Analyse vectorielle avancée permettant d\'intégrer les interruptions de voies en temps réel sur la carte.',
+    branch: 'mobility',
+    requiredLevel: 1,
+    requiredXp: 50,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 2,
+    enabled: true
+  },
+  {
+    id: 'risk_anticipation',
+    name: 'Anticipation des Menaces',
+    description: 'Algorithme prédictif évaluant la dangerosité des rues de traverse par corrélation de faits d\'agression.',
+    branch: 'mobility',
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['spatial_intelligence'],
+    requiredMissions: [],
+    order: 3,
+    enabled: true
+  },
+  {
+    id: 'predictive_rerouting',
+    name: 'Recalcul Préventif',
+    description: 'Calcul dynamique d\'itinéraires alternatifs ultra-sécurisés contournant proactivement les rassemblements de foule.',
+    branch: 'mobility',
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['risk_anticipation'],
+    requiredMissions: [],
+    order: 4,
+    enabled: true
+  },
+  {
+    id: 'crisis_communication',
+    name: 'Liaison de Crise',
+    description: 'Canal de cryptage reliant directement le copilote avec les répartiteurs d\'urgence GSPM et Police Secours.',
+    branch: 'safety',
+    requiredLevel: 2,
+    requiredXp: 150,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 5,
+    enabled: true
+  },
+  {
+    id: 'priority_broadcasting',
+    name: 'Diffusion d\'Urgence',
+    description: 'Diffusion d\'alertes ultra-haute priorité géo-localisées pour prévenir les utilisateurs dans un périmètre à risque.',
+    branch: 'safety',
+    requiredLevel: 5,
+    requiredXp: 600,
+    prerequisiteSkillIds: ['crisis_communication'],
+    requiredMissions: [],
+    order: 6,
+    enabled: true
+  },
+  {
+    id: 'armor_shield',
+    name: 'Bouclier Citoyen',
+    description: 'Activation d\'un corridor de déplacement sous escorte collaborative virtuelle et suivi continu en direct.',
+    branch: 'safety',
+    requiredLevel: 10,
+    requiredXp: 1500,
+    prerequisiteSkillIds: ['priority_broadcasting'],
+    requiredMissions: [],
+    order: 7,
+    enabled: true
+  },
+  {
+    id: 'sentinel_coordination',
+    name: 'Coordination Citoyenne',
+    description: 'Ralliement et activation coordonnée des Sentinelles AfriSOS volontaires les plus proches en cas d\'alerte.',
+    branch: 'community',
+    requiredLevel: 4,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 8,
+    enabled: true
+  },
+  {
+    id: 'citizen_corroboration',
+    name: 'Corroboration Décentralisée',
+    description: 'Protocole de vote et consensus citoyen permettant de valider ou lever un signalement suspect sur la carte.',
+    branch: 'community',
+    requiredLevel: 7,
+    requiredXp: 900,
+    prerequisiteSkillIds: ['sentinel_coordination'],
+    requiredMissions: [],
+    order: 9,
+    enabled: true
+  }
+];
+
+function getXpRequiredForLevel(level: number): number {
+  if (level <= 1) return 0;
+  return (level - 1) * 100 + (level - 1) * (level - 2) * 50;
+}
+
+function getEvolutionStageForLevel(level: number): string {
+  if (level >= 15) return 'RAPHAEL_SOUVERAIN';
+  if (level >= 10) return 'RAPHAEL_GRAND_SAGE';
+  if (level >= 5) return 'RAPHAEL_SAGE';
+  return 'RAPHAEL_INITIE';
+}
+
+const inMemoryRaphaelProgress: Record<string, ServerRaphaelProgress> = {};
+
+app.post("/api/raphael/action", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({ error: "Authentification requise pour enregistrer une action Raphaël." });
+      return;
+    }
+
+    const { action, missionId, missionXpReward } = req.body || {};
+    if (!action) {
+      res.status(400).json({ error: "Le paramètre 'action' est requis." });
+      return;
+    }
+
+    const userId = authUser.uid;
+    let useInMemoryFallback = !adminDb;
+
+    // Fetch skill tree dynamically from Firestore, fall back to SERVER_INITIAL_SKILL_TREE
+    let globalSkills = SERVER_INITIAL_SKILL_TREE;
+    try {
+      if (adminDb) {
+        const skillsColl = adminDb.collection("raphaelSkillTree");
+        const skillsSnap = await skillsColl.get();
+        const dbSkills: ServerSkillNode[] = [];
+        skillsSnap.forEach(s => {
+          dbSkills.push({ id: s.id, ...s.data() } as ServerSkillNode);
+        });
+        if (dbSkills.length > 0) {
+          dbSkills.sort((a, b) => a.order - b.order);
+          globalSkills = dbSkills;
+        }
+      }
+    } catch (e: any) {
+      const errMsg = e?.message || e?.toString() || "Firestore unavailable";
+      console.log(`[Raphael Action API] Skills tree fallback used (in-memory mode). Detail: ${errMsg.split('\n')[0]}`);
+    }
+
+    let progress: ServerRaphaelProgress;
+
+    try {
+      if (!adminDb) {
+        throw new Error("Firestore Admin reference is null");
+      }
+      const docRef = adminDb.collection("users").doc(userId).collection("raphaelProgress").doc("state");
+      const docSnap = await docRef.get();
+      if (docSnap.exists) {
+        progress = docSnap.data() as ServerRaphaelProgress;
+      } else {
+        // Initialize fresh progress
+        const skills: Record<string, boolean> = {};
+        globalSkills.forEach(sk => {
+          skills[sk.id] = sk.requiredLevel <= 1 && sk.requiredXp <= 0 && (!sk.prerequisiteSkillIds || sk.prerequisiteSkillIds.length === 0);
+        });
+        progress = {
+          userId,
+          xp: 0,
+          level: 1,
+          evolution: 'RAPHAEL_INITIE',
+          skills,
+          unlockedFeatures: ['basic_conversation'],
+          missionsCompleted: [],
+          conditionsProgress: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+      }
+    } catch (dbErr: any) {
+      const errMsg = dbErr?.message || dbErr?.toString() || "Firestore unavailable";
+      console.log(`[Raphael Action API] Firestore progress read skipped (using in-memory fallback). Detail: ${errMsg.split('\n')[0]}`);
+      useInMemoryFallback = true;
+      if (inMemoryRaphaelProgress[userId]) {
+        progress = inMemoryRaphaelProgress[userId];
+      } else {
+        const skills: Record<string, boolean> = {};
+        globalSkills.forEach(sk => {
+          skills[sk.id] = sk.requiredLevel <= 1 && sk.requiredXp <= 0 && (!sk.prerequisiteSkillIds || sk.prerequisiteSkillIds.length === 0);
+        });
+        progress = {
+          userId,
+          xp: 0,
+          level: 1,
+          evolution: 'RAPHAEL_INITIE',
+          skills,
+          unlockedFeatures: ['basic_conversation'],
+          missionsCompleted: [],
+          conditionsProgress: {},
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+      }
+    }
+
+    // Schema guard and validation
+    if (!progress.skills) progress.skills = {};
+    if (!progress.unlockedFeatures) progress.unlockedFeatures = ['basic_conversation'];
+    if (!progress.missionsCompleted) progress.missionsCompleted = [];
+    if (!progress.conditionsProgress) progress.conditionsProgress = {};
+
+    let xpToAdd = 0;
+    let reason = "";
+
+    if (action === "conversation") {
+      xpToAdd = 15;
+      reason = "Utilisation de Raphaël (Conversation)";
+      progress.conditionsProgress.conversation_queries = (progress.conditionsProgress.conversation_queries || 0) + 1;
+    } else if (action === "safety") {
+      xpToAdd = 30;
+      reason = "Action utile avec Raphaël (Vérification de sécurité)";
+      progress.conditionsProgress.safety_actions_verified = (progress.conditionsProgress.safety_actions_verified || 0) + 1;
+    } else if (action === "daily_checkin") {
+      const lastCheckinDateStr = progress.conditionsProgress.last_daily_checkin_date;
+      const todayStr = new Date().toISOString().split('T')[0]; // server date ISO string splitting for UTC day stability
+
+      if (lastCheckinDateStr !== todayStr) {
+        xpToAdd = 25;
+        reason = "Utilisation quotidienne régulière de Raphaël";
+        progress.conditionsProgress.last_daily_checkin_date = todayStr;
+        progress.conditionsProgress.daily_checkins = (progress.conditionsProgress.daily_checkins || 0) + 1;
+      } else {
+        xpToAdd = 0;
+        reason = "Check-in quotidien déjà effectué pour aujourd'hui (cooldown actif)";
+      }
+    } else if (action === "complete_mission") {
+      if (!missionId) {
+        res.status(400).json({ error: "Le paramètre 'missionId' est requis pour valider une mission." });
+        return;
+      }
+      if (progress.missionsCompleted.includes(missionId)) {
+        xpToAdd = 0;
+        reason = `Mission ${missionId} déjà validée. Pas de double attribution d'XP.`;
+      } else {
+        xpToAdd = Number(missionXpReward) || 50;
+        reason = `Mission complétée: ${missionId}`;
+        progress.missionsCompleted.push(missionId);
+      }
+    } else {
+      res.status(400).json({ error: "Type d'action Raphaël non supporté ou invalide." });
+      return;
+    }
+
+    let leveledUp = false;
+    if (xpToAdd > 0) {
+      progress.xp += xpToAdd;
+      const oldLevel = progress.level;
+
+      let currentLevel = progress.level;
+      while (true) {
+        const xpNeededForNext = getXpRequiredForLevel(currentLevel + 1);
+        if (progress.xp >= xpNeededForNext) {
+          currentLevel++;
+        } else {
+          break;
+        }
+      }
+
+      if (currentLevel > oldLevel) {
+        leveledUp = true;
+        progress.level = currentLevel;
+        progress.evolution = getEvolutionStageForLevel(currentLevel);
+      }
+    }
+
+    // Auto unlock skills corresponding to the new state / prerequisites
+    globalSkills.forEach(node => {
+      if (node.enabled !== false) {
+        const meetsLevel = progress.level >= (node.requiredLevel || 1);
+        const meetsXp = progress.xp >= (node.requiredXp || 0);
+        const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
+          ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
+          : true;
+        const hasMissions = Array.isArray(node.requiredMissions)
+          ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
+          : true;
+
+        if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
+          progress.skills[node.id] = true;
+        }
+      }
+    });
+
+    // Server-side Feature unlock scan
+    // Fetch global features catalog directly from Firestore
+    try {
+      const featuresColl = adminDb.collection("raphaelFeatures");
+      const featuresSnap = await featuresColl.get();
+      const globalFeatures: any[] = [];
+      featuresSnap.forEach(f => {
+        globalFeatures.push({ id: f.id, ...f.data() });
+      });
+
+      globalFeatures.forEach(feat => {
+        if (feat.enabled !== false && feat.deploymentStatus !== 'DISABLED' && feat.deploymentStatus !== 'COMING_SOON') {
+          const meetsLevel = progress.level >= (feat.requiredLevel || 1);
+          const meetsXp = progress.xp >= (feat.requiredXp || 0);
+          
+          const stageRank = (stage: string): number => {
+            if (stage === 'RAPHAEL_SOUVERAIN') return 4;
+            if (stage === 'RAPHAEL_GRAND_SAGE') return 3;
+            if (stage === 'RAPHAEL_SAGE') return 2;
+            return 1;
+          };
+
+          const meetsEvolution = stageRank(progress.evolution) >= stageRank(feat.evolutionRequired || 'RAPHAEL_INITIE');
+          
+          const meetsSkills = Array.isArray(feat.requiredSkills) 
+            ? feat.requiredSkills.every((skId: string) => progress.skills[skId] === true)
+            : true;
+
+          const meetsMissions = Array.isArray(feat.requiredMissions)
+            ? feat.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
+            : true;
+
+          if (meetsLevel && meetsXp && meetsEvolution && meetsSkills && meetsMissions) {
+            if (!progress.unlockedFeatures.includes(feat.id)) {
+              progress.unlockedFeatures.push(feat.id);
+            }
+          }
+        }
+      });
+    } catch (e: any) {
+      const errMsg = e?.message || e?.toString() || "Firestore unavailable";
+      console.log(`[Raphael Action API] Feature sweep fallback active. Detail: ${errMsg.split('\n')[0]}`);
+    }
+
+    progress.updatedAt = new Date().toISOString();
+    
+    if (useInMemoryFallback) {
+      inMemoryRaphaelProgress[userId] = progress;
+      console.log("[Raphael Action API] Progress state saved to in-memory fallback store.");
+    } else {
+      try {
+        if (!adminDb) throw new Error("Firestore Admin reference is null");
+        const docRef = adminDb.collection("users").doc(userId).collection("raphaelProgress").doc("state");
+        await docRef.set(progress);
+      } catch (writeErr: any) {
+        const errMsg = writeErr?.message || writeErr?.toString() || "Firestore unavailable";
+        console.log(`[Raphael Action API] Firestore write deferred, saved to in-memory fallback. Detail: ${errMsg.split('\n')[0]}`);
+        inMemoryRaphaelProgress[userId] = progress;
+      }
+    }
+
+    res.json({
+      success: true,
+      leveledUp,
+      progress,
+      xpAdded: xpToAdd,
+      reason
+    });
+  } catch (error: any) {
+    console.error("[Raphael Action API Error]:", error);
+    res.status(500).json({ error: error?.message || "Erreur serveur lors de l'enregistrement de l'action." });
   }
 });
 

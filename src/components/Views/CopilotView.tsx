@@ -15,7 +15,9 @@ import {
   Info,
   ExternalLink,
   PhoneCall,
-  CheckCircle2
+  CheckCircle2,
+  Lock,
+  Award
 } from 'lucide-react';
 import { 
   Incident, 
@@ -26,6 +28,7 @@ import {
   CopilotAction,
   MainTab 
 } from '../../types';
+import { RaphaelProgress, RaphaelSkillNode } from '../../types/raphaelProgress';
 import { CopilotService } from '../../services/CopilotService';
 import { LocationService, PositionResult } from '../../services/LocationService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
@@ -42,6 +45,26 @@ interface CopilotViewProps {
   onOpenSecondaryView?: (view: any) => void;
 }
 
+const getEvolutionStageLabel = (stage?: string) => {
+  switch (stage) {
+    case 'RAPHAEL_INITIE': return 'Raphaël Initié 🌟';
+    case 'RAPHAEL_SAGE': return 'Raphaël Sage 🧙‍♂️';
+    case 'RAPHAEL_GRAND_SAGE': return 'Raphaël Grand Sage 👑';
+    case 'RAPHAEL_SOUVERAIN': return 'Raphaël Souverain 💎';
+    default: return 'Raphaël Initié 🌟';
+  }
+};
+
+const getEvolutionStageDescription = (stage?: string) => {
+  switch (stage) {
+    case 'RAPHAEL_INITIE': return "Noyau de Conscience initial. Raphaël apprend les bases de votre zone et offre des conseils d'orientation générale.";
+    case 'RAPHAEL_SAGE': return "Conscience éveillée. Intelligence spatiale accrue, détection proactive des menaces sur vos trajets.";
+    case 'RAPHAEL_GRAND_SAGE': return "Connexion de crise. Canal crypté direct de détresse avec les secours et les forces d'intervention.";
+    case 'RAPHAEL_SOUVERAIN': return "Omniscience citoyenne. Coordination multi-sentinelles, consensus démocratique territorial de haut niveau.";
+    default: return "Noyau de Conscience initial. Raphaël apprend les bases de votre zone et offre des conseils d'orientation générale.";
+  }
+};
+
 const COPILOT_STORAGE_KEY = 'afrisos_copilot_messages_v2';
 
 export const CopilotView: React.FC<CopilotViewProps> = ({
@@ -53,6 +76,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onOpenSecondaryView
 }) => {
   const { user } = useAuth();
+  const [activeSubTab, setActiveSubTab] = useState<'chat' | 'progression'>('chat');
+  const [progress, setProgress] = useState<RaphaelProgress | null>(null);
+  const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
+  const [isLoadingProgress, setIsLoadingProgress] = useState(true);
+
+  const fetchProgress = async () => {
+    setIsLoadingProgress(true);
+    try {
+      const p = await RaphaelProgressService.getProgress();
+      const s = await RaphaelProgressService.getSkillTree();
+      setProgress(p);
+      setSkillNodes(s);
+    } catch (e) {
+      console.error('[CopilotView] Error loading progress', e);
+    } finally {
+      setIsLoadingProgress(false);
+    }
+  };
+
   const [gpsPosition, setGpsPosition] = useState<PositionResult | undefined>(undefined);
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isTyping, setIsTyping] = useState<boolean>(false);
@@ -69,6 +111,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // Initialize or restore conversation history with user ID isolation
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
+
+  useEffect(() => {
+    fetchProgress();
+  }, [selectedCity.id, messages.length]);
 
   useEffect(() => {
     const userId = user?.id || 'guest';
@@ -439,10 +485,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-sm font-extrabold font-serif tracking-tight text-[#171513] dark:text-white">
-                  Raphaël
+                  Raphaël AI
                 </h1>
                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
-                  Copilote IA
+                  Système Actif
                 </span>
               </div>
               <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5">
@@ -466,170 +512,358 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             <span>{isOnline ? 'En direct' : 'Hors-ligne'}</span>
           </div>
 
-          {/* Reset chat button */}
+          {/* Reset chat button / Reload */}
           <button
-            onClick={handleResetConversation}
-            title="Réinitialiser la discussion"
-            className="p-2 rounded-xl text-gray-400 hover:text-[#D4AF37] hover:bg-[#1A1A1A] light:hover:bg-[#F0EBE1] transition-colors border border-transparent hover:border-[#D4AF37]/30"
+            onClick={() => {
+              handleResetConversation();
+              fetchProgress();
+            }}
+            title="Recharger et réinitialiser la session Raphaël"
+            className="p-2 rounded-xl text-gray-400 hover:text-[#D4AF37] hover:bg-[#1A1A1A] light:hover:bg-[#F0EBE1] transition-all border border-transparent hover:border-[#D4AF37]/30 flex items-center gap-1.5 active:scale-95"
           >
-            <Trash2 className="w-4 h-4" />
+            <RefreshCw className="w-4 h-4" />
+            <span className="text-[10px] hidden sm:inline">Réinitialiser</span>
           </button>
         </div>
       </header>
 
-      {/* OFFLINE / LIVE SYNC BANNER */}
-      {!isOnline && (
-        <div className="shrink-0 px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-xs text-amber-300">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-amber-400" />
-            <span>Mode hors-ligne : Données locales activées. Les alertes en direct ne sont pas actualisées.</span>
-          </div>
-          <span className="text-[10px] opacity-75 font-mono">Cache local</span>
-        </div>
-      )}
+      {/* 2. SUB-TABS NAVIGATION (CHAT VS PROGRESSION) */}
+      <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex items-center gap-2">
+        <button
+          onClick={() => setActiveSubTab('chat')}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            activeSubTab === 'chat'
+              ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
+              : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+          }`}
+        >
+          <Bot className="w-3.5 h-3.5" />
+          <span>Dialogue Interactif</span>
+        </button>
+        <button
+          onClick={() => {
+            setActiveSubTab('progression');
+            fetchProgress();
+          }}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+            activeSubTab === 'progression'
+              ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
+              : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+          <span>Compétences & Évolution</span>
+        </button>
+      </div>
 
-      {/* 2. CONVERSATION SCROLL AREA (OCCUPIES FULL AVAILABLE HEIGHT) */}
-      <div 
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
-      >
-        {messages.map((msg) => {
-          const isUser = msg.sender === 'user';
-
-          return (
-            <div
-              key={msg.id}
-              className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
-            >
-              {/* Message Bubble */}
-              <div
-                className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
-                  isUser
-                    ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
-                    : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
-                }`}
-              >
-                {/* Meta Header for Copilot Message */}
-                {!isUser && (msg.sourceType || msg.confidenceLevel) && (
-                  <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
-                    {renderSourcePill(msg.sourceType)}
-                    {renderConfidenceBadge(msg.confidenceLevel)}
+      {activeSubTab === 'progression' ? (
+        /* ==================== TAB 2: PROGRESSION & SKILL TREE ==================== */
+        <div className="flex-1 overflow-y-auto p-4 space-y-6 animate-in fade-in duration-200">
+          {isLoadingProgress || !progress ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3">
+              <RefreshCw className="w-8 h-8 text-[#D4AF37] animate-spin" />
+              <p className="text-xs text-gray-400">Analyse du graphe de compétences de Raphaël...</p>
+            </div>
+          ) : (
+            <>
+              {/* STATE CARD */}
+              <div className="p-5 rounded-2xl bg-[#0A0A0A] light:bg-white border border-[#2A2A2A] light:border-[#E5DFD5] space-y-4 shadow-xl">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
+                      Stade cognitif de Raphaël
+                    </span>
+                    <h2 className="text-base font-black tracking-tight text-[#171513] dark:text-white flex items-center gap-1.5">
+                      {getEvolutionStageLabel(progress.evolution)}
+                    </h2>
                   </div>
-                )}
-
-                {/* Formatted Text Content */}
-                {isUser ? (
-                  <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
-                ) : (
-                  renderFormattedText(msg.text)
-                )}
-
-                {/* Interactive Action Buttons */}
-                {!isUser && msg.actions && msg.actions.length > 0 && (
-                  <div className="pt-2 flex flex-wrap gap-2">
-                    {msg.actions.map((act, actIdx) => (
-                      <button
-                        key={actIdx}
-                        onClick={() => handleExecuteAction(act)}
-                        className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
-                          act.actionType === 'TRIGGER_SOS'
-                            ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
-                            : act.actionType === 'CALL_EMERGENCY'
-                            ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                            : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    ))}
+                  <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 flex flex-col items-center justify-center min-w-[70px]">
+                    <span className="text-[9px] font-mono uppercase opacity-75">Niveau</span>
+                    <span className="text-lg font-black">{progress.level}</span>
                   </div>
-                )}
+                </div>
 
-                {/* Timestamp & Freshness footer */}
-                <div className="flex items-center justify-between text-[10px] font-mono opacity-60 pt-1">
-                  {!isUser && msg.territorialContext?.dataTimestamp ? (
-                    <span>Synchro : {msg.territorialContext.dataTimestamp}</span>
-                  ) : <span />}
-                  <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
-                    {msg.timestamp}
-                  </span>
+                <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+                  {getEvolutionStageDescription(progress.evolution)}
+                </p>
+
+                {/* PROGRESS BAR */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-gray-300 light:text-gray-700">Harmonie Cognitive (XP)</span>
+                    <span className="font-mono text-[#D4AF37] font-bold">
+                      {progress.xp} XP / {RaphaelProgressService.getXpRequiredForLevel(progress.level + 1)} XP
+                    </span>
+                  </div>
+                  
+                  <div className="w-full h-3 rounded-full bg-gray-950 light:bg-gray-200 overflow-hidden border border-white/5">
+                    <div 
+                      className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-[0_0_12px_rgba(212,175,55,0.4)] transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, ((progress.xp - RaphaelProgressService.getXpRequiredForLevel(progress.level)) / (Math.max(1, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - RaphaelProgressService.getXpRequiredForLevel(progress.level)))) * 100))}%`
+                      }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-gray-400 light:text-gray-500 italic">
+                    *Prochain niveau requis : {Math.max(0, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - progress.xp)} XP restants
+                  </p>
+                </div>
+
+                {/* INFO TRICKS */}
+                <div className="p-3 rounded-xl bg-[#141414] light:bg-[#F3EFE6] text-[11px] text-gray-400 light:text-[#6B6661] flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <p>
+                    <strong>Comment évoluer ?</strong> Posez des questions sur la sécurité (+15 XP), effectuez des vérifications d'itinéraires (+30 XP) ou connectez-vous quotidiennement (+25 XP). L'arbre s'active automatiquement avec votre harmonie.
+                  </p>
                 </div>
               </div>
 
-              {/* Suggestions chips below Copilot Message */}
-              {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
-                  {msg.suggestions.map((sug, sIdx) => (
-                    <button
-                      key={sIdx}
-                      onClick={() => handleSend(sug)}
-                      disabled={isTyping}
-                      className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
-                    >
-                      <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                      <span>{sug}</span>
-                    </button>
-                  ))}
+              {/* SKILLS CHIPS */}
+              <div className="space-y-5">
+                <div className="border-b border-[#2A2A2A] light:border-[#E5DFD5] pb-2">
+                  <h3 className="text-sm font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Réseau de Connexions Actives</span>
+                  </h3>
+                  <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-0.5">
+                    Liaisons cognitives et compétences débloquées pour Raphaël dans {selectedCity.name}.
+                  </p>
                 </div>
-              )}
+
+                {['core', 'mobility', 'safety', 'community'].map((branchName) => {
+                  const branchNodes = skillNodes.filter(n => n.branch === branchName);
+                  const getBranchLabel = (b: string) => {
+                    if (b === 'core') return 'Noyau de Conscience';
+                    if (b === 'mobility') return 'Escorte & Mobilité';
+                    if (b === 'safety') return 'Secours & Protection';
+                    return 'Engagement & Citoyenneté';
+                  };
+                  const getBranchBadgeStyle = (b: string) => {
+                    if (b === 'core') return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+                    if (b === 'mobility') return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+                    if (b === 'safety') return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+                    return 'bg-purple-500/10 text-purple-400 border-purple-500/20';
+                  };
+
+                  if (branchNodes.length === 0) return null;
+
+                  return (
+                    <div key={branchName} className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded border uppercase ${getBranchBadgeStyle(branchName)}`}>
+                          {getBranchLabel(branchName)}
+                        </span>
+                        <div className="flex-1 h-[1px] bg-gray-800/80 light:bg-gray-200" />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {branchNodes.map((node) => {
+                          const status = RaphaelProgressService.evaluateSkillStatus(node, progress);
+                          const isUnlocked = status === 'UNLOCKED';
+                          
+                          return (
+                            <div 
+                              key={node.id} 
+                              className={`p-4 rounded-xl border transition-all relative overflow-hidden flex flex-col justify-between h-full ${
+                                isUnlocked 
+                                  ? 'bg-[#0A0A0A] light:bg-white border-[#D4AF37]/50 shadow-[0_4px_12px_rgba(212,175,55,0.08)]' 
+                                  : 'bg-[#0A0A0A]/40 light:bg-gray-100/40 border-gray-800/80 light:border-gray-200 opacity-60'
+                              }`}
+                            >
+                              {isUnlocked && (
+                                <div className="absolute top-0 right-0 w-16 h-16 bg-[#D4AF37]/5 rounded-bl-full pointer-events-none" />
+                              )}
+
+                              <div className="space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h4 className="text-xs font-bold text-[#171513] dark:text-white">
+                                    {node.name}
+                                  </h4>
+                                  {isUnlocked ? (
+                                    <span className="text-[9px] font-mono font-bold text-emerald-400 flex items-center gap-1 shrink-0 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
+                                      Actif ✅
+                                    </span>
+                                  ) : (
+                                    <span className="text-[9px] font-mono font-bold text-gray-400 flex items-center gap-1 shrink-0 bg-gray-850 light:bg-gray-200 border border-transparent px-1.5 py-0.5 rounded">
+                                      <Lock className="w-2.5 h-2.5" /> Bloqué
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+                                  {node.description}
+                                </p>
+                              </div>
+
+                              <div className="mt-3 pt-2.5 border-t border-gray-900/50 light:border-gray-100 flex items-center justify-between text-[10px] text-gray-400">
+                                <span className="font-mono">Harmonie : Nv.{node.requiredLevel}</span>
+                                {!isUnlocked && node.prerequisiteSkillIds.length > 0 && (
+                                  <span className="text-[#D4AF37] font-semibold">Prérequis nécessaire</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        /* ==================== TAB 1: INTERACTIVE DIALOGUE CHAT ==================== */
+        <>
+          {/* OFFLINE / LIVE SYNC BANNER */}
+          {!isOnline && (
+            <div className="shrink-0 px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between text-xs text-amber-300">
+              <div className="flex items-center gap-2">
+                <WifiOff className="w-4 h-4 text-amber-400" />
+                <span>Mode hors-ligne : Données locales activées. Les alertes en direct ne sont pas actualisées.</span>
+              </div>
+              <span className="text-[10px] opacity-75 font-mono">Cache local</span>
             </div>
-          );
-        })}
+          )}
 
-        {/* Typing / Analyzing Indicator */}
-        {isTyping && (
-          <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
-            <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
-            <div className="space-y-0.5">
-              <p className="font-semibold">Analyse territoriale en cours...</p>
-              <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* 3. FIXED BOTTOM COMPOSER (HANDLES ANDROID VIRTUAL KEYBOARD) */}
-      <footer className="shrink-0 p-3 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="flex items-center gap-2 max-w-4xl mx-auto"
-        >
-          <div className="relative flex-1">
-            <input
-              type="text"
-              placeholder="Posez une question sur la sécurité..."
-              value={inputQuery}
-              onChange={(e) => setInputQuery(e.target.value)}
-              disabled={isTyping}
-              className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
-            />
-            {inputQuery.trim().length > 0 && (
-              <button
-                type="button"
-                onClick={() => setInputQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={!inputQuery.trim() || isTyping}
-            className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
-            title="Envoyer le message"
+          {/* CONVERSATION SCROLL AREA */}
+          <div 
+            ref={scrollContainerRef}
+            onScroll={handleScroll}
+            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
           >
-            <Send className="w-4 h-4" />
-          </button>
-        </form>
-      </footer>
+            {messages.map((msg) => {
+              const isUser = msg.sender === 'user';
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
+                >
+                  {/* Message Bubble */}
+                  <div
+                    className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
+                      isUser
+                        ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
+                        : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
+                    }`}
+                  >
+                    {!isUser && (msg.sourceType || msg.confidenceLevel) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
+                        {renderSourcePill(msg.sourceType)}
+                        {renderConfidenceBadge(msg.confidenceLevel)}
+                      </div>
+                    )}
+
+                    {isUser ? (
+                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                    ) : (
+                      renderFormattedText(msg.text)
+                    )}
+
+                    {!isUser && msg.actions && msg.actions.length > 0 && (
+                      <div className="pt-2 flex flex-wrap gap-2">
+                        {msg.actions.map((act, actIdx) => (
+                          <button
+                            key={actIdx}
+                            onClick={() => handleExecuteAction(act)}
+                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
+                              act.actionType === 'TRIGGER_SOS'
+                                ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
+                                : act.actionType === 'CALL_EMERGENCY'
+                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
+                            }`}
+                          >
+                            {act.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between text-[10px] font-mono opacity-60 pt-1">
+                      {!isUser && msg.territorialContext?.dataTimestamp ? (
+                        <span>Synchro : {msg.territorialContext.dataTimestamp}</span>
+                      ) : <span />}
+                      <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
+                        {msg.timestamp}
+                      </span>
+                    </div>
+                  </div>
+
+                  {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
+                      {msg.suggestions.map((sug, sIdx) => (
+                        <button
+                          key={sIdx}
+                          onClick={() => handleSend(sug)}
+                          disabled={isTyping}
+                          className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
+                        >
+                          <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                          <span>{sug}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {isTyping && (
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
+                <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">Analyse territoriale en cours...</p>
+                  <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* FIXED BOTTOM COMPOSER */}
+          <footer className="shrink-0 p-3 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSend();
+              }}
+              className="flex items-center gap-2 max-w-4xl mx-auto"
+            >
+              <div className="relative flex-1">
+                <input
+                  type="text"
+                  placeholder="Posez une question sur la sécurité..."
+                  value={inputQuery}
+                  onChange={(e) => setInputQuery(e.target.value)}
+                  disabled={isTyping}
+                  className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
+                />
+                {inputQuery.trim().length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setInputQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={!inputQuery.trim() || isTyping}
+                className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
+                title="Envoyer le message"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </form>
+          </footer>
+        </>
+      )}
 
     </div>
   );

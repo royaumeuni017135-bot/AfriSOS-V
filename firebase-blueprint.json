@@ -544,6 +544,33 @@
         }
       },
       "required": ["userId", "xp", "level", "evolution", "skills", "missionsCompleted", "createdAt", "updatedAt"]
+    },
+    "raphaelSkillNode": {
+      "title": "RaphaelSkillNode",
+      "description": "A node in the skill tree of Raphaël controlled by the Founder",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "branch": { "type": "string" },
+        "requiredLevel": { "type": "number" },
+        "requiredXp": { "type": "number" },
+        "prerequisiteSkillIds": { "type": "array" },
+        "requiredMissions": { "type": "array" },
+        "order": { "type": "number" },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "description", "branch", "requiredLevel", "requiredXp", "prerequisiteSkillIds", "requiredMissions", "order", "enabled", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -578,6 +605,10 @@
     "/users/{userId}/raphaelProgress/{documentId}": {
       "schema": "#/entities/raphaelProgress",
       "description": "Progress, XP, Level, and Evolution state of the user's Raphaël AI Copilote"
+    },
+    "/raphaelSkillTree/{skillId}": {
+      "schema": "#/entities/raphaelSkillNode",
+      "description": "Dynamic global skill tree configuration nodes controlled by the Founder"
     }
   }
 }

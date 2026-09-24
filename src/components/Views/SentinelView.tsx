@@ -265,7 +265,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
       {onBack && (
         <div className="flex items-center gap-2 pb-2">
-          <AndroidBackButton onClick={onBack} label="Quitter le Hub Sentinelles" />
+          <AndroidBackButton onClick={onBack} label="Retour" />
         </div>
       )}
       

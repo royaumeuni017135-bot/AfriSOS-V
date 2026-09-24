@@ -289,6 +289,12 @@ service cloud.firestore {
       allow write: if isFounder();
     }
 
+    // Raphaël Global Skill Tree Configuration (Founder Control)
+    match /raphaelSkillTree/{skillId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
     // Registre Feedback & Bugs Citoyens
     match /afrisos_feedbacks/{feedbackId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);

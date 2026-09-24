@@ -9,7 +9,7 @@ import {
   browserSessionPersistence, 
   inMemoryPersistence 
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, Firestore, memoryLocalCache } from 'firebase/firestore';
 
 const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (process.env || {});
 
@@ -32,24 +32,35 @@ try {
   app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
   auth = getAuth(app);
 
-  // Set resilient auth persistence to avoid IndexedDB "database is closing/hidden" issues in iframe previews
+  // Avoid IndexedDB "database is closing/hidden" issues in iframe previews by using session/memory persistence when running inside sandboxed frames
   try {
-    setPersistence(auth, browserLocalPersistence).catch(() => {
+    const isIFrame = typeof window !== 'undefined' && (
+      window.self !== window.top || 
+      window.location.hostname.includes('run.app') || 
+      window.location.hostname.includes('web.app') || 
+      window.location.hostname.includes('firebaseapp.com')
+    );
+    const targetPersistence = isIFrame ? browserSessionPersistence : browserLocalPersistence;
+
+    setPersistence(auth, targetPersistence).catch((err) => {
+      console.warn('[Firebase Auth] Preferred persistence rejected, falling back...', err);
       if (auth) {
         setPersistence(auth, browserSessionPersistence).catch(() => {
           if (auth) setPersistence(auth, inMemoryPersistence).catch(() => {});
         });
       }
     });
-  } catch {
+  } catch (syncErr) {
+    console.warn('[Firebase Auth] Synchronous error configuring persistence:', syncErr);
     if (auth) {
       setPersistence(auth, inMemoryPersistence).catch(() => {});
     }
   }
 
-  // Initialize Firestore with forced long-polling to guarantee connectivity in iframe/sandboxed environments
+  // Initialize Firestore with memory cache and forced long-polling to guarantee connectivity and prevent "Database is closing/hidden" issues in sandboxed iframe previews
   try {
     db = initializeFirestore(app, {
+      localCache: memoryLocalCache(),
       experimentalForceLongPolling: true
     });
   } catch {

@@ -545,41 +545,41 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
       {/* Android-First Bottom Sheet Container */}
       <div 
         ref={bottomSheetRef}
-        className={`pointer-events-auto relative w-full max-w-2xl mx-auto rounded-t-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 border-t-2 border-x border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl flex flex-col transition-all duration-300 ease-out pb-safe ${
-          isExpanded ? 'max-h-[78vh] sm:max-h-[70vh]' : 'max-h-[42vh] sm:max-h-[38vh]'
+        className={`pointer-events-auto relative w-[96%] sm:w-[92%] max-w-2xl mx-auto rounded-t-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/95 border-t-2 border-x border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl flex flex-col transition-all duration-300 ease-out pb-safe ${
+          isExpanded ? 'max-h-[82vh] sm:max-h-[75vh]' : 'max-h-[52vh] sm:max-h-[48vh]'
         }`}
       >
         {/* Interactive Drag Handle */}
         <div 
           onClick={() => setIsExpanded(prev => !prev)}
-          className="pt-2.5 pb-1.5 flex justify-center items-center cursor-pointer group active:scale-95 transition-all min-h-[28px]"
+          className="pt-3 pb-2 flex justify-center items-center cursor-pointer group active:scale-95 transition-all min-h-[32px]"
           title={isExpanded ? "Réduire le panneau" : "Développer le panneau"}
         >
           <div className="w-12 h-1.5 rounded-full bg-gray-600 light:bg-gray-300 group-hover:bg-[#D4AF37] transition-colors" />
         </div>
 
         {/* Header with Title, Trip Status, Expand Toggle and Close Button */}
-        <div className="px-4 py-2 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
-              <Bot className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
+        <div className="px-4 py-3 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+              <Bot className="w-5.5 h-5.5 text-[#D4AF37] light:text-[#A98720]" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <span className="font-extrabold text-sm text-[#D4AF37] light:text-[#A98720] tracking-wide font-mono">
-                  Raphaël
+                  Raphaël AI
                 </span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] font-mono font-bold">
-                  Copilote IA
+                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 font-mono font-bold border border-emerald-500/20">
+                  Système de Sécurité Actif
                 </span>
               </div>
-              <p className="text-[10.5px] text-gray-400 light:text-[#7A746E] truncate">
+              <p className="text-[11px] text-gray-400 light:text-[#7A746E] truncate mt-0.5">
                 {activeTrip ? `Trajet actif : ${activeTrip.destination.name}` : `Zone : ${selectedCity.name}`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {activeTrip && (
               <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold flex items-center gap-1 ${
                 activeTrip.status === 'PROTECTED' ? 'bg-emerald-500/20 text-emerald-400' :
@@ -604,6 +604,22 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+
+        {/* Centered Main Action Button - Premium, glowing, large target */}
+        <div className="px-4 py-3 bg-[#0A0A0A]/50 light:bg-[#FAF8F5]/50 border-b border-gray-800/60 light:border-[#E5E0D5]/80 flex justify-center">
+          <button
+            onClick={handleQuickActionWhereAmI}
+            disabled={isLoading || isLocating}
+            className="w-full max-w-md py-3 px-6 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F3C649] text-black font-extrabold text-sm shadow-[0_4px_16px_rgba(212,175,55,0.3)] flex items-center justify-center gap-2.5 transition-all active:scale-95 disabled:opacity-50 cursor-pointer min-h-[48px]"
+          >
+            {isLocating || isLoading ? (
+              <Loader2 className="w-5 h-5 animate-spin text-black" />
+            ) : (
+              <MapPin className="w-5 h-5 text-black" />
+            )}
+            <span>Analyser la Sécurité de ma Position</span>
+          </button>
         </div>
 
         {/* Quick Action Chips Bar (Scrollable horizontally) */}
@@ -666,8 +682,8 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         {/* Messages Scroll Area */}
         <div 
           ref={chatScrollRef}
-          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3 transition-all duration-300 ${
-            isExpanded ? 'max-h-[48vh] sm:max-h-[42vh] min-h-[220px]' : 'max-h-[170px] sm:max-h-[150px] min-h-[100px]'
+          className={`flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-3.5 transition-all duration-300 ${
+            isExpanded ? 'max-h-[50vh] sm:max-h-[44vh] min-h-[220px]' : 'max-h-[210px] sm:max-h-[190px] min-h-[130px]'
           }`}
         >
           {messages.map((m) => {
@@ -681,7 +697,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
                 {isCopilot && (
                   <div className="flex items-center gap-2 px-1">
                     <span className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-mono font-bold">
-                      Copilot
+                      Raphaël AI
                     </span>
                     {renderConfidenceBadge(m.confidenceLevel)}
                     <span className="text-[9.5px] text-gray-500 light:text-gray-400">
@@ -695,7 +711,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
                   className={`p-3.5 rounded-2xl text-xs sm:text-[13px] leading-relaxed max-w-[92%] sm:max-w-[85%] whitespace-pre-wrap ${
                     isCopilot
                       ? 'bg-gray-900/90 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-gray-200 light:text-[#171513] shadow-md'
-                      : 'bg-[#D4AF37] text-black font-medium self-end rounded-br-none shadow-md'
+                      : 'bg-[#D4AF37] text-black font-semibold self-end rounded-br-none shadow-md'
                   }`}
                 >
                   {m.text}
@@ -707,7 +723,7 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
                         <button
                           key={i}
                           onClick={() => handleActionClick(act)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-black/40 light:bg-[#FAF8F5] border border-[#D4AF37]/40 light:border-[#D5CEBF] text-[#D4AF37] light:text-[#8C6D14] text-[11px] font-mono font-bold hover:bg-[#D4AF37]/10 active:scale-95 transition-all cursor-pointer"
+                          className="flex items-center gap-1 px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF8F5] border border-[#D4AF37]/40 light:border-[#D5CEBF] text-[#D4AF37] light:text-[#8C6D14] text-[11px] font-mono font-bold hover:bg-[#D4AF37]/10 active:scale-95 transition-all cursor-pointer min-h-[44px]"
                         >
                           <span>{act.label}</span>
                         </button>
@@ -721,8 +737,8 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
 
           {/* Loading Indicator */}
           {isLoading && (
-            <div className="flex items-center gap-2 p-3 rounded-2xl bg-gray-900/80 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-gray-400 w-fit animate-pulse">
-              <Loader2 className="w-4 h-4 text-[#D4AF37] animate-spin" />
+            <div className="flex items-center gap-2 p-3.5 rounded-2xl bg-gray-900/80 light:bg-white border border-gray-800 light:border-[#E5E0D5] text-xs text-gray-400 w-fit animate-pulse shadow-md">
+              <Loader2 className="w-4.5 h-4.5 text-[#D4AF37] animate-spin shrink-0" />
               <span>Analyse territoriale en cours...</span>
             </div>
           )}
