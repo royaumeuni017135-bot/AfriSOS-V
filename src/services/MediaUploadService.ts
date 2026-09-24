@@ -103,6 +103,7 @@ export class MediaUploadService {
       }
 
       // 5. Envoi direct du binaire vers Cloudflare R2 (PUT direct client-to-R2)
+      console.log(`[DIAGNOSTIC R2] PUT START`);
       try {
         const r2UploadResponse = await fetch(uploadUrl, {
           method: 'PUT',
@@ -112,6 +113,8 @@ export class MediaUploadService {
           body: file
         });
 
+        console.log(`[DIAGNOSTIC R2] PUT RESULT: HTTP ${r2UploadResponse.status}`);
+
         if (!r2UploadResponse.ok) {
           console.error('[MediaUploadService] Échec du transfert vers Cloudflare R2, status:', r2UploadResponse.status);
           return {
@@ -119,6 +122,18 @@ export class MediaUploadService {
             error: "Impossible d'envoyer la photo pour le moment. Réessayez."
           };
         }
+
+        // Trigger HeadObject Verification on the server to prove actual storage
+        try {
+          const verifyRes = await fetch(`/api/storage/verify-object?key=${encodeURIComponent(objectKey)}`);
+          if (verifyRes.ok) {
+            const verifyData = await verifyRes.json();
+            console.log(`[DIAGNOSTIC R2] VERIFY OBJECT RESULT:`, verifyData);
+          }
+        } catch (vErr) {
+          console.warn(`[DIAGNOSTIC R2] Could not verify object with HeadObject via backend:`, vErr);
+        }
+
       } catch (err) {
         console.error('[MediaUploadService] Erreur réseau PUT R2:', err);
         return {

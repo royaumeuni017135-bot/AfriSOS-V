@@ -166,14 +166,23 @@ export class PublicationRepository {
     // Synchronisation Firestore
     if (db) {
       try {
+        console.log(`[DIAGNOSTIC R2] FIRESTORE WRITING: Trying to save publication ${publication.id}...`);
         const pubRef = doc(db, 'publications', publication.id);
         const cleanPayload = sanitizeForFirestore(publication);
-        setDoc(pubRef, cleanPayload, { merge: true }).catch(err => {
-          console.warn('[PublicationRepository] Firestore add error:', err);
-        });
-      } catch (err) {
+        setDoc(pubRef, cleanPayload, { merge: true })
+          .then(() => {
+            console.log(`[DIAGNOSTIC R2] FIRESTORE: CREATED (Doc ID: ${publication.id})`);
+          })
+          .catch(err => {
+            console.warn('[PublicationRepository] Firestore add error:', err);
+            console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Error: ${err.message})`);
+          });
+      } catch (err: any) {
         console.warn('[PublicationRepository] Firestore setDoc error:', err);
+        console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Exception: ${err.message})`);
       }
+    } else {
+      console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Local-only: Firestore DB reference not available)`);
     }
   }
 

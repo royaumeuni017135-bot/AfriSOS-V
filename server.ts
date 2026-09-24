@@ -7,7 +7,7 @@ import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // Initialize Firebase Admin for server-side trusted state updates (bypassing Firestore rules)
@@ -157,6 +157,12 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     const objectKey = `${folder}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
 
     const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || "inconnu";
+    const maskedAccount = accountId.substring(0, 6) + "...";
+
+    console.log(`[DIAGNOSTIC R2] PRESIGNED URL REQUESTED`);
+    console.log(`[DIAGNOSTIC R2] R2 TARGET: account=${maskedAccount} bucket=${bucketName}`);
+    console.log(`[DIAGNOSTIC R2] OBJECT KEY: ${objectKey}`);
 
     const command = new PutObjectCommand({
       Bucket: bucketName,
@@ -178,6 +184,56 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
+  }
+});
+
+// Cloudflare R2 Diagnostic HeadObject Verification Endpoint
+app.get("/api/storage/verify-object", async (req, res) => {
+  try {
+    let rawKey = (req.query.key as string) || "";
+    if (!rawKey || typeof rawKey !== "string") {
+      res.status(400).json({ success: false, error: "Clé requise" });
+      return;
+    }
+
+    let objectKey = rawKey;
+    try {
+      objectKey = decodeURIComponent(rawKey);
+    } catch {
+      objectKey = rawKey;
+    }
+    objectKey = objectKey.replace(/^\/+/, '');
+
+    const s3 = getR2Client();
+    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || "inconnu";
+    const maskedAccount = accountId.substring(0, 6) + "...";
+
+    console.log(`[DIAGNOSTIC R2] R2 TARGET: account=${maskedAccount} bucket=${bucketName}`);
+    console.log(`[DIAGNOSTIC R2] OBJECT KEY: ${objectKey}`);
+
+    if (!s3) {
+      console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (R2 Client not configured)`);
+      res.json({ success: false, exists: false, error: "Client R2 indisponible" });
+      return;
+    }
+
+    const command = new HeadObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+    });
+
+    try {
+      const response = await s3.send(command);
+      console.log(`[DIAGNOSTIC R2] HEAD OBJECT: FOUND (StatusCode: 200, ContentLength: ${response.ContentLength})`);
+      res.json({ success: true, exists: true, details: response });
+    } catch (err: any) {
+      console.warn(`[DIAGNOSTIC R2] HEAD OBJECT: NOT FOUND (Error Name: ${err.name}, Message: ${err.message})`);
+      res.json({ success: true, exists: false, error: err.message });
+    }
+  } catch (error: any) {
+    console.error("[DIAGNOSTIC R2] Server Error:", error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

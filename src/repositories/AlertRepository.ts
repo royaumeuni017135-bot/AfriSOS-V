@@ -411,7 +411,7 @@ export class AlertRepository {
           onUpdate(liveAlerts);
         }
       }, (err) => {
-        handleFirestoreError(err, OperationType.GET, this.ALERTS_COLLECTION);
+        console.warn('[AlertRepository] Firestore sync notice (using local store):', err?.message);
       });
     } catch (e) {
       console.warn('[AlertRepository] Subscription failed, using local store:', e);

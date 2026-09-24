@@ -34,7 +34,8 @@ import {
   MessageSquare, 
   AlertOctagon, 
   ExternalLink,
-  ChevronDown
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useModuleRegistry } from '../../../context/ModuleRegistryContext';
 import { ModuleStatus, SystemModuleConfig, ModuleCategory } from '../../../types/moduleRegistry';
@@ -94,6 +95,7 @@ export const AppPreviewControl: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [isSaving, setIsSaving] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [isPageSelectorOpen, setIsPageSelectorOpen] = useState<boolean>(true);
 
   // Helper to get module config
   const getModuleConfig = (id: string): SystemModuleConfig => {
@@ -404,13 +406,23 @@ export const AppPreviewControl: React.FC = () => {
           
           {/* Horizontal Page Tabs Selector */}
           <div className="bg-[#0C101A] border border-gray-800 rounded-2xl p-3">
-            <div className="text-[10px] font-mono uppercase font-bold text-gray-400 mb-2 px-1 flex items-center justify-between">
-              <span>Sélectionner une page réelle ({filteredPages.length}) :</span>
-              <span className="text-[#D4AF37]">Route active : /{selectedPageConfig.route}</span>
+            <div 
+              onClick={() => setIsPageSelectorOpen(!isPageSelectorOpen)}
+              className="text-[10px] font-mono uppercase font-bold text-gray-400 px-1 flex items-center justify-between cursor-pointer select-none py-1 hover:text-white transition-colors"
+            >
+              <div className="flex items-center gap-2 truncate pr-2">
+                <span>Sélectionner une page réelle ({filteredPages.length}) :</span>
+                <span className="text-[#D4AF37] truncate">Route : /{selectedPageConfig.route}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[#D4AF37] shrink-0 bg-[#D4AF37]/10 px-2 py-1 rounded-lg border border-[#D4AF37]/30">
+                <span className="text-[9px]">{isPageSelectorOpen ? 'Replier' : 'Déplier'}</span>
+                {isPageSelectorOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {filteredPages.map(page => {
+            {isPageSelectorOpen && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 animate-in fade-in duration-200">
+                {filteredPages.map(page => {
                 const pageCfg = getModuleConfig(page.id);
                 const isSelected = selectedPageId === page.id;
                 const isLocked = isElementLocked(page.id);
@@ -452,7 +464,8 @@ export const AppPreviewControl: React.FC = () => {
                   </button>
                 );
               })}
-            </div>
+              </div>
+            )}
           </div>
 
           {/* SKELETON WIREFRAME MIRROR OF THE SELECTED PAGE */}

@@ -106,7 +106,7 @@ service cloud.firestore {
 
     // Official Alerts collection (AfriSOS Alerts Phase B5)
     match /alerts/{alertId} {
-      allow read: if true;
+      allow get, list: if true;
       allow create: if isFounder() && isValidAlert(request.resource.data);
       allow update: if isFounder() || (
         isAuthenticated() &&
