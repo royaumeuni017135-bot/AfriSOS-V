@@ -58,6 +58,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { auth } from '../../config/firebase';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
 interface HomeViewProps {
@@ -439,7 +440,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  // Soumission réelle de la publication rapide (PHOTO ou VIDÉO obligatoire avec upload R2)
   const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickMediaPreview && !quickMediaFile) {
@@ -449,64 +449,72 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     setIsSubmittingQuick(true);
     setQuickError(null);
-
-    let finalMediaUrl = quickMediaPreview || '';
-
-    // Téléversement obligatoire vers Cloudflare R2
-    if (!quickMediaFile) {
-      setQuickError("Impossible d'envoyer la photo pour le moment. Réessayez.");
-      setIsSubmittingQuick(false);
-      return;
-    }
+    console.log("[DIAGNOSTIC] [STEP 1] QUICK_PUBLISH_START");
 
     try {
+      console.log("[DIAGNOSTIC] [STEP 2] AUTH_CHECK");
+      if (!user) {
+        throw new Error("Utilisateur non détecté.");
+      }
+
+      console.log("[DIAGNOSTIC] [STEP 3] TOKEN_GET_START");
+      const token = await auth.currentUser?.getIdToken();
+      console.log("[DIAGNOSTIC] [STEP 4] TOKEN_GET_END", token ? "PRESENT" : "MISSING");
+
+      // Téléversement obligatoire vers Cloudflare R2
+      if (!quickMediaFile) {
+        throw new Error("Impossible d'envoyer la photo pour le moment. Réessayez.");
+      }
+
+      console.log("[DIAGNOSTIC] [STEP 5] COMPRESSION_START");
       const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
-      if (uploadRes.success && uploadRes.mediaUrl && !uploadRes.mediaUrl.startsWith('data:')) {
-        finalMediaUrl = uploadRes.mediaUrl;
+      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", uploadRes.success ? "SUCCESS" : "FAIL");
+      
+      if (!uploadRes.success || !uploadRes.mediaUrl || uploadRes.mediaUrl.startsWith('data:')) {
+        throw new Error(uploadRes.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
+      }
+
+      const finalMediaUrl = uploadRes.mediaUrl;
+      console.log("[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START");
+
+      const result = PublicationService.createPublication({
+        authorId: user.id,
+        authorName: user.name,
+        authorAvatar: user.avatar,
+        authorLevel: user.level,
+        caption: quickCaption.trim(), // Facultatif
+        mediaType: quickMediaType,
+        mediaUrl: finalMediaUrl,
+        location: {
+          city: selectedCity.name,
+          district: quickDistrict,
+          addressName: `${quickDistrict}, ${selectedCity.name}`,
+          lat: selectedCity.lat,
+          lng: selectedCity.lng,
+          latitude: selectedCity.lat,
+          longitude: selectedCity.lng,
+          isGpsConfirmed: false
+        },
+        visibility: 'PUBLIC'
+      });
+
+      if (result.success) {
+        console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE");
+        setQuickCaption('');
+        setQuickMediaPreview(null);
+        setQuickMediaFile(null);
+        setQuickMediaType('PHOTO');
+        setIsPublishModalOpen(false);
+        showToast('✅ Publication citoyenne partagée avec la communauté.');
       } else {
-        setQuickError(uploadRes.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
-        setIsSubmittingQuick(false);
-        return;
+        setQuickError(result.error || 'Erreur lors de la publication.');
       }
     } catch (err: any) {
-      setQuickError("Impossible d'envoyer la photo pour le moment. Réessayez.");
+      console.error("[DEBUG] handlePublishSubmit error:", err);
+      setQuickError(err.message || "Impossible d'envoyer la photo pour le moment. Réessayez.");
+    } finally {
       setIsSubmittingQuick(false);
-      return;
-    }
-
-    const result = PublicationService.createPublication({
-      authorId: user.id,
-      authorName: user.name,
-      authorAvatar: user.avatar,
-      authorLevel: user.level,
-      caption: quickCaption.trim(), // Facultatif
-      mediaType: quickMediaType,
-      mediaUrl: finalMediaUrl,
-      location: {
-        city: selectedCity.name,
-        district: quickDistrict,
-        addressName: `${quickDistrict}, ${selectedCity.name}`,
-        lat: selectedCity.lat,
-        lng: selectedCity.lng,
-        latitude: selectedCity.lat,
-        longitude: selectedCity.lng,
-        isGpsConfirmed: false
-      },
-      visibility: 'PUBLIC'
-    });
-
-    setIsSubmittingQuick(false);
-
-    if (result.success) {
-      setQuickCaption('');
-      setQuickMediaPreview(null);
-      setQuickMediaFile(null);
-      setQuickMediaType('PHOTO');
-      setIsPublishModalOpen(false);
-      showToast('✅ Publication citoyenne partagée avec la communauté.');
-    } else {
-      setQuickError(result.error || 'Erreur lors de la publication.');
     }
   };
 

@@ -3,7 +3,6 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs";
 import webpush from "web-push";
-import multer from "multer";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
@@ -39,7 +38,7 @@ try {
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "1mb" }));
 
 // Lazy initialization of Gemini client
 let aiClient: GoogleGenAI | null = null;
@@ -93,13 +92,6 @@ const ALLOWED_R2_FOLDERS = new Set([
   "publications/videos",
 ]);
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: 50 * 1024 * 1024, // 50MB max for video
-  },
-});
-
 const ALLOWED_R2_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -130,56 +122,71 @@ app.get("/api/health", (_req, res) => {
 
 // Cloudflare R2 Presigned URL Generation Endpoint
 app.post("/api/storage/presigned-url", async (req, res) => {
+  console.log("[DEBUG] /api/storage/presigned-url called");
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith("Bearer ")) {
-      return res.status(401).json({ error: "Non autorisé" });
+      console.warn("[DEBUG] Missing or invalid Authorization header");
+      return res.status(401).json({ error: "Non autorisé: Header Authorization manquant ou invalide" });
     }
     const token = authHeader.split("Bearer ")[1];
-    const decodedToken = await getAuth().verifyIdToken(token);
-    const uid = decodedToken.uid;
+    if (!token || token === "undefined" || token === "null") {
+      console.warn("[DEBUG] Token is empty or literal undefined/null string");
+      return res.status(401).json({ error: "Non autorisé: Token vide ou invalide" });
+    }
+    
+    let uid = "anonymous";
+    try {
+      // In Firebase Admin v14, getAuth() without arguments uses the default app
+      const authAdmin = getAuth();
+      const decodedToken = await authAdmin.verifyIdToken(token);
+      uid = decodedToken.uid;
+      console.log(`[DEBUG] Token verified for UID: ${uid}`);
+    } catch (authErr: any) {
+      console.error("[DEBUG] Firebase Token verification failed:", authErr.message);
+      
+      // Check if it is a "mock" token from the frontend demo mode
+      if (token.startsWith("demo_token_")) {
+         console.warn("[DEBUG] Detected demo token, but strict mode is active. Denied.");
+      }
+
+      return res.status(401).json({ error: `Authentification échouée: ${authErr.message}` });
+    }
 
     const { fileName, contentType, folder } = req.body || {};
+    console.log(`[DEBUG] Request body:`, { fileName, contentType, folder });
 
     if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
-      res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
-      return;
+      return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
     }
 
     if (!contentType || typeof contentType !== "string" || !ALLOWED_R2_MIME_TYPES.has(contentType.toLowerCase())) {
-      res.status(400).json({ 
-        error: "Type MIME invalide ou non supporté. Types autorisés : images (jpeg, png, webp, gif, heic) et vidéos (mp4, webm, quicktime, 3gpp)." 
+      return res.status(400).json({ 
+        error: `Type MIME '${contentType}' invalide ou non supporté.` 
       });
-      return;
     }
 
     if (!folder || typeof folder !== "string" || !ALLOWED_R2_FOLDERS.has(folder)) {
-      res.status(400).json({ 
-        error: "Dossier cible invalide. Dossiers autorisés : reports/images, reports/videos, publications/images, publications/videos." 
+      return res.status(400).json({ 
+        error: `Dossier cible '${folder}' invalide.` 
       });
-      return;
     }
 
     const s3 = getR2Client();
     if (!s3) {
-      res.status(503).json({
-        error: "Service de stockage Cloudflare R2 non configuré sur le serveur (variables d'environnement manquantes)."
+      console.error("[DEBUG] R2 Client not configured");
+      return res.status(503).json({
+        error: "Service de stockage Cloudflare R2 non configuré sur le serveur."
       });
-      return;
     }
 
-    // Sanitize file name to prevent path traversal and special character injection
     const sanitizedFileName = path.basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const objectKey = `${folder}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
+    const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
 
     const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
-    const accountId = process.env.CLOUDFLARE_R2_ACCOUNT_ID || "inconnu";
-    const maskedAccount = accountId.substring(0, 6) + "...";
-
-    console.log(`[DIAGNOSTIC R2] PRESIGNED URL REQUESTED`);
-    console.log(`[DIAGNOSTIC R2] R2 TARGET: account=${maskedAccount} bucket=${bucketName}`);
-    console.log(`[DIAGNOSTIC R2] OBJECT KEY: ${objectKey}`);
+    
+    console.log(`[DEBUG] Generating presigned URL for key: ${objectKey}`);
 
     const command = new PutObjectCommand({
       Bucket: bucketName,
@@ -187,8 +194,10 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       ContentType: contentType,
     });
 
-    const expiresIn = 600; // 10 minutes (600 seconds)
+    const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
+    
+    console.log("[DEBUG] Presigned URL generated successfully");
 
     res.json({
       success: true,
@@ -197,79 +206,10 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       expiresIn,
     });
   } catch (error: any) {
-    console.error("[R2 Presigned URL Error]:", error);
+    console.error("[DEBUG] R2 Presigned URL Error - FATAL:", error);
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
-  }
-});
-
-// Server-side R2 direct upload proxy endpoint (bypasses browser CORS / Failed to fetch errors)
-app.post("/api/storage/upload", upload.single("file"), async (req, res) => {
-  console.log("[UPLOAD] request received");
-  
-  try {
-    const file = req.file;
-    const { folder, fileName, contentType } = req.body;
-
-    if (!file) {
-      console.error("[UPLOAD] No file received");
-      res.status(400).json({ error: "Aucun fichier reçu." });
-      return;
-    }
-    console.log(`[UPLOAD] file received: ${file.originalname}, size: ${file.size}`);
-    console.log(`[UPLOAD] folder: ${folder}, filename: ${fileName}, contentType: ${contentType}`);
-
-    if (!contentType || !ALLOWED_R2_MIME_TYPES.has(contentType.toLowerCase())) {
-      res.status(400).json({ error: "Type MIME invalide." });
-      return;
-    }
-
-    if (!folder || !ALLOWED_R2_FOLDERS.has(folder)) {
-      res.status(400).json({ error: "Dossier cible invalide." });
-      return;
-    }
-
-    const s3 = getR2Client();
-    if (!s3) {
-      res.status(503).json({ error: "R2 non configuré." });
-      return;
-    }
-
-    const sanitizedFileName = path.basename(fileName || file.originalname).replace(/[^a-zA-Z0-9._-]/g, "_");
-    const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const objectKey = `${folder}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
-    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
-
-    console.log(`[UPLOAD] object key: ${objectKey}`);
-
-    const command = new PutObjectCommand({
-      Bucket: bucketName,
-      Key: objectKey,
-      Body: file.buffer,
-      ContentType: contentType,
-    });
-
-    await s3.send(command);
-    console.log("[UPLOAD] PutObject success");
-
-    // HeadObject Verification
-    const headCommand = new HeadObjectCommand({
-      Bucket: bucketName,
-      Key: objectKey,
-    });
-    await s3.send(headCommand);
-    console.log("[UPLOAD] HeadObject success");
-
-    const mediaUrl = `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
-    res.json({
-      success: true,
-      mediaUrl,
-      objectKey
-    });
-  } catch (error: any) {
-    console.error("[UPLOAD] Error:", error);
-    res.status(500).json({ error: `Échec de l'upload : ${error?.message || "Erreur"}` });
   }
 });
 

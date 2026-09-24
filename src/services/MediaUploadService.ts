@@ -75,10 +75,11 @@ export class MediaUploadService {
       let processedFile = file;
       if (file.type.startsWith('image/')) {
         try {
+          console.log("[DIAGNOSTIC] [STEP 5.1] COMPRESS_START");
           processedFile = await this.compressImage(file);
-          console.log(`[MediaUploadService] Image compressed: ${file.size} -> ${processedFile.size} bytes`);
+          console.log(`[DIAGNOSTIC] [STEP 5.2] COMPRESS_END: ${file.size} -> ${processedFile.size} bytes`);
         } catch (e) {
-          console.warn('[MediaUploadService] Compression failed, using original', e);
+          console.warn('[DIAGNOSTIC] [STEP 5.3] COMPRESS_FAIL', e);
         }
       }
 
@@ -86,10 +87,21 @@ export class MediaUploadService {
       const folder: R2Folder = targetFolder || (isVideo ? 'reports/videos' : 'reports/images');
 
       // 5. Obtenir l'URL présignée
+      console.log("[DIAGNOSTIC] [STEP 5.4] GET_PRESIGNED_START");
       const token = await auth.currentUser?.getIdToken();
       if (!token) {
-        return { success: false, error: 'Utilisateur non authentifié.' };
+        console.error('[DIAGNOSTIC] [STEP 5.5] NO_TOKEN');
+        return { 
+          success: false, 
+          error: 'Échec de l\'authentification: Token manquant. Assurez-vous d\'être connecté avec un compte Google réel.' 
+        };
       }
+
+      console.log(`[DIAGNOSTIC] [STEP 5.6] PRESIGNED_FETCH_START: ${file.name}`);
+      
+      // Timeout controller for network calls
+      const controller = new AbortController();
+      const fetchTimeout = setTimeout(() => controller.abort(), 15000); // 15s timeout
 
       const presignedResponse = await fetch('/api/storage/presigned-url', {
         method: 'POST',
@@ -97,6 +109,7 @@ export class MediaUploadService {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
+        signal: controller.signal,
         body: JSON.stringify({
           fileName: file.name || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
           contentType: processedFile.type,
@@ -104,33 +117,60 @@ export class MediaUploadService {
         })
       });
 
+      clearTimeout(fetchTimeout);
+
       if (!presignedResponse.ok) {
         const errJson = await presignedResponse.json().catch(() => ({}));
-        return { success: false, error: errJson.error || 'Erreur lors de la génération de l\'URL.' };
+        console.error('[DIAGNOSTIC] [STEP 5.7] PRESIGNED_FETCH_FAIL:', presignedResponse.status, errJson);
+        return { 
+          success: false, 
+          error: errJson.error || `Erreur serveur (${presignedResponse.status}) lors de la signature.` 
+        };
       }
 
       const { uploadUrl, objectKey } = await presignedResponse.json();
+      console.log(`[DIAGNOSTIC] [STEP 5.8] PRESIGNED_FETCH_SUCCESS. Target Key: ${objectKey}`);
 
       // 6. Upload binaire direct vers R2
-      console.log(`[MediaUploadService] Uploading binary directly to R2...`);
+      console.log(`[DIAGNOSTIC] [STEP 5.9] R2_PUT_START`);
       
-      const uploadResponse = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: processedFile,
-        headers: {
-          'Content-Type': processedFile.type
+      const r2Controller = new AbortController();
+      const r2Timeout = setTimeout(() => r2Controller.abort(), 60000); // 60s for real binary upload
+
+      try {
+        const uploadResponse = await fetch(uploadUrl, {
+          method: 'PUT',
+          body: processedFile,
+          signal: r2Controller.signal,
+          headers: {
+            'Content-Type': processedFile.type
+          }
+        });
+
+        clearTimeout(r2Timeout);
+
+        if (!uploadResponse.ok) {
+          console.error(`[DIAGNOSTIC] [STEP 5.10] R2_PUT_FAIL. Status: ${uploadResponse.status}`);
+          throw new Error(`Échec du transfert vers R2 (${uploadResponse.status}).`);
         }
-      });
 
-      if (!uploadResponse.ok) {
-        throw new Error(`Échec de l'upload vers R2: ${uploadResponse.statusText}`);
+        console.log(`[DIAGNOSTIC] [STEP 5.11] R2_PUT_SUCCESS`);
+
+        return {
+          success: true,
+          mediaUrl: `/api/storage/media?key=${encodeURIComponent(objectKey)}`,
+          objectKey
+        };
+      } catch (fetchErr: any) {
+        console.error('[DEBUG] Fetch error during R2 PUT:', fetchErr);
+        if (fetchErr.message === 'Failed to fetch') {
+           return {
+             success: false,
+             error: "Erreur réseau (CORS probable) : L'upload direct vers Cloudflare R2 a été bloqué par votre navigateur. Vérifiez la configuration CORS de votre bucket."
+           };
+        }
+        throw fetchErr;
       }
-
-      return {
-        success: true,
-        mediaUrl: `/api/storage/media?key=${encodeURIComponent(objectKey)}`,
-        objectKey
-      };
     } catch (error: any) {
       console.error('[MediaUploadService] Upload exception:', error);
       return {
@@ -143,8 +183,17 @@ export class MediaUploadService {
   private static async compressImage(file: File): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
-      img.src = URL.createObjectURL(file);
+      const objectUrl = URL.createObjectURL(file);
+      
+      // Safety timeout (5 seconds) to prevent infinite loading
+      const timeout = setTimeout(() => {
+        console.warn('[MediaUploadService] Compression timeout, using original file');
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      }, 5000);
+
       img.onload = () => {
+        clearTimeout(timeout);
         const canvas = document.createElement('canvas');
         let width = img.width;
         let height = img.height;
@@ -160,6 +209,7 @@ export class MediaUploadService {
         ctx?.drawImage(img, 0, 0, width, height);
 
         canvas.toBlob((blob) => {
+          URL.revokeObjectURL(objectUrl);
           if (blob) {
             resolve(new File([blob], file.name, { type: 'image/jpeg' }));
           } else {
@@ -167,6 +217,15 @@ export class MediaUploadService {
           }
         }, 'image/jpeg', 0.8);
       };
+
+      img.onerror = () => {
+        clearTimeout(timeout);
+        console.error('[MediaUploadService] Failed to load image for compression');
+        URL.revokeObjectURL(objectUrl);
+        resolve(file);
+      };
+
+      img.src = objectUrl;
     });
   }
 }

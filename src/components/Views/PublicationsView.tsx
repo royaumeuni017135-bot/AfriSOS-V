@@ -36,6 +36,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
+import { auth } from '../../config/firebase';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
 
@@ -289,7 +290,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     );
   };
 
-  // Soumission de la publication vers R2 + Firestore
   const handleSubmitPublication = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -300,35 +300,35 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     setIsSubmitting(true);
     setSubmitError(null);
-    console.log("[DEBUG] handleSubmitPublication started");
+    console.log("[DIAGNOSTIC] [STEP 1] CLICK_PUBLISH_START");
 
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
     try {
-      let finalMediaUrl = '';
-
-      // Téléversement direct sécurisé obligatoire vers Cloudflare R2
-      if (!selectedMediaFile) {
-        console.error("[DEBUG] No media file selected");
-        setIsSubmitting(false);
-        setSubmitError("Impossible d'envoyer la photo pour le moment. Réessayez.");
-        return;
+      console.log("[DIAGNOSTIC] [STEP 2] AUTH_CHECK");
+      if (!user) {
+        throw new Error("Utilisateur non détecté.");
       }
 
-      console.log("[DEBUG] Attempting upload with file:", selectedMediaFile.name);
+      console.log("[DIAGNOSTIC] [STEP 3] TOKEN_GET_START");
+      const token = await auth.currentUser?.getIdToken();
+      console.log("[DIAGNOSTIC] [STEP 4] TOKEN_GET_END", token ? "PRESENT" : "MISSING");
+
+      if (!selectedMediaFile) {
+        throw new Error("Aucun fichier média sélectionné.");
+      }
+
+      console.log("[DIAGNOSTIC] [STEP 5] COMPRESSION_START");
       const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
-      console.log("[DEBUG] uploadResult:", uploadResult);
+      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", uploadResult.success ? "SUCCESS" : "FAIL");
 
       if (!uploadResult.success || !uploadResult.mediaUrl || uploadResult.mediaUrl.startsWith('data:')) {
-        console.error("[DEBUG] Upload failed:", uploadResult.error);
-        setIsSubmitting(false);
-        setSubmitError(uploadResult.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
-        return;
+        throw new Error(uploadResult.error || "Impossible d'envoyer le média.");
       }
 
-      finalMediaUrl = uploadResult.mediaUrl;
-      console.log("[DEBUG] Upload successful, URL:", finalMediaUrl);
+      const finalMediaUrl = uploadResult.mediaUrl;
+      console.log("[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START");
 
       const res = PublicationService.createPublication({
         authorId: user.id,
@@ -354,14 +354,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       });
 
       if (!res.success) {
-        console.error("[DEBUG] Publication creation failed:", res.error);
-        setIsSubmitting(false);
-        setSubmitError(res.error || 'Erreur lors de la publication.');
-        return;
+        throw new Error(res.error || 'Erreur lors de la publication.');
       }
 
-      console.log("[DEBUG] Publication created successfully!");
-      setIsSubmitting(false);
+      console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE");
       setSubmitSuccess(true);
       showToast('Publication citoyenne partagée avec la communauté !');
 
@@ -371,8 +367,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       }, 700);
 
     } catch (err: any) {
-      setIsSubmitting(false);
+      console.error("[DEBUG] handleSubmitPublication error:", err);
       setSubmitError(err.message || 'Une erreur inattendue est survenue.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
