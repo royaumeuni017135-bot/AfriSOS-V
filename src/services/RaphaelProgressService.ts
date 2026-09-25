@@ -124,6 +124,7 @@ export class RaphaelProgressService {
 
     try {
       const token = await auth.currentUser.getIdToken();
+      if (!token) return null;
       const res = await fetch('/api/raphael/action', {
         method: 'POST',
         headers: {

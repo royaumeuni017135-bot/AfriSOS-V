@@ -58,6 +58,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
@@ -126,7 +127,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident
 }) => {
   const { isModuleCitizenVisible } = useModuleRegistry();
-  const { isGuest, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const showMap = isModuleCitizenVisible('map');
 
   // États du fil et des données réelles
@@ -447,43 +448,49 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour publier une observation citoyenne, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
     setIsSubmittingQuick(true);
     setQuickError(null);
     console.log("[DIAGNOSTIC] [STEP 1] QUICK_PUBLISH_START");
 
     try {
       console.log("[DIAGNOSTIC] [STEP 2] AUTH_CHECK");
-      if (!user) {
-        throw new Error("Utilisateur non détecté.");
-      }
+      const authUser = await waitForAuthenticatedUser(12000);
 
       console.log("[DIAGNOSTIC] [STEP 3] TOKEN_GET_START");
-      const token = await auth.currentUser?.getIdToken();
+      const token = await authUser.getIdToken(true);
       console.log("[DIAGNOSTIC] [STEP 4] TOKEN_GET_END", token ? "PRESENT" : "MISSING");
 
-      // Téléversement obligatoire vers Cloudflare R2
       if (!quickMediaFile) {
-        throw new Error("Impossible d'envoyer la photo pour le moment. Réessayez.");
+        throw new Error("Aucun média sélectionné.");
       }
 
-      console.log("[DIAGNOSTIC] [STEP 5] COMPRESSION_START");
+      console.log(`[DIAGNOSTIC] [STEP 5] UPLOAD_START: ${quickMediaFile.name} (${quickMediaFile.size} bytes)`);
       const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
-      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", uploadRes.success ? "SUCCESS" : "FAIL");
+      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", {
+        success: uploadRes.success,
+        mediaUrl: uploadRes.mediaUrl ? 'PRESENT' : 'MISSING',
+        error: uploadRes.error
+      });
       
-      if (!uploadRes.success || !uploadRes.mediaUrl || uploadRes.mediaUrl.startsWith('data:')) {
-        throw new Error(uploadRes.error || "Impossible d'envoyer la photo pour le moment. Réessayez.");
+      if (!uploadRes.success || !uploadRes.mediaUrl) {
+        throw new Error(uploadRes.error || "Échec du transfert média vers R2.");
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
-      console.log("[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START");
+      console.log(`[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START. URL: ${finalMediaUrl}`);
 
       const result = PublicationService.createPublication({
         authorId: user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
-        caption: quickCaption.trim(), // Facultatif
+        caption: quickCaption.trim(),
         mediaType: quickMediaType,
         mediaUrl: finalMediaUrl,
         location: {
@@ -500,19 +507,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
 
       if (result.success) {
-        console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE");
+        console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE. ID:", result.publication?.id);
         setQuickCaption('');
         setQuickMediaPreview(null);
         setQuickMediaFile(null);
         setQuickMediaType('PHOTO');
         setIsPublishModalOpen(false);
-        showToast('✅ Publication citoyenne partagée avec la communauté.');
+        showToast('✅ Publication citoyenne partagée.');
       } else {
-        setQuickError(result.error || 'Erreur lors de la publication.');
+        throw new Error(result.error || 'Erreur lors de la création Firestore.');
       }
     } catch (err: any) {
-      console.error("[DEBUG] handlePublishSubmit error:", err);
-      setQuickError(err.message || "Impossible d'envoyer la photo pour le moment. Réessayez.");
+      console.error("[DIAGNOSTIC] [ERROR] handlePublishSubmit failed:", err);
+      setQuickError(err.message || "Impossible de publier pour le moment.");
     } finally {
       setIsSubmittingQuick(false);
     }
@@ -1120,8 +1127,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <img 
                         src={pub.mediaUrl} 
                         alt="Photo citoyenne" 
-                        loading="lazy"
                         className="w-full h-auto object-cover max-h-72 group-hover:scale-[1.01] transition-transform duration-200"
+                        onError={(e) => {
+                          console.error('Home image error:', pub.mediaUrl);
+                          e.currentTarget.src = 'https://images.unsplash.com/photo-1594322436404-5a0526db4d13?w=400&q=80';
+                          e.currentTarget.onerror = null; // Prevent infinite loop
+                        }}
                       />
                       <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
                         <Maximize2 className="w-3.5 h-3.5" />
@@ -1257,7 +1268,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-98 min-h-[44px]"
             >
               <Newspaper className="w-4 h-4" />
-              <span>Voir toutes les publications ({publications.length})</span>
+              <span>Voir toutes les publications citoyennes ({publications.length})</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>

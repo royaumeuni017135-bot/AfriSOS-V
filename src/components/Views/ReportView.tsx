@@ -23,6 +23,7 @@ import {
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint } from '../../types';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
+import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { LocationService } from '../../services/LocationService';
 import { NotificationService } from '../../services/NotificationService';
 import { MediaUploadService } from '../../services/MediaUploadService';
@@ -61,7 +62,7 @@ const PRESET_TAGS = [
 ];
 
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose }) => {
-  const { isGuest, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState(selectedCity.districts[0] || 'Centre-ville');
   const [addressName, setAddressName] = useState('');
@@ -378,7 +379,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   const handlePreSubmitCheck = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isGuest) {
+    if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
       return;
     }
@@ -407,6 +408,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       return;
     }
 
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
+      return;
+    }
+
     submissionLockRef.current = true;
     setShowConfirmationModal(false);
     setIsSubmitting(true);
@@ -427,11 +433,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         );
 
         if (!uploadResult.success) {
-          console.warn('[ReportView] Upload R2 échoué ou restreint, enregistrement direct sans blocage:', uploadResult.error);
+          console.error('[ReportView] R2 Upload failed:', uploadResult.error);
+          throw new Error(`Échec de l'envoi de la photo : ${uploadResult.error}. Veuillez vérifier votre connexion ou réessayer.`);
         } else {
           finalMediaUrl = uploadResult.mediaUrl;
         }
       }
+
+      console.log('[MEDIA] FIRESTORE_SAVE');
 
       const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} - ${district}`;
       
@@ -471,6 +480,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       // ONLINE DIRECT SUBMISSION
       const result = addIncident(reportPayload);
+      if (finalMediaUrl) {
+        console.log('[MEDIA] COMPLETE');
+      }
 
       // Record processed key
       OfflineReportQueue.markReportKeyProcessed(reportKey);

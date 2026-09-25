@@ -142,89 +142,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    const savedAuthMode = localStorage.getItem(AUTH_MODE_KEY);
-
     if (isFirebaseConfigured && auth) {
       const unsubscribe = onAuthStateChanged(auth, (fUser) => {
         if (fUser) {
           setFirebaseUser(fUser);
-          const memberUser = createOrLoadMemberProfile(fUser);
-          setUser(memberUser);
+          const memberProfile = createOrLoadMemberProfile(fUser);
+          setUser(memberProfile);
           setIsGuest(false);
           setShowOnboarding(false);
           localStorage.setItem(AUTH_MODE_KEY, 'google');
         } else {
+          // No active Firebase User -> Strict Guest Mode. Never invent or spoof an authenticated user.
           setFirebaseUser(null);
-          // Check if a saved member user profile exists in UserRepository localStorage
-          const storedUser = UserRepository.get();
-          if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
-            setUser(storedUser);
-            setIsGuest(false);
-            setShowOnboarding(false);
-          } else if (savedAuthMode === 'guest') {
-            setIsGuest(true);
-            setUser(GUEST_USER);
-            setShowOnboarding(false);
-          } else {
-            // First time opening app or no choice saved yet
-            setIsGuest(true);
-            setUser(GUEST_USER);
-            setShowOnboarding(true);
-          }
+          setUser(GUEST_USER);
+          setIsGuest(true);
+          setShowOnboarding(false);
+          localStorage.setItem(AUTH_MODE_KEY, 'guest');
         }
         setLoading(false);
       }, (error) => {
         console.warn('[Auth] Auth state observer error:', error);
-        const storedUser = UserRepository.get();
-        if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
-          setUser(storedUser);
-          setIsGuest(false);
-          setShowOnboarding(false);
-        } else {
-          setIsGuest(true);
-          setUser(GUEST_USER);
-        }
+        setFirebaseUser(null);
+        setUser(GUEST_USER);
+        setIsGuest(true);
         setLoading(false);
       });
 
       return () => unsubscribe();
     } else {
-      // Firebase not configured or missing keys -> default guest or restore stored user cleanly
-      const storedUser = UserRepository.get();
-      if (storedUser && storedUser.id && storedUser.id !== GUEST_USER_ID && savedAuthMode !== 'guest') {
-        setUser(storedUser);
-        setIsGuest(false);
-        setShowOnboarding(false);
-      } else if (savedAuthMode === 'google' || savedAuthMode === 'member') {
-        // Fallback demo Google/Member user if explicitly previously logged in
-        const mockMember: SentinelleUser = storedUser && storedUser.id !== GUEST_USER_ID ? storedUser : {
-          id: 'demo_member_id',
-          name: 'Membre AfriSOS',
-          avatar: AFRICAN_DEFAULT_AVATAR,
-          city: 'Abidjan',
-          district: 'Cocody',
-          level: 'Nouveau',
-          badgeTitle: 'Membre AfriSOS',
-          points: 0,
-          trustScore: 50,
-          totalReports: 0,
-          totalConfirmations: 0,
-          usefulIncidentsCount: 0,
-          isOfficialNeighborhoodSentinelle: false,
-          badges: []
-        };
-        setUser(mockMember);
-        setIsGuest(false);
-        setShowOnboarding(false);
-      } else if (savedAuthMode === 'guest') {
-        setIsGuest(true);
-        setUser(GUEST_USER);
-        setShowOnboarding(false);
-      } else {
-        setIsGuest(true);
-        setUser(GUEST_USER);
-        setShowOnboarding(true);
-      }
+      setFirebaseUser(null);
+      setUser(GUEST_USER);
+      setIsGuest(true);
       setLoading(false);
     }
   }, []);
@@ -232,80 +180,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async () => {
     setAuthError(null);
     if (!isFirebaseConfigured || !auth) {
-      // In preview or when Firebase config isn't populated yet, provide a clean demo session
-      console.log('[Auth] Firebase config not set yet. Logging in with demo Google user.');
-      const mockMember: SentinelleUser = {
-        id: `google_${Date.now()}`,
-        name: 'Membre AfriSOS',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        city: 'Abidjan',
-        district: 'Cocody',
-        level: 'Nouveau',
-        badgeTitle: 'Membre AfriSOS',
-        points: 0,
-        trustScore: 50,
-        totalReports: 0,
-        totalConfirmations: 0,
-        usefulIncidentsCount: 0,
-        isOfficialNeighborhoodSentinelle: false,
-        badges: [
-          {
-            id: 'welcome',
-            name: 'Bienvenue AfriSOS',
-            description: 'Compte Google vérifié et actif',
-            icon: '🛡️',
-            unlocked: true,
-            unlockedAt: new Date().toLocaleDateString('fr-FR'),
-            category: 'special'
-          }
-        ]
-      };
-      UserRepository.save(mockMember);
-      setUser(mockMember);
-      setIsGuest(false);
-      setShowOnboarding(false);
-      setShowAuthModal(false);
-      localStorage.setItem(AUTH_MODE_KEY, 'google');
+      setAuthError('Configuration Firebase non disponible.');
       return;
     }
 
     try {
-      if (auth) {
-        let res;
-        try {
+      let res;
+      try {
+        res = await signInWithPopup(auth, googleProvider);
+      } catch (popupErr: any) {
+        const msg = (popupErr?.message || '').toLowerCase();
+        // If browser iframe or popup caused IndexedDB closing/hidden exception
+        if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
+          console.warn('[Auth] IndexedDB retry with session persistence...');
+          const { setPersistence, browserSessionPersistence } = await import('firebase/auth');
+          await setPersistence(auth, browserSessionPersistence).catch(() => {});
           res = await signInWithPopup(auth, googleProvider);
-        } catch (popupErr: any) {
-          const msg = (popupErr?.message || '').toLowerCase();
-          // If browser iframe or popup caused IndexedDB closing/hidden exception
-          if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
-            console.warn('[Auth] IndexedDB connection closed in popup/iframe. Retrying with session persistence...');
-            const { setPersistence, browserSessionPersistence } = await import('firebase/auth');
-            await setPersistence(auth, browserSessionPersistence).catch(() => {});
-            res = await signInWithPopup(auth, googleProvider);
-          } else {
-            throw popupErr;
-          }
+        } else {
+          throw popupErr;
         }
+      }
 
-        if (res && res.user) {
-          setFirebaseUser(res.user);
-          const memberProfile = createOrLoadMemberProfile(res.user);
-          setUser(memberProfile);
-          setIsGuest(false);
-          setShowOnboarding(false);
-          setShowAuthModal(false);
-          localStorage.setItem(AUTH_MODE_KEY, 'google');
-        }
-        return;
+      if (res && res.user) {
+        setFirebaseUser(res.user);
+        const memberProfile = createOrLoadMemberProfile(res.user);
+        setUser(memberProfile);
+        setIsGuest(false);
+        setShowOnboarding(false);
+        setShowAuthModal(false);
+        localStorage.setItem(AUTH_MODE_KEY, 'google');
       }
     } catch (err: any) {
       console.error('[Auth] Google sign in error:', err);
       if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
-        // User closed popup, don't show error banner
         return;
       }
       setAuthError(err.message || 'Impossible de se connecter avec Google pour le moment.');
-      return;
     }
   };
 
@@ -404,6 +314,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFirebaseUser(null);
     setIsGuest(true);
     setUser(GUEST_USER);
+    UserRepository.clear();
     localStorage.setItem(AUTH_MODE_KEY, 'guest');
   };
 

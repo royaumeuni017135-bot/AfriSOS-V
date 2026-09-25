@@ -19,7 +19,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Sentinelle Expert',
     caption: 'Intervention rapide sur l\'avenue principale suite à un obstacle sur la chaussée. Circulation rétablie par l\'équipe de quartier.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1584467735871-8e853e5cf6af?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
     location: {
       city: 'Abidjan',
@@ -55,7 +55,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Sentinelle Citoyenne',
     caption: 'Travaux de curage des caniveaux en cours pour prévenir les inondations en saison des pluies. Bravo aux riverains mobilisés.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f86f6?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?auto=format&fit=crop&q=80&w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
     location: {
       city: 'Abidjan',
@@ -83,7 +83,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Capitaine de Zone',
     caption: 'Veille nocturne active au point de contrôle de quartier. RAS, tout est calme et sécurisé.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266f0d0?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&q=80&w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
     location: {
       city: 'Abidjan',
@@ -111,7 +111,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Sentinelle Citoyenne',
     caption: 'Distribution de kits de premier secours et sensibilisation aux bons réflexes en cas d’urgence.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
     location: {
       city: 'Abidjan',
@@ -139,7 +139,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Sentinelle Expert',
     caption: 'Signalement pris en compte : feu tricolore défectueux signalé aux services techniques compétents.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1508739773434-c26b3d09e071?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 480).toISOString(),
     location: {
       city: 'Abidjan',
@@ -167,7 +167,7 @@ const INITIAL_PUBLICATIONS: CitizenPublication[] = [
     authorLevel: 'Capitaine de Zone',
     caption: 'Exercice de simulation d’évacuation et de premiers secours mené avec succès avec les jeunes du quartier.',
     mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=800',
+    mediaUrl: 'https://images.unsplash.com/photo-1528605248644-14dd04022da1?auto=format&fit=crop&q=80&w=800',
     createdAt: new Date(Date.now() - 1000 * 60 * 600).toISOString(),
     location: {
       city: 'Abidjan',
@@ -225,6 +225,21 @@ function sanitizeForFirestore(obj: Record<string, any>): Record<string, any> {
   return clean;
 }
 
+const BROKEN_IMAGE_MAP: Record<string, string> = {
+  'https://images.unsplash.com/photo-1589939705384-5185138a04b9?w=800': 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?auto=format&fit=crop&q=80&w=800',
+  'https://images.unsplash.com/photo-1555854816-801838a5a7ec?w=800': 'https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&q=80&w=800',
+  'https://images.unsplash.com/photo-1531266752426-aad4966a9238?w=800': 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
+  'https://images.unsplash.com/photo-1526662095394-6d2cbd0a6042?w=800': 'https://images.unsplash.com/photo-1528605248644-14dd04022da1?auto=format&fit=crop&q=80&w=800'
+};
+
+function normalizePublicationMedia(pub: CitizenPublication): CitizenPublication {
+  const correctedUrl = pub.mediaUrl && BROKEN_IMAGE_MAP[pub.mediaUrl] ? BROKEN_IMAGE_MAP[pub.mediaUrl] : pub.mediaUrl;
+  return {
+    ...pub,
+    mediaUrl: correctedUrl
+  };
+}
+
 export class PublicationRepository {
   /**
    * Récupère toutes les publications communautaires réelles.
@@ -242,20 +257,20 @@ export class PublicationRepository {
       if (raw) {
         const temp = JSON.parse(raw);
         if (Array.isArray(temp)) {
-          // Filtrer immédiatement toute publication virtuelle pub_inc_* pour ne conserver que les vraies publications
-          parsed = temp.filter(p => p && p.id && !p.id.startsWith('pub_inc_'));
+          // Filtrer immédiatement toute publication virtuelle pub_inc_*
+          parsed = temp
+            .filter(p => p && p.id && !p.id.startsWith('pub_inc_'))
+            .map(normalizePublicationMedia);
         }
       }
 
-      if (parsed.length === 0) {
-        parsed = INITIAL_PUBLICATIONS;
-        try {
-          localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(INITIAL_PUBLICATIONS));
-        } catch {}
-      }
+      // Merge seeds if not already present by ID
+      const seedIds = new Set(INITIAL_PUBLICATIONS.map(p => p.id));
+      const firestoreItems = parsed.filter(p => !seedIds.has(p.id));
+      const merged = [...INITIAL_PUBLICATIONS, ...firestoreItems];
 
-      const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => ({
-        ...pub,
+      const userPubs: CitizenPublication[] = merged.map((pub: CitizenPublication) => ({
+        ...normalizePublicationMedia(pub),
         likesCount: typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0),
         likedBy: Array.isArray(pub.likedBy) ? pub.likedBy : [],
         comments: Array.isArray(pub.comments) ? pub.comments : []
@@ -265,8 +280,8 @@ export class PublicationRepository {
       return userPubs;
     } catch (e) {
       console.error('Erreur lors de la lecture des publications depuis localStorage:', e);
-      inMemoryPublications = [];
-      return [];
+      inMemoryPublications = INITIAL_PUBLICATIONS;
+      return INITIAL_PUBLICATIONS;
     }
   }
 
@@ -298,19 +313,8 @@ export class PublicationRepository {
 
       onSnapshot(pubCol, (snapshot) => {
         if (snapshot.empty) {
-          // Si Firestore est vide mais que nous avons des publications locales, les préserver et les synchroniser
-          const localExisting = this.getAll();
-          if (localExisting.length > 0) {
-            console.log('[PublicationRepository] Firestore is empty, preserving and syncing local publications:', localExisting.length);
-            localExisting.forEach(pub => {
-              const pubRef = doc(db, 'publications', pub.id);
-              setDoc(pubRef, sanitizeForFirestore(pub), { merge: true }).catch(() => {});
-            });
-            return;
-          }
-          inMemoryPublications = [];
-          localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
-          notifyListeners([]);
+          // Si Firestore est vide, ne rien faire de destructif pour préserver les seeds et les données locales en attente
+          console.log('[PublicationRepository] Firestore collection is empty, keeping local data.');
           return;
         }
 
@@ -318,18 +322,23 @@ export class PublicationRepository {
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
           if (data && data.id && !data.id.startsWith('pub_inc_')) {
-            firestorePubs.push({
+            firestorePubs.push(normalizePublicationMedia({
               ...data,
               id: docSnap.id || data.id,
               likesCount: typeof data.likesCount === 'number' ? data.likesCount : (data.likedBy?.length || 0),
               likedBy: Array.isArray(data.likedBy) ? data.likedBy : [],
               comments: Array.isArray(data.comments) ? data.comments : []
-            });
+            }));
           }
         });
 
-        // Ordonner strictement par date décroissante (plus récent en premier)
-        const sorted = firestorePubs.sort((a, b) => 
+        // Merge with seeds
+        const seedIds = new Set(INITIAL_PUBLICATIONS.map(p => p.id));
+        const filteredFirestore = firestorePubs.filter(p => !seedIds.has(p.id));
+        const allPubs = [...INITIAL_PUBLICATIONS, ...filteredFirestore];
+
+        // Ordonner strictement par date décroissante
+        const sorted = allPubs.sort((a, b) => 
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
 

@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { waitForAuthenticatedUser } from './AuthService';
 
 export type R2Folder = 
   | 'reports/images' 
@@ -71,34 +72,62 @@ export class MediaUploadService {
         };
       }
 
-      // 3. Compression logic for images
+      // 3. Compression logic for images (avec fallback transparent sur le fichier original en cas d'échec)
       let processedFile = file;
       if (file.type.startsWith('image/')) {
         try {
-          console.log("[DIAGNOSTIC] [STEP 5.1] COMPRESS_START");
           processedFile = await this.compressImage(file);
-          console.log(`[DIAGNOSTIC] [STEP 5.2] COMPRESS_END: ${file.size} -> ${processedFile.size} bytes`);
-        } catch (e) {
-          console.warn('[DIAGNOSTIC] [STEP 5.3] COMPRESS_FAIL', e);
+        } catch {
+          processedFile = file;
         }
       }
 
       // 4. Détermination du dossier cible
       const folder: R2Folder = targetFolder || (isVideo ? 'reports/videos' : 'reports/images');
 
-      // 5. Obtenir l'URL présignée
-      console.log("[DIAGNOSTIC] [STEP 5.4] GET_PRESIGNED_START");
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        console.error('[DIAGNOSTIC] [STEP 5.5] NO_TOKEN');
+      // 5. Attente stricte de l'utilisateur Firebase réel et obtention de l'URL présignée
+      let authUser;
+      try {
+        authUser = await waitForAuthenticatedUser(12000);
+      } catch (authErr: any) {
+        console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: 'Échec de l\'authentification: Token manquant. Assurez-vous d\'être connecté avec un compte Google réel.' 
+          error: authErr.message || 'Authentification requise : Vous devez être connecté avec votre compte Google.' 
         };
       }
 
-      console.log(`[DIAGNOSTIC] [STEP 5.6] PRESIGNED_FETCH_START: ${file.name}`);
-      
+      if (!authUser || !authUser.uid) {
+        console.log('[MEDIA] AUTH_NOT_READY');
+        return { 
+          success: false, 
+          error: 'Authentification requise : Aucun utilisateur Firebase valide.' 
+        };
+      }
+
+      console.log(`[MEDIA] AUTH_READY uid=${authUser.uid}`);
+
+      let token: string;
+      try {
+        token = await authUser.getIdToken();
+        if (!token || !token.trim()) {
+          console.log('[MEDIA] AUTH_NOT_READY');
+          return { 
+            success: false, 
+            error: 'Échec de l\'authentification: Token Firebase introuvable ou expiré.' 
+          };
+        }
+      } catch (tokErr: any) {
+        console.log('[MEDIA] AUTH_NOT_READY');
+        return { 
+          success: false, 
+          error: `Impossible de récupérer le token Firebase: ${tokErr?.message || 'Erreur inconnue'}` 
+        };
+      }
+
+      console.log('[MEDIA] TOKEN_READY');
+      console.log('[MEDIA] PRESIGNED_START');
+
       // Timeout controller for network calls
       const controller = new AbortController();
       const fetchTimeout = setTimeout(() => controller.abort(), 15000); // 15s timeout
@@ -121,23 +150,22 @@ export class MediaUploadService {
 
       if (!presignedResponse.ok) {
         const errJson = await presignedResponse.json().catch(() => ({}));
-        console.error('[DIAGNOSTIC] [STEP 5.7] PRESIGNED_FETCH_FAIL:', presignedResponse.status, errJson);
+        console.error('[MEDIA] PRESIGNED_FAIL:', presignedResponse.status, errJson);
         return { 
           success: false, 
           error: errJson.error || `Erreur serveur (${presignedResponse.status}) lors de la signature.` 
         };
       }
 
-      const { uploadUrl, objectKey } = await presignedResponse.json();
-      console.log(`[DIAGNOSTIC] [STEP 5.8] PRESIGNED_FETCH_SUCCESS. Target Key: ${objectKey}`);
+      const { uploadUrl, objectKey, publicUrl } = await presignedResponse.json();
+      console.log('[MEDIA] PRESIGNED_OK');
 
       // 6. Upload binaire direct vers R2
-      console.log(`[DIAGNOSTIC] [STEP 5.9] R2_PUT_START`);
-      
       const r2Controller = new AbortController();
       const r2Timeout = setTimeout(() => r2Controller.abort(), 60000); // 60s for real binary upload
 
       try {
+        console.log('[MEDIA] R2_PUT_START');
         const uploadResponse = await fetch(uploadUrl, {
           method: 'PUT',
           body: processedFile,
@@ -150,26 +178,39 @@ export class MediaUploadService {
         clearTimeout(r2Timeout);
 
         if (!uploadResponse.ok) {
-          console.error(`[DIAGNOSTIC] [STEP 5.10] R2_PUT_FAIL. Status: ${uploadResponse.status}`);
-          throw new Error(`Échec du transfert vers R2 (${uploadResponse.status}).`);
+          const errorText = await uploadResponse.text().catch(() => 'No error body');
+          console.error(`[MEDIA] R2_PUT_FAIL Status: ${uploadResponse.status}`);
+          return {
+            success: false,
+            error: `Échec R2 (HTTP ${uploadResponse.status}): ${errorText.slice(0, 100)}`
+          };
         }
 
-        console.log(`[DIAGNOSTIC] [STEP 5.11] R2_PUT_SUCCESS`);
+        console.log('[MEDIA] R2_PUT_OK');
+
+        const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
 
         return {
           success: true,
-          mediaUrl: `/api/storage/media?key=${encodeURIComponent(objectKey)}`,
+          mediaUrl: finalPublicUrl,
           objectKey
         };
       } catch (fetchErr: any) {
-        console.error('[DEBUG] Fetch error during R2 PUT:', fetchErr);
-        if (fetchErr.message === 'Failed to fetch') {
+        clearTimeout(r2Timeout);
+        
+        console.error('[MEDIA] R2_PUT_ERROR', fetchErr.message);
+
+        if (fetchErr.message === 'Failed to fetch' || fetchErr.name === 'TypeError') {
            return {
              success: false,
-             error: "Erreur réseau (CORS probable) : L'upload direct vers Cloudflare R2 a été bloqué par votre navigateur. Vérifiez la configuration CORS de votre bucket."
+             error: "Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue."
            };
         }
-        throw fetchErr;
+        
+        return {
+          success: false,
+          error: `Erreur lors de l'upload R2: ${fetchErr.message}`
+        };
       }
     } catch (error: any) {
       console.error('[MediaUploadService] Upload exception:', error);
@@ -187,7 +228,6 @@ export class MediaUploadService {
       
       // Safety timeout (5 seconds) to prevent infinite loading
       const timeout = setTimeout(() => {
-        console.warn('[MediaUploadService] Compression timeout, using original file');
         URL.revokeObjectURL(objectUrl);
         resolve(file);
       }, 5000);
@@ -220,7 +260,6 @@ export class MediaUploadService {
 
       img.onerror = () => {
         clearTimeout(timeout);
-        console.error('[MediaUploadService] Failed to load image for compression');
         URL.revokeObjectURL(objectUrl);
         resolve(file);
       };

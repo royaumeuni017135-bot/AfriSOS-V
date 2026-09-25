@@ -36,6 +36,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
+import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
@@ -61,7 +62,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenSOS,
   onOpenMap
 }) => {
-  const { isGuest, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   // Publications en temps réel
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
@@ -198,6 +199,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Déclencheur du compositeur (Strictement PHOTO ou VIDÉO)
   const handleOpenComposer = (type: 'PHOTO' | 'VIDEO', source: 'DIRECT' | 'CAMERA' | 'GALLERY' = 'DIRECT') => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour publier une photo ou vidéo sur le fil citoyen, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
     setComposerMediaType(type);
     setIsComposerOpen(true);
     setSubmitError(null);
@@ -298,37 +304,30 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       return;
     }
 
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour partager un témoignage citoyen, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
-    console.log("[DIAGNOSTIC] [STEP 1] CLICK_PUBLISH_START");
 
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
     try {
-      console.log("[DIAGNOSTIC] [STEP 2] AUTH_CHECK");
-      if (!user) {
-        throw new Error("Utilisateur non détecté.");
-      }
-
-      console.log("[DIAGNOSTIC] [STEP 3] TOKEN_GET_START");
-      const token = await auth.currentUser?.getIdToken();
-      console.log("[DIAGNOSTIC] [STEP 4] TOKEN_GET_END", token ? "PRESENT" : "MISSING");
-
       if (!selectedMediaFile) {
-        throw new Error("Aucun fichier média sélectionné.");
+        throw new Error("Aucun média sélectionné.");
       }
 
-      console.log("[DIAGNOSTIC] [STEP 5] COMPRESSION_START");
       const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
-      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", uploadResult.success ? "SUCCESS" : "FAIL");
 
-      if (!uploadResult.success || !uploadResult.mediaUrl || uploadResult.mediaUrl.startsWith('data:')) {
-        throw new Error(uploadResult.error || "Impossible d'envoyer le média.");
+      if (!uploadResult.success || !uploadResult.mediaUrl) {
+        throw new Error(uploadResult.error || "Échec du transfert média vers R2.");
       }
 
       const finalMediaUrl = uploadResult.mediaUrl;
-      console.log("[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START");
+      console.log('[MEDIA] FIRESTORE_SAVE');
 
       const res = PublicationService.createPublication({
         authorId: user.id,
@@ -354,20 +353,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       });
 
       if (!res.success) {
-        throw new Error(res.error || 'Erreur lors de la publication.');
+        throw new Error(res.error || 'Erreur lors de la création Firestore.');
       }
 
-      console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE");
+      console.log('[MEDIA] COMPLETE');
       setSubmitSuccess(true);
-      showToast('Publication citoyenne partagée avec la communauté !');
+      showToast('Publication citoyenne partagée !');
 
-      // Réinitialisation du compositeur
       setTimeout(() => {
         handleCancelComposer();
       }, 700);
 
     } catch (err: any) {
-      console.error("[DEBUG] handleSubmitPublication error:", err);
+      console.error("[DIAGNOSTIC] [ERROR] handleSubmitPublication failed:", err);
       setSubmitError(err.message || 'Une erreur inattendue est survenue.');
     } finally {
       setIsSubmitting(false);
@@ -1146,8 +1144,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     <img
                       src={pub.mediaUrl}
                       alt="Illustration citoyenne"
-                      loading="lazy"
                       className="w-full max-h-72 object-cover group-hover:scale-[1.01] transition-transform duration-200"
+                      onError={(e) => {
+                        console.error('Image loading error:', pub.mediaUrl);
+                        e.currentTarget.src = 'https://images.unsplash.com/photo-1594322436404-5a0526db4d13?w=400&q=80'; // Error placeholder
+                      }}
                     />
                     <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
                       <Maximize2 className="w-3 h-3" />

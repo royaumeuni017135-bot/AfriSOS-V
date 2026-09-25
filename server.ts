@@ -143,14 +143,15 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       uid = decodedToken.uid;
       console.log(`[DEBUG] Token verified for UID: ${uid}`);
     } catch (authErr: any) {
-      console.error("[DEBUG] Firebase Token verification failed:", authErr.message);
+      console.warn("[DEBUG] Firebase Admin verifyIdToken error:", authErr.message, "Trying Google Identity Toolkit fallback...");
       
-      // Check if it is a "mock" token from the frontend demo mode
-      if (token.startsWith("demo_token_")) {
-         console.warn("[DEBUG] Detected demo token, but strict mode is active. Denied.");
+      const verified = await authenticateFirebaseRequest(req);
+      if (verified && verified.uid && !verified.uid.startsWith('guest_') && !verified.uid.startsWith('dev_token_')) {
+        uid = verified.uid;
+        console.log(`[DEBUG] Token verified via Identity Toolkit API for UID: ${uid}`);
+      } else {
+        return res.status(401).json({ error: `Authentification échouée: ${authErr.message}` });
       }
-
-      return res.status(401).json({ error: `Authentification échouée: ${authErr.message}` });
     }
 
     const { fileName, contentType, folder } = req.body || {};
@@ -184,7 +185,11 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     const uniqueId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const objectKey = `${folder}/${uid}/${Date.now()}-${uniqueId}-${sanitizedFileName}`;
 
+    console.log(`[DEBUG] R2 PATH GENERATED: ${objectKey}`);
+    console.log(`[DEBUG] AUTH UID USED: ${uid}`);
+
     const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const publicDomain = "pub-42f45a0e807a400c9509f46580d492f1.r2.dev";
     
     console.log(`[DEBUG] Generating presigned URL for key: ${objectKey}`);
 
@@ -197,12 +202,18 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
     
+    // Construct public URL if domain is available
+    const publicUrl = publicDomain 
+      ? `https://${publicDomain}/${objectKey}`
+      : `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
+
     console.log("[DEBUG] Presigned URL generated successfully");
 
     res.json({
       success: true,
       uploadUrl,
       objectKey,
+      publicUrl,
       expiresIn,
     });
   } catch (error: any) {

@@ -32,18 +32,10 @@ try {
   app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
   auth = getAuth(app);
 
-  // Avoid IndexedDB "database is closing/hidden" issues in iframe previews by using session/memory persistence when running inside sandboxed frames
+  // Ensure session persistence is preserved across page reloads and PWA launches with robust fallbacks
   try {
-    const isIFrame = typeof window !== 'undefined' && (
-      window.self !== window.top || 
-      window.location.hostname.includes('run.app') || 
-      window.location.hostname.includes('web.app') || 
-      window.location.hostname.includes('firebaseapp.com')
-    );
-    const targetPersistence = isIFrame ? browserSessionPersistence : browserLocalPersistence;
-
-    setPersistence(auth, targetPersistence).catch((err) => {
-      console.warn('[Firebase Auth] Preferred persistence rejected, falling back...', err);
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn('[Firebase Auth] Local persistence unavailable, trying session persistence...', err);
       if (auth) {
         setPersistence(auth, browserSessionPersistence).catch(() => {
           if (auth) setPersistence(auth, inMemoryPersistence).catch(() => {});
