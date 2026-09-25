@@ -487,6 +487,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
+      if (quickMediaType === 'VIDEO') {
+        console.log('[VIDEO] FIRESTORE_SAVE');
+      }
       console.log(`[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START. URL: ${finalMediaUrl}`);
 
       const result = PublicationService.createPublication({
@@ -511,6 +514,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
 
       if (result.success) {
+        if (quickMediaType === 'VIDEO') {
+          console.log('[VIDEO] COMPLETE');
+        }
         console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE. ID:", result.publication?.id);
         setQuickCaption('');
         setQuickMediaPreview(null);
@@ -535,7 +541,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid);
+    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
   };
 
   // Action Partage d'une publication
@@ -1077,7 +1083,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             // ==========================================
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
-              const isLiked = (pub.likedBy || []).includes(user.id);
+              const isLiked = Boolean(
+                firebaseUser && 
+                pub.likedBy && 
+                pub.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+              );
 
               return (
                 <div
@@ -1156,6 +1166,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         controls 
                         preload="metadata"
                         playsInline
+                        onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
+                        onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
                         className="w-full max-h-80 object-contain"
                       />
                     </div>

@@ -27,64 +27,51 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Synchronisation temps réel des commentaires depuis Firestore
+  // Synchronisation temps réel des commentaires depuis la sous-collection Firestore (Source Unique de Vérité)
   useEffect(() => {
     if (!isOpen || !publication) {
       setComments([]);
       return;
     }
 
-    // 1. Initialiser avec les commentaires locaux du document
+    // Initialiser avec le cache local de la publication si disponible (fallback rétrocompatible)
     const initialComments = Array.isArray(publication.comments) ? publication.comments : [];
     setComments(initialComments);
 
     if (!db) return;
 
-    // 2. Écouter en temps réel la sous-collection Firestore /publications/{pubId}/comments
+    // Écouter exclusivement la sous-collection Firestore /publications/{pubId}/comments
     try {
       const commentsRef = collection(db, 'publications', publication.id, 'comments');
       const commentsQuery = query(commentsRef, orderBy('createdAt', 'asc'));
 
       const unsubscribeSubcollection = onSnapshot(commentsQuery, (snapshot) => {
-        if (!snapshot.empty) {
-          const fetchedComments: CitizenPublicationComment[] = [];
-          snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as CitizenPublicationComment;
-            if (data && data.content) {
-              fetchedComments.push({
-                ...data,
-                id: docSnap.id || data.id
-              });
-            }
-          });
+        const fetchedComments: CitizenPublicationComment[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as CitizenPublicationComment;
+          if (data && data.content) {
+            fetchedComments.push({
+              ...data,
+              id: docSnap.id || data.id
+            });
+          }
+        });
+
+        // Si la sous-collection contient des documents, l'utiliser comme source unique absolue
+        if (fetchedComments.length > 0) {
           setComments(fetchedComments);
+        } else if (snapshot.empty && initialComments.length > 0) {
+          // Si la sous-collection est vide mais que des anciens commentaires existaient dans le document parent
+          setComments(initialComments);
+        } else if (snapshot.empty) {
+          setComments([]);
         }
       }, (err) => {
         console.warn('[CommentsBottomSheet] Firestore subcollection realtime warning:', err);
       });
 
-      // 3. Écouter également le document publication parent au cas où
-      const pubDocRef = doc(db, 'publications', publication.id);
-      const unsubscribeDoc = onSnapshot(pubDocRef, (docSnap) => {
-        if (docSnap.exists()) {
-          const pubData = docSnap.data() as CitizenPublication;
-          if (pubData && Array.isArray(pubData.comments) && pubData.comments.length > 0) {
-            setComments(prev => {
-              // Combiner sans doublons par ID
-              const map = new Map<string, CitizenPublicationComment>();
-              prev.forEach(c => map.set(c.id, c));
-              pubData.comments!.forEach(c => map.set(c.id, c));
-              return Array.from(map.values()).sort(
-                (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-              );
-            });
-          }
-        }
-      }, () => {});
-
       return () => {
         unsubscribeSubcollection();
-        unsubscribeDoc();
       };
     } catch (e) {
       console.warn('[CommentsBottomSheet] Error subscribing to comments:', e);
@@ -118,7 +105,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     const res = PublicationService.addComment(
       publication.id,
       {
-        id: user.id,
+        id: firebaseUser.uid,
         name: user.name || 'Citoyen AfriSOS',
         avatar: user.avatar,
         level: user.level
@@ -137,7 +124,11 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     }
   };
 
-  const isLiked = (publication.likedBy || []).includes(user.id);
+  const isLiked = Boolean(
+    firebaseUser && 
+    publication.likedBy && 
+    publication.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+  );
   const likesCount = typeof publication.likesCount === 'number' ? publication.likesCount : (publication.likedBy?.length || 0);
 
   return (

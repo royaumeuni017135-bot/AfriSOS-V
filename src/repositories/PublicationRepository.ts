@@ -189,7 +189,7 @@ export class PublicationRepository {
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static toggleLike(publicationId: string, userId: string): { success: boolean; likesCount: number; isLiked: boolean } {
+  static toggleLike(publicationId: string, userId: string, altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
     if (!publicationId || !userId || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, isLiked: false };
     }
@@ -201,13 +201,15 @@ export class PublicationRepository {
     }
 
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
-    const isAlreadyLiked = currentLikedBy.includes(userId);
+    const matchesUser = (id: string) => id === userId || Boolean(altUserId && id === altUserId);
+    const isAlreadyLiked = currentLikedBy.some(matchesUser);
 
     let updatedLikedBy: string[];
     if (isAlreadyLiked) {
-      updatedLikedBy = currentLikedBy.filter(id => id !== userId);
+      // Retirer complètement toutes les variantes d'ID associées à cet utilisateur
+      updatedLikedBy = currentLikedBy.filter(id => !matchesUser(id));
     } else {
-      updatedLikedBy = [...currentLikedBy, userId];
+      updatedLikedBy = [...currentLikedBy.filter(id => !matchesUser(id)), userId];
     }
 
     const newLikesCount = updatedLikedBy.length;
@@ -226,7 +228,7 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Synchronisation transactionnelle Firestore (atomique, anti-conflit et conforme aux règles de sécurité)
+    // Synchronisation transactionnelle Firestore (atomique et anti-réinjection d'ancien état)
     if (db) {
       const pubRef = doc(db, 'publications', publicationId);
       runTransaction(db, async (transaction) => {
@@ -234,10 +236,14 @@ export class PublicationRepository {
         if (!sfDoc.exists()) return;
         const data = sfDoc.data() || {};
         const serverLikedBy: string[] = Array.isArray(data.likedBy) ? data.likedBy : [];
-        const isLikedOnServer = serverLikedBy.includes(userId);
-        const nextLikedBy = isLikedOnServer 
-          ? serverLikedBy.filter(id => id !== userId) 
-          : [...serverLikedBy, userId];
+        const isLikedOnServer = serverLikedBy.some(matchesUser);
+        
+        let nextLikedBy: string[];
+        if (isLikedOnServer) {
+          nextLikedBy = serverLikedBy.filter(id => !matchesUser(id));
+        } else {
+          nextLikedBy = [...serverLikedBy.filter(id => !matchesUser(id)), userId];
+        }
         const nextLikesCount = nextLikedBy.length;
         
         transaction.update(pubRef, {
@@ -246,10 +252,9 @@ export class PublicationRepository {
           updatedAt: new Date().toISOString()
         });
       }).catch(err => {
-        // Fallback updateDoc si la transaction échoue
         console.warn('[PublicationRepository] Firestore toggleLike transaction fallback to updateDoc:', err);
         updateDoc(pubRef, {
-          likedBy: isAlreadyLiked ? arrayRemove(userId) : arrayUnion(userId),
+          likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           updatedAt: nowIso
         }).catch(updateErr => {
@@ -317,7 +322,8 @@ export class PublicationRepository {
   }
 
   /**
-   * Ajoute un commentaire et synchronise à la fois le document parent et la sous-collection Firestore.
+   * Ajoute un commentaire de façon ciblée uniquement dans la sous-collection Firestore /publications/{pubId}/comments/{commentId}.
+   * Met à jour le cache mémoire local pour la réactivité synchrone du compteur.
    */
   static addComment(publicationId: string, comment: CitizenPublicationComment): void {
     const list = this.getAll();
@@ -339,17 +345,9 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Enregistrer de façon ciblée dans Firestore (array parent + sous-collection)
+    // Écriture unique vers la sous-collection Firestore /comments/{commentId}
     if (db) {
       try {
-        const pubRef = doc(db, 'publications', publicationId);
-        updateDoc(pubRef, {
-          comments: updatedComments.map(c => sanitizeForFirestore(c)),
-          updatedAt: nowIso
-        }).catch(err => {
-          console.warn('[PublicationRepository] Firestore comment parent array update error:', err);
-        });
-
         const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
         const cleanComment = sanitizeForFirestore(comment);
         setDoc(commentRef, cleanComment).catch(err => {

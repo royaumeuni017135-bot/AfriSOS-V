@@ -328,7 +328,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       }
 
       const finalMediaUrl = uploadResult.mediaUrl;
-      console.log('[MEDIA] FIRESTORE_SAVE');
+      if (composerMediaType === 'VIDEO') {
+        console.log('[VIDEO] FIRESTORE_SAVE');
+      } else {
+        console.log('[MEDIA] FIRESTORE_SAVE');
+      }
 
       const res = PublicationService.createPublication({
         authorId: user.id,
@@ -357,7 +361,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         throw new Error(res.error || 'Erreur lors de la création Firestore.');
       }
 
-      console.log('[MEDIA] COMPLETE');
+      if (composerMediaType === 'VIDEO') {
+        console.log('[VIDEO] COMPLETE');
+      } else {
+        console.log('[MEDIA] COMPLETE');
+      }
       setSubmitSuccess(true);
       showToast('Publication citoyenne partagée !');
 
@@ -379,7 +387,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid);
+    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
   };
 
   // Soumission d'un commentaire dans la modale
@@ -1031,7 +1039,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           </div>
         ) : (
           filteredAndSortedPublications.map((pub) => {
-            const isLiked = (pub.likedBy || []).includes(user.id);
+            const isLiked = Boolean(
+              firebaseUser && 
+              pub.likedBy && 
+              pub.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+            );
             const isSaved = savedIds.includes(pub.id);
             const isAuthor = pub.authorId === user.id;
             const canDelete = isAuthor || isSuperFounder;
@@ -1175,6 +1187,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       controls
                       playsInline
                       preload="metadata"
+                      onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
+                      onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
                       className="w-full max-h-72 rounded-2xl bg-black"
                     />
                   </div>

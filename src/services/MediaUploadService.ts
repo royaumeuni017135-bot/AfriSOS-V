@@ -24,18 +24,49 @@ const ALLOWED_MIME_TYPES = new Set([
   'video/mp4',
   'video/webm',
   'video/quicktime',
-  'video/3gpp'
+  'video/3gpp',
+  'video/3gp',
+  'video/x-m4v',
+  'video/m4v',
+  'video/avi'
 ]);
 
-const MAX_IMAGE_SIZE = 15 * 1024 * 1024; // 15 MB
-const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB
+const MAX_IMAGE_SIZE = 25 * 1024 * 1024; // 25 MB
+const MAX_VIDEO_SIZE = 150 * 1024 * 1024; // 150 MB for Android/iOS videos
 
 export class MediaUploadService {
+  /**
+   * Détecte et normalise de façon robuste le type MIME du fichier.
+   */
+  private static detectContentType(file: File): string {
+    let rawType = (file.type || '').toString().toLowerCase().split(';')[0].trim();
+    if (rawType && rawType !== 'application/octet-stream' && rawType !== 'video/*') {
+      if (rawType === 'video/3gp') return 'video/3gpp';
+      if (rawType === 'video/m4v' || rawType === 'video/x-m4v') return 'video/mp4';
+      return rawType;
+    }
+    const fileName = (file.name || '').toLowerCase();
+    if (fileName.endsWith('.mp4') || fileName.endsWith('.m4v')) return 'video/mp4';
+    if (fileName.endsWith('.webm')) return 'video/webm';
+    if (fileName.endsWith('.mov') || fileName.endsWith('.qt')) return 'video/quicktime';
+    if (fileName.endsWith('.3gp') || fileName.endsWith('.3gpp')) return 'video/3gpp';
+    if (fileName.endsWith('.avi')) return 'video/avi';
+    if (fileName.endsWith('.jpg') || fileName.endsWith('.jpeg')) return 'image/jpeg';
+    if (fileName.endsWith('.png')) return 'image/png';
+    if (fileName.endsWith('.webp')) return 'image/webp';
+    if (fileName.endsWith('.gif')) return 'image/gif';
+    if (fileName.endsWith('.heic')) return 'image/heic';
+    if (fileName.endsWith('.heif')) return 'image/heif';
+
+    return rawType || 'application/octet-stream';
+  }
+
   /**
    * Détecte le dossier R2 approprié selon le type de fichier et le contexte (report ou publication).
    */
   static getFolderForFile(file: File, context: 'reports' | 'publications'): R2Folder {
-    const isVideo = file.type.startsWith('video/');
+    const contentType = this.detectContentType(file);
+    const isVideo = contentType.startsWith('video/');
     if (context === 'reports') {
       return isVideo ? 'reports/videos' : 'reports/images';
     }
@@ -51,7 +82,7 @@ export class MediaUploadService {
         return { success: false, error: 'Aucun fichier fourni pour le téléversement.' };
       }
 
-      const contentType = (file.type || '').toLowerCase();
+      const contentType = this.detectContentType(file);
       const isVideo = contentType.startsWith('video/');
       const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
 
@@ -74,7 +105,7 @@ export class MediaUploadService {
 
       // 3. Compression logic for images (avec fallback transparent sur le fichier original en cas d'échec)
       let processedFile = file;
-      if (file.type.startsWith('image/')) {
+      if (contentType.startsWith('image/')) {
         try {
           processedFile = await this.compressImage(file);
         } catch {
@@ -105,7 +136,11 @@ export class MediaUploadService {
         };
       }
 
-      console.log(`[MEDIA] AUTH_READY uid=${authUser.uid}`);
+      if (isVideo) {
+        console.log(`[VIDEO] AUTH_READY uid=${authUser.uid}`);
+      } else {
+        console.log(`[MEDIA] AUTH_READY uid=${authUser.uid}`);
+      }
 
       let token: string;
       try {
@@ -125,12 +160,9 @@ export class MediaUploadService {
         };
       }
 
-      console.log('[MEDIA] TOKEN_READY');
-      console.log('[MEDIA] PRESIGNED_START');
-
-      // Timeout controller for network calls
+      // Timeout controller for presigned url request
       const controller = new AbortController();
-      const fetchTimeout = setTimeout(() => controller.abort(), 15000); // 15s timeout
+      const fetchTimeout = setTimeout(() => controller.abort(), 15000);
 
       const presignedResponse = await fetch('/api/storage/presigned-url', {
         method: 'POST',
@@ -141,7 +173,7 @@ export class MediaUploadService {
         signal: controller.signal,
         body: JSON.stringify({
           fileName: file.name || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
-          contentType: processedFile.type,
+          contentType: contentType,
           folder: folder
         })
       });
@@ -158,24 +190,37 @@ export class MediaUploadService {
       }
 
       const { uploadUrl, objectKey, publicUrl } = await presignedResponse.json();
-      console.log('[MEDIA] PRESIGNED_OK');
+      if (isVideo) {
+        console.log('[VIDEO] PRESIGNED_OK');
+      } else {
+        console.log('[MEDIA] PRESIGNED_OK');
+      }
 
       // 6. Upload binaire direct vers R2
       const r2Controller = new AbortController();
-      const r2Timeout = setTimeout(() => r2Controller.abort(), 60000); // 60s for real binary upload
+      const r2Timeout = setTimeout(() => r2Controller.abort(), 120000); // 120s for video binary upload
 
       try {
-        console.log('[MEDIA] R2_PUT_START');
+        if (isVideo) {
+          console.log('[VIDEO] UPLOAD_START');
+        } else {
+          console.log('[MEDIA] R2_PUT_START');
+        }
+
         const uploadResponse = await fetch(uploadUrl, {
           method: 'PUT',
           body: processedFile,
           signal: r2Controller.signal,
           headers: {
-            'Content-Type': processedFile.type
+            'Content-Type': contentType
           }
         });
 
         clearTimeout(r2Timeout);
+
+        if (isVideo) {
+          console.log(`[VIDEO] UPLOAD_RESPONSE status=${uploadResponse.status}`);
+        }
 
         if (!uploadResponse.ok) {
           const errorText = await uploadResponse.text().catch(() => 'No error body');
@@ -186,7 +231,11 @@ export class MediaUploadService {
           };
         }
 
-        console.log('[MEDIA] R2_PUT_OK');
+        if (isVideo) {
+          console.log('[VIDEO] UPLOAD_OK');
+        } else {
+          console.log('[MEDIA] R2_PUT_OK');
+        }
 
         const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
 
@@ -197,7 +246,6 @@ export class MediaUploadService {
         };
       } catch (fetchErr: any) {
         clearTimeout(r2Timeout);
-        
         console.error('[MEDIA] R2_PUT_ERROR', fetchErr.message);
 
         if (fetchErr.message === 'Failed to fetch' || fetchErr.name === 'TypeError') {

@@ -275,9 +275,10 @@ export class PublicationService {
    */
   static toggleLike(
     publicationId: string, 
-    userId: string
+    userId: string,
+    altUserId?: string
   ): { success: boolean; likesCount: number; isLiked: boolean } {
-    return PublicationRepository.toggleLike(publicationId, userId);
+    return PublicationRepository.toggleLike(publicationId, userId, altUserId);
   }
 
   /**

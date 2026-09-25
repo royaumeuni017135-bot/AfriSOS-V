@@ -103,6 +103,10 @@ const ALLOWED_R2_MIME_TYPES = new Set([
   "video/webm",
   "video/quicktime",
   "video/3gpp",
+  "video/3gp",
+  "video/x-m4v",
+  "video/m4v",
+  "video/avi",
 ]);
 
 // Health check endpoint
@@ -161,7 +165,9 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
     }
 
-    if (!contentType || typeof contentType !== "string" || !ALLOWED_R2_MIME_TYPES.has(contentType.toLowerCase())) {
+    const cleanContentType = (contentType || "").toString().toLowerCase().split(";")[0].trim();
+
+    if (!cleanContentType || !ALLOWED_R2_MIME_TYPES.has(cleanContentType)) {
       return res.status(400).json({ 
         error: `Type MIME '${contentType}' invalide ou non supporté.` 
       });
@@ -196,7 +202,7 @@ app.post("/api/storage/presigned-url", async (req, res) => {
     const command = new PutObjectCommand({
       Bucket: bucketName,
       Key: objectKey,
-      ContentType: contentType,
+      ContentType: cleanContentType,
     });
 
     const expiresIn = 600; 
