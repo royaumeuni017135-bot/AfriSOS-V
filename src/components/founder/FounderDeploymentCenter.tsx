@@ -433,11 +433,15 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       action: async () => {
         try {
           setSavingId(mod.id);
-          const success = await updateModule(mod.id, { status: targetStatus });
+          const targetVisibility = targetStatus === 'ACTIVE' || targetStatus === 'COMING_SOON' || targetStatus === 'MAINTENANCE';
+          const success = await updateModule(mod.id, { 
+            status: targetStatus,
+            isCitizenVisible: targetVisibility
+          });
           if (success) {
             setModuleDrafts(prev => ({
               ...prev,
-              [mod.id]: { ...(prev[mod.id] || mod), status: targetStatus }
+              [mod.id]: { ...(prev[mod.id] || mod), status: targetStatus, isCitizenVisible: targetVisibility }
             }));
             showToast(`Module "${mod.name}" passé à : ${statusObj?.label || targetStatus}`, 'success');
           } else {

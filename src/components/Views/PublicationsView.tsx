@@ -379,7 +379,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, user.id);
+    PublicationService.toggleLike(pubId, firebaseUser.uid);
   };
 
   // Soumission d'un commentaire dans la modale

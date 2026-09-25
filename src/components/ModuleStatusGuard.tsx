@@ -137,7 +137,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
-          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+          <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
             {mod?.maintenanceMessage || reason || 'Nos équipes techniques effectuent une mise à niveau pour améliorer la fiabilité et la sécurité.'}
           </p>
         </div>
@@ -146,7 +146,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           {onBack && (
             <button
               onClick={onBack}
-              className="px-5 py-3 rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+              className="px-5 py-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-xs font-extrabold text-gray-900 dark:text-white flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Retour</span>
@@ -184,7 +184,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             {mod?.name || 'Nouvelle fonctionnalité'}
           </h2>
 
-          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+          <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
             {mod?.comingSoonMessage || reason || 'Ce service est actuellement en cours de déploiement et sera accessible très prochainement.'}
           </p>
         </div>
@@ -193,7 +193,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           {onBack && (
             <button
               onClick={onBack}
-              className="px-5 py-3 rounded-2xl bg-white/5 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
+              className="px-5 py-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-xs font-extrabold text-gray-900 dark:text-white flex items-center gap-2 hover:border-[#D4AF37] active:scale-95 transition-all min-h-[44px]"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Retour</span>
