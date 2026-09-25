@@ -34,6 +34,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
+import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -512,6 +513,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   };
 
   // Flux communautaire commun classé intelligemment (proximité puis récence)
+  const isMinePublication = (p: CitizenPublication) => {
+    return p.authorId === user.id || Boolean(firebaseUser && p.authorId === firebaseUser.uid);
+  };
+
   const filteredAndSortedPublications = useMemo(() => {
     // 1. Filtrage thématique actif
     const filtered = publications.filter(p => {
@@ -519,7 +524,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       if (filter === 'VIDEOS') return p.mediaType === 'VIDEO';
       if (filter === 'SAVED') return savedIds.includes(p.id);
       if (filter === 'EMERGENCIES') return Boolean(p.emergencyEventId || p.incidentId);
-      if (filter === 'MINE') return p.authorId === user.id;
+      if (filter === 'MINE') return isMinePublication(p);
       return true;
     });
 
@@ -528,7 +533,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       lat: selectedCity.lat,
       lng: selectedCity.lng
     });
-  }, [publications, filter, savedIds, selectedCity, user.id]);
+  }, [publications, filter, savedIds, selectedCity, user.id, firebaseUser?.uid]);
 
   // Compteurs réels exacts
   const counts = useMemo(() => {
@@ -538,9 +543,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       videos: publications.filter(p => p.mediaType === 'VIDEO').length,
       saved: publications.filter(p => savedIds.includes(p.id)).length,
       emergencies: publications.filter(p => Boolean(p.emergencyEventId || p.incidentId)).length,
-      mine: publications.filter(p => p.authorId === user.id).length
+      mine: publications.filter(isMinePublication).length
     };
-  }, [publications, savedIds, user.id]);
+  }, [publications, savedIds, user.id, firebaseUser?.uid]);
 
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
@@ -1322,124 +1327,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       </div>
 
       {/* -------------------------------------------------- */}
-      {/* 6. MODALE / BOTTOM-SHEET COMMENTAIRES (Android-First) */}
+      {/* 6. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL (Android & Web) */}
       {/* -------------------------------------------------- */}
-      {commentModalPub && (
-        <div 
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-          onClick={() => setCommentModalPub(null)}
-        >
-          <div 
-            className="w-full max-w-lg bg-white dark:bg-[#0F0F0F] border border-gray-200 dark:border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl flex flex-col max-h-[85vh] shadow-2xl animate-bottom-sheet"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header de la Bottom-Sheet */}
-            <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-lg">💬</span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider font-serif">
-                    Commentaires ({commentModalPub.comments?.length || 0})
-                  </h3>
-                  <p className="text-[10px] text-gray-500 truncate">
-                    Témoignage de {commentModalPub.authorName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCommentModalPub(null)}
-                className="p-2 rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Extrait de la publication */}
-            <div className="px-4 py-2.5 bg-gray-50 dark:bg-black/30 border-b border-gray-100 dark:border-gray-800/80 text-xs text-gray-600 dark:text-gray-300 italic shrink-0 line-clamp-2">
-              "{commentModalPub.caption || (commentModalPub.mediaType === 'PHOTO' ? 'Photo partagée' : 'Vidéo partagée')}"
-            </div>
-
-            {/* Liste scrollable des commentaires avec défilement fluide indépendant */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[160px]">
-              {(!commentModalPub.comments || commentModalPub.comments.length === 0) ? (
-                <div className="py-12 text-center space-y-2">
-                  <span className="text-2xl block">💬</span>
-                  <p className="text-xs font-bold text-gray-800 dark:text-gray-200">
-                    Aucun commentaire pour le moment.
-                  </p>
-                  <p className="text-[11px] text-gray-500">
-                    Soyez le premier citoyen à réagir ou apporter des précisions !
-                  </p>
-                </div>
-              ) : (
-                commentModalPub.comments.map((comm) => (
-                  <div 
-                    key={comm.id}
-                    className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        {comm.authorAvatar ? (
-                          <img
-                            src={comm.authorAvatar}
-                            alt={comm.authorName}
-                            className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]/50"
-                          />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[10px] font-bold flex items-center justify-center">
-                            {comm.authorName.charAt(0)}
-                          </div>
-                        )}
-                        <span className="text-xs font-bold text-gray-900 dark:text-white">
-                          {comm.authorName}
-                        </span>
-                        {comm.authorId === user.id && (
-                          <span className="text-[8px] font-bold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37]">
-                            Vous
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[10px] font-mono text-gray-500">
-                        {formatTimeAgo(comm.createdAt)}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed pl-8 whitespace-pre-line">
-                      {comm.content}
-                    </p>
-                  </div>
-                ))
-              )}
-              <div ref={commentsEndRef} />
-            </div>
-
-            {/* Barre de saisie sticky en bas de la Bottom-Sheet */}
-            <form 
-              onSubmit={handlePostComment}
-              className="p-3 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0A0A0A] rounded-b-3xl flex items-center gap-2 shrink-0"
-            >
-              <input
-                type="text"
-                value={newCommentText}
-                onChange={(e) => setNewCommentText(e.target.value)}
-                placeholder="Ajouter une observation citoyenne..."
-                maxLength={300}
-                className="flex-1 p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none min-h-[46px]"
-              />
-              <button
-                type="submit"
-                disabled={isPostingComment || !newCommentText.trim()}
-                className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[46px] min-w-[46px]"
-                title="Envoyer le commentaire"
-              >
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Envoyer</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      <CommentsBottomSheet
+        isOpen={Boolean(commentModalPub)}
+        publication={commentModalPub}
+        onClose={() => setCommentModalPub(null)}
+        onLikeToggle={handleToggleLike}
+      />
 
       {/* -------------------------------------------------- */}
       {/* 7. MODALE DE CHOIX DE LOCALISATION SUR CARTE       */}

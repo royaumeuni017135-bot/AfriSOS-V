@@ -777,27 +777,57 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 4: Severity Level */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
-          <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
-            3. Niveau de gravité
-          </label>
+        <div className="space-y-2.5 p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 shadow-xs">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider block">
+              3. Niveau de gravité <span className="text-red-500">*</span>
+            </label>
+            <span className="text-[11px] font-bold text-[#D4AF37]">
+              {severity === 'faible' ? '🟢 Faible' : severity === 'modere' ? '🟡 Modéré' : severity === 'eleve' ? '🟠 Élevé' : '🔴 Critique'}
+            </span>
+          </div>
           
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-4 gap-2">
             {[
-              { id: 'faible', label: 'Faible', color: 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-400 light:text-emerald-900 border-emerald-500 light:border-emerald-400' },
-              { id: 'modere', label: 'Modéré', color: 'bg-amber-500/20 light:bg-amber-100 text-amber-400 light:text-amber-900 border-amber-500 light:border-amber-400' },
-              { id: 'eleve', label: 'Élevé', color: 'bg-orange-500/20 light:bg-orange-100 text-orange-400 light:text-orange-900 border-orange-500 light:border-orange-400' },
-              { id: 'critique', label: 'Critique', color: 'bg-red-500/20 light:bg-red-100 text-red-400 light:text-red-900 border-red-500 light:border-red-400' }
+              { 
+                id: 'faible', 
+                label: 'Faible', 
+                icon: '🟢',
+                activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-md font-black ring-2 ring-emerald-400/40',
+                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-emerald-500/50'
+              },
+              { 
+                id: 'modere', 
+                label: 'Modéré', 
+                icon: '🟡',
+                activeClass: 'bg-amber-500 text-black border-amber-500 shadow-md font-black ring-2 ring-amber-400/50',
+                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-amber-500/50'
+              },
+              { 
+                id: 'eleve', 
+                label: 'Élevé', 
+                icon: '🟠',
+                activeClass: 'bg-orange-600 text-white border-orange-600 shadow-md font-black ring-2 ring-orange-400/40',
+                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-orange-500/50'
+              },
+              { 
+                id: 'critique', 
+                label: 'Critique', 
+                icon: '🔴',
+                activeClass: 'bg-red-600 text-white border-red-600 shadow-md font-black ring-2 ring-red-400/40',
+                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-red-500/50'
+              }
             ].map((s) => (
               <button
                 type="button"
                 key={s.id}
                 onClick={() => setSeverity(s.id as any)}
-                className={`py-2 px-1 rounded-xl border text-[11px] font-bold transition-all min-h-[44px] cursor-pointer ${
-                  severity === s.id ? `${s.color} ring-2` : 'bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-300 light:text-[#171513]'
+                className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-bold transition-all min-h-[48px] cursor-pointer active:scale-95 ${
+                  severity === s.id ? s.activeClass : s.inactiveClass
                 }`}
               >
-                {s.label}
+                <span className="text-xs">{s.icon}</span>
+                <span className="truncate">{s.label}</span>
               </button>
             ))}
           </div>

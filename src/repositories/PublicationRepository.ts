@@ -72,12 +72,15 @@ export class PublicationRepository {
         }
       }
 
-      const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => ({
-        ...pub,
-        likesCount: typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0),
-        likedBy: Array.isArray(pub.likedBy) ? pub.likedBy : [],
-        comments: Array.isArray(pub.comments) ? pub.comments : []
-      }));
+      const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => {
+        const likedBy = Array.isArray(pub.likedBy) ? pub.likedBy : [];
+        return {
+          ...pub,
+          likesCount: likedBy.length,
+          likedBy,
+          comments: Array.isArray(pub.comments) ? pub.comments : []
+        };
+      });
 
       inMemoryPublications = userPubs;
       return userPubs;
@@ -127,11 +130,12 @@ export class PublicationRepository {
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
           if (data && data.id && !data.id.startsWith('pub_inc_') && !data.id.startsWith('pub_seed_')) {
+            const likedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
             firestorePubs.push({
               ...data,
               id: docSnap.id || data.id,
-              likesCount: typeof data.likesCount === 'number' ? data.likesCount : (data.likedBy?.length || 0),
-              likedBy: Array.isArray(data.likedBy) ? data.likedBy : [],
+              likesCount: likedBy.length,
+              likedBy,
               comments: Array.isArray(data.comments) ? data.comments : []
             });
           }
@@ -322,16 +326,30 @@ export class PublicationRepository {
 
     const existingComments = pub.comments || [];
     const updatedComments = [...existingComments, comment];
+    const nowIso = new Date().toISOString();
     const updatedPub = {
       ...pub,
-      comments: updatedComments
+      comments: updatedComments,
+      updatedAt: nowIso
     };
 
-    this.update(updatedPub);
+    const index = list.findIndex(p => p.id === publicationId);
+    if (index !== -1) {
+      list[index] = updatedPub;
+    }
+    this.saveAll(list);
 
-    // Enregistrer également dans la sous-collection /publications/{pubId}/comments/{commentId}
+    // Enregistrer de façon ciblée dans Firestore (array parent + sous-collection)
     if (db) {
       try {
+        const pubRef = doc(db, 'publications', publicationId);
+        updateDoc(pubRef, {
+          comments: updatedComments.map(c => sanitizeForFirestore(c)),
+          updatedAt: nowIso
+        }).catch(err => {
+          console.warn('[PublicationRepository] Firestore comment parent array update error:', err);
+        });
+
         const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
         const cleanComment = sanitizeForFirestore(comment);
         setDoc(commentRef, cleanComment).catch(err => {

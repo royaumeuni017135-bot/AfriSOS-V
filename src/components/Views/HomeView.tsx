@@ -55,6 +55,7 @@ import {
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
+import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -152,6 +153,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Modale de zoom image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+
+  // Modale / BottomSheet de commentaires en direct
+  const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
   // File input refs
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -1186,22 +1190,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <span>{pub.likesCount || 0}</span>
                           </button>
 
-                          {/* 💬 Commenter -> Ouvre PublicationsView */}
-                          {onOpenPublications && (
-                            <button
-                              onClick={onOpenPublications}
-                              className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
-                              title="Ouvrir les commentaires"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span>Commenter</span>
-                              {commentsCount > 0 && (
-                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 light:bg-[#E5E0D5] text-gray-300 light:text-[#171513]">
-                                  {commentsCount}
-                                </span>
-                              )}
-                            </button>
-                          )}
+                          {/* 💬 Commenter -> Ouvre la BottomSheet en temps réel */}
+                          <button
+                            onClick={() => setSelectedCommentPub(pub)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
+                            title="Ouvrir les commentaires"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>Commenter</span>
+                            {commentsCount > 0 && (
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 light:bg-[#E5E0D5] text-gray-300 light:text-[#171513]">
+                                {commentsCount}
+                              </span>
+                            )}
+                          </button>
 
                           {/* ↗️ Partager */}
                           <button
@@ -1627,7 +1629,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 10. BOUTON SOS FLOTTANT ANDROID (Exclusif Accueil)  */}
+      {/* 10. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL            */}
+      {/* -------------------------------------------------- */}
+      <CommentsBottomSheet
+        isOpen={Boolean(selectedCommentPub)}
+        publication={selectedCommentPub}
+        onClose={() => setSelectedCommentPub(null)}
+        onLikeToggle={handleToggleLike}
+      />
+
+      {/* -------------------------------------------------- */}
+      {/* 11. BOUTON SOS FLOTTANT ANDROID (Exclusif Accueil)  */}
       {/* -------------------------------------------------- */}
       <div className="fixed bottom-20 right-4 z-40 animate-in fade-in zoom-in duration-300">
         <button

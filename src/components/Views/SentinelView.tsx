@@ -262,12 +262,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const trustScore = profile?.trustScore || user.trustScore || 85;
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
-      {onBack && (
-        <div className="flex items-center gap-2 pb-2">
-          <AndroidBackButton onClick={onBack} label="Retour" />
-        </div>
-      )}
+    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
       
       {/* Toast Notification */}
       {actionSuccessToast && (
@@ -278,30 +273,35 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       )}
 
       {/* 1. Header Banner Card — Android First */}
-      <div className="p-4.5 rounded-3xl bg-gradient-to-br from-[#1A1509] via-[#0E0E0E] to-[#0E0E0E] light:from-[#FFFDF8] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/50 light:border-[#D4AF37]/35 shadow-xl space-y-3 relative overflow-hidden">
+      <div className="p-4.5 rounded-3xl bg-white dark:bg-[#0E0E0E] border border-gray-200 dark:border-[#D4AF37]/50 shadow-xl space-y-3 relative overflow-hidden">
         
         {/* Background Shield Accent */}
-        <ShieldCheck className="absolute -right-6 -bottom-6 w-36 h-36 text-[#D4AF37]/5 light:text-[#D4AF37]/10 pointer-events-none" />
+        <ShieldCheck className="absolute -right-6 -bottom-6 w-36 h-36 text-[#D4AF37]/10 dark:text-[#D4AF37]/5 pointer-events-none" />
 
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5" />
-              <span>SÉCURITÉ D'ÉLITE AFRISOS</span>
-            </span>
-            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white mt-0.5">
-              Bonjour, {user.name.split(' ')[0]}
-            </h1>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {onBack && (
+              <AndroidBackButton onClick={onBack} label="" className="shrink-0" />
+            )}
+            <div className="min-w-0">
+              <span className="text-[10px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5" />
+                <span>SÉCURITÉ D'ÉLITE AFRISOS</span>
+              </span>
+              <h1 className="text-xl font-black font-serif text-gray-950 dark:text-white mt-0.5 truncate">
+                Bonjour, {user.name.split(' ')[0]}
+              </h1>
+            </div>
           </div>
 
           {/* Toggle Pause / Active Button if Sentinel */}
           {profile && !isSuspended && (
             <button
               onClick={handleTogglePause}
-              className={`px-3 py-1.5 rounded-2xl text-[11px] font-mono font-extrabold flex items-center gap-1.5 transition-all border ${
+              className={`px-3 py-1.5 rounded-2xl text-[11px] font-mono font-extrabold flex items-center gap-1.5 transition-all border shrink-0 ${
                 isPaused 
-                  ? 'bg-amber-500/20 text-amber-300 light:text-amber-800 border-amber-500/40 light:border-amber-400' 
-                  : 'bg-emerald-500/20 text-emerald-300 light:text-emerald-800 border-emerald-500/40 light:border-emerald-400'
+                  ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-500/40' 
+                  : 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
               }`}
             >
               {isPaused ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
@@ -365,13 +365,13 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       </div>
 
       {/* 2. Navigation Tabs — Android First Horizontal Slider */}
-      <div className="flex p-1 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs overflow-x-auto no-scrollbar gap-1 shadow-xs">
+      <div className="flex p-1 rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 text-xs overflow-x-auto no-scrollbar gap-1 shadow-xs">
         <button
           onClick={() => setActiveTab('overview')}
           className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
             activeTab === 'overview'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
           }`}
         >
           <Activity className="w-3.5 h-3.5" />
@@ -382,8 +382,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           onClick={() => setActiveTab('incidents')}
           className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
             activeTab === 'incidents'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
           }`}
         >
           <ShieldAlert className="w-3.5 h-3.5" />
@@ -394,8 +394,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           onClick={() => setActiveTab('missions')}
           className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
             activeTab === 'missions'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
@@ -407,8 +407,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             onClick={() => setActiveTab('apply')}
             className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
               activeTab === 'apply'
-                ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-amber-400 light:text-[#A98720] hover:text-white light:hover:text-[#171513]'
+                ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+                : 'text-amber-800 dark:text-amber-400 hover:text-gray-950 dark:hover:text-white font-black'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -420,8 +420,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           onClick={() => setActiveTab('badges')}
           className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
             activeTab === 'badges'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
           }`}
         >
           <Award className="w-3.5 h-3.5" />
@@ -432,8 +432,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           onClick={() => setActiveTab('charter')}
           className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
             activeTab === 'charter'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
           }`}
         >
           <FileText className="w-3.5 h-3.5" />
