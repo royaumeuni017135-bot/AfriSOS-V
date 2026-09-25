@@ -8,7 +8,8 @@ import {
   deleteDoc, 
   onSnapshot,
   arrayUnion,
-  arrayRemove
+  arrayRemove,
+  runTransaction
 } from 'firebase/firestore';
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
@@ -221,20 +222,36 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Synchronisation ciblée Firestore (compatible avec les règles de sécurité sans affecter les autres champs)
+    // Synchronisation transactionnelle Firestore (atomique, anti-conflit et conforme aux règles de sécurité)
     if (db) {
-      try {
-        const pubRef = doc(db, 'publications', publicationId);
+      const pubRef = doc(db, 'publications', publicationId);
+      runTransaction(db, async (transaction) => {
+        const sfDoc = await transaction.get(pubRef);
+        if (!sfDoc.exists()) return;
+        const data = sfDoc.data() || {};
+        const serverLikedBy: string[] = Array.isArray(data.likedBy) ? data.likedBy : [];
+        const isLikedOnServer = serverLikedBy.includes(userId);
+        const nextLikedBy = isLikedOnServer 
+          ? serverLikedBy.filter(id => id !== userId) 
+          : [...serverLikedBy, userId];
+        const nextLikesCount = nextLikedBy.length;
+        
+        transaction.update(pubRef, {
+          likedBy: nextLikedBy,
+          likesCount: nextLikesCount,
+          updatedAt: new Date().toISOString()
+        });
+      }).catch(err => {
+        // Fallback updateDoc si la transaction échoue
+        console.warn('[PublicationRepository] Firestore toggleLike transaction fallback to updateDoc:', err);
         updateDoc(pubRef, {
           likedBy: isAlreadyLiked ? arrayRemove(userId) : arrayUnion(userId),
           likesCount: newLikesCount,
           updatedAt: nowIso
-        }).catch(err => {
-          console.warn('[PublicationRepository] Firestore toggleLike updateDoc error:', err);
+        }).catch(updateErr => {
+          console.warn('[PublicationRepository] Firestore toggleLike updateDoc error:', updateErr);
         });
-      } catch (err) {
-        console.warn('[PublicationRepository] Firestore toggleLike error:', err);
-      }
+      });
     }
 
     return {
