@@ -115,44 +115,60 @@ export class PublicationRepository {
 
     try {
       isFirestoreSubscribed = true;
+      console.log('[PUB_AUDIT] LIST_START');
       const pubCol = collection(db, 'publications');
 
       onSnapshot(pubCol, (snapshot) => {
+        console.log(`[PUB_AUDIT] LIST_SNAPSHOT_COUNT=${snapshot.size}`);
+        
         if (snapshot.empty) {
-          // Si Firestore est vide, le feed réel est vide
           inMemoryPublications = [];
           localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
           notifyListeners([]);
           return;
         }
 
+        // Diagnostic logs for the first document to inspect its fields
+        const firstDoc = snapshot.docs[0];
+        if (firstDoc) {
+          console.log(`[PUB_AUDIT] FIRST_DOC_ID=${firstDoc.id}`);
+          console.log(`[PUB_AUDIT] FIRST_DOC_FIELDS=${JSON.stringify(Object.keys(firstDoc.data() || {}))}`);
+        }
+
         const firestorePubs: CitizenPublication[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
-          if (data && data.id && !data.id.startsWith('pub_inc_') && !data.id.startsWith('pub_seed_')) {
+          // Utiliser docSnap.id si data.id n'existe pas pour être 100% robuste
+          const docId = docSnap.id || (data && data.id);
+          if (data && docId && !docId.startsWith('pub_inc_') && !docId.startsWith('pub_seed_')) {
             const likedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
             firestorePubs.push({
               ...data,
-              id: docSnap.id || data.id,
+              id: docId,
               likesCount: likedBy.length,
               likedBy,
-              comments: Array.isArray(data.comments) ? data.comments : []
+              comments: Array.isArray(data.comments) ? data.comments : [],
+              status: data.status || 'PUBLISHED' // Fallback rétrocompatible pour s'assurer que les anciens documents s'affichent
             });
           }
         });
 
         // Ordonner strictement par date décroissante (les plus récentes en premier)
-        const sorted = firestorePubs.sort((a, b) => 
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
+        const sorted = firestorePubs.sort((a, b) => {
+          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return timeB - timeA;
+        });
 
         inMemoryPublications = sorted;
         localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(sorted));
         notifyListeners(sorted);
       }, (err) => {
+        console.error('[PUB_AUDIT] QUERY_ERROR:', err);
         console.warn('[PublicationRepository] Firestore realtime listener warning (mode cache local actif):', err);
       });
-    } catch (e) {
+    } catch (e: any) {
+      console.error('[PUB_AUDIT] QUERY_ERROR:', e);
       console.warn('[PublicationRepository] Could not initialize Firestore sync:', e);
     }
   }

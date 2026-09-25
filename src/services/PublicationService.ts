@@ -31,16 +31,17 @@ export class PublicationService {
     }
 
     return all.filter(pub => {
+      const status = pub.status || 'PUBLISHED';
       // Les publications supprimées ne sont jamais affichées aux utilisateurs normaux
-      if (pub.status === 'REMOVED' || pub.status === 'HIDDEN') {
+      if (status === 'REMOVED' || status === 'HIDDEN') {
         return false;
       }
       // Contenus publiés visibles par tous
-      if (pub.status === 'PUBLISHED') {
+      if (status === 'PUBLISHED') {
         return true;
       }
       // Les contenus en attente ne sont visibles que par leur propre auteur
-      if (pub.status === 'PENDING' && pub.authorId === currentUserId) {
+      if (status === 'PENDING' && pub.authorId === currentUserId) {
         return true;
       }
       return false;
@@ -52,7 +53,7 @@ export class PublicationService {
    */
   static getMyPublications(currentUserId: string): CitizenPublication[] {
     const all = PublicationRepository.getAll();
-    return all.filter(pub => pub.authorId === currentUserId && pub.status !== 'REMOVED');
+    return all.filter(pub => pub.authorId === currentUserId && (pub.status || 'PUBLISHED') !== 'REMOVED');
   }
 
   /**

@@ -141,6 +141,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
       setPublications(allowed);
 
+      // Audit logs requested by the user
+      const currentUid = firebaseUser?.uid || user.id;
+      console.log(`[PUB_AUDIT] MY_PUBS_START uid=${currentUid}`);
+      const myCount = allowed.filter(p => p.authorId === currentUid).length;
+      console.log(`[PUB_AUDIT] MY_PUBS_SNAPSHOT_COUNT=${myCount}`);
+
       // Si une modale de commentaires est ouverte, synchroniser ses données fraîches
       if (commentModalPub) {
         const fresh = allowed.find(p => p.id === commentModalPub.id);
@@ -335,7 +341,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       }
 
       const res = PublicationService.createPublication({
-        authorId: user.id,
+        authorId: firebaseUser?.uid || user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,

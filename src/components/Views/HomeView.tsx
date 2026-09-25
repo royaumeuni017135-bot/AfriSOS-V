@@ -493,7 +493,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       console.log(`[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START. URL: ${finalMediaUrl}`);
 
       const result = PublicationService.createPublication({
-        authorId: user.id,
+        authorId: firebaseUser?.uid || user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
@@ -1053,6 +1053,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         }`}
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+
+                      {/* 💬 Commentaires pour l'incident */}
+                      <button
+                        type="button"
+                        id={`home-inc-comment-btn-${inc.id}`}
+                        onClick={() => {
+                          setSelectedCommentPub({
+                            id: `pub_inc_${inc.id}`,
+                            authorId: inc.authorId || user.id,
+                            authorName: inc.authorName || 'Citoyen AfriSOS',
+                            authorAvatar: inc.authorAvatar || user.avatar,
+                            authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+                            caption: `${inc.title}${inc.description ? ' : ' + inc.description : ''}`,
+                            mediaType: inc.mediaUrl?.includes('/videos/') ? 'VIDEO' : 'PHOTO',
+                            mediaUrl: inc.mediaUrl,
+                            createdAt: inc.createdAt || new Date().toISOString(),
+                            status: 'PUBLISHED',
+                            visibility: 'PUBLIC',
+                            reportCount: 0,
+                            likesCount: inc.confirmationsCount || 0,
+                            likedBy: [],
+                            comments: []
+                          });
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 border border-amber-500/30 text-gray-950 dark:text-white text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] shadow-2xs"
+                        title="Commenter ce signalement"
+                      >
+                        <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
+                        <span>Commentaires</span>
                       </button>
 
                       <button
