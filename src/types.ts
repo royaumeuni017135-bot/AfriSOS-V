@@ -1155,6 +1155,7 @@ export interface CitizenPublication {
   mediaUrl?: string; // Data URL or Blob URL or External CDN URL
   mediaThumbnail?: string;
   createdAt: string; // ISO string
+  updatedAt?: string; // ISO string
   location?: CitizenPublicationLocation;
   status: CitizenPublicationStatus;
   visibility: CitizenPublicationVisibility;

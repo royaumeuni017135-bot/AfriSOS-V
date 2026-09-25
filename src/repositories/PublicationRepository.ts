@@ -4,190 +4,14 @@ import {
   collection, 
   doc, 
   setDoc, 
+  updateDoc,
   deleteDoc, 
-  onSnapshot 
+  onSnapshot,
+  arrayUnion,
+  arrayRemove
 } from 'firebase/firestore';
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
-
-const INITIAL_PUBLICATIONS: CitizenPublication[] = [
-  {
-    id: 'pub_seed_1',
-    authorId: 'sentinel_01',
-    authorName: 'Aka Kouassi',
-    authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-    authorLevel: 'Sentinelle Expert',
-    caption: 'Intervention rapide sur l\'avenue principale suite à un obstacle sur la chaussée. Circulation rétablie par l\'équipe de quartier.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Cocody',
-      zone: 'Riviera Palmeraie',
-      addressName: 'Boulevard Mitterrand, Abidjan',
-      lat: 5.3599,
-      lng: -4.0083,
-      latitude: 5.3599,
-      longitude: -4.0083,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 14,
-    likedBy: ['user_1', 'user_2'],
-    comments: [
-      {
-        id: 'comm_1',
-        authorId: 'user_2',
-        authorName: 'Marie Diallo',
-        content: 'Merci pour la vigilance ! Signal bien reçu.',
-        createdAt: new Date(Date.now() - 1000 * 60 * 15).toISOString()
-      }
-    ]
-  },
-  {
-    id: 'pub_seed_2',
-    authorId: 'sentinel_02',
-    authorName: 'Fatou Traoré',
-    authorAvatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150',
-    authorLevel: 'Sentinelle Citoyenne',
-    caption: 'Travaux de curage des caniveaux en cours pour prévenir les inondations en saison des pluies. Bravo aux riverains mobilisés.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?auto=format&fit=crop&q=80&w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Yopougon',
-      zone: 'Toits Rouges',
-      addressName: 'Avenue Principale, Yopougon',
-      lat: 5.3364,
-      lng: -4.0783,
-      latitude: 5.3364,
-      longitude: -4.0783,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 28,
-    likedBy: ['user_1'],
-    comments: []
-  },
-  {
-    id: 'pub_seed_3',
-    authorId: 'sentinel_03',
-    authorName: 'Marc Kouadio',
-    authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-    authorLevel: 'Capitaine de Zone',
-    caption: 'Veille nocturne active au point de contrôle de quartier. RAS, tout est calme et sécurisé.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&q=80&w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Marcory',
-      zone: 'Biétry',
-      addressName: 'Zone 4C, Marcory',
-      lat: 5.2979,
-      lng: -3.9903,
-      latitude: 5.2979,
-      longitude: -3.9903,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 42,
-    likedBy: [],
-    comments: []
-  },
-  {
-    id: 'pub_seed_4',
-    authorId: 'sentinel_04',
-    authorName: 'Kassi Jean',
-    authorAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
-    authorLevel: 'Sentinelle Citoyenne',
-    caption: 'Distribution de kits de premier secours et sensibilisation aux bons réflexes en cas d’urgence.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Plateau',
-      zone: 'Centre Affaires',
-      addressName: 'Avenue Chardy, Plateau',
-      lat: 5.3201,
-      lng: -4.0187,
-      latitude: 5.3201,
-      longitude: -4.0187,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 19,
-    likedBy: [],
-    comments: []
-  },
-  {
-    id: 'pub_seed_5',
-    authorId: 'sentinel_05',
-    authorName: 'Aïcha Koné',
-    authorAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
-    authorLevel: 'Sentinelle Expert',
-    caption: 'Signalement pris en compte : feu tricolore défectueux signalé aux services techniques compétents.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 480).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Cocody',
-      zone: 'Angré',
-      addressName: 'Boulevard Latrille, Cocody',
-      lat: 5.3789,
-      lng: -3.9921,
-      latitude: 5.3789,
-      longitude: -3.9921,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 31,
-    likedBy: [],
-    comments: []
-  },
-  {
-    id: 'pub_seed_6',
-    authorId: 'sentinel_06',
-    authorName: 'Serge N\'Guessan',
-    authorAvatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150',
-    authorLevel: 'Capitaine de Zone',
-    caption: 'Exercice de simulation d’évacuation et de premiers secours mené avec succès avec les jeunes du quartier.',
-    mediaType: 'PHOTO',
-    mediaUrl: 'https://images.unsplash.com/photo-1528605248644-14dd04022da1?auto=format&fit=crop&q=80&w=800',
-    createdAt: new Date(Date.now() - 1000 * 60 * 600).toISOString(),
-    location: {
-      city: 'Abidjan',
-      district: 'Adjamé',
-      zone: '220 Logements',
-      addressName: 'Avenue de la République, Adjamé',
-      lat: 5.3542,
-      lng: -4.0231,
-      latitude: 5.3542,
-      longitude: -4.0231,
-      isGpsConfirmed: true
-    },
-    status: 'PUBLISHED',
-    visibility: 'PUBLIC',
-    reportCount: 0,
-    likesCount: 55,
-    likedBy: [],
-    comments: []
-  }
-];
 
 type PublicationListener = (publications: CitizenPublication[]) => void;
 const listeners: Set<PublicationListener> = new Set();
@@ -225,26 +49,11 @@ function sanitizeForFirestore(obj: Record<string, any>): Record<string, any> {
   return clean;
 }
 
-const BROKEN_IMAGE_MAP: Record<string, string> = {
-  'https://images.unsplash.com/photo-1589939705384-5185138a04b9?w=800': 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1555854816-801838a5a7ec?w=800': 'https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1531266752426-aad4966a9238?w=800': 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1526662095394-6d2cbd0a6042?w=800': 'https://images.unsplash.com/photo-1528605248644-14dd04022da1?auto=format&fit=crop&q=80&w=800'
-};
-
-function normalizePublicationMedia(pub: CitizenPublication): CitizenPublication {
-  const correctedUrl = pub.mediaUrl && BROKEN_IMAGE_MAP[pub.mediaUrl] ? BROKEN_IMAGE_MAP[pub.mediaUrl] : pub.mediaUrl;
-  return {
-    ...pub,
-    mediaUrl: correctedUrl
-  };
-}
-
 export class PublicationRepository {
   /**
    * Récupère toutes les publications communautaires réelles.
-   * Nettoie automatiquement les anciennes publications virtuelles résiduelles (pub_inc_*).
-   * La collection Firestore /publications est la source de vérité globale.
+   * Filtre strictement toute simulation ou ancienne publication virtuelle (pub_seed_*, pub_inc_*).
+   * La collection Firestore /publications est la source de vérité absolue.
    */
   static getAll(): CitizenPublication[] {
     if (inMemoryPublications !== null) {
@@ -257,20 +66,13 @@ export class PublicationRepository {
       if (raw) {
         const temp = JSON.parse(raw);
         if (Array.isArray(temp)) {
-          // Filtrer immédiatement toute publication virtuelle pub_inc_*
-          parsed = temp
-            .filter(p => p && p.id && !p.id.startsWith('pub_inc_'))
-            .map(normalizePublicationMedia);
+          // Filtrer immédiatement les simulations et publications virtuelles
+          parsed = temp.filter(p => p && p.id && !p.id.startsWith('pub_inc_') && !p.id.startsWith('pub_seed_'));
         }
       }
 
-      // Merge seeds if not already present by ID
-      const seedIds = new Set(INITIAL_PUBLICATIONS.map(p => p.id));
-      const firestoreItems = parsed.filter(p => !seedIds.has(p.id));
-      const merged = [...INITIAL_PUBLICATIONS, ...firestoreItems];
-
-      const userPubs: CitizenPublication[] = merged.map((pub: CitizenPublication) => ({
-        ...normalizePublicationMedia(pub),
+      const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => ({
+        ...pub,
         likesCount: typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0),
         likedBy: Array.isArray(pub.likedBy) ? pub.likedBy : [],
         comments: Array.isArray(pub.comments) ? pub.comments : []
@@ -280,18 +82,18 @@ export class PublicationRepository {
       return userPubs;
     } catch (e) {
       console.error('Erreur lors de la lecture des publications depuis localStorage:', e);
-      inMemoryPublications = INITIAL_PUBLICATIONS;
-      return INITIAL_PUBLICATIONS;
+      inMemoryPublications = [];
+      return [];
     }
   }
 
   /**
-   * Sauvegarde la liste complète des publications dans le cache local et notifie.
+   * Sauvegarde la liste complète des publications réelles dans le cache local et notifie.
    */
   static saveAll(publications: CitizenPublication[]): void {
     try {
-      // Filtrer rigoureusement toute publication virtuelle pub_inc_*
-      const cleanPubs = publications.filter(p => p && p.id && !p.id.startsWith('pub_inc_'));
+      // Filtrer rigoureusement toute publication virtuelle ou simulation
+      const cleanPubs = publications.filter(p => p && p.id && !p.id.startsWith('pub_inc_') && !p.id.startsWith('pub_seed_'));
       inMemoryPublications = cleanPubs;
       localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(cleanPubs));
       notifyListeners(cleanPubs);
@@ -313,32 +115,29 @@ export class PublicationRepository {
 
       onSnapshot(pubCol, (snapshot) => {
         if (snapshot.empty) {
-          // Si Firestore est vide, ne rien faire de destructif pour préserver les seeds et les données locales en attente
-          console.log('[PublicationRepository] Firestore collection is empty, keeping local data.');
+          // Si Firestore est vide, le feed réel est vide
+          inMemoryPublications = [];
+          localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
+          notifyListeners([]);
           return;
         }
 
         const firestorePubs: CitizenPublication[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
-          if (data && data.id && !data.id.startsWith('pub_inc_')) {
-            firestorePubs.push(normalizePublicationMedia({
+          if (data && data.id && !data.id.startsWith('pub_inc_') && !data.id.startsWith('pub_seed_')) {
+            firestorePubs.push({
               ...data,
               id: docSnap.id || data.id,
               likesCount: typeof data.likesCount === 'number' ? data.likesCount : (data.likedBy?.length || 0),
               likedBy: Array.isArray(data.likedBy) ? data.likedBy : [],
               comments: Array.isArray(data.comments) ? data.comments : []
-            }));
+            });
           }
         });
 
-        // Merge with seeds
-        const seedIds = new Set(INITIAL_PUBLICATIONS.map(p => p.id));
-        const filteredFirestore = firestorePubs.filter(p => !seedIds.has(p.id));
-        const allPubs = [...INITIAL_PUBLICATIONS, ...filteredFirestore];
-
-        // Ordonner strictement par date décroissante
-        const sorted = allPubs.sort((a, b) => 
+        // Ordonner strictement par date décroissante (les plus récentes en premier)
+        const sorted = firestorePubs.sort((a, b) => 
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
 
@@ -354,11 +153,10 @@ export class PublicationRepository {
   }
 
   /**
-   * Ajoute une nouvelle publication en tête du fil et la synchronise dans Firestore.
+   * Ajoute une nouvelle publication réelle en tête du fil et la synchronise dans Firestore.
    */
   static add(publication: CitizenPublication): void {
-    // Interdire expressément l'enregistrement de publications virtuelles
-    if (publication.id.startsWith('pub_inc_')) {
+    if (publication.id.startsWith('pub_inc_') || publication.id.startsWith('pub_seed_')) {
       return;
     }
 
@@ -370,31 +168,87 @@ export class PublicationRepository {
     // Synchronisation Firestore
     if (db) {
       try {
-        console.log(`[DIAGNOSTIC R2] FIRESTORE WRITING: Trying to save publication ${publication.id}...`);
         const pubRef = doc(db, 'publications', publication.id);
         const cleanPayload = sanitizeForFirestore(publication);
         setDoc(pubRef, cleanPayload, { merge: true })
-          .then(() => {
-            console.log(`[DIAGNOSTIC R2] FIRESTORE: CREATED (Doc ID: ${publication.id})`);
-          })
           .catch(err => {
             console.warn('[PublicationRepository] Firestore add error:', err);
-            console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Error: ${err.message})`);
           });
       } catch (err: any) {
         console.warn('[PublicationRepository] Firestore setDoc error:', err);
-        console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Exception: ${err.message})`);
       }
-    } else {
-      console.log(`[DIAGNOSTIC R2] FIRESTORE: NOT CREATED (Local-only: Firestore DB reference not available)`);
     }
+  }
+
+  /**
+   * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
+   * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
+   */
+  static toggleLike(publicationId: string, userId: string): { success: boolean; likesCount: number; isLiked: boolean } {
+    if (!publicationId || !userId || userId === 'guest_user_id') {
+      return { success: false, likesCount: 0, isLiked: false };
+    }
+
+    const list = this.getAll();
+    const pub = list.find(p => p.id === publicationId);
+    if (!pub) {
+      return { success: false, likesCount: 0, isLiked: false };
+    }
+
+    const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
+    const isAlreadyLiked = currentLikedBy.includes(userId);
+
+    let updatedLikedBy: string[];
+    if (isAlreadyLiked) {
+      updatedLikedBy = currentLikedBy.filter(id => id !== userId);
+    } else {
+      updatedLikedBy = [...currentLikedBy, userId];
+    }
+
+    const newLikesCount = updatedLikedBy.length;
+    const nowIso = new Date().toISOString();
+
+    const updatedPub: CitizenPublication = {
+      ...pub,
+      likesCount: newLikesCount,
+      likedBy: updatedLikedBy,
+      updatedAt: nowIso
+    };
+
+    const index = list.findIndex(p => p.id === publicationId);
+    if (index !== -1) {
+      list[index] = updatedPub;
+    }
+    this.saveAll(list);
+
+    // Synchronisation ciblée Firestore (compatible avec les règles de sécurité sans affecter les autres champs)
+    if (db) {
+      try {
+        const pubRef = doc(db, 'publications', publicationId);
+        updateDoc(pubRef, {
+          likedBy: isAlreadyLiked ? arrayRemove(userId) : arrayUnion(userId),
+          likesCount: newLikesCount,
+          updatedAt: nowIso
+        }).catch(err => {
+          console.warn('[PublicationRepository] Firestore toggleLike updateDoc error:', err);
+        });
+      } catch (err) {
+        console.warn('[PublicationRepository] Firestore toggleLike error:', err);
+      }
+    }
+
+    return {
+      success: true,
+      likesCount: newLikesCount,
+      isLiked: !isAlreadyLiked
+    };
   }
 
   /**
    * Met à jour une publication existante (likes, commentaires, signalements, modération).
    */
   static update(updatedPub: CitizenPublication): void {
-    if (updatedPub.id.startsWith('pub_inc_')) {
+    if (updatedPub.id.startsWith('pub_inc_') || updatedPub.id.startsWith('pub_seed_')) {
       return;
     }
 

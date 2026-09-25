@@ -271,41 +271,13 @@ export class PublicationService {
 
   /**
    * Mention de soutien citoyen (J'aime / Soutien d'information).
-   * Persistant et synchronisé dans Firestore.
+   * Persistant et synchronisé dans Firestore de façon atomique et sécurisée.
    */
   static toggleLike(
     publicationId: string, 
     userId: string
   ): { success: boolean; likesCount: number; isLiked: boolean } {
-    const all = PublicationRepository.getAll();
-    const pub = all.find(p => p.id === publicationId);
-    if (!pub) {
-      return { success: false, likesCount: 0, isLiked: false };
-    }
-
-    const likedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
-    const isAlreadyLiked = likedBy.includes(userId);
-
-    let updatedLikedBy: string[];
-    if (isAlreadyLiked) {
-      updatedLikedBy = likedBy.filter(id => id !== userId);
-    } else {
-      updatedLikedBy = [...likedBy, userId];
-    }
-
-    const updatedPub: CitizenPublication = {
-      ...pub,
-      likesCount: updatedLikedBy.length,
-      likedBy: updatedLikedBy
-    };
-
-    PublicationRepository.update(updatedPub);
-
-    return { 
-      success: true, 
-      likesCount: updatedLikedBy.length, 
-      isLiked: !isAlreadyLiked 
-    };
+    return PublicationRepository.toggleLike(publicationId, userId);
   }
 
   /**

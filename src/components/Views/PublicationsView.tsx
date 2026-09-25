@@ -374,6 +374,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Action Like citoyen persistant et synchronisé
   const handleToggleLike = (pubId: string) => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
     PublicationService.toggleLike(pubId, user.id);
   };
 
@@ -1146,8 +1150,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       alt="Illustration citoyenne"
                       className="w-full max-h-72 object-cover group-hover:scale-[1.01] transition-transform duration-200"
                       onError={(e) => {
-                        console.error('Image loading error:', pub.mediaUrl);
-                        e.currentTarget.src = 'https://images.unsplash.com/photo-1594322436404-5a0526db4d13?w=400&q=80'; // Error placeholder
+                        console.warn('Image loading error:', pub.mediaUrl);
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.style.display = 'none';
                       }}
                     />
                     <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
