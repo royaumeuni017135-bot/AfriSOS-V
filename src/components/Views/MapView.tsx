@@ -1674,21 +1674,6 @@ export const MapView: React.FC<MapViewProps> = ({
                 <Navigation className="w-3.5 h-3.5" />
                 <span>Voir sur la carte</span>
               </button>
-
-              {onOpenPublication && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenPublication(`pub_inc_${selectedIncident.id}`);
-                    setSelectedIncident(null);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold hover:bg-[#b5952f] transition-all min-h-[44px] shadow-sm"
-                  title="Voir ce signalement dans le fil d'actualité"
-                >
-                  <span>Voir dans le fil</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
 
             <div className="flex items-center gap-2">

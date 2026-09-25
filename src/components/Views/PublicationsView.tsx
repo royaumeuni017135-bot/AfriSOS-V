@@ -35,6 +35,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { formatTimeAgo } from '../../utils/storage';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
+import { CommentButton } from '../publications/CommentButton';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -1242,19 +1243,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     </button>
 
                     {/* 💬 COMMENTER (Ouvre la bottom-sheet dédiée) */}
-                    <button
-                      type="button"
-                      id={`pub-comment-btn-${pub.id}`}
+                    <CommentButton 
+                      pubId={pub.id}
                       onClick={() => setCommentModalPub(pub)}
-                      className="flex items-center gap-1.5 text-xs font-extrabold px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 border border-amber-500/30 text-gray-950 dark:text-white transition-all min-h-[44px] shadow-2xs"
-                      title="Ouvrir les commentaires"
-                    >
-                      <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                      <span>Commentaires</span>
-                      <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/20 dark:bg-[#D4AF37]/30 text-[#8C6B10] dark:text-[#FFE58F] min-w-[20px] text-center">
-                        {commentsCount}
-                      </span>
-                    </button>
+                      initialCount={commentsCount}
+                      id={`pub-comment-btn-${pub.id}`}
+                    />
 
                     {/* ↗️ PARTAGER */}
                     <button

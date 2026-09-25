@@ -56,6 +56,7 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
+import { CommentButton } from '../publications/CommentButton';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -263,11 +264,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     const cityAlerts = filterAlertsForCity(alerts, selectedCity);
     const validCityIncidents = filterIncidentsForCity(incidents, selectedCity);
-    // Publications citoyennes globales et communes, classées par pertinence & proximité territoriale
-    const rankedPubs = PublicationService.rankPublicationsForViewer(publications, {
-      lat: selectedCity.lat,
-      lng: selectedCity.lng
-    });
 
     // A. ALERTES ACTIVES OU RÉCENTES DE LA ZONE
     cityAlerts.forEach((alt) => {
@@ -322,44 +318,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         isNearby: true,
         locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
         incidentData: inc
-      });
-    });
-
-    // C. PUBLICATIONS CITOYENNES COMMUNES (Photos, Vidéos) CLASSEE PAR PROXIMITÉ & RÉCENCE
-    const seenIncidentIds = new Set(validCityIncidents.map(i => i.id));
-    const seenPubIds = new Set<string>();
-
-    rankedPubs.forEach((pub) => {
-      // Ignorer les publications virtuelles créées pour des incidents déjà affichés
-      if (pub.id.startsWith('pub_inc_')) return;
-      if (pub.incidentId && seenIncidentIds.has(pub.incidentId)) return;
-      if (seenPubIds.has(pub.id)) return;
-      seenPubIds.add(pub.id);
-
-      // Calcul de proximité territoriale pour le filtre "Proches"
-      const pLat = pub.location?.lat ?? pub.location?.latitude;
-      const pLng = pub.location?.lng ?? pub.location?.longitude;
-      const hasCoords = typeof pLat === 'number' && typeof pLng === 'number';
-      const isNearby = hasCoords ? calculateDistanceKm(selectedCity.lat, selectedCity.lng, pLat, pLng) <= 25 : true;
-
-      let badgeLabel = '📰 PUBLICATION CITOYENNE';
-      if (pub.mediaType === 'VIDEO') badgeLabel = '🎥 VIDÉO CITOYENNE';
-      else if (pub.mediaType === 'PHOTO') badgeLabel = '📷 PHOTO TERRAIN';
-
-      items.push({
-        id: `pub_${pub.id}`,
-        itemType: 'PUBLICATION',
-        timestamp: pub.createdAt,
-        timeAgo: formatTimeAgo(pub.createdAt),
-        title: pub.emergencyTitle ? `Lien d'urgence : ${pub.emergencyTitle}` : undefined,
-        content: pub.caption,
-        badgeLabel,
-        badgeType: 'community',
-        status: 'RECENT',
-        isCritical: false,
-        isNearby,
-        locationName: `${pub.location?.district || pub.location?.addressName || pub.location?.city || selectedCity.name}`,
-        publicationData: pub
       });
     });
 
@@ -1055,36 +1013,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <ThumbsDown className="w-3.5 h-3.5" />
                       </button>
 
-                      {/* 💬 Commentaires pour l'incident */}
-                      <button
-                        type="button"
-                        id={`home-inc-comment-btn-${inc.id}`}
-                        onClick={() => {
-                          setSelectedCommentPub({
-                            id: `pub_inc_${inc.id}`,
-                            authorId: inc.authorId || user.id,
-                            authorName: inc.authorName || 'Citoyen AfriSOS',
-                            authorAvatar: inc.authorAvatar || user.avatar,
-                            authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
-                            caption: `${inc.title}${inc.description ? ' : ' + inc.description : ''}`,
-                            mediaType: inc.mediaUrl?.includes('/videos/') ? 'VIDEO' : 'PHOTO',
-                            mediaUrl: inc.mediaUrl,
-                            createdAt: inc.createdAt || new Date().toISOString(),
-                            status: 'PUBLISHED',
-                            visibility: 'PUBLIC',
-                            reportCount: 0,
-                            likesCount: inc.confirmationsCount || 0,
-                            likedBy: [],
-                            comments: []
-                          });
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 border border-amber-500/30 text-gray-950 dark:text-white text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] shadow-2xs"
-                        title="Commenter ce signalement"
-                      >
-                        <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                        <span>Commentaires</span>
-                      </button>
-
                       <button
                         onClick={() => onShareIncident(inc)}
                         className="p-2 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all active:scale-95"
@@ -1233,19 +1161,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </button>
 
                           {/* 💬 Commenter -> Ouvre la BottomSheet en temps réel */}
-                          <button
-                            type="button"
-                            id={`home-pub-comment-btn-${pub.id}`}
+                          <CommentButton 
+                            pubId={pub.id}
                             onClick={() => setSelectedCommentPub(pub)}
-                            className="px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 border border-amber-500/30 text-gray-950 dark:text-white text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] shadow-2xs"
-                            title="Ouvrir les commentaires"
-                          >
-                            <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                            <span>Commentaires</span>
-                            <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/20 dark:bg-[#D4AF37]/30 text-[#8C6B10] dark:text-[#FFE58F] min-w-[20px] text-center">
-                              {commentsCount}
-                            </span>
-                          </button>
+                            initialCount={commentsCount}
+                            id={`home-pub-comment-btn-${pub.id}`}
+                          />
 
                           {/* ↗️ Partager */}
                           <button

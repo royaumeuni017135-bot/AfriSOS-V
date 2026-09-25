@@ -26,12 +26,8 @@ export class PublicationService {
     const all = PublicationRepository.getAll();
     const isSuperFounder = this.isFounder(currentUserEmail);
 
-    if (isSuperFounder) {
-      return all;
-    }
-
-    return all.filter(pub => {
-      const status = pub.status || 'PUBLISHED';
+    const filtered = isSuperFounder ? all : all.filter(pub => {
+      const status = pub.status;
       // Les publications supprimées ne sont jamais affichées aux utilisateurs normaux
       if (status === 'REMOVED' || status === 'HIDDEN') {
         return false;
@@ -46,6 +42,12 @@ export class PublicationService {
       }
       return false;
     });
+
+    return [...filtered].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
   }
 
   /**
@@ -53,7 +55,12 @@ export class PublicationService {
    */
   static getMyPublications(currentUserId: string): CitizenPublication[] {
     const all = PublicationRepository.getAll();
-    return all.filter(pub => pub.authorId === currentUserId && (pub.status || 'PUBLISHED') !== 'REMOVED');
+    const filtered = all.filter(pub => pub.authorId === currentUserId && pub.status !== 'REMOVED');
+    return [...filtered].sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
   }
 
   /**

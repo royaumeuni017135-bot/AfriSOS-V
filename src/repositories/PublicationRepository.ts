@@ -7,6 +7,7 @@ import {
   updateDoc,
   deleteDoc, 
   onSnapshot,
+  getDocs,
   arrayUnion,
   arrayRemove,
   runTransaction
@@ -68,7 +69,7 @@ export class PublicationRepository {
         const temp = JSON.parse(raw);
         if (Array.isArray(temp)) {
           // Filtrer immédiatement les simulations et publications virtuelles
-          parsed = temp.filter(p => p && p.id && !p.id.startsWith('pub_inc_') && !p.id.startsWith('pub_seed_'));
+          parsed = temp.filter(p => p && p.id);
         }
       }
 
@@ -97,12 +98,36 @@ export class PublicationRepository {
   static saveAll(publications: CitizenPublication[]): void {
     try {
       // Filtrer rigoureusement toute publication virtuelle ou simulation
-      const cleanPubs = publications.filter(p => p && p.id && !p.id.startsWith('pub_inc_') && !p.id.startsWith('pub_seed_'));
+      const cleanPubs = publications.filter(p => p && p.id);
       inMemoryPublications = cleanPubs;
       localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify(cleanPubs));
       notifyListeners(cleanPubs);
     } catch (e) {
       console.error('Erreur lors de la sauvegarde des publications:', e);
+    }
+  }
+
+  /**
+   * Purge ciblée et sécurisée des anciens documents de test ou seed/simulés (pub_seed_* ou pub_inc_*) de Firestore
+   */
+  static async purgeLegacyMockData(): Promise<void> {
+    if (!db) return;
+    try {
+      const pubCol = collection(db, 'publications');
+      const snapshot = await getDocs(pubCol);
+      snapshot.forEach(async (docSnap) => {
+        const id = docSnap.id;
+        if (id.startsWith('pub_seed_') || id.startsWith('pub_inc_')) {
+          console.log(`[PUB_AUDIT] Purging legacy mock document from Firestore: ${id}`);
+          try {
+            await deleteDoc(doc(db, 'publications', id));
+          } catch (err) {
+            console.warn(`[PUB_AUDIT] Failed to delete document ${id}:`, err);
+          }
+        }
+      });
+    } catch (err) {
+      console.warn('[PUB_AUDIT] Error during legacy mock data purging:', err);
     }
   }
 
@@ -116,6 +141,10 @@ export class PublicationRepository {
     try {
       isFirestoreSubscribed = true;
       console.log('[PUB_AUDIT] LIST_START');
+      
+      // Lancer la purge des données de test de manière asynchrone sans bloquer la souscription
+      this.purgeLegacyMockData();
+
       const pubCol = collection(db, 'publications');
 
       onSnapshot(pubCol, (snapshot) => {
@@ -136,19 +165,21 @@ export class PublicationRepository {
         }
 
         const firestorePubs: CitizenPublication[] = [];
+        const seenIds = new Set<string>();
+
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
-          // Utiliser docSnap.id si data.id n'existe pas pour être 100% robuste
-          const docId = docSnap.id || (data && data.id);
-          if (data && docId && !docId.startsWith('pub_inc_') && !docId.startsWith('pub_seed_')) {
+          // Utiliser docSnap.id comme identifiant canonique obligatoire
+          const docId = docSnap.id;
+          if (data && docId && !seenIds.has(docId)) {
+            seenIds.add(docId);
             const likedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
             firestorePubs.push({
               ...data,
               id: docId,
               likesCount: likedBy.length,
               likedBy,
-              comments: Array.isArray(data.comments) ? data.comments : [],
-              status: data.status || 'PUBLISHED' // Fallback rétrocompatible pour s'assurer que les anciens documents s'affichent
+              comments: Array.isArray(data.comments) ? data.comments : []
             });
           }
         });
@@ -177,9 +208,7 @@ export class PublicationRepository {
    * Ajoute une nouvelle publication réelle en tête du fil et la synchronise dans Firestore.
    */
   static add(publication: CitizenPublication): void {
-    if (publication.id.startsWith('pub_inc_') || publication.id.startsWith('pub_seed_')) {
-      return;
-    }
+    // Pas de restriction sur l'identifiant pour la persistance locale et Firestore
 
     const list = this.getAll();
     const filtered = list.filter(p => p.id !== publication.id);
@@ -290,9 +319,7 @@ export class PublicationRepository {
    * Met à jour une publication existante (likes, commentaires, signalements, modération).
    */
   static update(updatedPub: CitizenPublication): void {
-    if (updatedPub.id.startsWith('pub_inc_') || updatedPub.id.startsWith('pub_seed_')) {
-      return;
-    }
+    // Pas de restriction sur l'identifiant de publication
 
     const list = this.getAll();
     const index = list.findIndex(p => p.id === updatedPub.id);
