@@ -405,6 +405,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handlePublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingQuick) return;
     if (!quickMediaPreview && !quickMediaFile) {
       setQuickError('Une photo ou une vidéo est obligatoire pour publier. Le texte seul est interdit.');
       return;
@@ -486,11 +487,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Action Soutenir / Like d'une publication (persistant Firestore)
   const handleToggleLike = (pubId: string) => {
-    if (isGuest || !firebaseUser?.uid) {
+    if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid);
+    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
   };
 
   // Action Partage d'une publication
@@ -1033,9 +1034,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
               const isLiked = Boolean(
-                firebaseUser?.uid && 
-                Array.isArray(pub.likedBy) && 
-                pub.likedBy.includes(firebaseUser.uid)
+                firebaseUser && 
+                pub.likedBy && 
+                pub.likedBy.some(id => id === firebaseUser.uid)
               );
 
               return (
