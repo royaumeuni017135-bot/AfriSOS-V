@@ -1,5 +1,5 @@
-import { CitizenPublication, CitizenPublicationComment } from '../types';
-import { db } from '../config/firebase';
+import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
+import { auth, db } from '../config/firebase';
 import { 
   collection, 
   doc, 
@@ -69,8 +69,8 @@ export class PublicationRepository {
       if (raw) {
         const temp = JSON.parse(raw);
         if (Array.isArray(temp)) {
-          // Filtrer immédiatement les simulations et publications virtuelles
-          parsed = temp.filter(p => p && p.id);
+          // Filtrer immédiatement les simulations, publications virtuelles et publications sans média R2 valide
+          parsed = temp.filter(p => p && p.id && p.mediaUrl && typeof p.mediaUrl === 'string' && p.mediaUrl.startsWith('https://') && (p.mediaType === 'PHOTO' || p.mediaType === 'VIDEO'));
         }
       }
 
@@ -84,7 +84,8 @@ export class PublicationRepository {
           likesCount: likedBy.length,
           likedBy,
           commentsCount,
-          comments: rawComments
+          comments: rawComments,
+          deliveryStatus: pub.deliveryStatus || 'sent'
         };
       });
 
@@ -164,6 +165,12 @@ export class PublicationRepository {
             console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_data' });
             return;
           }
+          // Garde-fou strict : toute publication affichée doit posséder un média R2 hébergé valide
+          if (!data.mediaUrl || typeof data.mediaUrl !== 'string' || !data.mediaUrl.startsWith('https://') || (data.mediaType !== 'PHOTO' && data.mediaType !== 'VIDEO')) {
+            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=no_valid_media`);
+            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_valid_media' });
+            return;
+          }
           if (seenIds.has(docId)) {
             console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=duplicate_id`);
             console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'duplicate_id' });
@@ -180,6 +187,7 @@ export class PublicationRepository {
             ...data,
             id: docId,
             status: data.status || 'PUBLISHED',
+            deliveryStatus: 'sent', // Confirmé par la base de données Firestore
             likesCount: likedBy.length,
             likedBy,
             commentsCount,
@@ -191,6 +199,7 @@ export class PublicationRepository {
             authorId: transformed.authorId,
             createdAt: transformed.createdAt,
             status: transformed.status,
+            deliveryStatus: transformed.deliveryStatus,
             mediaType: transformed.mediaType,
             mediaUrl: transformed.mediaUrl,
             imageUrl: transformed.mediaType === 'PHOTO' ? transformed.mediaUrl : undefined,
@@ -200,11 +209,21 @@ export class PublicationRepository {
           firestorePubs.push(transformed);
         });
 
-        // Conserver les publications locales en mémoire qui ne sont pas encore répercutées dans Firestore sans purge à 5 min
+        // FUSION INTELLIGENTE :
+        // 1. Les publications confirmées par Firestore (firestorePubs) mettent à jour leurs entrées locales.
+        // 2. Les publications locales en cours d'envoi ('sending') ou en échec ('failed')
+        //    DOIVENT RESTER affichées et ne JAMAIS être supprimées du simple fait qu'elles sont absentes du snapshot.
         const currentList = inMemoryPublications || [];
-        const pendingLocalPubs = currentList.filter(p => p && p.id && !firestorePubs.some(fp => fp.id === p.id));
+        const localPendingOrFailedPubs = currentList.filter(p => {
+          if (!p || !p.id) return false;
+          // Si déjà confirmée et présente dans le snapshot distant, firestorePubs fait foi
+          const existsInRemote = firestorePubs.some(fp => fp.id === p.id);
+          if (existsInRemote) return false;
+          // Conserver toute publication locale en attente d'envoi ou en échec
+          return p.deliveryStatus === 'sending' || p.deliveryStatus === 'failed';
+        });
 
-        const merged = [...firestorePubs, ...pendingLocalPubs];
+        const merged = [...firestorePubs, ...localPendingOrFailedPubs];
         // Ordonner strictement par date décroissante (les plus récentes en premier)
         const sorted = merged.sort((a, b) => {
           const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
@@ -226,48 +245,199 @@ export class PublicationRepository {
   }
 
   /**
-   * Ajoute une nouvelle publication réelle en tête du fil et la synchronise dans Firestore.
+   * Met à jour le statut de distribution ('sending' | 'sent' | 'failed') d'une publication.
    */
-  static add(publication: CitizenPublication): void {
+  static updateDeliveryStatus(publicationId: string, deliveryStatus: PublicationDeliveryStatus): void {
     const list = this.getAll();
-    const filtered = list.filter(p => p.id !== publication.id);
-    const updated = [publication, ...filtered];
+    const updated = list.map(p => {
+      if (p.id === publicationId) {
+        return { ...p, deliveryStatus };
+      }
+      return p;
+    });
+    this.saveAll(updated);
+  }
+
+  /**
+   * Ajoute une nouvelle publication réelle en tête du fil et attend la confirmation réelle de Firestore.
+   * - Sauvegarde optimiste locale immédiate en statut 'sending'.
+   * - Retourne { success: true } uniquement après confirmation réelle de setDoc().
+   * - En cas d'erreur ou timeout, bascule le statut en 'failed' et retourne l'erreur explicite.
+   */
+  static async add(publication: CitizenPublication): Promise<{ 
+    success: boolean; 
+    publication?: CitizenPublication; 
+    error?: string; 
+  }> {
+    // Garde-fou strict : rejet immédiat si le média R2 n'est pas confirmé et valide
+    if (!publication.mediaUrl || typeof publication.mediaUrl !== 'string' || !publication.mediaUrl.startsWith('https://') || (publication.mediaType !== 'PHOTO' && publication.mediaType !== 'VIDEO')) {
+      console.error('[PublicationRepository] Tentative de création rejetée: aucun média R2 valide', publication);
+      return {
+        success: false,
+        error: "Impossible d'enregistrer une publication sans média hébergé valide."
+      };
+    }
+
+    const initialPub: CitizenPublication = {
+      ...publication,
+      likesCount: Array.isArray(publication.likedBy) ? publication.likedBy.length : 0,
+      likedBy: Array.isArray(publication.likedBy) ? [...publication.likedBy] : [],
+      commentsCount: Array.isArray(publication.comments) ? publication.comments.length : 0,
+      comments: Array.isArray(publication.comments) ? [...publication.comments] : [],
+      deliveryStatus: 'sending'
+    };
+
+    // 1. Affichage optimiste instantané UNIQUEMENT après validation du média
+    const list = this.getAll();
+    const filtered = list.filter(p => p.id !== initialPub.id);
+    const updated = [initialPub, ...filtered];
     this.saveAll(updated);
 
-    // Synchronisation Firestore
-    if (db) {
-      try {
-        const pubRef = doc(db, 'publications', publication.id);
-        const cleanPayload = sanitizeForFirestore(publication);
-        console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE', {
-          docId: publication.id,
-          id: publication.id,
-          authorId: publication.authorId,
-          createdAt: publication.createdAt,
-          status: publication.status,
-          mediaType: publication.mediaType,
-          mediaUrl: publication.mediaUrl,
-          imageUrl: publication.mediaType === 'PHOTO' ? publication.mediaUrl : undefined,
-          videoUrl: publication.mediaType === 'VIDEO' ? publication.mediaUrl : undefined,
-          coordinates: publication.location,
-          payloadKeys: Object.keys(cleanPayload)
-        });
-        setDoc(pubRef, cleanPayload, { merge: true })
-          .catch(err => {
-            console.warn('[PublicationRepository] Firestore add error:', err);
-          });
-      } catch (err: any) {
-        console.warn('[PublicationRepository] Firestore setDoc error:', err);
-      }
+    // 2. Vérification de la disponibilité Firestore
+    if (!db) {
+      this.updateDeliveryStatus(initialPub.id, 'failed');
+      return {
+        success: false,
+        error: "Connexion à la base de données Firestore indisponible."
+      };
     }
+
+    try {
+      const pubRef = doc(db, 'publications', initialPub.id);
+      
+      // Assurer que authorId correspond exactement à l'UID Firebase connecté pour respecter la règle create
+      const currentAuthUid = auth?.currentUser?.uid;
+      const effectiveAuthorId = currentAuthUid || initialPub.authorId;
+
+      // Préparation du payload sans deliveryStatus
+      const { deliveryStatus: _ds, ...cleanForDb } = initialPub;
+      cleanForDb.authorId = effectiveAuthorId;
+      if (typeof cleanForDb.commentsCount !== 'number') {
+        cleanForDb.commentsCount = Array.isArray(cleanForDb.comments) ? cleanForDb.comments.length : 0;
+      }
+      const cleanPayload = sanitizeForFirestore(cleanForDb);
+
+      console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE_START', {
+        docId: initialPub.id,
+        authorId: cleanPayload.authorId,
+        authUid: currentAuthUid,
+        createdAt: initialPub.createdAt,
+        status: initialPub.status,
+        mediaType: initialPub.mediaType,
+        mediaUrl: initialPub.mediaUrl,
+        payloadKeys: Object.keys(cleanPayload)
+      });
+
+      // 1. Timeout adapté : 35s pour photo, 45s pour vidéo (pour absorber la latence mobile après upload R2)
+      const timeoutDuration = initialPub.mediaType === 'VIDEO' ? 45000 : 35000;
+      let timeoutId: any;
+      let hasTimedOut = false;
+
+      // 2. Définition de l'écriture Firestore
+      const writePromise = setDoc(pubRef, cleanPayload, { merge: true });
+
+      // 3. Suivi asynchrone non orphelin : si l'écriture réussit (même après le timeout),
+      // la publication repasse AUTOMATIQUEMENT en 'sent' et n'est jamais bloquée en 'failed' !
+      const monitoredWrite = writePromise
+        .then(() => {
+          if (timeoutId) clearTimeout(timeoutId);
+          console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE_SUCCESS', {
+            docId: initialPub.id,
+            resolvedAfterTimeout: hasTimedOut
+          });
+          // Mise à jour pérenne du statut en 'sent'
+          this.updateDeliveryStatus(initialPub.id, 'sent');
+          return true;
+        })
+        .catch((writeErr: any) => {
+          if (timeoutId) clearTimeout(timeoutId);
+          console.error('[DIAGNOSTIC_FIRESTORE_WRITE_FAILED] setDoc error:', {
+            docId: initialPub.id,
+            errorCode: writeErr?.code || 'UNKNOWN',
+            errorMessage: writeErr?.message || String(writeErr),
+            authUid: auth?.currentUser?.uid || 'NO_AUTH',
+            authorId: cleanPayload.authorId,
+            writeErr
+          });
+          this.updateDeliveryStatus(initialPub.id, 'failed');
+          throw writeErr;
+        });
+
+      // 4. Promesse de timeout de sécurité
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(() => {
+          hasTimedOut = true;
+          const timeoutErr = new Error(`Délai d'attente dépassé (timeout ${Math.round(timeoutDuration / 1000)}s). La publication reste en cours d'envoi.`);
+          (timeoutErr as any).code = 'deadline-exceeded';
+          reject(timeoutErr);
+        }, timeoutDuration);
+      });
+
+      // 5. Attente de la première promesse résolue
+      await Promise.race([monitoredWrite, timeoutPromise]);
+
+      const confirmedPub: CitizenPublication = {
+        ...initialPub,
+        authorId: effectiveAuthorId,
+        deliveryStatus: 'sent'
+      };
+
+      return {
+        success: true,
+        publication: confirmedPub
+      };
+    } catch (err: any) {
+      console.error('[DIAGNOSTIC_FIRESTORE_WRITE_FAILED]', {
+        docId: initialPub.id,
+        errorCode: err?.code || 'NO_CODE',
+        errorMessage: err?.message || String(err),
+        authUid: auth?.currentUser?.uid || 'NO_AUTH',
+        authorId: initialPub.authorId
+      });
+
+      // Échec ou timeout : bascule en 'failed' (sera automatiquement remis en 'sent' dès que monitoredWrite réussit)
+      this.updateDeliveryStatus(initialPub.id, 'failed');
+
+      let userError = "Échec de l'enregistrement sur les serveurs AfriSOS.";
+      if (err?.code === 'permission-denied' || err?.message?.includes('permission')) {
+        userError = "Autorisation refusée par Firestore (veuillez vérifier votre connexion ou votre session).";
+      } else if (err?.code === 'deadline-exceeded' || err?.message?.includes('timeout') || err?.message?.includes('Délai')) {
+        userError = "La connexion est lente. La synchronisation continue en arrière-plan.";
+      } else if (err?.message) {
+        userError = err.message;
+      }
+
+      return {
+        success: false,
+        error: userError
+      };
+    }
+  }
+
+  /**
+   * Relance la tentative d'enregistrement Firestore pour une publication en échec ('failed'),
+   * sans redemander ni ré-uploader le média qui est déjà sur R2.
+   */
+  static async retryPublication(publicationId: string): Promise<{ 
+    success: boolean; 
+    publication?: CitizenPublication; 
+    error?: string; 
+  }> {
+    const list = this.getAll();
+    const pub = list.find(p => p.id === publicationId);
+    if (!pub) {
+      return { success: false, error: "Publication introuvable." };
+    }
+    this.updateDeliveryStatus(publicationId, 'sending');
+    return this.add(pub);
   }
 
   /**
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static toggleLike(publicationId: string, userId: string, altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
-    if (!publicationId || !userId || userId === 'guest_user_id') {
+  static toggleLike(publicationId: string, userId: string): { success: boolean; likesCount: number; isLiked: boolean } {
+    if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, isLiked: false };
     }
 
@@ -278,15 +448,13 @@ export class PublicationRepository {
     }
 
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
-    const matchesUser = (id: string) => id === userId || Boolean(altUserId && id === altUserId);
-    const isAlreadyLiked = currentLikedBy.some(matchesUser);
+    const isAlreadyLiked = currentLikedBy.includes(userId);
 
     let updatedLikedBy: string[];
     if (isAlreadyLiked) {
-      // Retirer complètement toutes les variantes d'ID associées à cet utilisateur
-      updatedLikedBy = currentLikedBy.filter(id => !matchesUser(id));
+      updatedLikedBy = currentLikedBy.filter(id => id !== userId);
     } else {
-      updatedLikedBy = [...currentLikedBy.filter(id => !matchesUser(id)), userId];
+      updatedLikedBy = [...currentLikedBy.filter(id => id !== userId), userId];
     }
 
     const newLikesCount = updatedLikedBy.length;
@@ -313,13 +481,13 @@ export class PublicationRepository {
         if (!sfDoc.exists()) return;
         const data = sfDoc.data() || {};
         const serverLikedBy: string[] = Array.isArray(data.likedBy) ? data.likedBy : [];
-        const isLikedOnServer = serverLikedBy.some(matchesUser);
+        const isLikedOnServer = serverLikedBy.includes(userId);
         
         let nextLikedBy: string[];
         if (isLikedOnServer) {
-          nextLikedBy = serverLikedBy.filter(id => !matchesUser(id));
+          nextLikedBy = serverLikedBy.filter(id => id !== userId);
         } else {
-          nextLikedBy = [...serverLikedBy.filter(id => !matchesUser(id)), userId];
+          nextLikedBy = [...serverLikedBy.filter(id => id !== userId), userId];
         }
         const nextLikesCount = nextLikedBy.length;
         

@@ -19,7 +19,9 @@ import {
   Navigation, 
   Heart,
   User,
-  Sparkles
+  Sparkles,
+  AlertTriangle,
+  RefreshCw
 } from 'lucide-react';
 import { 
   CitizenPublication, 
@@ -42,6 +44,100 @@ import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
+
+export interface PublicationGroup {
+  id: string;
+  label: string;
+  dayTimestamp: number;
+  publications: CitizenPublication[];
+}
+
+/**
+ * Regroupe les publications par période calendaire dans le fuseau horaire local :
+ * - "Aujourd'hui"
+ * - "Hier"
+ * - "Avant-hier"
+ * - Dates antérieures au format lisible (ex. "Lundi 22 septembre")
+ * Conserve un tri chronologique décroissant (plus récent en haut) au sein de chaque groupe.
+ */
+export function groupPublicationsByDate(
+  pubs: CitizenPublication[], 
+  referenceDate: Date = new Date()
+): PublicationGroup[] {
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  const todayTime = today.getTime();
+
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayTime = yesterday.getTime();
+
+  const dayBeforeYesterday = new Date(today);
+  dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 2);
+  const dayBeforeYesterdayTime = dayBeforeYesterday.getTime();
+
+  const groupsMap = new Map<string, PublicationGroup>();
+
+  for (const pub of pubs) {
+    const pubDate = pub.createdAt ? new Date(pub.createdAt) : new Date();
+    const validDate = isNaN(pubDate.getTime()) ? new Date() : pubDate;
+    const pubDay = new Date(validDate.getFullYear(), validDate.getMonth(), validDate.getDate());
+    const dayTime = pubDay.getTime();
+
+    let id: string;
+    let label: string;
+    let groupTimestamp: number;
+
+    if (dayTime >= todayTime) {
+      id = 'today';
+      label = "Aujourd'hui";
+      groupTimestamp = todayTime;
+    } else if (dayTime === yesterdayTime) {
+      id = 'yesterday';
+      label = "Hier";
+      groupTimestamp = yesterdayTime;
+    } else if (dayTime === dayBeforeYesterdayTime) {
+      id = 'day_before_yesterday';
+      label = "Avant-hier";
+      groupTimestamp = dayBeforeYesterdayTime;
+    } else {
+      id = `date_${dayTime}`;
+      const isSameYear = validDate.getFullYear() === today.getFullYear();
+      const formatted = validDate.toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: isSameYear ? undefined : 'numeric'
+      });
+      label = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+      groupTimestamp = dayTime;
+    }
+
+    if (!groupsMap.has(id)) {
+      groupsMap.set(id, {
+        id,
+        label,
+        dayTimestamp: groupTimestamp,
+        publications: []
+      });
+    }
+
+    groupsMap.get(id)!.publications.push(pub);
+  }
+
+  // Trier les groupes par date décroissante (Aujourd'hui d'abord, puis Hier, puis Avant-hier, puis jours précédents)
+  const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => b.dayTimestamp - a.dayTimestamp);
+
+  // À l'intérieur de chaque groupe, trier chronologiquement décroissant (les plus récents en haut)
+  for (const group of sortedGroups) {
+    group.publications.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
+  }
+
+  return sortedGroups;
+}
 
 interface PublicationsViewProps {
   user: SentinelleUser;
@@ -308,7 +404,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const handleSubmitPublication = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!mediaPreview && !selectedMediaFile) {
+    if (!selectedMediaFile) {
       setSubmitError('Une photo ou une vidéo est obligatoire. Sélectionnez un média pour publier.');
       return;
     }
@@ -342,8 +438,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         console.log('[MEDIA] FIRESTORE_SAVE');
       }
 
-      const res = PublicationService.createPublication({
-        authorId: firebaseUser?.uid || user.id,
+      const res = await PublicationService.createPublication({
+        authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
@@ -366,7 +462,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       });
 
       if (!res.success) {
-        throw new Error(res.error || 'Erreur lors de la création Firestore.');
+        throw new Error(res.error || "Erreur lors de l'enregistrement de la publication.");
       }
 
       if (composerMediaType === 'VIDEO') {
@@ -375,7 +471,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         console.log('[MEDIA] COMPLETE');
       }
       setSubmitSuccess(true);
-      showToast('Publication citoyenne partagée !');
+      showToast('Publication citoyenne partagée et synchronisée !');
 
       setTimeout(() => {
         handleCancelComposer();
@@ -389,17 +485,36 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }
   };
 
+  // Gestion des réessais pour les publications en échec
+  const [retryingPubId, setRetryingPubId] = useState<string | null>(null);
+
+  const handleRetryPublish = async (pubId: string) => {
+    setRetryingPubId(pubId);
+    try {
+      const res = await PublicationService.retryPublication(pubId);
+      if (res.success) {
+        showToast('✅ Publication synchronisée avec succès !');
+      } else {
+        showToast(res.error || "Échec de l'envoi.");
+      }
+    } catch (e: any) {
+      showToast(e?.message || "Erreur lors de la nouvelle tentative.");
+    } finally {
+      setRetryingPubId(null);
+    }
+  };
+
   // Action Like citoyen persistant et synchronisé
   const handleToggleLike = (pubId: string) => {
-    if (isGuest || !firebaseUser) {
+    if (isGuest || !firebaseUser?.uid) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+    PublicationService.toggleLike(pubId, firebaseUser.uid);
   };
 
   // Soumission d'un commentaire dans la modale
-  const handlePostComment = (e: React.FormEvent) => {
+  const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!commentModalPub) return;
 
@@ -407,7 +522,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     if (!trimmed) return;
 
     setIsPostingComment(true);
-    const res = PublicationService.addComment(
+    const res = await PublicationService.addComment(
       commentModalPub.id,
       {
         id: user.id,
@@ -550,6 +665,39 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       lng: selectedCity.lng
     });
   }, [publications, filter, savedIds, selectedCity, user.id, firebaseUser?.uid]);
+
+  // Date de référence pour le regroupement par périodes calendaires (Aujourd'hui, Hier, Avant-hier, ...)
+  const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
+
+  // Recalcul au changement de jour ou retour au premier plan de l'application
+  useEffect(() => {
+    const handleUpdateRef = () => {
+      setReferenceDate(new Date());
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleUpdateRef();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleUpdateRef);
+
+    // Vérification périodique toutes les 15 minutes au cas où l'application reste ouverte
+    const timer = setInterval(handleUpdateRef, 15 * 60 * 1000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleUpdateRef);
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Regroupement visuel du fil sous des en-têtes de section ("Aujourd'hui", "Hier", "Avant-hier", etc.)
+  const groupedPublications = useMemo(() => {
+    return groupPublicationsByDate(filteredAndSortedPublications, referenceDate);
+  }, [filteredAndSortedPublications, referenceDate]);
 
   // Compteurs réels exacts
   const counts = useMemo(() => {
@@ -1046,7 +1194,24 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </button>
           </div>
         ) : (
-          filteredAndSortedPublications.map((pub) => {
+          groupedPublications.map((group) => (
+            <section 
+              key={group.id} 
+              className="space-y-3" 
+              aria-label={`Publications de ${group.label}`}
+            >
+              {/* En-tête de période visuellement discret mais net */}
+              <div className="pt-3 pb-1 flex items-center gap-3 select-none">
+                <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 px-3 py-1 rounded-full bg-gray-100 dark:bg-white/5 border border-gray-200/90 dark:border-white/10 shadow-xs">
+                  {group.label}
+                </span>
+                <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
+              </div>
+
+              {/* Publications de cette période */}
+              <div className="space-y-3">
+                {group.publications.map((pub) => {
             console.log('[PUB_LIFECYCLE] RENDER', {
               id: pub.id,
               authorId: pub.authorId,
@@ -1059,9 +1224,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               coordinates: pub.location
             });
             const isLiked = Boolean(
-              firebaseUser && 
-              pub.likedBy && 
-              pub.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+              firebaseUser?.uid && 
+              Array.isArray(pub.likedBy) && 
+              pub.likedBy.includes(firebaseUser.uid)
             );
             const isSaved = savedIds.includes(pub.id);
             const isAuthor = pub.authorId === user.id;
@@ -1076,8 +1241,40 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               <article
                 key={pub.id}
                 id={`pub-card-${pub.id}`}
-                className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
+                className={`p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-all ${
+                  pub.deliveryStatus === 'failed'
+                    ? 'border-red-400 dark:border-red-800/80 bg-red-500/[0.03]'
+                    : 'border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/40'
+                } ${pub.deliveryStatus === 'sending' ? 'opacity-85' : ''}`}
               >
+                {/* Indicateur de statut de distribution : Envoi en cours */}
+                {pub.deliveryStatus === 'sending' && (
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+                    <Clock className="w-3.5 h-3.5 animate-spin text-[#D4AF37]" />
+                    <span>Envoi en cours…</span>
+                  </div>
+                )}
+
+                {/* Indicateur de statut de distribution : Échec avec bouton de réessai */}
+                {pub.deliveryStatus === 'failed' && (
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs">
+                    <div className="flex items-center gap-2 font-bold min-w-0">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+                      <span className="truncate">Échec de l'envoi — Réessayer</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={retryingPubId === pub.id}
+                      onClick={() => handleRetryPublish(pub.id)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs transition-all flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50"
+                      title="Relancer l'écriture Firestore sans ré-uploader le média"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${retryingPubId === pub.id ? 'animate-spin' : ''}`} />
+                      <span>{retryingPubId === pub.id ? 'Envoi…' : 'Réessayer'}</span>
+                    </button>
+                  </div>
+                )}
+
                 {/* Entête Auteur & Badge */}
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1353,9 +1550,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 </div>
               </article>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      </section>
+    ))
+  )}
+</div>
 
       {/* -------------------------------------------------- */}
       {/* 6. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL (Android & Web) */}

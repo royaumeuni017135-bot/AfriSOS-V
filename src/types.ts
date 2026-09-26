@@ -1144,6 +1144,8 @@ export interface CitizenPublicationComment {
   createdAt: string;
 }
 
+export type PublicationDeliveryStatus = 'sending' | 'sent' | 'failed';
+
 export interface CitizenPublication {
   id: string;
   authorId: string;
@@ -1158,11 +1160,13 @@ export interface CitizenPublication {
   updatedAt?: string; // ISO string
   location?: CitizenPublicationLocation;
   status: CitizenPublicationStatus;
+  deliveryStatus?: PublicationDeliveryStatus; // 'sending' | 'sent' | 'failed'
   visibility: CitizenPublicationVisibility;
   reportCount: number;
   reportedBy?: string[]; // IDs des utilisateurs ayant signalé
   likesCount?: number;
   likedBy?: string[];
+  commentsCount?: number;
   comments?: CitizenPublicationComment[];
   emergencyEventId?: string; // Association facultative à un incident de sécurité
   emergencyTitle?: string;

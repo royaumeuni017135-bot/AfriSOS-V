@@ -99,19 +99,20 @@ export class PublicationService {
   }
 
   /**
-   * Création d'une nouvelle publication citoyenne avec contrôle anti-rebond / double envoi.
+   * Création d'une nouvelle publication citoyenne avec contrôle anti-rebond / double envoi
+   * et validation de l'écriture réseau Firestore réelle.
    */
-  static createPublication(input: CreatePublicationInput): { 
+  static async createPublication(input: CreatePublicationInput): Promise<{ 
     success: boolean; 
     publication?: CitizenPublication; 
     error?: string; 
-  } {
-    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO hébergée R2 (Base64 et texte seul interdits)
+  }> {
+    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO réelle hébergée sur R2
     const captionTrimmed = (input.caption || '').trim();
-    if (!input.mediaUrl || input.mediaUrl.startsWith('data:') || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
+    if (!input.mediaUrl || typeof input.mediaUrl !== 'string' || !input.mediaUrl.startsWith('https://') || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
       return { 
         success: false, 
-        error: "Impossible d'envoyer la photo pour le moment. Réessayez." 
+        error: "Échec de l'envoi du média. Veuillez réessayer." 
       };
     }
 
@@ -150,11 +151,13 @@ export class PublicationService {
       createdAt: new Date().toISOString(),
       location: loc,
       status: 'PUBLISHED',
+      deliveryStatus: 'sending',
       visibility: input.visibility || 'PUBLIC',
       reportCount: 0,
       reportedBy: [],
       likesCount: 0,
       likedBy: [],
+      commentsCount: 0,
       comments: [],
       emergencyEventId: input.emergencyEventId,
       emergencyTitle: input.emergencyTitle
@@ -166,6 +169,7 @@ export class PublicationService {
       authorId: newPublication.authorId,
       createdAt: newPublication.createdAt,
       status: newPublication.status,
+      deliveryStatus: newPublication.deliveryStatus,
       mediaType: newPublication.mediaType,
       mediaUrl: newPublication.mediaUrl,
       imageUrl: newPublication.mediaType === 'PHOTO' ? newPublication.mediaUrl : undefined,
@@ -174,13 +178,31 @@ export class PublicationService {
       source: 'PublicationService.createPublication'
     });
 
-    // 4. Enregistrement pérenne et synchronisation
-    PublicationRepository.add(newPublication);
+    // 4. Enregistrement pérenne et synchronisation confirmée avec Firestore
+    const addResult = await PublicationRepository.add(newPublication);
+    if (!addResult.success) {
+      return {
+        success: false,
+        publication: newPublication,
+        error: addResult.error || "Échec de l'enregistrement sur les serveurs AfriSOS."
+      };
+    }
 
     return { 
       success: true, 
-      publication: newPublication 
+      publication: addResult.publication || newPublication 
     };
+  }
+
+  /**
+   * Relance l'enregistrement Firestore d'une publication en statut 'failed'.
+   */
+  static async retryPublication(publicationId: string): Promise<{ 
+    success: boolean; 
+    publication?: CitizenPublication; 
+    error?: string; 
+  }> {
+    return PublicationRepository.retryPublication(publicationId);
   }
 
   /**
@@ -261,10 +283,9 @@ export class PublicationService {
    */
   static toggleLike(
     publicationId: string, 
-    userId: string,
-    altUserId?: string
+    userId: string
   ): { success: boolean; likesCount: number; isLiked: boolean } {
-    return PublicationRepository.toggleLike(publicationId, userId, altUserId);
+    return PublicationRepository.toggleLike(publicationId, userId);
   }
 
   /**

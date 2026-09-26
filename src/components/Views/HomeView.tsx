@@ -450,8 +450,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
       console.log(`[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START. URL: ${finalMediaUrl}`);
 
-      const result = PublicationService.createPublication({
-        authorId: firebaseUser?.uid || user.id,
+      const result = await PublicationService.createPublication({
+        authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
@@ -486,11 +486,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Action Soutenir / Like d'une publication (persistant Firestore)
   const handleToggleLike = (pubId: string) => {
-    if (isGuest || !firebaseUser) {
+    if (isGuest || !firebaseUser?.uid) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+    PublicationService.toggleLike(pubId, firebaseUser.uid);
   };
 
   // Action Partage d'une publication
@@ -1033,9 +1033,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
               const isLiked = Boolean(
-                firebaseUser && 
-                pub.likedBy && 
-                pub.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+                firebaseUser?.uid && 
+                Array.isArray(pub.likedBy) && 
+                pub.likedBy.includes(firebaseUser.uid)
               );
 
               return (
