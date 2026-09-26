@@ -236,18 +236,62 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   useEffect(() => {
     const loadPublications = () => {
       const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
-      setPublications(allowed);
-      console.log('[PUB_LIFECYCLE] FEED_STATE', { count: allowed.length, ids: allowed.map(p => p.id) });
+
+      // Intégrer également les signalements terrain avec photo/vidéo (ex: route bloquée) pour un fil 100% complet
+      const incidentPubs: CitizenPublication[] = (incidents || [])
+        .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
+        .map(inc => ({
+          id: inc.id,
+          authorId: inc.authorId || user.id,
+          authorName: inc.authorName || 'Citoyen AfriSOS',
+          authorAvatar: inc.authorAvatar,
+          authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+          caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+          mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
+          mediaUrl: inc.mediaUrl,
+          createdAt: inc.createdAt,
+          location: inc.location ? {
+            city: inc.location.city,
+            district: inc.location.district,
+            zone: inc.location.city,
+            addressName: inc.location.addressName,
+            lat: inc.location.lat,
+            lng: inc.location.lng,
+            latitude: inc.location.lat,
+            longitude: inc.location.lng,
+            isGpsConfirmed: true
+          } : undefined,
+          status: 'PUBLISHED',
+          deliveryStatus: 'sent',
+          visibility: 'PUBLIC',
+          reportCount: 0,
+          reportedBy: [],
+          likesCount: inc.confirmationsCount || 0,
+          likedBy: [],
+          commentsCount: 0,
+          comments: [],
+          emergencyEventId: inc.id,
+          emergencyTitle: inc.title
+        }));
+
+      const merged = [...allowed, ...incidentPubs].sort((a, b) => {
+        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return timeB - timeA;
+      });
+
+      setPublications(merged);
+      console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
       // Audit logs requested by the user
       const currentUid = firebaseUser?.uid || user.id;
       console.log(`[PUB_AUDIT] MY_PUBS_START uid=${currentUid}`);
-      const myCount = allowed.filter(p => p.authorId === currentUid).length;
+      const myCount = merged.filter(p => p.authorId === currentUid || (firebaseUser && p.authorId === firebaseUser.uid)).length;
       console.log(`[PUB_AUDIT] MY_PUBS_SNAPSHOT_COUNT=${myCount}`);
 
       // Si une modale de commentaires est ouverte, synchroniser ses données fraîches
       if (commentModalPub) {
-        const fresh = allowed.find(p => p.id === commentModalPub.id);
+        const fresh = merged.find(p => p.id === commentModalPub.id);
         if (fresh) {
           setCommentModalPub(fresh);
         }
@@ -421,10 +465,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
     try {
+      const authUser = await waitForAuthenticatedUser(12000);
+      await authUser.getIdToken(true);
+
       if (!selectedMediaFile) {
         throw new Error("Aucun média sélectionné.");
       }
 
+      console.log(`[PUBLICATIONS_VIEW] UPLOAD_START: ${selectedMediaFile.name} (${selectedMediaFile.size} bytes)`);
       const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
 
@@ -440,14 +488,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       }
 
       const res = await PublicationService.createPublication({
-        authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
+        authorId: firebaseUser?.uid || authUser?.uid || auth?.currentUser?.uid || user.id,
         authorName: user.name,
         authorAvatar: user.avatar,
         authorLevel: user.level,
         caption: caption.trim(),
         mediaType: composerMediaType,
         mediaUrl: finalMediaUrl,
-        location: selectedLocation.isGpsConfirmed && typeof selectedLocation.lat === 'number' && typeof selectedLocation.lng === 'number' ? {
+        location: {
           city: selectedLocation.city || selectedCity.name,
           district: selectedLocation.district || selectedCity.districts?.[0] || selectedCity.name,
           zone: selectedLocation.zone || selectedCity.name,
@@ -456,8 +504,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           lng: selectedLocation.lng,
           latitude: selectedLocation.lat,
           longitude: selectedLocation.lng,
-          isGpsConfirmed: true
-        } : undefined,
+          isGpsConfirmed: Boolean(selectedLocation.isGpsConfirmed)
+        },
         emergencyEventId: linkedIncident?.id,
         emergencyTitle: linkedIncident?.title
       });
@@ -526,7 +574,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const res = await PublicationService.addComment(
       commentModalPub.id,
       {
-        id: user.id,
+        id: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         name: user.name,
         avatar: user.avatar,
         level: user.level
@@ -646,7 +694,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Flux communautaire commun classé intelligemment (proximité puis récence)
   const isMinePublication = (p: CitizenPublication) => {
-    return Boolean(firebaseUser && p.authorId === firebaseUser.uid);
+    return Boolean(firebaseUser && p.authorId === firebaseUser.uid) || p.authorId === user.id;
   };
 
   const filteredAndSortedPublications = useMemo(() => {

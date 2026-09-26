@@ -415,7 +415,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Publications Citoyennes
+                            Fil Communautaire en Direct
                           </span>
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('publications')} />

@@ -115,6 +115,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
@@ -971,6 +972,7 @@ function MainAppContent() {
             selectedCity={selectedCity}
             onCityChange={setSelectedCity}
             onNavigateTab={changeTab}
+            initialFilter={homeFeedFilter}
             onOpenSOS={() => {
               window.history.pushState({ modal: 'sos' }, '');
               setIsSOSOpen(true);
@@ -1010,6 +1012,7 @@ function MainAppContent() {
               selectedCity={selectedCity}
               onCityChange={setSelectedCity}
               onNavigateTab={changeTab}
+              initialFilter={homeFeedFilter}
               onOpenSOS={() => {
                 window.history.pushState({ modal: 'sos' }, '');
                 setIsSOSOpen(true);

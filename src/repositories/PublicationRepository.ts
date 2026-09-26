@@ -597,8 +597,10 @@ export class PublicationRepository {
     // Écriture vers Firestore : sous-collection comments + update commentsCount parent
     if (db) {
       const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
+      const currentUid = auth?.currentUser?.uid;
       const cleanComment = sanitizeForFirestore({
         ...comment,
+        authorId: currentUid || comment.authorId,
         content: comment.content // Normalisation sur content
       });
 

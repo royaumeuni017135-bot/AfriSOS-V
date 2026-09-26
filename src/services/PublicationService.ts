@@ -1,6 +1,7 @@
 import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
+import { auth } from '../config/firebase';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -336,9 +337,10 @@ export class PublicationService {
       return { success: false, error: 'Publication introuvable.' };
     }
 
+    const currentUid = auth?.currentUser?.uid;
     const newComment: CitizenPublicationComment = {
       id: `comm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      authorId: author.id,
+      authorId: currentUid || author.id,
       authorName: author.name,
       authorAvatar: author.avatar,
       authorLevel: author.level,

@@ -35,7 +35,8 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Bookmark,
-  Navigation
+  Navigation,
+  User
 } from 'lucide-react';
 import { 
   Incident, 
@@ -81,11 +82,12 @@ interface HomeViewProps {
   onOpenFounderDashboard?: () => void;
   onOpenFamily?: () => void;
   onOpenPublications?: () => void;
+  initialFilter?: FeedFilter;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
 }
 
-type FeedFilter = 'ALL' | 'EMERGENCIES' | 'NEARBY' | 'PUBLICATIONS';
+export type FeedFilter = 'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE';
 
 type VigilanceItemType = 'ALERT' | 'INCIDENT' | 'PUBLICATION';
 
@@ -125,6 +127,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenFounderDashboard,
   onOpenFamily,
   onOpenPublications,
+  initialFilter = 'ALL',
   onVoteIncident,
   onShareIncident
 }) => {
@@ -135,7 +138,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [activeFilter, setActiveFilter] = useState<FeedFilter>('ALL');
+  const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
+
+  // Synchronisation avec initialFilter si passé par les props
+  useEffect(() => {
+    if (initialFilter) {
+      setActiveFilter(initialFilter);
+    }
+  }, [initialFilter]);
 
   // Formulaire de Publication Rapide (Strictement PHOTO ou VIDÉO)
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
@@ -157,6 +167,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Modale / BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
+
+  const openIncidentCommentModal = (inc: Incident) => {
+    const pubRepresentation: CitizenPublication = {
+      id: inc.id,
+      authorId: inc.authorId || user.id,
+      authorName: inc.authorName || 'Citoyen Sentinelle',
+      authorAvatar: inc.authorAvatar,
+      authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+      caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+      mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
+      mediaUrl: inc.mediaUrl,
+      createdAt: inc.createdAt,
+      location: inc.location ? {
+        city: inc.location.city,
+        district: inc.location.district,
+        zone: inc.location.city,
+        addressName: inc.location.addressName,
+        lat: inc.location.lat,
+        lng: inc.location.lng,
+        latitude: inc.location.lat,
+        longitude: inc.location.lng,
+        isGpsConfirmed: true
+      } : undefined,
+      status: 'PUBLISHED',
+      deliveryStatus: 'sent',
+      visibility: 'PUBLIC',
+      reportCount: 0,
+      reportedBy: [],
+      likesCount: inc.confirmationsCount || 0,
+      likedBy: [],
+      commentsCount: 0,
+      comments: [],
+      emergencyEventId: inc.id,
+      emergencyTitle: inc.title
+    };
+    setSelectedCommentPub(pubRepresentation);
+  };
 
   // File input refs
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -185,7 +232,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const loadPubs = () => {
       try {
         const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
-        if (isMounted) setPublications(allowed);
+        if (isMounted) {
+          setPublications(allowed);
+          setSelectedCommentPub(prev => {
+            if (!prev) return null;
+            return allowed.find(p => p.id === prev.id) || prev;
+          });
+        }
       } catch (err) {
         console.error('Erreur chargement publications:', err);
       }
@@ -321,6 +374,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     });
 
+    // C. PUBLICATIONS CITOYENNES DU TERRAIN (Photos & Vidéos)
+    publications.forEach((pub) => {
+      const timestamp = pub.createdAt;
+      const isCritical = Boolean(pub.emergencyEventId || pub.incidentId);
+
+      items.push({
+        id: `pub_${pub.id}`,
+        itemType: 'PUBLICATION',
+        timestamp,
+        timeAgo: formatTimeAgo(timestamp),
+        title: pub.caption || (pub.mediaType === 'PHOTO' ? 'Photo citoyenne' : 'Vidéo citoyenne'),
+        content: pub.caption || '',
+        badgeLabel: pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE',
+        badgeType: 'info',
+        status: 'ACTIVE',
+        isCritical,
+        isNearby: true,
+        locationName: pub.location?.addressName || pub.location?.district || selectedCity.name,
+        publicationData: pub
+      });
+    });
+
     // Tri temporel & priorités réelles :
     // 1. Les événements résolus vont naturellement en bas
     // 2. Les événements actifs et critiques restent prioritaires
@@ -347,32 +422,52 @@ export const HomeView: React.FC<HomeViewProps> = ({
     });
   }, [alerts, incidents, publications, selectedCity]);
 
-  // 5. Filtrage actif du fil (Aperçu maîtrisé pour l'accueil)
+  // 5. Filtrage actif du fil communautaire en direct
   const filteredFeedItems = useMemo(() => {
     switch (activeFilter) {
       case 'EMERGENCIES':
-        return unifiedFeedItems.filter(item => item.itemType === 'ALERT' || item.isCritical);
+        return unifiedFeedItems.filter(item => item.itemType === 'ALERT' || item.itemType === 'INCIDENT' || item.isCritical);
       case 'NEARBY':
         return unifiedFeedItems.filter(item => item.isNearby);
-      case 'PUBLICATIONS': {
-        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION');
-      }
+      case 'PUBLICATIONS':
+        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' || (item.itemType === 'INCIDENT' && Boolean(item.incidentData?.mediaUrl)));
+      case 'SAVED':
+        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' && item.publicationData && savedPubIds.includes(item.publicationData.id));
+      case 'MINE':
+        return unifiedFeedItems.filter(item => {
+          if (item.itemType === 'PUBLICATION' && item.publicationData) {
+            return Boolean(firebaseUser && item.publicationData.authorId === firebaseUser.uid) || item.publicationData.authorId === user.id;
+          }
+          if (item.itemType === 'INCIDENT' && item.incidentData) {
+            return Boolean(firebaseUser && item.incidentData.authorId === firebaseUser.uid) || item.incidentData.authorId === user.id;
+          }
+          return false;
+        });
       case 'ALL':
-      default: {
+      default:
         return unifiedFeedItems;
-      }
     }
-  }, [unifiedFeedItems, activeFilter]);
+  }, [unifiedFeedItems, activeFilter, savedPubIds, firebaseUser, user.id]);
 
   // Compteurs réels pour les filtres
   const counts = useMemo(() => {
     return {
       all: unifiedFeedItems.length,
-      emergencies: unifiedFeedItems.filter(i => i.itemType === 'ALERT' || i.isCritical).length,
+      publications: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' || (i.itemType === 'INCIDENT' && Boolean(i.incidentData?.mediaUrl))).length,
+      emergencies: unifiedFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical).length,
       nearby: unifiedFeedItems.filter(i => i.isNearby).length,
-      publications: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION').length
+      saved: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedPubIds.includes(i.publicationData.id)).length,
+      mine: unifiedFeedItems.filter(i => {
+        if (i.itemType === 'PUBLICATION' && i.publicationData) {
+          return Boolean(firebaseUser && i.publicationData.authorId === firebaseUser.uid) || i.publicationData.authorId === user.id;
+        }
+        if (i.itemType === 'INCIDENT' && i.incidentData) {
+          return Boolean(firebaseUser && i.incidentData.authorId === firebaseUser.uid) || i.incidentData.authorId === user.id;
+        }
+        return false;
+      }).length
     };
-  }, [unifiedFeedItems]);
+  }, [unifiedFeedItems, savedPubIds, firebaseUser, user.id]);
 
   // Gestion des fichiers photo/vidéo pour la publication rapide
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -459,7 +554,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
         caption: quickCaption.trim(),
         mediaType: quickMediaType,
         mediaUrl: finalMediaUrl,
-        location: undefined,
+        location: {
+          city: selectedCity.name,
+          district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
+          zone: selectedCity.name,
+          addressName: quickDistrict ? `${quickDistrict}, ${selectedCity.name}` : selectedCity.name,
+          lat: selectedCity.lat,
+          lng: selectedCity.lng,
+          latitude: selectedCity.lat,
+          longitude: selectedCity.lng,
+          isGpsConfirmed: false
+        },
         visibility: 'PUBLIC'
       });
 
@@ -701,12 +806,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 3. FILTRES DU FIL (ANDROID-FIRST COMPACT)          */}
+      {/* 3. FILTRES DU FIL COMMUNAUTAIRE EN DIRECT          */}
       {/* -------------------------------------------------- */}
       <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
         <button
           onClick={() => setActiveFilter('ALL')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
             activeFilter === 'ALL'
               ? 'bg-[#D4AF37] text-black shadow-md'
               : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
@@ -721,8 +826,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
 
         <button
+          onClick={() => setActiveFilter('PUBLICATIONS')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
+            activeFilter === 'PUBLICATIONS'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <span>📰 Publications</span>
+          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+            activeFilter === 'PUBLICATIONS' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+          }`}>
+            {counts.publications}
+          </span>
+        </button>
+
+        <button
           onClick={() => setActiveFilter('EMERGENCIES')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
             activeFilter === 'EMERGENCIES'
               ? 'bg-red-600 text-white shadow-md shadow-red-500/20'
               : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
@@ -738,13 +859,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         <button
           onClick={() => setActiveFilter('NEARBY')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
             activeFilter === 'NEARBY'
               ? 'bg-emerald-600 text-white shadow-md'
               : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
           }`}
         >
-          <span>📍 À proximité ({selectedCity.name})</span>
+          <span>📍 À proximité</span>
           <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
             activeFilter === 'NEARBY' ? 'bg-black/20 text-white' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
           }`}>
@@ -753,32 +874,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
 
         <button
-          onClick={() => setActiveFilter('PUBLICATIONS')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 ${
-            activeFilter === 'PUBLICATIONS'
-              ? 'bg-[#1E1E1E] light:bg-[#2A2520] text-[#D4AF37] border border-[#D4AF37]'
+          onClick={() => setActiveFilter('SAVED')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
+            activeFilter === 'SAVED'
+              ? 'bg-[#D4AF37] text-black shadow-md'
               : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
           }`}
         >
-          <span>📰 Publications</span>
-          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-            activeFilter === 'PUBLICATIONS' ? 'bg-[#D4AF37]/20 text-[#D4AF37]' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-          }`}>
-            {counts.publications}
-          </span>
+          <Bookmark className="w-3.5 h-3.5" />
+          <span>Favoris</span>
+          {counts.saved > 0 && (
+            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+              activeFilter === 'SAVED' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+            }`}>
+              {counts.saved}
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveFilter('MINE')}
+          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
+            activeFilter === 'MINE'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
+          }`}
+        >
+          <User className="w-3.5 h-3.5" />
+          <span>Mes publications</span>
+          {counts.mine > 0 && (
+            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+              activeFilter === 'MINE' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+            }`}>
+              {counts.mine}
+            </span>
+          )}
         </button>
       </div>
 
       {/* -------------------------------------------------- */}
-      {/* 4. FIL DE VIGILANCE EN TEMPS RÉEL                  */}
+      {/* 4. FIL COMMUNAUTAIRE EN DIRECT EN TEMPS RÉEL        */}
       {/* -------------------------------------------------- */}
-      <div className="space-y-3 pt-1">
+      <div className="space-y-3 pt-1" id="community-feed-section">
         {/* Titre du flux */}
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
             <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
             <span className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
-              Fil de vigilance ({filteredFeedItems.length})
+              Fil communautaire en direct ({filteredFeedItems.length})
             </span>
           </div>
           
@@ -979,7 +1122,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <span className="truncate">{item.locationName}</span>
                   </div>
 
-                  {/* Actions réelles : Confirmer, Contester, Partager, Voir sur carte */}
+                  {/* Actions réelles : Confirmer, Contester, Commenter, Partager, Voir sur carte */}
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
                     <div className="flex items-center gap-2">
                       <button
@@ -1004,6 +1147,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
                       </button>
+
+                      {/* 💬 Commenter l'incident */}
+                      <CommentButton
+                        pubId={inc.id}
+                        onClick={() => openIncidentCommentModal(inc)}
+                        initialCount={0}
+                        id={`inc-comment-btn-${inc.id}`}
+                      />
 
                       <button
                         onClick={() => onShareIncident(inc)}
@@ -1221,19 +1372,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })
         )}
 
-        {/* Action compacte : Voir toutes les publications (Toujours accessible) */}
-        {onOpenPublications && (
-          <div className="pt-1">
-            <button
-              onClick={onOpenPublications}
-              className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-98 min-h-[44px]"
-            >
-              <Newspaper className="w-4 h-4" />
-              <span>Voir toutes les publications citoyennes ({publications.length})</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+        {/* Action compacte : Afficher le filtre Publications ou ouvrir la vue dédiée */}
+        <div className="pt-1">
+          <button
+            onClick={() => {
+              if (onOpenPublications) {
+                onOpenPublications();
+              } else {
+                setActiveFilter('PUBLICATIONS');
+                document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
+              }
+            }}
+            className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-98 min-h-[44px]"
+          >
+            <Newspaper className="w-4 h-4" />
+            <span>Consulter le Fil Communautaire en Direct ({counts.publications})</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* -------------------------------------------------- */}
@@ -1261,23 +1417,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </button>
 
-          {/* Publications Citoyennes (Centre complet) */}
-          {onOpenPublications && (
-            <button
-              onClick={onOpenPublications}
-              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
-            >
-              <span className="text-lg">📰</span>
-              <div className="min-w-0">
-                <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                  Publications
-                </span>
-                <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                  Centre communautaire
-                </span>
-              </div>
-            </button>
-          )}
+          {/* Publications Citoyennes (Ouvre le Fil Communautaire) */}
+          <button
+            onClick={() => {
+              if (onOpenPublications) {
+                onOpenPublications();
+              } else {
+                setActiveFilter('PUBLICATIONS');
+                document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
+              }
+            }}
+            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+          >
+            <span className="text-lg">📰</span>
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
+                Publications
+              </span>
+              <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
+                Photos & vidéos ({counts.publications})
+              </span>
+            </div>
+          </button>
 
           {/* Services Pro */}
           {onOpenServices && (
@@ -1517,7 +1678,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
 
             <p className="text-xs text-gray-300 light:text-[#4A453F] leading-relaxed">
-              La modération communautaire protège le fil de vigilance. Les publications recevant 3 signalements indépendants sont automatiquement suspendues.
+              La modération communautaire protège le fil communautaire en direct. Les publications recevant 3 signalements indépendants sont automatiquement suspendues.
             </p>
 
             <div className="space-y-1.5">
