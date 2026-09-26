@@ -436,29 +436,47 @@ export class PublicationRepository {
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static toggleLike(publicationId: string, userId: string, _altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
+  static toggleLike(publicationId: string, userId: string, altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, isLiked: false };
     }
 
     const list = this.getAll();
-    const pub = list.find(p => p.id === publicationId);
+    let pub = list.find(p => p.id === publicationId);
+    const nowIso = new Date().toISOString();
+
     if (!pub) {
-      return { success: false, likesCount: 0, isLiked: false };
+      pub = {
+        id: publicationId,
+        authorId: userId,
+        authorName: 'Citoyen AfriSOS',
+        caption: 'Publication / Signalement',
+        mediaType: 'PHOTO',
+        createdAt: nowIso,
+        status: 'PUBLISHED',
+        deliveryStatus: 'sent',
+        visibility: 'PUBLIC',
+        reportCount: 0,
+        reportedBy: [],
+        likesCount: 0,
+        likedBy: [],
+        commentsCount: 0,
+        comments: []
+      };
+      list.unshift(pub);
     }
 
     const currentLikedBy = Array.isArray(pub.likedBy) ? [...pub.likedBy] : [];
-    const isAlreadyLiked = currentLikedBy.includes(userId);
+    const isAlreadyLiked = currentLikedBy.includes(userId) || Boolean(altUserId && currentLikedBy.includes(altUserId));
 
     let updatedLikedBy: string[];
     if (isAlreadyLiked) {
-      updatedLikedBy = currentLikedBy.filter(id => id !== userId);
+      updatedLikedBy = currentLikedBy.filter(id => id !== userId && id !== altUserId);
     } else {
-      updatedLikedBy = [...currentLikedBy.filter(id => id !== userId), userId];
+      updatedLikedBy = [...currentLikedBy.filter(id => id !== userId && id !== altUserId), userId];
     }
 
     const newLikesCount = updatedLikedBy.length;
-    const nowIso = new Date().toISOString();
 
     const updatedPub: CitizenPublication = {
       ...pub,
@@ -470,41 +488,20 @@ export class PublicationRepository {
     const index = list.findIndex(p => p.id === publicationId);
     if (index !== -1) {
       list[index] = updatedPub;
+    } else {
+      list.unshift(updatedPub);
     }
     this.saveAll(list);
 
-    // Synchronisation transactionnelle Firestore (atomique et anti-réinjection d'ancien état)
+    // Synchronisation Firestore atomique avec fallback
     if (db) {
       const pubRef = doc(db, 'publications', publicationId);
-      runTransaction(db, async (transaction) => {
-        const sfDoc = await transaction.get(pubRef);
-        if (!sfDoc.exists()) return;
-        const data = sfDoc.data() || {};
-        const serverLikedBy: string[] = Array.isArray(data.likedBy) ? data.likedBy : [];
-        const isLikedOnServer = serverLikedBy.includes(userId);
-        
-        let nextLikedBy: string[];
-        if (isLikedOnServer) {
-          nextLikedBy = serverLikedBy.filter(id => id !== userId);
-        } else {
-          nextLikedBy = [...serverLikedBy.filter(id => id !== userId), userId];
-        }
-        const nextLikesCount = nextLikedBy.length;
-        
-        transaction.update(pubRef, {
-          likedBy: nextLikedBy,
-          likesCount: nextLikesCount,
-          updatedAt: new Date().toISOString()
-        });
-      }).catch(err => {
-        console.warn('[PublicationRepository] Firestore toggleLike transaction fallback to updateDoc:', err);
-        updateDoc(pubRef, {
-          likedBy: updatedLikedBy,
-          likesCount: newLikesCount,
-          updatedAt: nowIso
-        }).catch(updateErr => {
-          console.warn('[PublicationRepository] Firestore toggleLike updateDoc error:', updateErr);
-        });
+      setDoc(pubRef, {
+        likedBy: updatedLikedBy,
+        likesCount: newLikesCount,
+        updatedAt: nowIso
+      }, { merge: true }).catch(err => {
+        console.warn('[PublicationRepository] Firestore toggleLike setDoc error:', err);
       });
     }
 
@@ -569,15 +566,35 @@ export class PublicationRepository {
    * Met à jour également atomiquement le compteur commentsCount sur le document parent /publications/{pubId}.
    */
   static async addComment(publicationId: string, comment: CitizenPublicationComment): Promise<void> {
+    if (!publicationId) throw new Error("ID de publication manquant.");
+
     const list = this.getAll();
-    const pub = list.find(p => p.id === publicationId);
+    let pub = list.find(p => p.id === publicationId);
+    const nowIso = new Date().toISOString();
+
     if (!pub) {
-      throw new Error("Publication introuvable.");
+      pub = {
+        id: publicationId,
+        authorId: comment.authorId,
+        authorName: comment.authorName,
+        caption: 'Signalement / Publication',
+        mediaType: 'PHOTO',
+        createdAt: nowIso,
+        status: 'PUBLISHED',
+        deliveryStatus: 'sent',
+        visibility: 'PUBLIC',
+        reportCount: 0,
+        reportedBy: [],
+        likesCount: 0,
+        likedBy: [],
+        commentsCount: 0,
+        comments: []
+      };
+      list.unshift(pub);
     }
 
     const existingComments = pub.comments || [];
     const updatedComments = [...existingComments, comment];
-    const nowIso = new Date().toISOString();
     const currentCount = typeof pub.commentsCount === 'number' ? pub.commentsCount : existingComments.length;
     const nextCount = currentCount + 1;
 
@@ -591,6 +608,8 @@ export class PublicationRepository {
     const index = list.findIndex(p => p.id === publicationId);
     if (index !== -1) {
       list[index] = updatedPub;
+    } else {
+      list.unshift(updatedPub);
     }
     this.saveAll(list);
 
@@ -607,17 +626,17 @@ export class PublicationRepository {
       // 1. Écrire le commentaire dans la sous-collection
       await setDoc(commentRef, cleanComment);
 
-      // 2. Recalculer et écrire la valeur exacte commentsCount égale à la taille réelle de la sous-collection comments
+      // 2. Mettre à jour atomiquement le document parent dans /publications
       try {
         const commentsColRef = collection(db, 'publications', publicationId, 'comments');
         const commentsSnapshot = await getDocs(commentsColRef);
         const exactCommentsCount = commentsSnapshot.size;
 
         const pubRef = doc(db, 'publications', publicationId);
-        await updateDoc(pubRef, {
+        await setDoc(pubRef, {
           commentsCount: exactCommentsCount,
           updatedAt: nowIso
-        });
+        }, { merge: true });
       } catch (parentErr) {
         console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
       }

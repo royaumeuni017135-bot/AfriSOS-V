@@ -195,8 +195,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       visibility: 'PUBLIC',
       reportCount: 0,
       reportedBy: [],
-      likesCount: inc.confirmationsCount || 0,
-      likedBy: [],
+      likesCount: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy.length : 0,
+      likedBy: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy : [],
       commentsCount: 0,
       comments: [],
       emergencyEventId: inc.id,
@@ -1185,9 +1185,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
               const isLiked = Boolean(
-                firebaseUser && 
-                pub.likedBy && 
-                pub.likedBy.some(id => id === firebaseUser.uid)
+                pub.likedBy && Array.isArray(pub.likedBy) && (
+                  (firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)) ||
+                  (user?.id && user.id !== 'guest_user_id' && pub.likedBy.includes(user.id))
+                )
               );
 
               return (

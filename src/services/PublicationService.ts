@@ -24,9 +24,15 @@ export class PublicationService {
    * - L'utilisateur régulier ne voit que les contenus PUBLISHED et ses propres PENDING
    * - Applique un fallback automatique 'PUBLISHED' si le statut est absent ou mal typé
    */
-  static getPublicationsForUser(currentUserId: string, currentUserEmail?: string): CitizenPublication[] {
+  static getPublicationsForUser(
+    currentUserId: string, 
+    currentUserEmail?: string,
+    options?: { archiveOnly?: boolean }
+  ): CitizenPublication[] {
     const all = PublicationRepository.getAll();
     const isSuperFounder = this.isFounder(currentUserEmail);
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
 
     const filtered = isSuperFounder ? all : all.filter(pub => {
       // Normalisation du statut avec fallback sécurisé à 'PUBLISHED'
@@ -40,6 +46,15 @@ export class PublicationService {
       if (status === 'REMOVED' || status === 'HIDDEN') {
         return false;
       }
+
+      // Filtre optionnel pour l'onglet "Archives" (publications de plus de 30 jours)
+      if (options?.archiveOnly) {
+        const pubTime = pub.createdAt ? new Date(pub.createdAt).getTime() : 0;
+        if (nowMs - pubTime <= thirtyDaysMs) {
+          return false;
+        }
+      }
+
       // Contenus publiés visibles par tous
       if (status === 'PUBLISHED') {
         return true;
@@ -56,6 +71,13 @@ export class PublicationService {
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return timeB - timeA;
     });
+  }
+
+  /**
+   * Récupère séparément les publications archivées (de plus de 30 jours) sans affecter le fil principal.
+   */
+  static getArchivedPublications(currentUserId: string, currentUserEmail?: string): CitizenPublication[] {
+    return this.getPublicationsForUser(currentUserId, currentUserEmail, { archiveOnly: true });
   }
 
   /**
@@ -329,12 +351,6 @@ export class PublicationService {
     const trimmed = content.trim();
     if (!trimmed) {
       return { success: false, error: 'Le commentaire ne peut pas être vide.' };
-    }
-
-    const all = PublicationRepository.getAll();
-    const pub = all.find(p => p.id === publicationId);
-    if (!pub) {
-      return { success: false, error: 'Publication introuvable.' };
     }
 
     const currentUid = auth?.currentUser?.uid;

@@ -12,6 +12,9 @@ export const EXPIRATION_HOURS_BY_TYPE: Record<IncidentType, number> = {
 };
 
 export function isIncidentExpired(incident: Incident): boolean {
+  if (incident.intelligenceStatus === 'EXPIRED') {
+    return true;
+  }
   const maxHours = EXPIRATION_HOURS_BY_TYPE[incident.type] || 6;
   const createdMs = new Date(incident.createdAt).getTime();
   const nowMs = Date.now();
@@ -27,7 +30,7 @@ export function processAndFilterIncidents(incidents: Incident[]): { activeIncide
     if (isIncidentExpired(inc)) {
       expiredIncidents.push({
         ...inc,
-        confidenceStatus: 'peu_fiable' // Marked expired/archived
+        intelligenceStatus: 'EXPIRED'
       });
     } else {
       activeIncidents.push(inc);

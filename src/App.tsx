@@ -86,8 +86,35 @@ function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
 
-  // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage
+  // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
+    try {
+      const cacheKey = 'afrisos_publications_v1';
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          let hasInconsistency = false;
+          const cleaned = parsed.map((pub: any) => {
+            if (pub && typeof pub === 'object') {
+              const likedBy = Array.isArray(pub.likedBy) ? pub.likedBy.filter((id: any) => typeof id === 'string' && id.trim() !== '' && id !== 'guest_user_id') : [];
+              const actualLikesCount = likedBy.length;
+              if (pub.likesCount !== actualLikesCount) {
+                hasInconsistency = true;
+                return { ...pub, likesCount: actualLikesCount, likedBy };
+              }
+            }
+            return pub;
+          });
+          if (hasInconsistency) {
+            console.log('[LOCAL_STORAGE_MIGRATION] Recalcul dynamique des likesCount désynchronisés effectué.');
+            localStorage.setItem(cacheKey, JSON.stringify(cleaned));
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('[LOCAL_STORAGE_MIGRATION] Erreur lors du nettoyage du cache :', err);
+    }
     PublicationRepository.initFirestoreSync();
   }, []);
 

@@ -6,6 +6,8 @@ import { collection, doc, setDoc, onSnapshot, getDocs } from 'firebase/firestore
 
 const INCIDENTS_STORAGE_KEY = 'afrisos_incidents_v1';
 const DEMO_INIT_KEY = 'afrisos_demo_initialized_v1';
+const lastIncidentCreationTimes = new Map<string, number>();
+const INCIDENT_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam de 30 secondes
 
 type IncidentListener = (incidents: Incident[]) => void;
 const listeners: Set<IncidentListener> = new Set();
@@ -55,6 +57,15 @@ export class IncidentRepository {
   }
 
   static add(incident: Incident): Incident[] {
+    const authorKey = incident.authorId || auth?.currentUser?.uid || 'guest';
+    const now = Date.now();
+    const lastTime = lastIncidentCreationTimes.get(authorKey);
+    if (lastTime && (now - lastTime < INCIDENT_COOLDOWN_MS)) {
+      const remainingSec = Math.ceil((INCIDENT_COOLDOWN_MS - (now - lastTime)) / 1000);
+      throw new Error(`Merci de patienter ${remainingSec} seconde(s) avant d'émettre un nouveau signalement.`);
+    }
+    lastIncidentCreationTimes.set(authorKey, now);
+
     const all = this.getAll();
     // Filter out if already exists by id
     const filtered = all.filter(i => i.id !== incident.id);

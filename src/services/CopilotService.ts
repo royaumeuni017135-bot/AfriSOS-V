@@ -39,7 +39,7 @@ export class CopilotService {
     // 1. Gather Real Territorial Ground Truth
     const allIncidents = IncidentRepository.getActive();
     const cityIncidents = allIncidents.filter(
-      inc => inc.location.city.toLowerCase() === selectedCity.name.toLowerCase()
+      inc => inc.location.city.toLowerCase() === selectedCity.name.toLowerCase() && inc.intelligenceStatus !== 'EXPIRED'
     );
     const activeAlerts = AlertRepository.getActive().filter(
       alt => alt.status === 'ACTIVE' && alt.location.city.toLowerCase() === selectedCity.name.toLowerCase()

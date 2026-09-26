@@ -600,9 +600,31 @@
         "incidentId": { "type": "string" }
       },
       "required": ["id", "authorId", "caption", "mediaType", "mediaUrl", "createdAt", "status"]
+    },
+    "raphaelLog": {
+      "title": "RaphaelLog",
+      "description": "Observability and governance log for Raphaël AI Copilote queries and responses",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userMessage": { "type": "string" },
+        "raphaelResponse": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "selectedCity": { "type": "string" },
+        "contextPayload": { "type": "object" },
+        "smartActionsTriggered": { "type": "array" },
+        "flagged": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["llm", "deterministic"] }
+      },
+      "required": ["userId", "userMessage", "raphaelResponse", "timestamp", "selectedCity", "flagged", "source"]
     }
   },
   "firestore": {
+    "/raphael_logs/{logId}": {
+      "schema": "#/entities/raphaelLog",
+      "description": "Observability logs for Raphaël AI Copilote queries accessible by Super Founder"
+    },
     "/publications/{publicationId}": {
       "schema": "#/entities/citizenPublication",
       "description": "Shared community publications feed visible to all citizens with R2 media"

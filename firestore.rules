@@ -7,9 +7,10 @@ service cloud.firestore {
 
     function isFounder() {
       return isAuthenticated() && (
-        request.auth.token.email == "jhs.kmj7@gmail.com" ||
-        request.auth.token.role == "FOUNDER" ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER"
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER" ||
+        request.auth.token.role == "SUPER_FOUNDER" ||
+        request.auth.token.role == "FOUNDER"
       );
     }
 
@@ -75,13 +76,17 @@ service cloud.firestore {
         isAuthenticated() && (
           // Author modifying caption, media, etc.
           (resource.data.authorId == request.auth.uid) ||
-          // Community member liking (only likesCount, likedBy, updatedAt)
+          // Community member liking (only likesCount, likedBy, updatedAt, optional id)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'likesCount', 'likedBy', 'updatedAt']) ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'updatedAt']) ||
-          // Community member commenting (updating commentsCount and updatedAt)
+          // Community member commenting (updating commentsCount and updatedAt, optional id)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'commentsCount', 'updatedAt']) ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) ||
           // Community member commenting and liking combined
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'commentsCount', 'likesCount', 'likedBy', 'updatedAt']) ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'likesCount', 'likedBy', 'updatedAt']) ||
-          // Community member reporting (only reportCount, reportedBy, status, updatedAt)
+          // Community member reporting (only reportCount, reportedBy, status, updatedAt, optional id)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id', 'reportCount', 'reportedBy', 'status', 'updatedAt']) ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'reportedBy', 'status', 'updatedAt'])
         )
       );
@@ -344,6 +349,12 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow create: if isAuthenticated();
       allow update, delete: if isFounder();
+    }
+
+    // Raphaël AI Observability Logs (Founder Only)
+    match /raphael_logs/{logId} {
+      allow read: if isFounder();
+      allow create, update, delete: if isFounder();
     }
   }
 }

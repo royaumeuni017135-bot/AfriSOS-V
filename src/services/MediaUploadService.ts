@@ -31,8 +31,8 @@ const ALLOWED_MIME_TYPES = new Set([
   'video/avi'
 ]);
 
-const MAX_IMAGE_SIZE = 25 * 1024 * 1024; // 25 MB
-const MAX_VIDEO_SIZE = 150 * 1024 * 1024; // 150 MB for Android/iOS videos
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB
 
 export class MediaUploadService {
   /**
@@ -174,7 +174,8 @@ export class MediaUploadService {
         body: JSON.stringify({
           fileName: file.name || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
           contentType: contentType,
-          folder: folder
+          folder: folder,
+          fileSize: file.size
         })
       });
 

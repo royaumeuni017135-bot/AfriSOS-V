@@ -7,10 +7,49 @@ import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { AlertEngine } from '../services/AlertCommandCenter';
+import { db } from '../config/firebase';
+import { doc, setDoc } from 'firebase/firestore';
 
+export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
+  try {
+    const raw = localStorage.getItem(`afrisos_user_votes_${userId}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePersonalVote(userId: string, incidentId: string, vote: 'confirm' | 'contest' | null): void {
+  try {
+    const votes = getPersonalVotes(userId);
+    if (vote === null) {
+      delete votes[incidentId];
+    } else {
+      votes[incidentId] = vote;
+    }
+    localStorage.setItem(`afrisos_user_votes_${userId}`, JSON.stringify(votes));
+    
+    // Écrit également le vote personnel de l'utilisateur sur son profil Firestore de façon isolée
+    if (db && userId && userId !== 'guest_user_id') {
+      const userRef = doc(db, 'users', userId);
+      setDoc(userRef, { votedIncidents: votes }, { merge: true }).catch(err => {
+        console.warn('[Storage] Impossible de synchroniser les votedIncidents sur Firestore:', err);
+      });
+    }
+  } catch (e) {
+    console.error('Erreur savePersonalVote:', e);
+  }
+}
 
 export function getStoredIncidents(): Incident[] {
-  return IncidentRepository.getActive();
+  const incidents = IncidentRepository.getActive();
+  const currentUser = getStoredUser();
+  if (!currentUser || !currentUser.id) return incidents;
+  const votes = getPersonalVotes(currentUser.id);
+  return incidents.map(inc => ({
+    ...inc,
+    userVoted: votes[inc.id] || null
+  }));
 }
 
 export function saveIncidents(incidents: Incident[]): void {
@@ -215,12 +254,14 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     confidenceStatus: 'en_verification',
     confirmationsCount: 1,
     contestationsCount: 0,
-    userVoted: 'confirm',
     authorId: currentUser.id || 'sentinel_guest',
     authorName: currentUser.name,
     authorAvatar: currentUser.avatar,
     authorLevel: currentUser.level
   };
+
+  // Enregistre d'office le vote personnel 'confirm' de l'auteur de façon isolée
+  savePersonalVote(currentUser.id || 'sentinel_guest', newIncident.id, 'confirm');
 
   const updatedIncidents = IncidentRepository.add(newIncident);
 
@@ -289,32 +330,36 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
   const currentUser = getStoredUser();
   let pointsEarned = 0;
 
+  // Récupère les votes personnels de l'utilisateur
+  const userVotes = getPersonalVotes(currentUser.id);
+  const currentVote = userVotes[incidentId] || null;
+  let newUserVote: 'confirm' | 'contest' | null = voteType;
+
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
 
     let newConfirms = inc.confirmationsCount;
     let newContests = inc.contestationsCount;
-    let newUserVote: 'confirm' | 'contest' | null = voteType;
 
-    if (inc.userVoted === voteType) {
-      // Toggle off
+    if (currentVote === voteType) {
+      // Annulation du vote (Toggle off)
       newUserVote = null;
       if (voteType === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
       else newContests = Math.max(0, newContests - 1);
     } else {
-      // Switch or new vote
-      if (inc.userVoted === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-      if (inc.userVoted === 'contest') newContests = Math.max(0, newContests - 1);
+      // Changement de vote ou premier vote
+      if (currentVote === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
+      if (currentVote === 'contest') newContests = Math.max(0, newContests - 1);
 
       if (voteType === 'confirm') {
         newConfirms += 1;
-        pointsEarned = 5; // +5 points for confirming
+        pointsEarned = 5; // +5 points pour confirmation utile
       } else {
         newContests += 1;
       }
     }
 
-    // Determine confidence status
+    // Calcul du statut de confiance
     let confidence: Incident['confidenceStatus'] = 'en_verification';
     if (newConfirms >= 3 && newConfirms >= newContests * 2) {
       confidence = 'confirme';
@@ -326,13 +371,23 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
       ...inc,
       confirmationsCount: newConfirms,
       contestationsCount: newContests,
-      userVoted: newUserVote,
       confidenceStatus: confidence,
       updatedAt: new Date().toISOString()
     };
   });
 
-  IncidentRepository.saveAll(updated);
+  // 1. Enregistre le vote personnel de l'utilisateur (localStorage et Firestore /users/{id})
+  savePersonalVote(currentUser.id, incidentId, newUserVote);
+
+  // 2. Écrit le résultat de la mise à jour globale dans Firestore via IncidentRepository
+  const targetIncident = updated.find(i => i.id === incidentId);
+  if (targetIncident) {
+    IncidentRepository.update(incidentId, {
+      confirmationsCount: targetIncident.confirmationsCount,
+      contestationsCount: targetIncident.contestationsCount,
+      confidenceStatus: targetIncident.confidenceStatus
+    });
+  }
 
   if (pointsEarned > 0) {
     const levelResult = applyPointsToUser(currentUser, pointsEarned);
@@ -356,7 +411,13 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
     });
   }
 
-  return { incidents: IncidentRepository.getActive(), pointsEarned };
+  // Retourne la liste avec le vote dynamique appliqué pour le rafraîchissement d'état
+  const mappedIncidents = updated.map(inc => ({
+    ...inc,
+    userVoted: inc.id === incidentId ? newUserVote : (userVotes[inc.id] || null)
+  }));
+
+  return { incidents: mappedIncidents, pointsEarned };
 }
 
 export function resetAllDemoData(): { incidents: Incident[]; user: SentinelleUser; favorites: FavoritePlace[]; notifications: NotificationItem[] } {

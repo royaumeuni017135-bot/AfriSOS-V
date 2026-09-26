@@ -3,11 +3,13 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs";
 import webpush from "web-push";
+import rateLimit from "express-rate-limit";
+import cron from "node-cron";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -124,8 +126,129 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+// ========================================================
+// TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES 30 MIN)
+// ========================================================
+const SERVER_EXPIRATION_HOURS_BY_TYPE: Record<string, number> = {
+  accident: 6,
+  inondation: 12,
+  incendie: 12,
+  route_bloquee: 12,
+  trafic: 2,
+  coupure: 12,
+  danger: 6,
+  autre: 6,
+};
+
+async function runIncidentExpirationCron() {
+  if (!adminDb) {
+    console.log("[Incident Expiration Cron] Base Firestore Admin non initialisée. Expiration différée.");
+    return;
+  }
+  try {
+    console.log("[Incident Expiration Cron] Lancement de la vérification automatique des expirations d'incidents...");
+    const snapshot = await adminDb.collection("incidents").get();
+
+    if (snapshot.empty) {
+      console.log("[Incident Expiration Cron] Aucun incident en base Firestore.");
+      return;
+    }
+
+    const nowMs = Date.now();
+    let expiredCount = 0;
+    const batch = adminDb.batch();
+
+    snapshot.docs.forEach((docSnap) => {
+      const data = docSnap.data();
+      const currentIntelligenceStatus = data.intelligenceStatus;
+
+      // Ne pas toucher aux incidents déjà marqués EXPIRED ou RESOLVED
+      if (currentIntelligenceStatus === "EXPIRED" || currentIntelligenceStatus === "RESOLVED") {
+        return;
+      }
+
+      const createdAtStr = data.createdAt;
+      const type = data.type || "autre";
+      if (!createdAtStr) return;
+
+      const createdMs = new Date(createdAtStr).getTime();
+      if (isNaN(createdMs)) return;
+
+      const elapsedHours = (nowMs - createdMs) / (1000 * 60 * 60);
+      const maxHours = SERVER_EXPIRATION_HOURS_BY_TYPE[type] || 6;
+
+      if (elapsedHours >= maxHours) {
+        // Mise à jour de intelligenceStatus uniquement sans supprimer le document (conservation historique)
+        batch.update(docSnap.ref, {
+          intelligenceStatus: "EXPIRED",
+          updatedAt: new Date().toISOString()
+        });
+        expiredCount++;
+      }
+    });
+
+    if (expiredCount > 0) {
+      await batch.commit();
+      console.log(`[Incident Expiration Cron] Succès : ${expiredCount} incident(s) expiré(s) mis à jour (intelligenceStatus = 'EXPIRED').`);
+    } else {
+      console.log("[Incident Expiration Cron] Tous les incidents actifs sont dans leur fenêtre de validité.");
+    }
+  } catch (err: any) {
+    console.error("[Incident Expiration Cron] Erreur lors du contrôle d'expiration :", err?.message || err);
+  }
+}
+
+// Planification automatique de la tâche toutes les 30 minutes
+cron.schedule("*/30 * * * *", () => {
+  runIncidentExpirationCron();
+});
+
+// Exécution au démarrage du serveur après 5 secondes
+setTimeout(() => {
+  runIncidentExpirationCron();
+}, 5000);
+
+// Rate Limiters pour la sécurité
+const copilotRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // Maximum 10 requêtes par minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const userId = req.body?.userId && typeof req.body.userId === "string" ? req.body.userId.trim() : null;
+    if (userId) return `copilot_${userId}`;
+    const authHeader = req.headers.authorization;
+    if (authHeader) return `copilot_${authHeader}`;
+    return `copilot_${req.ip}`;
+  },
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      error: "Limite de requêtes atteinte (10 par minute). Merci de patienter 60 secondes avant de poser une nouvelle question à Raphaël AI."
+    });
+  }
+});
+
+const uploadRateLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 5, // Maximum 5 uploads par minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader) return `upload_${authHeader}`;
+    return `upload_${req.ip}`;
+  },
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      error: "Limite de téléversements atteinte (5 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier."
+    });
+  }
+});
+
 // Cloudflare R2 Presigned URL Generation Endpoint
-app.post("/api/storage/presigned-url", async (req, res) => {
+app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");
   try {
     const authHeader = req.headers.authorization;
@@ -158,8 +281,8 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       }
     }
 
-    const { fileName, contentType, folder } = req.body || {};
-    console.log(`[DEBUG] Request body:`, { fileName, contentType, folder });
+    const { fileName, contentType, folder, fileSize } = req.body || {};
+    console.log(`[DEBUG] Request body:`, { fileName, contentType, folder, fileSize });
 
     if (!fileName || typeof fileName !== "string" || !fileName.trim()) {
       return res.status(400).json({ error: "Le paramètre 'fileName' est requis." });
@@ -171,6 +294,24 @@ app.post("/api/storage/presigned-url", async (req, res) => {
       return res.status(400).json({ 
         error: `Type MIME '${contentType}' invalide ou non supporté.` 
       });
+    }
+
+    // Validation stricte de la taille maximale du fichier R2
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
+    const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 Mo
+    const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
+
+    if (!isNaN(declaredSize) && declaredSize > 0) {
+      if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
+        return res.status(400).json({
+          error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
+        });
+      }
+      if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
+        return res.status(400).json({
+          error: `Fichier vidéo trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une vidéo est de 50 Mo.`
+        });
+      }
     }
 
     if (!folder || typeof folder !== "string" || !ALLOWED_R2_FOLDERS.has(folder)) {
@@ -353,7 +494,7 @@ app.get("/api/storage/media", async (req, res) => {
 });
 
 // AfriSOS Copilot Territorial Intelligence API Endpoint
-app.post("/api/copilot/query", async (req, res) => {
+app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
   try {
     const { prompt, conversationHistory, territorialContext, userLocation, selectedCity } = req.body;
 
@@ -364,6 +505,20 @@ app.post("/api/copilot/query", async (req, res) => {
 
     const ai = getGeminiClient();
     if (!ai) {
+      if (adminDb) {
+        adminDb.collection("raphael_logs").add({
+          userId: req.body.userId || 'anonymous',
+          userMessage: prompt,
+          raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS.",
+          timestamp: new Date().toISOString(),
+          selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
+          contextPayload: null,
+          smartActionsTriggered: [],
+          flagged: false,
+          source: 'deterministic'
+        }).catch(() => {});
+      }
+
       // Return flag so client deterministic engine handles it seamlessly
       res.status(200).json({
         success: false,
@@ -373,12 +528,37 @@ app.post("/api/copilot/query", async (req, res) => {
       return;
     }
 
+    // 1. Déclaration de l'outil Function Calling Gemini pour le dispatch des Sentinelles
+    const triggerSentinelTool: FunctionDeclaration = {
+      name: "triggerNearestSentinelAlert",
+      description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          incidentType: {
+            type: Type.STRING,
+            description: "Type d'urgence décrit par l'utilisateur (accident, agression, incendie, inondation, autre)"
+          },
+          description: {
+            type: Type.STRING,
+            description: "Résumé concis de la situation d'urgence tel que rapporté par l'utilisateur"
+          },
+          urgencyLevel: {
+            type: Type.STRING,
+            enum: ["faible", "modérée", "critique"],
+            description: "Niveau d'urgence évalué"
+          }
+        },
+        required: ["incidentType", "description", "urgencyLevel"]
+      }
+    };
+
     // Build grounded territorial security prompt
     const systemInstruction = `Tu es Raphaël (anciennement AfriSOS Copilot), l'Assistant Souverain d'Intelligence Territoriale et de Sécurité Citoyenne pour l'Afrique (focus principal : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
 
 RÈGLES ABSOLUES ET STRICTES DE FIABILITÉ (ZERO HALLUCINATION) :
 1. Tu ne dois JAMAIS inventer d'incidents, d'accidents, de victimes, de barricades, d'horaires, de météo, de routes coupées, de statistiques ou d'effectifs de secours qui ne figurent PAS explicitement dans les données fournies.
-2. Si l'utilisateur pose une question sur un lieu ou un événement pour lequel aucune donnée réelle n'est fournie dans le contexte, dis CLAIREMENT et SANS HÉSITER :
+2. Si l'utilisateur pose une question sur un lieu ou un événement pour lequel aucune donnée réelle n'est fournir dans le contexte, dis CLAIREMENT et SANS HÉSITER :
 "Je ne dispose pas actuellement d'une donnée vérifiable sur la situation exacte de cette zone." (Ne dis jamais faussement "Il n'y a aucun danger" en cas d'absence de données).
 3. DISTINCTION DES SOURCES : Précise toujours la nature de l'information :
    - [Donnée Réelle AfriSOS] : Incidents confirmés et validés par le système.
@@ -388,9 +568,10 @@ RÈGLES ABSOLUES ET STRICTES DE FIABILITÉ (ZERO HALLUCINATION) :
 4. FIABILITÉ ET CONFIANCE : Indique le niveau de confiance réel ("Confiance élevée", "Confiance modérée", "Donnée non vérifiée" ou "Donnée insuffisante").
 5. EN CAS D'URGENCE IMMÉDIATE (Agression, Accident grave, Incendie, Inondation mortelle) :
    - Priorise la mise en sécurité vitale.
-   - Rappelle les numéros d'urgence officiels en Côte d'Ivoire (Police Secours : 170 / 110, SAMU : 185, Sapeurs-Pompiers Militaires GSPM : 180).
+   - Rappelle les numéros d'urgence officiels selon le pays concerné (ex: Police Secours / SAMU / Sapeurs-Pompiers).
    - Ne prétends JAMAIS avoir contacté les secours ou envoyé une équipe si cela n'a pas été déclenché.
-6. TON ET FORME : Français soigné, direct, clair, professionnel, concis pour les questions simples, structuré avec listes à puces pour les synthèses. Adopte un ton calme et rassurant.`;
+6. TON ET FORME : Français soigné, direct, clair, professionnel, concis pour les questions simples, structuré avec listes à puces pour les synthèses. Adopte un ton calme et rassurant.
+7. RÈGLE D'APPEL DE L'OUTIL DISPATCH : N'appelle l'outil 'triggerNearestSentinelAlert' QUE si l'utilisateur décrit une urgence réelle et immédiate nécessitant une intervention physique ou une vérification urgente sur le terrain. Ne l'appelle JAMAIS pour une simple question d'information ou un signalement non urgent.`;
 
     const contextPayload = {
       city: selectedCity?.name || 'Abidjan',
@@ -420,16 +601,58 @@ Réponds à l'utilisateur selon les règles strictes en te basant EXCLUSIVEMENT 
       config: {
         systemInstruction,
         temperature: 0.2, // Low temperature for high factual accuracy
+        tools: [{ functionDeclarations: [triggerSentinelTool] }]
       }
     });
 
-    const responseText = response.text || "Je n'ai pas pu formuler une analyse complète. Veuillez reformuler ou consulter la carte en direct.";
+    let responseText = response.text || "Je n'ai pas pu formuler une analyse complète. Veuillez reformuler ou consulter la carte en direct.";
+
+    // Détection des appels de fonction (Tools API / Function Calling)
+    let triggeredSentinelArgs: any = null;
+    const functionCalls = response.functionCalls;
+    if (functionCalls && functionCalls.length > 0) {
+      const matchCall = functionCalls.find((fc: any) => fc.name === "triggerNearestSentinelAlert");
+      if (matchCall && matchCall.args) {
+        triggeredSentinelArgs = matchCall.args;
+        console.log(`[Copilot Tools API] Function triggerNearestSentinelAlert called with args:`, triggeredSentinelArgs);
+        
+        if (!responseText || responseText.includes("Je n'ai pas pu formuler")) {
+          responseText = `🚨 [ALERTE D'URGENCE DÉTECTÉE] : Préparation de l'évaluation de sécurité pour le dispatch des Sentinelles (${triggeredSentinelArgs.incidentType || 'Urgence terrain'}, urgence ${triggeredSentinelArgs.urgencyLevel || 'évaluée'}).`;
+        }
+      }
+    }
+
+    const smartActions: string[] = Array.isArray(req.body.smartActionsTriggered) ? [...req.body.smartActionsTriggered] : [];
+    if (triggeredSentinelArgs) {
+      smartActions.push("sentinel_dispatch");
+    }
+
+    // Write observability log to Firestore /raphael_logs before returning
+    if (adminDb) {
+      const logPayload = {
+        userId: req.body.userId || 'anonymous',
+        userMessage: prompt,
+        raphaelResponse: responseText,
+        timestamp: new Date().toISOString(),
+        selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
+        contextPayload,
+        smartActionsTriggered: smartActions,
+        sentinelDispatchPayload: triggeredSentinelArgs || null,
+        flagged: false,
+        source: 'llm'
+      };
+      adminDb.collection("raphael_logs").add(logPayload).catch((logErr: any) => {
+        console.warn("[Raphaël Logs] Non-blocking log write warning:", logErr?.message || logErr);
+      });
+    }
 
     res.json({
       success: true,
       text: responseText,
       sourceType: territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS',
-      confidenceLevel: territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE'
+      confidenceLevel: territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE',
+      smartActionsTriggered: smartActions,
+      sentinelDispatchTriggered: triggeredSentinelArgs
     });
   } catch (error: any) {
     console.error("[Copilot API Error]:", error);

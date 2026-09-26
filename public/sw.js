@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-v2.3.0-clean';
+const CACHE_NAME = 'afrisos-v2.3.1-icons-updated';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

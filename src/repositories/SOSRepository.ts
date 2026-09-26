@@ -1,5 +1,5 @@
 import { SOSAlertData, SOSStatus, SOSEmergencyType, CityPreset } from '../types';
-import { db, isFirebaseConfigured } from '../config/firebase';
+import { db, auth, isFirebaseConfigured } from '../config/firebase';
 import { collection, doc, setDoc, updateDoc, getDocs, query, where } from 'firebase/firestore';
 import { UserRepository } from './UserRepository';
 import { ProtectedTripRepository } from './ProtectedTripRepository';
@@ -8,6 +8,8 @@ import { NotificationService } from '../services/NotificationService';
 const ACTIVE_SOS_STORAGE_KEY = 'afrisos_active_sos_v1';
 const SOS_HISTORY_STORAGE_KEY = 'afrisos_sos_history_v1';
 const SOS_QUEUE_STORAGE_KEY = 'afrisos_sos_queue_v1';
+const lastSOSCreationTimes = new Map<string, number>();
+const SOS_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam 30s
 
 export class SOSRepository {
   private static listenersInitialized = false;
@@ -178,6 +180,15 @@ export class SOSRepository {
     customNote?: string;
   }): Promise<SOSAlertData> {
     const user = UserRepository.get();
+    const userKey = user.id || auth?.currentUser?.uid || 'guest';
+    const now = Date.now();
+    const lastTime = lastSOSCreationTimes.get(userKey);
+    if (lastTime && (now - lastTime < SOS_COOLDOWN_MS)) {
+      const remainingSec = Math.ceil((SOS_COOLDOWN_MS - (now - lastTime)) / 1000);
+      throw new Error(`Merci de patienter ${remainingSec} seconde(s) avant de déclencher un nouveau SOS.`);
+    }
+    lastSOSCreationTimes.set(userKey, now);
+
     const nowIso = new Date().toISOString();
     
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine && payload.deviceStatus.networkStatus === 'online' : payload.deviceStatus.networkStatus === 'online';

@@ -138,11 +138,12 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   };
 
   const isLiked = Boolean(
-    firebaseUser && 
-    publication.likedBy && 
-    publication.likedBy.some(id => id === firebaseUser.uid)
+    publication.likedBy && Array.isArray(publication.likedBy) && (
+      (firebaseUser?.uid && publication.likedBy.includes(firebaseUser.uid)) ||
+      (user?.id && user.id !== 'guest_user_id' && publication.likedBy.includes(user.id))
+    )
   );
-  const likesCount = typeof publication.likesCount === 'number' ? publication.likesCount : (publication.likedBy?.length || 0);
+  const likesCount = Array.isArray(publication.likedBy) ? publication.likedBy.length : (publication.likesCount || 0);
 
   return (
     <div 
