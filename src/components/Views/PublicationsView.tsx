@@ -403,8 +403,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   const handleSubmitPublication = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
-    if (!selectedMediaFile) {
+    if (!mediaPreview && !selectedMediaFile) {
       setSubmitError('Une photo ou une vidéo est obligatoire. Sélectionnez un média pour publier.');
       return;
     }
@@ -506,11 +507,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Action Like citoyen persistant et synchronisé
   const handleToggleLike = (pubId: string) => {
-    if (isGuest || !firebaseUser?.uid) {
+    if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid);
+    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
   };
 
   // Soumission d'un commentaire dans la modale
@@ -1224,9 +1225,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               coordinates: pub.location
             });
             const isLiked = Boolean(
-              firebaseUser?.uid && 
-              Array.isArray(pub.likedBy) && 
-              pub.likedBy.includes(firebaseUser.uid)
+              firebaseUser && 
+              pub.likedBy && 
+              pub.likedBy.some(id => id === firebaseUser.uid)
             );
             const isSaved = savedIds.includes(pub.id);
             const isAuthor = pub.authorId === user.id;
@@ -1451,20 +1452,13 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       <span>{pub.likesCount || 0}</span>
                     </button>
 
-                    {/* 💬 COMMENTER (Ouvre la bottom-sheet dédiée) */}
-                    <button
-                      type="button"
-                      id={`pub-comment-btn-${pub.id}`}
+                    {/* 💬 COMMENTER (Ouvre la bottom-sheet dédiée) — compteur live via sous-collection Firestore */}
+                    <CommentButton
+                      pubId={pub.id}
                       onClick={() => setCommentModalPub(pub)}
-                      className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition-all min-h-[44px] bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300"
-                      title="Ouvrir les commentaires"
-                    >
-                      <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-                      <span>Commenter</span>
-                      <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/20 dark:bg-[#D4AF37]/30 text-[#8C6B10] dark:text-[#FFE58F] min-w-[20px] text-center">
-                        {commentsCount}
-                      </span>
-                    </button>
+                      initialCount={commentsCount}
+                      id={`pub-comment-btn-${pub.id}`}
+                    />
 
                     {/* ↗️ PARTAGER */}
                     <button
