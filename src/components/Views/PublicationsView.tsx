@@ -646,7 +646,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Flux communautaire commun classé intelligemment (proximité puis récence)
   const isMinePublication = (p: CitizenPublication) => {
-    return p.authorId === user.id || Boolean(firebaseUser && p.authorId === firebaseUser.uid);
+    return Boolean(firebaseUser && p.authorId === firebaseUser.uid);
   };
 
   const filteredAndSortedPublications = useMemo(() => {
@@ -1230,7 +1230,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               pub.likedBy.some(id => id === firebaseUser.uid)
             );
             const isSaved = savedIds.includes(pub.id);
-            const isAuthor = pub.authorId === user.id;
+            const isAuthor = Boolean(firebaseUser && pub.authorId === firebaseUser.uid);
             const canDelete = isAuthor || isSuperFounder;
             const commentsCount = pub.comments?.length || 0;
             const pubLat = pub.location?.lat ?? pub.location?.latitude;
