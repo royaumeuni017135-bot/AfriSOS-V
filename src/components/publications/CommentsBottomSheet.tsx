@@ -219,7 +219,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             </div>
           ) : (
             comments.map((comm) => {
-              const isCurrentUser = comm.authorId === user.id || (firebaseUser && comm.authorId === firebaseUser.uid);
+              const isCurrentUser = Boolean(firebaseUser && comm.authorId === firebaseUser.uid);
               return (
                 <div 
                   key={comm.id}
