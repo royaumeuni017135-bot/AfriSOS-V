@@ -458,16 +458,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         caption: quickCaption.trim(),
         mediaType: quickMediaType,
         mediaUrl: finalMediaUrl,
-        location: {
-          city: selectedCity.name,
-          district: quickDistrict,
-          addressName: `${quickDistrict}, ${selectedCity.name}`,
-          lat: selectedCity.lat,
-          lng: selectedCity.lng,
-          latitude: selectedCity.lat,
-          longitude: selectedCity.lng,
-          isGpsConfirmed: false
-        },
+        location: undefined,
         visibility: 'PUBLIC'
       });
 

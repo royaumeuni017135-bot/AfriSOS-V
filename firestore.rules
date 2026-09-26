@@ -70,13 +70,17 @@ service cloud.firestore {
       );
 
       // 4. Update: Author can update their own post, Founder can moderate, 
-      // or community members can toggle like or report
+      // or community members can toggle like, comment count or report
       allow update: if isFounder() || (
         isAuthenticated() && (
           // Author modifying caption, media, etc.
           (resource.data.authorId == request.auth.uid) ||
           // Community member liking (only likesCount, likedBy, updatedAt)
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount', 'likedBy', 'updatedAt']) ||
+          // Community member commenting (updating commentsCount and updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) ||
+          // Community member commenting and liking combined
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'likesCount', 'likedBy', 'updatedAt']) ||
           // Community member reporting (only reportCount, reportedBy, status, updatedAt)
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportCount', 'reportedBy', 'status', 'updatedAt'])
         )

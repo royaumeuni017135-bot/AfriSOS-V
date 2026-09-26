@@ -141,6 +141,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const loadPublications = () => {
       const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
       setPublications(allowed);
+      console.log('[PUB_LIFECYCLE] FEED_STATE', { count: allowed.length, ids: allowed.map(p => p.id) });
 
       // Audit logs requested by the user
       const currentUid = firebaseUser?.uid || user.id;
@@ -349,17 +350,17 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         caption: caption.trim(),
         mediaType: composerMediaType,
         mediaUrl: finalMediaUrl,
-        location: {
+        location: selectedLocation.isGpsConfirmed && typeof selectedLocation.lat === 'number' && typeof selectedLocation.lng === 'number' ? {
           city: selectedLocation.city || selectedCity.name,
           district: selectedLocation.district || selectedCity.districts?.[0] || selectedCity.name,
           zone: selectedLocation.zone || selectedCity.name,
           addressName: selectedLocation.addressName || selectedCity.name,
-          lat: selectedLocation.lat ?? selectedLocation.latitude ?? selectedCity.lat,
-          lng: selectedLocation.lng ?? selectedLocation.longitude ?? selectedCity.lng,
-          latitude: selectedLocation.latitude ?? selectedLocation.lat ?? selectedCity.lat,
-          longitude: selectedLocation.longitude ?? selectedLocation.lng ?? selectedCity.lng,
-          isGpsConfirmed: selectedLocation.isGpsConfirmed
-        },
+          lat: selectedLocation.lat,
+          lng: selectedLocation.lng,
+          latitude: selectedLocation.lat,
+          longitude: selectedLocation.lng,
+          isGpsConfirmed: true
+        } : undefined,
         emergencyEventId: linkedIncident?.id,
         emergencyTitle: linkedIncident?.title
       });
@@ -1046,6 +1047,17 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           </div>
         ) : (
           filteredAndSortedPublications.map((pub) => {
+            console.log('[PUB_LIFECYCLE] RENDER', {
+              id: pub.id,
+              authorId: pub.authorId,
+              createdAt: pub.createdAt,
+              status: pub.status,
+              mediaType: pub.mediaType,
+              mediaUrl: pub.mediaUrl,
+              imageUrl: pub.mediaType === 'PHOTO' ? pub.mediaUrl : undefined,
+              videoUrl: pub.mediaType === 'VIDEO' ? pub.mediaUrl : undefined,
+              coordinates: pub.location
+            });
             const isLiked = Boolean(
               firebaseUser && 
               pub.likedBy && 
@@ -1188,7 +1200,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
                 {/* Média : Vidéo */}
                 {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
-                  <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
+                  <div className="relative w-full rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black shadow-sm flex items-center justify-center max-h-[480px]">
                     <video
                       src={pub.mediaUrl}
                       controls
@@ -1196,7 +1208,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                       preload="metadata"
                       onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
                       onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
-                      className="w-full max-h-72 rounded-2xl bg-black"
+                      className="w-full max-h-[480px] object-contain bg-black"
                     />
                   </div>
                 )}
@@ -1243,12 +1255,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     </button>
 
                     {/* 💬 COMMENTER (Ouvre la bottom-sheet dédiée) */}
-                    <CommentButton 
-                      pubId={pub.id}
-                      onClick={() => setCommentModalPub(pub)}
-                      initialCount={commentsCount}
+                    <button
+                      type="button"
                       id={`pub-comment-btn-${pub.id}`}
-                    />
+                      onClick={() => setCommentModalPub(pub)}
+                      className="flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition-all min-h-[44px] bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300"
+                      title="Ouvrir les commentaires"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
+                      <span>Commenter</span>
+                      <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/20 dark:bg-[#D4AF37]/30 text-[#8C6B10] dark:text-[#FFE58F] min-w-[20px] text-center">
+                        {commentsCount}
+                      </span>
+                    </button>
 
                     {/* ↗️ PARTAGER */}
                     <button

@@ -10,7 +10,8 @@ import {
   getDocs,
   arrayUnion,
   arrayRemove,
-  runTransaction
+  runTransaction,
+  increment
 } from 'firebase/firestore';
 
 const PUBLICATIONS_STORAGE_KEY = 'afrisos_publications_v1';
@@ -74,12 +75,16 @@ export class PublicationRepository {
       }
 
       const userPubs: CitizenPublication[] = parsed.map((pub: CitizenPublication) => {
-        const likedBy = Array.isArray(pub.likedBy) ? pub.likedBy : [];
+        const rawLikedBy = Array.isArray(pub.likedBy) ? pub.likedBy : [];
+        const likedBy = rawLikedBy.filter(id => typeof id === 'string' && id.trim() !== '' && id !== 'guest_user_id');
+        const rawComments = Array.isArray(pub.comments) ? pub.comments : [];
+        const commentsCount = typeof pub.commentsCount === 'number' ? pub.commentsCount : rawComments.length;
         return {
           ...pub,
           likesCount: likedBy.length,
           likedBy,
-          comments: Array.isArray(pub.comments) ? pub.comments : []
+          commentsCount,
+          comments: rawComments
         };
       });
 
@@ -108,27 +113,11 @@ export class PublicationRepository {
   }
 
   /**
-   * Purge ciblée et sécurisée des anciens documents de test ou seed/simulés (pub_seed_* ou pub_inc_*) de Firestore
+   * Neutralisé : ne supprime aucune publication pour préserver l'intégrité de la base.
    */
   static async purgeLegacyMockData(): Promise<void> {
-    if (!db) return;
-    try {
-      const pubCol = collection(db, 'publications');
-      const snapshot = await getDocs(pubCol);
-      snapshot.forEach(async (docSnap) => {
-        const id = docSnap.id;
-        if (id.startsWith('pub_seed_') || id.startsWith('pub_inc_')) {
-          console.log(`[PUB_AUDIT] Purging legacy mock document from Firestore: ${id}`);
-          try {
-            await deleteDoc(doc(db, 'publications', id));
-          } catch (err) {
-            console.warn(`[PUB_AUDIT] Failed to delete document ${id}:`, err);
-          }
-        }
-      });
-    } catch (err) {
-      console.warn('[PUB_AUDIT] Error during legacy mock data purging:', err);
-    }
+    // Neutralisé pour éviter toute suppression involontaire de publications réelles
+    return;
   }
 
   /**
@@ -142,26 +131,23 @@ export class PublicationRepository {
       isFirestoreSubscribed = true;
       console.log('[PUB_AUDIT] LIST_START');
       
-      // Lancer la purge des données de test de manière asynchrone sans bloquer la souscription
-      this.purgeLegacyMockData();
-
       const pubCol = collection(db, 'publications');
 
       onSnapshot(pubCol, (snapshot) => {
-        console.log(`[PUB_AUDIT] LIST_SNAPSHOT_COUNT=${snapshot.size}`);
+        console.log(`[PUB_FEED_AUDIT] FIRESTORE_SNAPSHOT size=${snapshot.size}`);
+        console.log(`[PUB_FEED_AUDIT] PUBLICATION_COUNT=${snapshot.size}`);
+        console.log('[PUB_LIFECYCLE] SNAPSHOT_RECEIVED', { size: snapshot.size });
         
         if (snapshot.empty) {
+          // Si Firestore renvoie une collection vide temporairement, ne pas écraser brutalement le cache local existant
+          if (inMemoryPublications && inMemoryPublications.length > 0) {
+            console.log('[PUB_FEED_AUDIT] Snapshot vide mais cache local préservé.');
+            return;
+          }
           inMemoryPublications = [];
           localStorage.setItem(PUBLICATIONS_STORAGE_KEY, JSON.stringify([]));
           notifyListeners([]);
           return;
-        }
-
-        // Diagnostic logs for the first document to inspect its fields
-        const firstDoc = snapshot.docs[0];
-        if (firstDoc) {
-          console.log(`[PUB_AUDIT] FIRST_DOC_ID=${firstDoc.id}`);
-          console.log(`[PUB_AUDIT] FIRST_DOC_FIELDS=${JSON.stringify(Object.keys(firstDoc.data() || {}))}`);
         }
 
         const firestorePubs: CitizenPublication[] = [];
@@ -169,23 +155,58 @@ export class PublicationRepository {
 
         snapshot.forEach((docSnap) => {
           const data = docSnap.data() as CitizenPublication;
-          // Utiliser docSnap.id comme identifiant canonique obligatoire
           const docId = docSnap.id;
-          if (data && docId && !seenIds.has(docId)) {
-            seenIds.add(docId);
-            const likedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
-            firestorePubs.push({
-              ...data,
-              id: docId,
-              likesCount: likedBy.length,
-              likedBy,
-              comments: Array.isArray(data.comments) ? data.comments : []
-            });
+          console.log(`[PUB_FEED_AUDIT] DOC_ID=${docId}`);
+          console.log('[PUB_LIFECYCLE] SNAPSHOT_DOC', { docId, exists: docSnap.exists(), dataKeys: data ? Object.keys(data) : [] });
+
+          if (!data) {
+            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=no_data`);
+            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_data' });
+            return;
           }
+          if (seenIds.has(docId)) {
+            console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=duplicate_id`);
+            console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'duplicate_id' });
+            return;
+          }
+
+          seenIds.add(docId);
+          const rawLikedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
+          const likedBy = rawLikedBy.filter(id => typeof id === 'string' && id.trim() !== '' && id !== 'guest_user_id');
+          const rawComments = Array.isArray(data.comments) ? data.comments : [];
+          const commentsCount = typeof data.commentsCount === 'number' ? data.commentsCount : rawComments.length;
+
+          const transformed: CitizenPublication = {
+            ...data,
+            id: docId,
+            status: data.status || 'PUBLISHED',
+            likesCount: likedBy.length,
+            likedBy,
+            commentsCount,
+            comments: rawComments
+          };
+          console.log('[PUB_LIFECYCLE] TRANSFORMED', {
+            docId,
+            id: transformed.id,
+            authorId: transformed.authorId,
+            createdAt: transformed.createdAt,
+            status: transformed.status,
+            mediaType: transformed.mediaType,
+            mediaUrl: transformed.mediaUrl,
+            imageUrl: transformed.mediaType === 'PHOTO' ? transformed.mediaUrl : undefined,
+            videoUrl: transformed.mediaType === 'VIDEO' ? transformed.mediaUrl : undefined,
+            coordinates: transformed.location
+          });
+          firestorePubs.push(transformed);
         });
 
+        // Conserver les publications locales en mémoire qui ne sont pas encore répercutées dans Firestore sans purge à 5 min
+        const currentList = inMemoryPublications || [];
+        const pendingLocalPubs = currentList.filter(p => p && p.id && !firestorePubs.some(fp => fp.id === p.id));
+
+        const merged = [...firestorePubs, ...pendingLocalPubs];
         // Ordonner strictement par date décroissante (les plus récentes en premier)
-        const sorted = firestorePubs.sort((a, b) => {
+        const sorted = merged.sort((a, b) => {
           const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
           const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
           return timeB - timeA;
@@ -208,8 +229,6 @@ export class PublicationRepository {
    * Ajoute une nouvelle publication réelle en tête du fil et la synchronise dans Firestore.
    */
   static add(publication: CitizenPublication): void {
-    // Pas de restriction sur l'identifiant pour la persistance locale et Firestore
-
     const list = this.getAll();
     const filtered = list.filter(p => p.id !== publication.id);
     const updated = [publication, ...filtered];
@@ -220,6 +239,19 @@ export class PublicationRepository {
       try {
         const pubRef = doc(db, 'publications', publication.id);
         const cleanPayload = sanitizeForFirestore(publication);
+        console.log('[PUB_LIFECYCLE] FIRESTORE_WRITE', {
+          docId: publication.id,
+          id: publication.id,
+          authorId: publication.authorId,
+          createdAt: publication.createdAt,
+          status: publication.status,
+          mediaType: publication.mediaType,
+          mediaUrl: publication.mediaUrl,
+          imageUrl: publication.mediaType === 'PHOTO' ? publication.mediaUrl : undefined,
+          videoUrl: publication.mediaType === 'VIDEO' ? publication.mediaUrl : undefined,
+          coordinates: publication.location,
+          payloadKeys: Object.keys(cleanPayload)
+        });
         setDoc(pubRef, cleanPayload, { merge: true })
           .catch(err => {
             console.warn('[PublicationRepository] Firestore add error:', err);
@@ -365,20 +397,26 @@ export class PublicationRepository {
   }
 
   /**
-   * Ajoute un commentaire de façon ciblée uniquement dans la sous-collection Firestore /publications/{pubId}/comments/{commentId}.
-   * Met à jour le cache mémoire local pour la réactivité synchrone du compteur.
+   * Ajoute un commentaire de façon asynchrone dans la sous-collection Firestore /publications/{pubId}/comments/{commentId}.
+   * Met à jour également atomiquement le compteur commentsCount sur le document parent /publications/{pubId}.
    */
-  static addComment(publicationId: string, comment: CitizenPublicationComment): void {
+  static async addComment(publicationId: string, comment: CitizenPublicationComment): Promise<void> {
     const list = this.getAll();
     const pub = list.find(p => p.id === publicationId);
-    if (!pub) return;
+    if (!pub) {
+      throw new Error("Publication introuvable.");
+    }
 
     const existingComments = pub.comments || [];
     const updatedComments = [...existingComments, comment];
     const nowIso = new Date().toISOString();
+    const currentCount = typeof pub.commentsCount === 'number' ? pub.commentsCount : existingComments.length;
+    const nextCount = currentCount + 1;
+
     const updatedPub = {
       ...pub,
       comments: updatedComments,
+      commentsCount: nextCount,
       updatedAt: nowIso
     };
 
@@ -388,16 +426,26 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Écriture unique vers la sous-collection Firestore /comments/{commentId}
+    // Écriture vers Firestore : sous-collection comments + update commentsCount parent
     if (db) {
+      const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
+      const cleanComment = sanitizeForFirestore({
+        ...comment,
+        content: comment.content // Normalisation sur content
+      });
+
+      // 1. Écrire le commentaire dans la sous-collection
+      await setDoc(commentRef, cleanComment);
+
+      // 2. Mettre à jour atomiquement le commentsCount sur le document parent
       try {
-        const commentRef = doc(db, 'publications', publicationId, 'comments', comment.id);
-        const cleanComment = sanitizeForFirestore(comment);
-        setDoc(commentRef, cleanComment).catch(err => {
-          console.warn('[PublicationRepository] Firestore comment subcollection write failed:', err);
+        const pubRef = doc(db, 'publications', publicationId);
+        await updateDoc(pubRef, {
+          commentsCount: increment(1),
+          updatedAt: nowIso
         });
-      } catch (err) {
-        console.warn('[PublicationRepository] Subcollection comment error:', err);
+      } catch (parentErr) {
+        console.warn('[PublicationRepository] Could not update commentsCount on parent document:', parentErr);
       }
     }
   }

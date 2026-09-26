@@ -24,6 +24,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const [comments, setComments] = useState<CitizenPublicationComment[]>([]);
   const [newCommentText, setNewCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -31,6 +32,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   useEffect(() => {
     if (!isOpen || !publication) {
       setComments([]);
+      setSubmitError(null);
       return;
     }
 
@@ -48,10 +50,13 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
       const unsubscribeSubcollection = onSnapshot(commentsQuery, (snapshot) => {
         const fetchedComments: CitizenPublicationComment[] = [];
         snapshot.forEach((docSnap) => {
-          const data = docSnap.data() as CitizenPublicationComment;
-          if (data && data.content) {
+          const data = docSnap.data() as any;
+          const textVal = data.content || data.text;
+          if (data && textVal) {
             fetchedComments.push({
               ...data,
+              content: textVal,
+              authorName: data.authorName || data.author || 'Citoyen AfriSOS',
               id: docSnap.id || data.id
             });
           }
@@ -90,8 +95,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
   if (!isOpen || !publication) return null;
 
-  const handlePostComment = (e: React.FormEvent) => {
+  const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
+
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour commenter et participer aux échanges citoyens, connectez-vous avec votre compte Google.");
       return;
@@ -102,32 +109,38 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
     setIsSubmitting(true);
 
-    const res = PublicationService.addComment(
-      publication.id,
-      {
-        id: firebaseUser.uid,
-        name: user.name || 'Citoyen AfriSOS',
-        avatar: user.avatar,
-        level: user.level
-      },
-      trimmed
-    );
+    try {
+      const res = await PublicationService.addComment(
+        publication.id,
+        {
+          id: firebaseUser.uid, // Utiliser strictement l'UID Firebase Auth réel
+          name: user.name || 'Citoyen AfriSOS',
+          avatar: user.avatar,
+          level: user.level
+        },
+        trimmed
+      );
 
-    setIsSubmitting(false);
-
-    if (res.success && res.comment) {
-      setNewCommentText('');
-      setComments(prev => [...prev, res.comment!]);
-      setTimeout(() => {
-        commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
+      if (res.success && res.comment) {
+        setNewCommentText('');
+        setComments(prev => [...prev, res.comment!]);
+        setTimeout(() => {
+          commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, 100);
+      } else {
+        setSubmitError(res.error || 'Erreur lors de l\'enregistrement du commentaire.');
+      }
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Une erreur inattendue est survenue.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const isLiked = Boolean(
     firebaseUser && 
     publication.likedBy && 
-    publication.likedBy.some(id => id === firebaseUser.uid || id === user.id)
+    publication.likedBy.some(id => id === firebaseUser.uid)
   );
   const likesCount = typeof publication.likesCount === 'number' ? publication.likesCount : (publication.likedBy?.length || 0);
 

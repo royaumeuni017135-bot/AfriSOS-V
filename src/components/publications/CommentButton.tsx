@@ -22,11 +22,11 @@ export const CommentButton: React.FC<CommentButtonProps> = ({
       type="button"
       id={id || `comment-btn-${pubId}`}
       onClick={onClick}
-      className="px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 dark:bg-amber-500/15 border border-amber-500/30 text-gray-950 dark:text-white text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] shadow-2xs"
+      className="flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all min-h-[44px] bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300"
       title="Ouvrir les commentaires"
     >
       <MessageSquare className="w-4 h-4 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
-      <span>Commentaires</span>
+      <span>Commenter</span>
       <span className="text-[11px] font-mono font-black px-2 py-0.5 rounded-full bg-[#D4AF37]/20 dark:bg-[#D4AF37]/30 text-[#8C6B10] dark:text-[#FFE58F] min-w-[20px] text-center">
         {count}
       </span>

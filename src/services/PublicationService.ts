@@ -21,14 +21,21 @@ export class PublicationService {
    * Récupère le flux de publications autorisé pour l'utilisateur actuel.
    * - Le Fondateur voit toutes les publications (y compris PENDING, HIDDEN, REMOVED)
    * - L'utilisateur régulier ne voit que les contenus PUBLISHED et ses propres PENDING
+   * - Applique un fallback automatique 'PUBLISHED' si le statut est absent ou mal typé
    */
   static getPublicationsForUser(currentUserId: string, currentUserEmail?: string): CitizenPublication[] {
     const all = PublicationRepository.getAll();
     const isSuperFounder = this.isFounder(currentUserEmail);
 
     const filtered = isSuperFounder ? all : all.filter(pub => {
-      const status = pub.status;
-      // Les publications supprimées ne sont jamais affichées aux utilisateurs normaux
+      // Normalisation du statut avec fallback sécurisé à 'PUBLISHED'
+      const rawStatus = pub.status ? String(pub.status).toUpperCase().trim() : 'PUBLISHED';
+      const status: CitizenPublicationStatus = 
+        (rawStatus === 'PENDING' || rawStatus === 'HIDDEN' || rawStatus === 'REMOVED' || rawStatus === 'PUBLISHED')
+          ? (rawStatus as CitizenPublicationStatus)
+          : 'PUBLISHED';
+
+      // Les publications expressément supprimées ou masquées ne sont pas affichées
       if (status === 'REMOVED' || status === 'HIDDEN') {
         return false;
       }
@@ -37,7 +44,7 @@ export class PublicationService {
         return true;
       }
       // Les contenus en attente ne sont visibles que par leur propre auteur
-      if (status === 'PENDING' && pub.authorId === currentUserId) {
+      if (status === 'PENDING' && (pub.authorId === currentUserId || (currentUserEmail && pub.authorId.includes(currentUserEmail)))) {
         return true;
       }
       return false;
@@ -76,60 +83,17 @@ export class PublicationService {
   }
 
   /**
-   * Ordonnancement / Classement du flux communautaire commun :
-   * - Le flux reste ENTIER et COMMUN à tous les utilisateurs (aucune publication n'est éliminée).
-   * - Publications pertinentes et proches géographiquement en priorité.
-   * - Publications associées à une urgence récente (< 24h) en avant.
-   * - Puis publications globales récentes par ordre chronologique décroissant.
+   * Ordonnancement du flux communautaire commun :
+   * - Tri purement chronologique par date décroissante (les plus récentes en premier).
+   * - Aucune élimination ou pénalisation arbitraire des publications sans GPS.
    */
   static rankPublicationsForViewer(
     publications: CitizenPublication[],
-    viewerCoords?: { lat: number; lng: number } | null
+    _viewerCoords?: { lat: number; lng: number } | null
   ): CitizenPublication[] {
-    const now = Date.now();
-
     return [...publications].sort((a, b) => {
-      const timeA = new Date(a.createdAt).getTime() || 0;
-      const timeB = new Date(b.createdAt).getTime() || 0;
-      const ageHoursA = (now - timeA) / (1000 * 3600);
-      const ageHoursB = (now - timeB) / (1000 * 3600);
-
-      const isEmA = Boolean(a.emergencyEventId) && ageHoursA < 24;
-      const isEmB = Boolean(b.emergencyEventId) && ageHoursB < 24;
-
-      // 1. Urgence active récente prioritaire absolue
-      if (isEmA && !isEmB) return -1;
-      if (isEmB && !isEmA) return 1;
-
-      // 2. Proximité géographique si des coordonnées de l'utilisateur sont fournies
-      if (viewerCoords && typeof viewerCoords.lat === 'number' && typeof viewerCoords.lng === 'number') {
-        const latA = a.location?.lat ?? a.location?.latitude;
-        const lngA = a.location?.lng ?? a.location?.longitude;
-        const latB = b.location?.lat ?? b.location?.latitude;
-        const lngB = b.location?.lng ?? b.location?.longitude;
-
-        const hasGeoA = typeof latA === 'number' && typeof lngA === 'number' && !isNaN(latA);
-        const hasGeoB = typeof latB === 'number' && typeof lngB === 'number' && !isNaN(latB);
-
-        const distA = hasGeoA ? calculateDistanceKm(viewerCoords.lat, viewerCoords.lng, latA!, lngA!) : 9999;
-        const distB = hasGeoB ? calculateDistanceKm(viewerCoords.lat, viewerCoords.lng, latB!, lngB!) : 9999;
-
-        const isNearbyA = distA <= 25;
-        const isNearbyB = distB <= 25;
-
-        // Si l'une est dans le périmètre proche (< 25km) et pas l'autre (pour des publications récentes < 72h)
-        if (isNearbyA && !isNearbyB && ageHoursA < 72) return -1;
-        if (isNearbyB && !isNearbyA && ageHoursB < 72) return 1;
-
-        // Si les deux sont proches, la plus proche et la plus récente est mise en avant
-        if (isNearbyA && isNearbyB) {
-          const scoreA = (distA * 0.4) + (ageHoursA * 0.6);
-          const scoreB = (distB * 0.4) + (ageHoursB * 0.6);
-          return scoreA - scoreB;
-        }
-      }
-
-      // 3. Décroissant chronologique strict par défaut
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return timeB - timeA;
     });
   }
@@ -195,6 +159,20 @@ export class PublicationService {
       emergencyEventId: input.emergencyEventId,
       emergencyTitle: input.emergencyTitle
     };
+
+    console.log('[PUB_LIFECYCLE] CREATE', {
+      docId: publicationId,
+      id: newPublication.id,
+      authorId: newPublication.authorId,
+      createdAt: newPublication.createdAt,
+      status: newPublication.status,
+      mediaType: newPublication.mediaType,
+      mediaUrl: newPublication.mediaUrl,
+      imageUrl: newPublication.mediaType === 'PHOTO' ? newPublication.mediaUrl : undefined,
+      videoUrl: newPublication.mediaType === 'VIDEO' ? newPublication.mediaUrl : undefined,
+      coordinates: newPublication.location,
+      source: 'PublicationService.createPublication'
+    });
 
     // 4. Enregistrement pérenne et synchronisation
     PublicationRepository.add(newPublication);
@@ -317,14 +295,14 @@ export class PublicationService {
   }
 
   /**
-   * Ajoute un commentaire réel à une publication citoyenne.
-   * Enregistre dans l'array du document et dans la sous-collection Firestore.
+   * Ajoute un commentaire réel à une publication citoyenne de façon asynchrone.
+   * Écrit dans la sous-collection Firestore et met à jour le compteur du document parent.
    */
-  static addComment(
+  static async addComment(
     publicationId: string,
     author: { id: string; name: string; avatar?: string; level?: string },
     content: string
-  ): { success: boolean; comment?: CitizenPublicationComment; error?: string } {
+  ): Promise<{ success: boolean; comment?: CitizenPublicationComment; error?: string }> {
     const trimmed = content.trim();
     if (!trimmed) {
       return { success: false, error: 'Le commentaire ne peut pas être vide.' };
@@ -346,9 +324,19 @@ export class PublicationService {
       createdAt: new Date().toISOString()
     };
 
-    PublicationRepository.addComment(publicationId, newComment);
-
-    return { success: true, comment: newComment };
+    try {
+      await PublicationRepository.addComment(publicationId, newComment);
+      return { success: true, comment: newComment };
+    } catch (err: any) {
+      console.error('[PublicationService] Error adding comment:', err);
+      const isPermission = err?.code === 'permission-denied' || String(err?.message || '').toLowerCase().includes('permission');
+      return { 
+        success: false, 
+        error: isPermission 
+          ? 'Permission refusée. Vous devez être connecté avec un compte Google vérifié pour commenter.' 
+          : (err?.message || 'Erreur lors de l\'enregistrement du commentaire.') 
+      };
+    }
   }
 
   /**
