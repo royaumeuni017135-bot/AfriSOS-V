@@ -189,9 +189,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<CitizenPublicationLocation>({
     city: selectedCity.name,
-    district: selectedCity.districts?.[0] || selectedCity.name,
+    district: '',
     zone: selectedCity.name,
-    addressName: selectedCity.districts?.[0] ? `${selectedCity.districts[0]}, ${selectedCity.name}` : selectedCity.name,
+    addressName: '',
     lat: selectedCity.lat,
     lng: selectedCity.lng,
     latitude: selectedCity.lat,
@@ -217,6 +217,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Modale d'agrandissement d'image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -266,8 +267,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           visibility: 'PUBLIC',
           reportCount: 0,
           reportedBy: [],
-          likesCount: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy.length : 0,
-          likedBy: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy : [],
+          likesCount: 0,
+          likedBy: [],
           commentsCount: 0,
           comments: [],
           emergencyEventId: inc.id,
@@ -311,9 +312,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   useEffect(() => {
     setSelectedLocation({
       city: selectedCity.name,
-      district: selectedCity.districts?.[0] || selectedCity.name,
+      district: '',
       zone: selectedCity.name,
-      addressName: selectedCity.districts?.[0] ? `${selectedCity.districts[0]}, ${selectedCity.name}` : selectedCity.name,
+      addressName: '',
       lat: selectedCity.lat,
       lng: selectedCity.lng,
       latitude: selectedCity.lat,
@@ -454,6 +455,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       return;
     }
 
+    if (!selectedLocation.isGpsConfirmed || !selectedLocation.district || selectedLocation.district.trim() === '') {
+      setSubmitError("Veuillez localiser explicitement votre publication sur le terrain (en activant le GPS, en recherchant un lieu, ou en choisissant un point sur la carte) avant de publier.");
+      return;
+    }
+
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour partager un témoignage citoyen, vous devez vous connecter avec votre compte Google.");
       return;
@@ -554,12 +560,35 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   };
 
   // Action Like citoyen persistant et synchronisé
-  const handleToggleLike = (pubId: string) => {
+  const handleToggleLike = async (pubId: string) => {
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+
+    // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
+    const originalPublications = [...publications];
+    const pubToLike = publications.find(p => p.id === pubId);
+    if (!pubToLike) return;
+
+    const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
+    const isAlreadyLiked = currentLikedBy.includes(firebaseUser.uid);
+    let updatedLikedBy: string[];
+    if (isAlreadyLiked) {
+      updatedLikedBy = currentLikedBy.filter(id => id !== firebaseUser.uid);
+    } else {
+      updatedLikedBy = [...currentLikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
+    }
+
+    setPublications(prev => prev.map(p => p.id === pubId ? { ...p, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length } : p));
+
+    try {
+      await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+    } catch (err: any) {
+      // Annulation en cas d'erreur de base de données
+      setPublications(originalPublications);
+      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    }
   };
 
   // Soumission d'un commentaire dans la modale
@@ -1273,10 +1302,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               coordinates: pub.location
             });
             const isLiked = Boolean(
-              pub.likedBy && Array.isArray(pub.likedBy) && (
-                (firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)) ||
-                (user?.id && user.id !== 'guest_user_id' && pub.likedBy.includes(user.id))
-              )
+              pub.likedBy && Array.isArray(pub.likedBy) && firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)
             );
             const isSaved = savedIds.includes(pub.id);
             const isAuthor = Boolean(firebaseUser && pub.authorId === firebaseUser.uid);
@@ -1425,7 +1451,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 {/* Média : Photo avec loading lazy et zoom */}
                 {pub.mediaUrl && pub.mediaType === 'PHOTO' && (
                   <div 
-                    onClick={() => setZoomImageUrl(pub.mediaUrl!)}
+                    onClick={() => {
+                      setZoomImageUrl(pub.mediaUrl!);
+                      setZoomMediaType('PHOTO');
+                    }}
                     className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group"
                   >
                     <img
@@ -1445,18 +1474,28 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   </div>
                 )}
 
-                {/* Média : Vidéo */}
+                {/* Média : Vidéo avec adaptation identique aux photos */}
                 {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
-                  <div className="relative w-full rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black shadow-sm flex items-center justify-center max-h-[480px]">
+                  <div 
+                    onClick={() => {
+                      setZoomImageUrl(pub.mediaUrl!);
+                      setZoomMediaType('VIDEO');
+                    }}
+                    className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group"
+                  >
                     <video
                       src={pub.mediaUrl}
-                      controls
-                      playsInline
                       preload="metadata"
+                      playsInline
+                      muted
                       onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
                       onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
-                      className="w-full max-h-[480px] object-contain bg-black"
+                      className="w-full max-h-72 object-cover pointer-events-none group-hover:scale-[1.01] transition-transform duration-200 bg-black"
                     />
+                    <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
+                      <Maximize2 className="w-3 h-3" />
+                      <span>Agrandir</span>
+                    </div>
                   </div>
                 )}
 
@@ -1703,11 +1742,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 9. MODALE DE ZOOM SUR IMAGE PLEIN ÉCRAN            */}
+      {/* 9. MODALE DE ZOOM SUR IMAGE OU VIDÉO PLEIN ÉCRAN    */}
       {/* -------------------------------------------------- */}
       {zoomImageUrl && (
         <div 
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 animate-in fade-in cursor-zoom-out"
           onClick={() => setZoomImageUrl(null)}
         >
           <button
@@ -1718,12 +1757,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           >
             <X className="w-6 h-6" />
           </button>
-          <img
-            src={zoomImageUrl}
-            alt="Média agrandi"
-            className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          />
+          <div className="relative max-w-full max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+            {zoomMediaType === 'VIDEO' ? (
+              <video
+                src={zoomImageUrl}
+                controls
+                autoPlay
+                playsInline
+                className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl mx-auto"
+              />
+            ) : (
+              <img
+                src={zoomImageUrl}
+                alt="Média agrandi"
+                className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl mx-auto"
+              />
+            )}
+          </div>
         </div>
       )}
 

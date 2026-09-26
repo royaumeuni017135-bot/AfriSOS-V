@@ -153,7 +153,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [quickMediaType, setQuickMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
   const [quickMediaPreview, setQuickMediaPreview] = useState<string | null>(null);
   const [quickMediaFile, setQuickMediaFile] = useState<File | null>(null);
-  const [quickDistrict, setQuickDistrict] = useState(selectedCity.districts?.[0] || selectedCity.name);
+  const [quickDistrict, setQuickDistrict] = useState('');
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -164,6 +164,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Modale de zoom image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
 
   // Modale / BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
@@ -195,8 +196,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       visibility: 'PUBLIC',
       reportCount: 0,
       reportedBy: [],
-      likesCount: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy.length : 0,
-      likedBy: Array.isArray((inc as any).likedBy) ? (inc as any).likedBy : [],
+      likesCount: 0,
+      likedBy: [],
       commentsCount: 0,
       comments: [],
       emergencyEventId: inc.id,
@@ -282,11 +283,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Synchronisation du quartier par défaut lors du changement de métropole
   useEffect(() => {
-    if (selectedCity.districts && selectedCity.districts.length > 0) {
-      setQuickDistrict(selectedCity.districts[0]);
-    } else {
-      setQuickDistrict(selectedCity.name);
-    }
+    setQuickDistrict('');
   }, [selectedCity]);
 
   // 3. Calcul territorial pour la ville sélectionnée
@@ -506,6 +503,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
+    if (!quickDistrict || quickDistrict.trim() === '') {
+      setQuickError("Veuillez renseigner explicitement votre quartier ou position avant de publier.");
+      return;
+    }
+
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour publier une observation citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
@@ -591,12 +593,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   // Action Soutenir / Like d'une publication (persistant Firestore)
-  const handleToggleLike = (pubId: string) => {
+  const handleToggleLike = async (pubId: string) => {
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal("Pour aimer et soutenir une publication citoyenne, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+
+    // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
+    const originalPublications = [...publications];
+    const pubToLike = publications.find(p => p.id === pubId);
+    if (!pubToLike) return;
+
+    const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
+    const isAlreadyLiked = currentLikedBy.includes(firebaseUser.uid);
+    let updatedLikedBy: string[];
+    if (isAlreadyLiked) {
+      updatedLikedBy = currentLikedBy.filter(id => id !== firebaseUser.uid);
+    } else {
+      updatedLikedBy = [...currentLikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
+    }
+
+    setPublications(prev => prev.map(p => p.id === pubId ? { ...p, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length } : p));
+
+    try {
+      await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+    } catch (err: any) {
+      // Annulation en cas d'erreur de base de données
+      setPublications(originalPublications);
+      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    }
   };
 
   // Action Partage d'une publication
@@ -1088,18 +1113,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Média associé au signalement : Photo ou Vidéo R2/local */}
                   {inc.mediaUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black/40">
+                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5">
                       {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') || inc.mediaUrl.endsWith('.webm') || inc.mediaUrl.endsWith('.mov') ? (
-                        <video 
-                          src={inc.mediaUrl} 
-                          controls 
-                          preload="metadata"
-                          playsInline
-                          className="w-full max-h-72 object-contain bg-black"
-                        />
+                        <div 
+                          onClick={() => {
+                            setZoomImageUrl(inc.mediaUrl!);
+                            setZoomMediaType('VIDEO');
+                          }}
+                          className="relative max-h-72 cursor-pointer group"
+                        >
+                          <video 
+                            src={inc.mediaUrl} 
+                            preload="metadata"
+                            playsInline
+                            muted
+                            className="w-full h-auto object-cover max-h-72 pointer-events-none group-hover:scale-[1.01] transition-transform duration-200"
+                          />
+                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                            <Maximize2 className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
                       ) : (
                         <div 
-                          onClick={() => setZoomImageUrl(inc.mediaUrl!)}
+                          onClick={() => {
+                            setZoomImageUrl(inc.mediaUrl!);
+                            setZoomMediaType('PHOTO');
+                          }}
                           className="relative max-h-72 cursor-pointer group"
                         >
                           <img 
@@ -1146,6 +1185,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         }`}
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
+                        <span>{inc.contestationsCount || 0}</span>
                       </button>
 
                       {/* 💬 Commenter l'incident */}
@@ -1185,10 +1225,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
               const isLiked = Boolean(
-                pub.likedBy && Array.isArray(pub.likedBy) && (
-                  (firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)) ||
-                  (user?.id && user.id !== 'guest_user_id' && pub.likedBy.includes(user.id))
-                )
+                pub.likedBy && Array.isArray(pub.likedBy) && firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)
               );
 
               return (
@@ -1241,8 +1278,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Média : Photo avec chargement progressif */}
                   {pub.mediaType === 'PHOTO' && pub.mediaUrl && (
                     <div 
-                      onClick={() => setZoomImageUrl(pub.mediaUrl!)}
-                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black/40 max-h-72 cursor-pointer group"
+                      onClick={() => {
+                        setZoomImageUrl(pub.mediaUrl!);
+                        setZoomMediaType('PHOTO');
+                      }}
+                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-72 cursor-pointer group"
                     >
                       <img 
                         src={pub.mediaUrl} 
@@ -1262,16 +1302,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Média : Vidéo avec preload metadata */}
                   {pub.mediaType === 'VIDEO' && pub.mediaUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-80">
+                    <div 
+                      onClick={() => {
+                        setZoomImageUrl(pub.mediaUrl!);
+                        setZoomMediaType('VIDEO');
+                      }}
+                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-80 cursor-pointer group"
+                    >
                       <video 
                         src={pub.mediaUrl} 
-                        controls 
                         preload="metadata"
                         playsInline
+                        muted
                         onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
                         onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
-                        className="w-full max-h-80 object-contain"
+                        className="w-full max-h-80 object-cover pointer-events-none group-hover:scale-[1.01] transition-transform duration-200"
                       />
+                      <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </div>
                     </div>
                   )}
 
@@ -1535,7 +1584,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       Retirer le média
                     </button>
                   </div>
-                  <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-56 flex items-center justify-center">
+                  <div className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-56 flex items-center justify-center">
                     {quickMediaType === 'PHOTO' ? (
                       <img 
                         src={quickMediaPreview} 
@@ -1546,7 +1595,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <video 
                         src={quickMediaPreview} 
                         controls 
-                        className="w-full max-h-52 object-contain mx-auto bg-black"
+                        className="w-full max-h-52 object-contain mx-auto"
                       />
                     )}
                   </div>
@@ -1722,19 +1771,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 9. MODALE DE ZOOM D'IMAGE                          */}
+      {/* 9. MODALE DE ZOOM D'IMAGE ET DE VIDÉO              */}
       {/* -------------------------------------------------- */}
       {zoomImageUrl && (
         <div 
           onClick={() => setZoomImageUrl(null)}
           className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
         >
-          <div className="relative max-w-2xl max-h-[90vh]">
-            <img 
-              src={zoomImageUrl} 
-              alt="Plein écran" 
-              className="max-w-full max-h-[85vh] object-contain rounded-2xl"
-            />
+          <div className="relative max-w-2xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+            {zoomMediaType === 'VIDEO' ? (
+              <video 
+                src={zoomImageUrl} 
+                controls 
+                autoPlay
+                playsInline
+                className="max-w-full max-h-[85vh] object-contain rounded-2xl mx-auto"
+              />
+            ) : (
+              <img 
+                src={zoomImageUrl} 
+                alt="Plein écran" 
+                className="max-w-full max-h-[85vh] object-contain rounded-2xl mx-auto"
+              />
+            )}
             <button
               onClick={() => setZoomImageUrl(null)}
               className="absolute top-2 right-2 p-2 rounded-full bg-black/70 text-white hover:bg-black"

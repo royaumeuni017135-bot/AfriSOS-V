@@ -202,7 +202,7 @@ function MainAppContent() {
   const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE'>('ALL');
 
   const refreshAppData = () => {
-    setIncidents(getStoredIncidents());
+    setIncidents(getStoredIncidents(firebaseUser?.uid || auth?.currentUser?.uid));
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
@@ -513,6 +513,11 @@ function MainAppContent() {
       refreshAppData();
     });
 
+    const handleVotesRestored = () => {
+      refreshAppData();
+    };
+    window.addEventListener('afrisos_votes_restored', handleVotesRestored);
+
     // Register SW
     registerServiceWorker();
 
@@ -555,20 +560,64 @@ function MainAppContent() {
       window.removeEventListener('pwa-prompt-captured', handleCaptured);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
+      window.removeEventListener('afrisos_votes_restored', handleVotesRestored);
       unsubscribeIncidents();
     };
-  }, []);
+  }, [firebaseUser?.uid]);
 
   // Handle Voting (Require Auth for guest)
-  const handleVoteIncident = (incidentId: string, voteType: 'confirm' | 'contest') => {
-    if (isGuest) {
+  const handleVoteIncident = async (incidentId: string, voteType: 'confirm' | 'contest') => {
+    if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connectez-vous avec Google pour confirmer ou contester des incidents et cumuler du score de confiance.');
       return;
     }
-    const res = voteIncident(incidentId, voteType);
-    setIncidents(res.incidents);
-    const notifs = getStoredNotifications();
-    setUnreadNotifsCount(notifs.filter(n => !n.read).length);
+
+    // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
+    const originalIncidents = [...incidents];
+    const votes = getPersonalVotes(firebaseUser.uid);
+    const currentVote = votes[incidentId] || null;
+    let newUserVote: 'confirm' | 'contest' | null = voteType;
+
+    const optimisticIncidents = incidents.map(inc => {
+      if (inc.id !== incidentId) return inc;
+      let newConfirms = inc.confirmationsCount;
+      let newContests = inc.contestationsCount;
+      if (currentVote === voteType) {
+        newUserVote = null;
+        if (voteType === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
+        else newContests = Math.max(0, newContests - 1);
+      } else {
+        if (currentVote === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
+        if (currentVote === 'contest') newContests = Math.max(0, newContests - 1);
+        if (voteType === 'confirm') newConfirms += 1;
+        else newContests += 1;
+      }
+      return {
+        ...inc,
+        confirmationsCount: newConfirms,
+        contestationsCount: newContests,
+        userVoted: newUserVote
+      };
+    });
+    setIncidents(optimisticIncidents);
+
+    try {
+      const res = await voteIncident(incidentId, voteType, firebaseUser.uid);
+      setIncidents(res.incidents);
+      const notifs = getStoredNotifications();
+      setUnreadNotifsCount(notifs.filter(n => !n.read).length);
+    } catch (err: any) {
+      // ANNULATION de la mise à jour optimiste en cas d'échec
+      setIncidents(originalIncidents);
+      
+      // On ajoute une notification système non intrusive pour l'utilisateur
+      NotificationRepository.add({
+        title: "⚠️ Échec de l'enregistrement",
+        message: "Le vote n'a pas pu être enregistré, réessayez.",
+        type: 'system',
+        incidentId
+      });
+    }
   };
 
   // Toggle Theme

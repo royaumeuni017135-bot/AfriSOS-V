@@ -304,11 +304,11 @@ export class PublicationService {
    * Mention de soutien citoyen (J'aime / Soutien d'information).
    * Persistant et synchronisé dans Firestore de façon atomique et sécurisée.
    */
-  static toggleLike(
+  static async toggleLike(
     publicationId: string, 
     userId: string,
     _altUserId?: string
-  ): { success: boolean; likesCount: number; isLiked: boolean } {
+  ): Promise<{ success: boolean; likesCount: number; isLiked: boolean }> {
     return PublicationRepository.toggleLike(publicationId, userId, _altUserId);
   }
 

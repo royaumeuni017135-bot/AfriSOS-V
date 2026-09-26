@@ -198,69 +198,73 @@ export class MediaUploadService {
       }
 
       // 6. Upload binaire direct vers R2
-      const r2Controller = new AbortController();
-      const r2Timeout = setTimeout(() => r2Controller.abort(), 120000); // 120s for video binary upload
-
-      try {
-        if (isVideo) {
-          console.log('[VIDEO] UPLOAD_START');
-        } else {
-          console.log('[MEDIA] R2_PUT_START');
-        }
-
-        const uploadResponse = await fetch(uploadUrl, {
-          method: 'PUT',
-          body: processedFile,
-          signal: r2Controller.signal,
-          headers: {
-            'Content-Type': contentType
+      // 6. Upload binaire direct vers R2 via XMLHttpRequest (XHR) pour une meilleure gestion CORS et progression
+      return new Promise<UploadResult>((resolve) => {
+        const xhr = new XMLHttpRequest();
+        
+        // Timeout de sécurité : 120s pour l'upload d'une vidéo, 60s pour une photo
+        xhr.timeout = isVideo ? 120000 : 60000;
+        
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            if (isVideo) {
+              console.log(`[VIDEO_PROGRESS] ${percent}%`);
+            } else {
+              console.log(`[MEDIA_PROGRESS] ${percent}%`);
+            }
           }
-        });
-
-        clearTimeout(r2Timeout);
-
-        if (isVideo) {
-          console.log(`[VIDEO] UPLOAD_RESPONSE status=${uploadResponse.status}`);
-        }
-
-        if (!uploadResponse.ok) {
-          const errorText = await uploadResponse.text().catch(() => 'No error body');
-          console.error(`[MEDIA] R2_PUT_FAIL Status: ${uploadResponse.status}`);
-          return {
-            success: false,
-            error: `Échec R2 (HTTP ${uploadResponse.status}): ${errorText.slice(0, 100)}`
-          };
-        }
-
-        if (isVideo) {
-          console.log('[VIDEO] UPLOAD_OK');
-        } else {
-          console.log('[MEDIA] R2_PUT_OK');
-        }
-
-        const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
-
-        return {
-          success: true,
-          mediaUrl: finalPublicUrl,
-          objectKey
         };
-      } catch (fetchErr: any) {
-        clearTimeout(r2Timeout);
-        console.error('[MEDIA] R2_PUT_ERROR', fetchErr.message);
 
-        if (fetchErr.message === 'Failed to fetch' || fetchErr.name === 'TypeError') {
-           return {
-             success: false,
-             error: "Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue."
-           };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            if (isVideo) {
+              console.log('[VIDEO] UPLOAD_OK');
+            } else {
+              console.log('[MEDIA] R2_PUT_OK');
+            }
+            const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
+            resolve({
+              success: true,
+              mediaUrl: finalPublicUrl,
+              objectKey
+            });
+          } else {
+            console.error(`[MEDIA] R2_PUT_FAIL Status: ${xhr.status}`);
+            resolve({
+              success: false,
+              error: `Échec R2 (HTTP ${xhr.status}) : ${xhr.statusText || 'Erreur lors du transfert.'}`
+            });
+          }
+        };
+
+        xhr.onerror = () => {
+          console.error('[MEDIA] R2_PUT_ERROR (Network/CORS)');
+          resolve({
+            success: false,
+            error: "Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue."
+          });
+        };
+
+        xhr.ontimeout = () => {
+          console.error('[MEDIA] R2_PUT_TIMEOUT');
+          resolve({
+            success: false,
+            error: "Le délai d'attente pour le transfert a été dépassé. Veuillez réessayer."
+          });
+        };
+
+        xhr.open('PUT', uploadUrl, true);
+        xhr.setRequestHeader('Content-Type', contentType);
+        
+        if (isVideo) {
+          console.log('[VIDEO] UPLOAD_START via XHR');
+        } else {
+          console.log('[MEDIA] R2_PUT_START via XHR');
         }
         
-        return {
-          success: false,
-          error: `Erreur lors de l'upload R2: ${fetchErr.message}`
-        };
-      }
+        xhr.send(processedFile);
+      });
     } catch (error: any) {
       console.error('[MediaUploadService] Upload exception:', error);
       return {

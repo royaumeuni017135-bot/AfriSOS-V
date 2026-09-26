@@ -41,11 +41,11 @@ export function savePersonalVote(userId: string, incidentId: string, vote: 'conf
   }
 }
 
-export function getStoredIncidents(): Incident[] {
+export function getStoredIncidents(userId?: string): Incident[] {
   const incidents = IncidentRepository.getActive();
-  const currentUser = getStoredUser();
-  if (!currentUser || !currentUser.id) return incidents;
-  const votes = getPersonalVotes(currentUser.id);
+  const effectiveUserId = userId || auth?.currentUser?.uid || getStoredUser()?.id;
+  if (!effectiveUserId) return incidents;
+  const votes = getPersonalVotes(effectiveUserId);
   return incidents.map(inc => ({
     ...inc,
     userVoted: votes[inc.id] || null
@@ -325,13 +325,13 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   };
 }
 
-export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'): { incidents: Incident[]; pointsEarned: number } {
+export async function voteIncident(incidentId: string, voteType: 'confirm' | 'contest', userId: string): Promise<{ incidents: Incident[]; pointsEarned: number }> {
   const incidents = IncidentRepository.getAll();
   const currentUser = getStoredUser();
   let pointsEarned = 0;
 
   // Récupère les votes personnels de l'utilisateur
-  const userVotes = getPersonalVotes(currentUser.id);
+  const userVotes = getPersonalVotes(userId);
   const currentVote = userVotes[incidentId] || null;
   let newUserVote: 'confirm' | 'contest' | null = voteType;
 
@@ -377,16 +377,22 @@ export function voteIncident(incidentId: string, voteType: 'confirm' | 'contest'
   });
 
   // 1. Enregistre le vote personnel de l'utilisateur (localStorage et Firestore /users/{id})
-  savePersonalVote(currentUser.id, incidentId, newUserVote);
+  savePersonalVote(userId, incidentId, newUserVote);
 
   // 2. Écrit le résultat de la mise à jour globale dans Firestore via IncidentRepository
   const targetIncident = updated.find(i => i.id === incidentId);
   if (targetIncident) {
-    IncidentRepository.update(incidentId, {
-      confirmationsCount: targetIncident.confirmationsCount,
-      contestationsCount: targetIncident.contestationsCount,
-      confidenceStatus: targetIncident.confidenceStatus
-    });
+    try {
+      await IncidentRepository.update(incidentId, {
+        confirmationsCount: targetIncident.confirmationsCount,
+        contestationsCount: targetIncident.contestationsCount,
+        confidenceStatus: targetIncident.confidenceStatus
+      });
+    } catch (err) {
+      // Rollback vote personnel en local en cas d'échec
+      savePersonalVote(userId, incidentId, currentVote);
+      throw err;
+    }
   }
 
   if (pointsEarned > 0) {

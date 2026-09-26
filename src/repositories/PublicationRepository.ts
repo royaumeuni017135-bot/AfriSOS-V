@@ -436,12 +436,13 @@ export class PublicationRepository {
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static toggleLike(publicationId: string, userId: string, altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
+  static async toggleLike(publicationId: string, userId: string, altUserId?: string): Promise<{ success: boolean; likesCount: number; isLiked: boolean }> {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, isLiked: false };
     }
 
     const list = this.getAll();
+    const originalList = [...list];
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
@@ -495,14 +496,18 @@ export class PublicationRepository {
 
     // Synchronisation Firestore atomique avec fallback
     if (db) {
-      const pubRef = doc(db, 'publications', publicationId);
-      setDoc(pubRef, {
-        likedBy: updatedLikedBy,
-        likesCount: newLikesCount,
-        updatedAt: nowIso
-      }, { merge: true }).catch(err => {
-        console.warn('[PublicationRepository] Firestore toggleLike setDoc error:', err);
-      });
+      try {
+        const pubRef = doc(db, 'publications', publicationId);
+        await setDoc(pubRef, {
+          likedBy: updatedLikedBy,
+          likesCount: newLikesCount,
+          updatedAt: nowIso
+        }, { merge: true });
+      } catch (err) {
+        console.error('[PublicationRepository] Firestore toggleLike failed, rolling back local cache:', err);
+        this.saveAll(originalList);
+        throw err;
+      }
     }
 
     return {

@@ -851,7 +851,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               alt={user.name} 
               className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shadow-lg"
             />
-            <span className="absolute -bottom-1 -right-1 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow">
+            <span className="absolute bottom-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow">
               {user.level}
             </span>
           </div>

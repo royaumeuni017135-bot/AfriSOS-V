@@ -94,8 +94,9 @@ export class IncidentRepository {
     return updated;
   }
 
-  static update(incidentId: string, updates: Partial<Incident>): Incident[] {
+  static async update(incidentId: string, updates: Partial<Incident>): Promise<Incident[]> {
     const all = this.getAll();
+    const original = [...all];
     const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
     this.saveAll(updated);
 
@@ -108,11 +109,11 @@ export class IncidentRepository {
             delete cleanUpdates[key];
           }
         });
-        setDoc(incidentRef, cleanUpdates, { merge: true }).catch(err => {
-          console.warn('[IncidentRepository] Firestore update failed:', err);
-        });
+        await setDoc(incidentRef, cleanUpdates, { merge: true });
       } catch (err) {
-        console.warn('[IncidentRepository] Firestore update error:', err);
+        console.error('[IncidentRepository] Firestore update failed, rolling back local cache:', err);
+        this.saveAll(original);
+        throw err;
       }
     }
 

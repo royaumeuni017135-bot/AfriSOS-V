@@ -151,6 +151,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setIsGuest(false);
           setShowOnboarding(false);
           localStorage.setItem(AUTH_MODE_KEY, 'google');
+
+          // Restauration de l'historique de vote (votedIncidents) depuis Firestore
+          if (isFirestore(db)) {
+            const userRef = doc(db, 'users', fUser.uid);
+            getDoc(userRef).then((docSnap) => {
+              if (docSnap.exists()) {
+                const data = docSnap.data();
+                if (data && data.votedIncidents) {
+                  // Récupère les votes locaux existants pour cet utilisateur
+                  let localVotes: Record<string, 'confirm' | 'contest'> = {};
+                  try {
+                    const raw = localStorage.getItem(`afrisos_user_votes_${fUser.uid}`);
+                    localVotes = raw ? JSON.parse(raw) : {};
+                  } catch {}
+
+                  // Fusionne les votes : la donnée Firestore est prioritaire, mais préserve les votes locaux récents
+                  const mergedVotes = { ...data.votedIncidents, ...localVotes };
+                  localStorage.setItem(`afrisos_user_votes_${fUser.uid}`, JSON.stringify(mergedVotes));
+                  
+                  // Déclenche un événement personnalisé pour notifier l'application de rafraîchir ses données
+                  window.dispatchEvent(new CustomEvent('afrisos_votes_restored'));
+                }
+              }
+            }).catch((err) => {
+              console.warn('[AuthContext] Erreur lors de la récupération des votedIncidents sur Firestore:', err);
+            });
+          }
         } else {
           // No active Firebase User -> Strict Guest Mode. Never invent or spoof an authenticated user.
           setFirebaseUser(null);
