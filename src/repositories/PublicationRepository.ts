@@ -436,7 +436,7 @@ export class PublicationRepository {
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static toggleLike(publicationId: string, userId: string): { success: boolean; likesCount: number; isLiked: boolean } {
+  static toggleLike(publicationId: string, userId: string, _altUserId?: string): { success: boolean; likesCount: number; isLiked: boolean } {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
       return { success: false, likesCount: 0, isLiked: false };
     }
@@ -605,11 +605,15 @@ export class PublicationRepository {
       // 1. Écrire le commentaire dans la sous-collection
       await setDoc(commentRef, cleanComment);
 
-      // 2. Mettre à jour atomiquement le commentsCount sur le document parent
+      // 2. Recalculer et écrire la valeur exacte commentsCount égale à la taille réelle de la sous-collection comments
       try {
+        const commentsColRef = collection(db, 'publications', publicationId, 'comments');
+        const commentsSnapshot = await getDocs(commentsColRef);
+        const exactCommentsCount = commentsSnapshot.size;
+
         const pubRef = doc(db, 'publications', publicationId);
         await updateDoc(pubRef, {
-          commentsCount: increment(1),
+          commentsCount: exactCommentsCount,
           updatedAt: nowIso
         });
       } catch (parentErr) {
