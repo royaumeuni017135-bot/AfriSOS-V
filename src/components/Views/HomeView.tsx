@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useUnifiedFeed } from '../../hooks/useUnifiedFeed';
 import { 
   AlertTriangle, 
   MapPin, 
@@ -291,6 +292,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return filterIncidentsForCity(incidents, selectedCity);
   }, [incidents, selectedCity]);
 
+  // 4. Flux unifié (utilisant le hook partagé)
+  const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity);
+
   const generalRisk = useMemo(() => {
     return calculateGeneralRisk(cityIncidents);
   }, [cityIncidents]);
@@ -308,118 +312,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
   };
 
-  // 4. Construction du flux unifié de vigilance territoriale
-  const unifiedFeedItems = useMemo(() => {
-    const items: VigilanceFeedItem[] = [];
+  // 5. Aperçu des 6 premiers éléments du fil unifié pour l'accueil
+  const previewFeedItems = useMemo(() => {
+    return unifiedFeedItems.slice(0, 6);
+  }, [unifiedFeedItems]);
 
-    const cityAlerts = filterAlertsForCity(alerts, selectedCity);
-    const validCityIncidents = filterIncidentsForCity(incidents, selectedCity);
-
-    // A. ALERTES ACTIVES OU RÉCENTES DE LA ZONE
-    cityAlerts.forEach((alt) => {
-      const isResolved = alt.status === 'RESOLVED';
-      const isCritical = alt.severity === 'critique' || alt.severity === 'eleve';
-      const timestamp = alt.updatedAt || alt.createdAt;
-
-      items.push({
-        id: `alert_${alt.alertId}`,
-        itemType: 'ALERT',
-        timestamp,
-        timeAgo: formatTimeAgo(timestamp),
-        title: alt.title,
-        content: alt.description,
-        badgeLabel: isCritical ? '🚨 ALERTE CRITIQUE' : '⚠️ ALERTE ACTIVE',
-        badgeType: isCritical ? 'critical' : 'warning',
-        status: isResolved ? 'RESOLVED' : 'ACTIVE',
-        isCritical,
-        isNearby: true,
-        locationName: formatAlertTerritory(alt),
-        alertData: alt
-      });
-    });
-
-    // B. ÉVÉNEMENTS & INCIDENTS DE SÉCURITÉ DU TERRAIN DE LA ZONE
-    validCityIncidents.forEach((inc) => {
-      const isResolved = inc.confidenceStatus === 'resolu';
-      const isConfirmed = inc.confidenceStatus === 'confirme';
-      const isCritical = inc.type === 'incendie' || inc.type === 'accident' || (inc.confirmationsCount || 0) >= 3;
-
-      let badgeLabel = '🟡 SIGNALEMENT EN COURS';
-      let badgeType: 'critical' | 'warning' | 'info' = 'warning';
-      if (isConfirmed) {
-        badgeLabel = '🔴 INCIDENT CONFIRMÉ';
-        badgeType = 'critical';
-      } else if (inc.confidenceStatus === 'peu_fiable') {
-        badgeLabel = '🟢 PEU FIABLE / CONTESTÉ';
-        badgeType = 'info';
-      }
-
-      items.push({
-        id: `inc_${inc.id}`,
-        itemType: 'INCIDENT',
-        timestamp: inc.createdAt,
-        timeAgo: formatTimeAgo(inc.createdAt),
-        title: inc.title,
-        content: inc.description || 'Incident signalé par un citoyen sentinelle.',
-        badgeLabel,
-        badgeType,
-        status: isResolved ? 'RESOLVED' : 'ACTIVE',
-        isCritical,
-        isNearby: true,
-        locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
-        incidentData: inc
-      });
-    });
-
-    // C. PUBLICATIONS CITOYENNES DU TERRAIN (Photos & Vidéos)
-    publications.forEach((pub) => {
-      const timestamp = pub.createdAt;
-      const isCritical = Boolean(pub.emergencyEventId || pub.incidentId);
-
-      items.push({
-        id: `pub_${pub.id}`,
-        itemType: 'PUBLICATION',
-        timestamp,
-        timeAgo: formatTimeAgo(timestamp),
-        title: pub.caption || (pub.mediaType === 'PHOTO' ? 'Photo citoyenne' : 'Vidéo citoyenne'),
-        content: pub.caption || '',
-        badgeLabel: pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE',
-        badgeType: 'info',
-        status: 'ACTIVE',
-        isCritical,
-        isNearby: true,
-        locationName: pub.location?.addressName || pub.location?.district || selectedCity.name,
-        publicationData: pub
-      });
-    });
-
-    // Tri temporel & priorités réelles :
-    // 1. Les événements résolus vont naturellement en bas
-    // 2. Les événements actifs et critiques restent prioritaires
-    // 3. Ordonnancement chronologique strict par récence (newest first)
-    return items.sort((a, b) => {
-      const isTermA = a.status === 'RESOLVED';
-      const isTermB = b.status === 'RESOLVED';
-      if (isTermA && !isTermB) return 1;
-      if (!isTermA && isTermB) return -1;
-
-      // Alerte critique très récente (moins de 24h) priorisée en tête
-      if (a.isCritical && !b.isCritical) {
-        const ageA = Date.now() - new Date(a.timestamp).getTime();
-        if (ageA < 24 * 3600 * 1000) return -1;
-      }
-      if (b.isCritical && !a.isCritical) {
-        const ageB = Date.now() - new Date(b.timestamp).getTime();
-        if (ageB < 24 * 3600 * 1000) return 1;
-      }
-
-      const timeA = new Date(a.timestamp).getTime() || 0;
-      const timeB = new Date(b.timestamp).getTime() || 0;
-      return timeB - timeA;
-    });
-  }, [alerts, incidents, publications, selectedCity]);
-
-  // 5. Filtrage actif du fil communautaire en direct
+  // Filtrage actif pour la rétro-compatibilité
   const filteredFeedItems = useMemo(() => {
     switch (activeFilter) {
       case 'EMERGENCIES':
@@ -764,7 +662,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
             <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
-              {generalRisk.criticalCount}
+              {criticalIncidents.length}
             </span>
             <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
               Critiques
@@ -783,220 +681,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* -------------------------------------------------- */}
-      {/* 2. ACTION DE PUBLICATION CITOYENNE (PHOTO / VIDÉO) */}
-      {/* -------------------------------------------------- */}
-      {isModuleCitizenVisible('publications') && (
-        <div className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <div className="flex items-center gap-2">
-            <span className="text-base">📸</span>
-            <span className="text-xs font-black uppercase text-[#171513] dark:text-white tracking-wide">
-              Créer une publication
-            </span>
-          </div>
-          <span className="text-[10px] text-gray-400 light:text-[#6B6661] font-medium">
-            Photo ou Vidéo requise
-          </span>
-        </div>
-
-        {/* Sélecteur Android-First : Uniquement Photo et Vidéo */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            id="home-btn-create-photo"
-            onClick={() => {
-              setQuickMediaType('PHOTO');
-              photoInputRef.current?.click();
-            }}
-            className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 active:scale-95 transition-all min-h-[48px]"
-          >
-            <Camera className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>📷 Photo</span>
-          </button>
-
-          <button
-            type="button"
-            id="home-btn-create-video"
-            onClick={() => {
-              setQuickMediaType('VIDEO');
-              videoInputRef.current?.click();
-            }}
-            className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 active:scale-95 transition-all min-h-[48px]"
-          >
-            <Video className="w-5 h-5 text-cyan-400 shrink-0" />
-            <span>🎥 Vidéo</span>
-          </button>
-        </div>
-      </div>
-      )}
-
-      {/* -------------------------------------------------- */}
-      {/* 3. FILTRES DU FIL COMMUNAUTAIRE EN DIRECT          */}
-      {/* -------------------------------------------------- */}
-      <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-none">
-        <button
-          onClick={() => setActiveFilter('ALL')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'ALL'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <span>Tout</span>
-          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-            activeFilter === 'ALL' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-          }`}>
-            {counts.all}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveFilter('PUBLICATIONS')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'PUBLICATIONS'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <span>📰 Publications</span>
-          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-            activeFilter === 'PUBLICATIONS' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-          }`}>
-            {counts.publications}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveFilter('EMERGENCIES')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'EMERGENCIES'
-              ? 'bg-red-600 text-white shadow-md shadow-red-500/20'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <span>🚨 Urgences</span>
-          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-            activeFilter === 'EMERGENCIES' ? 'bg-black/20 text-white' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-          }`}>
-            {counts.emergencies}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveFilter('NEARBY')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'NEARBY'
-              ? 'bg-emerald-600 text-white shadow-md'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <span>📍 À proximité</span>
-          <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-            activeFilter === 'NEARBY' ? 'bg-black/20 text-white' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-          }`}>
-            {counts.nearby}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveFilter('SAVED')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'SAVED'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <Bookmark className="w-3.5 h-3.5" />
-          <span>Favoris</span>
-          {counts.saved > 0 && (
-            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-              activeFilter === 'SAVED' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-            }`}>
-              {counts.saved}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveFilter('MINE')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 min-h-[40px] ${
-            activeFilter === 'MINE'
-              ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F]'
-          }`}
-        >
-          <User className="w-3.5 h-3.5" />
-          <span>Mes publications</span>
-          {counts.mine > 0 && (
-            <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-              activeFilter === 'MINE' ? 'bg-black/20 text-black' : 'bg-white/10 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
-            }`}>
-              {counts.mine}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* -------------------------------------------------- */}
-      {/* 4. FIL COMMUNAUTAIRE EN DIRECT EN TEMPS RÉEL        */}
+      {/* 2. FIL COMMUNAUTAIRE EN DIRECT (APERÇU 6 ITEMS)     */}
       {/* -------------------------------------------------- */}
       <div className="space-y-3 pt-1" id="community-feed-section">
-        {/* Titre du flux */}
+        {/* Titre du flux et bouton Voir tout */}
         <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+          <div className="flex items-center gap-2">
+            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
             <span className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
-              Fil communautaire en direct ({filteredFeedItems.length})
+              Fil communautaire en direct
             </span>
           </div>
           
-          <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#8C867E]">
-            Mise à jour instantanée
-          </span>
+          {onOpenPublications && (
+            <button
+              onClick={onOpenPublications}
+              className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
+            >
+              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
-        {/* ZÉRO ESPACE VIDE : Si aucun élément dans le filtre */}
-        {filteredFeedItems.length === 0 ? (
-          activeFilter === 'PUBLICATIONS' ? (
-            <div className="p-3.5 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-3">
-              <span className="text-xs text-gray-400 light:text-[#6B6661]">
-                Aucune publication récente pour {selectedCity.name}
-              </span>
-              {onOpenPublications && (
-                <button
-                  onClick={onOpenPublications}
-                  className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline shrink-0 min-h-[36px]"
-                >
-                  Ouvrir le fil
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2">
-              <span className="text-2xl block">🟢</span>
-              <h4 className="text-xs font-black text-[#171513] dark:text-white">
-                Aucun événement dans cette sélection
-              </h4>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-sm mx-auto">
-                {activeFilter === 'EMERGENCIES' 
-                  ? "Aucune urgence critique signalée en ce moment. Tout est sous contrôle."
-                  : `Aucun événement recensé pour ce filtre. Soyez le premier à partager une observation.`
-                }
-              </p>
-              <button
-                onClick={() => {
-                  setQuickMediaType('PHOTO');
-                  setIsPublishModalOpen(true);
-                }}
-                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 text-xs font-bold hover:bg-[#D4AF37]/30 transition-all active:scale-95"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Publier une observation pour {selectedCity.name}</span>
-              </button>
-            </div>
-          )
+        {/* Si aucun élément dans le flux */}
+        {unifiedFeedItems.length === 0 ? (
+          <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2">
+            <span className="text-2xl block">🟢</span>
+            <h4 className="text-xs font-black text-[#171513] dark:text-white">
+              Aucun événement signalé en ce moment
+            </h4>
+            <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-sm mx-auto">
+              La situation est calme sur {selectedCity.name}. Utilisez le bouton de signalement pour partager toute observation de terrain.
+            </p>
+          </div>
         ) : (
-          filteredFeedItems.map((item) => {
+          previewFeedItems.map((item) => {
             // ==========================================
             // ITEM TYPE A : ALERTE IMPORTANTE / CRITIQUE
             // ==========================================
@@ -1422,24 +1142,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })
         )}
 
-        {/* Action compacte : Afficher le filtre Publications ou ouvrir la vue dédiée */}
-        <div className="pt-1">
-          <button
-            onClick={() => {
-              if (onOpenPublications) {
-                onOpenPublications();
-              } else {
-                setActiveFilter('PUBLICATIONS');
-                document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
-              }
-            }}
-            className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-98 min-h-[44px]"
-          >
-            <Newspaper className="w-4 h-4" />
-            <span>Consulter le Fil Communautaire en Direct ({counts.publications})</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Bouton principal pour accéder au fil complet */}
+        {unifiedFeedItems.length > 0 && onOpenPublications && (
+          <div className="pt-2">
+            <button
+              onClick={onOpenPublications}
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#C29F30] text-black text-xs font-black flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[48px]"
+            >
+              <Newspaper className="w-4 h-4" />
+              <span>Voir tout ({unifiedFeedItems.length})</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* -------------------------------------------------- */}

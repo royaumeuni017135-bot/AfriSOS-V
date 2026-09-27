@@ -378,7 +378,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 {/* Messages réels */}
                 <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-[#FAF7F0] dark:bg-[#050505] rounded-2xl border border-[#E5E0D5] dark:border-gray-800/80 my-3">
                   {activeMessages.length === 0 ? (
-                    <div className="p-6 text-center text-gray-400 text-xs">
+                    <div className="p-6 text-center text-[#6B6661] dark:text-gray-400 text-xs">
                       Aucun message dans cette conversation.
                     </div>
                   ) : (
@@ -441,7 +441,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 space-y-2">
+              <div className="flex-1 flex flex-col items-center justify-center text-center text-[#6B6661] dark:text-gray-400 space-y-2">
                 <MessageSquare className="w-8 h-8 text-[#D4AF37] opacity-50" />
                 <p className="text-xs font-bold text-[#171513] dark:text-white">Sélectionnez une demande citoyenne</p>
                 <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Cliquez sur un utilisateur à gauche pour afficher la conversation.</p>
@@ -487,7 +487,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
           <div className="space-y-3">
             {bugs.filter(b => bugFilter === 'ALL' || b.status === bugFilter).length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-xs">
+              <div className="p-8 text-center text-[#6B6661] dark:text-gray-400 text-xs">
                 Aucun bug répertorié pour ce statut.
               </div>
             ) : (
@@ -571,7 +571,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
           <div className="space-y-3">
             {suggestions.filter(s => suggestionFilter === 'ALL' || s.status === suggestionFilter).length === 0 ? (
-              <div className="p-8 text-center text-gray-400 text-xs">
+              <div className="p-8 text-center text-[#6B6661] dark:text-gray-400 text-xs">
                 Aucune recommandation répertoriée pour ce statut.
               </div>
             ) : (

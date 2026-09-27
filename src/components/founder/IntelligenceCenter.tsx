@@ -263,7 +263,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'diagnostics'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-white dark:bg-[#0A0A0A] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
               }`}
             >
               <Server className="w-3.5 h-3.5" />
@@ -275,10 +275,10 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'simulation'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-white dark:bg-[#0A0A0A] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
               }`}
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
               <span>Simulation de Crise (Adversarial Tests)</span>
             </button>
 
@@ -287,7 +287,7 @@ export const IntelligenceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
                 activeSubTab === 'reliability'
                   ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
+                  : 'bg-white dark:bg-[#0A0A0A] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -300,20 +300,20 @@ export const IntelligenceCenter: React.FC = () => {
       {activeSubTab === 'situations' && (
         <>
           {/* Double Vision Mode Switcher */}
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#D4AF37] animate-pulse" />
-              <span className="text-xs font-black uppercase text-white font-serif tracking-wide">
+              <span className="text-xs font-black uppercase text-[#171513] dark:text-white font-serif tracking-wide">
                 Double Vision Opérationnelle du Fondateur
               </span>
             </div>
-            <div className="flex items-center gap-1.5 bg-black p-1 rounded-xl border border-gray-800 self-end sm:self-auto">
+            <div className="flex items-center gap-1.5 bg-[#FAF7F0] dark:bg-black p-1 rounded-xl border border-[#E5E0D5] dark:border-gray-800 self-end sm:self-auto">
               <button
                 onClick={() => setVisionMode('real')}
                 className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
                   visionMode === 'real'
                     ? 'bg-[#D4AF37] text-black font-extrabold'
-                    : 'text-gray-400 hover:text-white'
+                    : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
                 }`}
               >
                 Vision Réelle (Firestore)
@@ -323,7 +323,7 @@ export const IntelligenceCenter: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
                   visionMode === 'diagnostic'
                     ? 'bg-amber-500 text-black font-extrabold'
-                    : 'text-gray-400 hover:text-white'
+                    : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
                 }`}
               >
                 Vision Diagnostic (Audit d'Écart)
@@ -352,20 +352,20 @@ export const IntelligenceCenter: React.FC = () => {
           )}
 
           {/* District Zone Index Surveillance */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-white font-mono uppercase tracking-wider flex items-center gap-1.5">
+              <span className="text-xs font-black text-[#171513] dark:text-white font-mono uppercase tracking-wider flex items-center gap-1.5">
                 <MapPin className="w-4 h-4 text-[#D4AF37]" /> Surveillance des Districts
               </span>
-              <span className="text-[10px] text-gray-400 font-mono">Abidjan & Zones Clés</span>
+              <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">Abidjan & Zones Clés</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               {districtIndices.map((idx) => (
-                <div key={idx.zoneName} className="p-2.5 rounded-xl bg-black/60 border border-gray-800 text-center space-y-1">
-                  <div className="text-[11px] font-bold text-gray-200">{idx.zoneName}</div>
-                  <div className="text-sm font-black text-[#D4AF37] font-mono">{idx.indexScore}/100</div>
-                  <div className="text-[9px] text-gray-400">{idx.activeSituationsCount} situation(s)</div>
+                <div key={idx.zoneName} className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-center space-y-1">
+                  <div className="text-[11px] font-bold text-[#171513] dark:text-gray-200">{idx.zoneName}</div>
+                  <div className="text-sm font-black text-[#A98720] dark:text-[#D4AF37] font-mono">{idx.indexScore}/100</div>
+                  <div className="text-[9px] text-[#6B6661] dark:text-gray-400">{idx.activeSituationsCount} situation(s)</div>
                 </div>
               ))}
             </div>
@@ -389,7 +389,7 @@ export const IntelligenceCenter: React.FC = () => {
                     className={`px-3 py-1 rounded-xl text-[11px] font-bold transition-all border cursor-pointer ${
                       filter === f.id
                         ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                        : 'bg-[#0A0A0A] text-gray-400 border-gray-800 hover:border-gray-700'
+                        : 'bg-white dark:bg-[#0A0A0A] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
                     }`}
                   >
                     {f.label}
@@ -399,14 +399,14 @@ export const IntelligenceCenter: React.FC = () => {
 
               <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
                 {isLoadingReal ? (
-                  <div className="p-12 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-2">
+                  <div className="p-12 text-center rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#6B6661] dark:text-gray-400 space-y-2 shadow-xs">
                     <Cpu className="w-6 h-6 text-[#D4AF37] animate-spin mx-auto" />
                     <p>Chargement et synchronisation avec Firestore...</p>
                   </div>
                 ) : filteredSituations.length === 0 ? (
-                  <div className="p-6 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-1">
-                    <p className="font-bold text-gray-300">Aucune situation détectée.</p>
-                    <p className="text-[10px] text-gray-500">Données insuffisantes pour établir une synthèse actuellement.</p>
+                  <div className="p-6 text-center rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#6B6661] dark:text-gray-400 space-y-1 shadow-xs">
+                    <p className="font-bold text-[#171513] dark:text-gray-300">Aucune situation détectée.</p>
+                    <p className="text-[10px] text-[#8C867E] dark:text-gray-500">Données insuffisantes pour établir une synthèse actuellement.</p>
                   </div>
                 ) : (
                   filteredSituations.map(s => {
@@ -424,34 +424,34 @@ export const IntelligenceCenter: React.FC = () => {
                       <div
                         key={s.id}
                         onClick={() => setSelectedSituationId(s.id)}
-                        className={`p-3 rounded-2xl border transition-all cursor-pointer space-y-2 ${
+                        className={`p-3 rounded-2xl border transition-all cursor-pointer space-y-2 shadow-xs ${
                           isSelected
-                            ? 'bg-[#1A1A1A] border-[#D4AF37] shadow-lg'
-                            : 'bg-[#0A0A0A] border-gray-800 hover:border-gray-700'
+                            ? 'bg-[#FAF7F0] dark:bg-[#1A1A1A] border-[#D4AF37] shadow-lg'
+                            : 'bg-white dark:bg-[#0A0A0A] border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono text-[#D4AF37] font-bold">
+                          <span className="text-[10px] font-mono text-[#A98720] dark:text-[#D4AF37] font-bold">
                             #{shortId} • {districtName}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
-                              severityVal === 'critique' ? 'bg-rose-500/20 text-rose-400' :
-                              severityVal === 'eleve' ? 'bg-orange-500/20 text-orange-400' :
-                              severityVal === 'modere' ? 'bg-amber-500/20 text-amber-300' :
-                              'bg-gray-500/20 text-gray-400'
+                              severityVal === 'critique' ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400' :
+                              severityVal === 'eleve' ? 'bg-orange-500/20 text-orange-600 dark:text-orange-400' :
+                              severityVal === 'modere' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' :
+                              'bg-gray-500/20 text-gray-500 dark:text-gray-400'
                             }`}>
                               RISQUE {severityVal.toUpperCase()}
                             </span>
-                            <span className="text-xs font-extrabold text-[#D4AF37] font-mono">
+                            <span className="text-xs font-extrabold text-[#A98720] dark:text-[#D4AF37] font-mono">
                               Confiance {confidenceScoreVal}/100
                             </span>
                           </div>
                         </div>
 
-                        <h4 className="text-xs font-bold text-white line-clamp-1">{s.title || 'Situation sans titre'}</h4>
+                        <h4 className="text-xs font-bold text-[#171513] dark:text-white line-clamp-1">{s.title || 'Situation sans titre'}</h4>
 
-                        <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono">
+                        <div className="flex items-center justify-between text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">
                           <span>{reportCountVal} rapport(s)</span>
                           <span>{sourcesCountVal} source(s) indép.</span>
                           <span>{lastSeenStr}</span>
@@ -466,13 +466,13 @@ export const IntelligenceCenter: React.FC = () => {
             {/* Right Column: Score Inspector & Audit breakdown */}
             <div>
               {selectedSituation ? (
-                <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3 sticky top-2">
-                  <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+                <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 sticky top-2 shadow-xs">
+                  <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
                     <div>
-                      <span className="text-[10px] font-mono text-[#D4AF37] font-bold uppercase">
+                      <span className="text-[10px] font-mono text-[#A98720] dark:text-[#D4AF37] font-bold uppercase">
                         SÉPARATION RISQUE / CONFIANCE (CRITIQUE)
                       </span>
-                      <h3 className="text-xs font-extrabold text-white mt-0.5">{selectedSituation.title || 'Situation sélectionnée'}</h3>
+                      <h3 className="text-xs font-extrabold text-[#171513] dark:text-white mt-0.5">{selectedSituation.title || 'Situation sélectionnée'}</h3>
                     </div>
                   </div>
 
@@ -614,10 +614,10 @@ export const IntelligenceCenter: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="p-8 text-center rounded-2xl bg-[#0A0A0A] border border-gray-800 text-xs text-gray-400 space-y-2">
+                <div className="p-8 text-center rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#6B6661] dark:text-gray-400 space-y-2 shadow-xs">
                   <Info className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
                   <p>Données insuffisantes pour établir une synthèse détaillée.</p>
-                  <p className="text-[10px] text-gray-500">Sélectionnez une situation ou attendez de nouveaux signalements.</p>
+                  <p className="text-[10px] text-[#8C867E] dark:text-gray-500">Sélectionnez une situation ou attendez de nouveaux signalements.</p>
                 </div>
               )}
             </div>
@@ -630,30 +630,30 @@ export const IntelligenceCenter: React.FC = () => {
         <div className="space-y-4 animate-in fade-in">
           
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-1 text-center shadow-xs">
               <Database className="w-5 h-5 text-[#D4AF37] mx-auto" />
-              <div className="text-xs font-mono uppercase text-gray-400">Rapports Bruts</div>
-              <div className="text-2xl font-black text-white font-mono">{incidents.length}</div>
+              <div className="text-xs font-mono uppercase text-[#6B6661] dark:text-gray-400">Rapports Bruts</div>
+              <div className="text-2xl font-black text-[#171513] dark:text-white font-mono">{incidents.length}</div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
-              <Layers className="w-5 h-5 text-emerald-400 mx-auto" />
-              <div className="text-xs font-mono uppercase text-gray-400">Situations Corrélées</div>
-              <div className="text-2xl font-black text-emerald-400 font-mono">{activeSituationsList.length}</div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-1 text-center shadow-xs">
+              <Layers className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mx-auto" />
+              <div className="text-xs font-mono uppercase text-[#6B6661] dark:text-gray-400">Situations Corrélées</div>
+              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">{activeSituationsList.length}</div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-1 text-center shadow-xs">
               <Activity className="w-5 h-5 text-rose-500 mx-auto animate-pulse" />
-              <div className="text-xs font-mono uppercase text-gray-400">Anomalies Actives</div>
-              <div className="text-2xl font-black text-rose-500 font-mono">
+              <div className="text-xs font-mono uppercase text-[#6B6661] dark:text-gray-400">Anomalies Actives</div>
+              <div className="text-2xl font-black text-rose-600 dark:text-rose-500 font-mono">
                 {globalAnomaly.detected ? '1' : '0'}
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1 text-center">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-1 text-center shadow-xs">
               <ShieldAlert className="w-5 h-5 text-amber-500 mx-auto" />
-              <div className="text-xs font-mono uppercase text-gray-400">Abus Coordonnés</div>
-              <div className="text-2xl font-black text-amber-500 font-mono">
+              <div className="text-xs font-mono uppercase text-[#6B6661] dark:text-gray-400">Abus Coordonnés</div>
+              <div className="text-2xl font-black text-amber-600 dark:text-amber-500 font-mono">
                 {globalSuspicious.detected ? '1' : '0'}
               </div>
             </div>
@@ -661,8 +661,8 @@ export const IntelligenceCenter: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Left: Engine Config & Params */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/30 space-y-3">
-              <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-amber-500/30 dark:border-[#D4AF37]/30 space-y-3 shadow-xs">
+              <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
                 <Server className="w-4 h-4 text-[#D4AF37]" />
                 <h4 className="text-xs font-black uppercase">Fiche Technique du Moteur</h4>
               </div>
@@ -700,34 +700,34 @@ export const IntelligenceCenter: React.FC = () => {
             </div>
 
             {/* Right: Validation & Guardrails Audit Checklist */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
-              <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <h4 className="text-xs font-black uppercase">Registre d'Audit Souverain</h4>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
+              <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h4 className="text-xs font-black uppercase text-[#171513] dark:text-white">Registre d'Audit Souverain</h4>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="flex items-start gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-white">Séparation Totale Risque et Confiance</div>
-                    <p className="text-[10px] text-gray-400">Chaque incident est évalué de façon indépendante sur sa dangerosité (gravité) et sa robustesse de preuve (confiance).</p>
+                    <div className="font-bold text-[#171513] dark:text-white">Séparation Totale Risque et Confiance</div>
+                    <p className="text-[10px] text-[#6B6661] dark:text-gray-400">Chaque incident est évalué de façon indépendante sur sa dangerosité (gravité) et sa robustesse de preuve (confiance).</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-white">Algorithme Déterministe Centralisé</div>
-                    <p className="text-[10px] text-gray-400">Aucun calcul critique n'est dispersé dans l'affichage React. Tout passe par l'architecture centrale d'IntelligenceService.</p>
+                    <div className="font-bold text-[#171513] dark:text-white">Algorithme Déterministe Centralisé</div>
+                    <p className="text-[10px] text-[#6B6661] dark:text-gray-400">Aucun calcul critique n'est dispersé dans l'affichage React. Tout passe par l'architecture centrale d'IntelligenceService.</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2">
-                  <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-white">Détection Contradictoire (Conflits)</div>
-                    <p className="text-[10px] text-gray-400">Identifie activement les litiges communautaires (confirmations équivalentes aux rejections) pour stopper les fausses alertes.</p>
+                    <div className="font-bold text-[#171513] dark:text-white">Détection Contradictoire (Conflits)</div>
+                    <p className="text-[10px] text-[#6B6661] dark:text-gray-400">Identifie activement les litiges communautaires (confirmations équivalentes aux rejections) pour stopper les fausses alertes.</p>
                   </div>
                 </div>
               </div>
@@ -735,17 +735,17 @@ export const IntelligenceCenter: React.FC = () => {
           </div>
 
           {/* RiskZones Output Sheet */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-              <span className="text-xs font-black uppercase text-white flex items-center gap-2">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
+              <span className="text-xs font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-[#D4AF37]" />
                 Zones de Risque Abstraites (Moteur Émetteur)
               </span>
-              <span className="text-[10px] text-gray-400 font-mono">Dernier calcul : instantané</span>
+              <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">Dernier calcul : instantané</span>
             </div>
 
             {riskZones.length === 0 ? (
-              <div className="p-6 text-center text-xs text-gray-400 italic">
+              <div className="p-6 text-center text-xs text-[#6B6661] dark:text-gray-400 italic">
                 Aucune zone de risque détectée à cette heure.
               </div>
             ) : (
@@ -835,8 +835,8 @@ export const IntelligenceCenter: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             
             {/* Scenarios Selector */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-3">
-              <div className="text-xs font-mono text-gray-400 uppercase">Sélectionner un Scénario d'Attaque</div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
+              <div className="text-xs font-mono text-[#6B6661] dark:text-gray-400 uppercase">Sélectionner un Scénario d'Attaque</div>
               
               <div className="space-y-2">
                 {simulationScenarios.map(s => {
@@ -850,11 +850,11 @@ export const IntelligenceCenter: React.FC = () => {
                       }}
                       className={`p-3 rounded-xl border cursor-pointer transition-all ${
                         isSelected 
-                          ? 'bg-[#1A1A1A] border-[#D4AF37] text-white' 
-                          : 'bg-[#0A0D14] border-gray-800 text-gray-400 hover:border-gray-700'
+                          ? 'bg-[#FAF7F0] dark:bg-[#1A1A1A] border-[#D4AF37] text-[#171513] dark:text-white shadow-xs' 
+                          : 'bg-[#FAF7F0]/50 dark:bg-[#0A0D14] border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:border-[#D4AF37]/50'
                       }`}
                     >
-                      <div className="text-xs font-extrabold text-[#D4AF37] mb-1">{s.name}</div>
+                      <div className="text-xs font-extrabold text-[#A98720] dark:text-[#D4AF37] mb-1">{s.name}</div>
                       <p className="text-[10px] leading-snug">{s.description}</p>
                     </div>
                   );
@@ -864,7 +864,7 @@ export const IntelligenceCenter: React.FC = () => {
               <div className="pt-2">
                 <button
                   onClick={handleRunSimulation}
-                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 hover:bg-[#bfa032] transition-colors cursor-pointer"
+                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Lancer la Simulation</span>
@@ -873,16 +873,16 @@ export const IntelligenceCenter: React.FC = () => {
             </div>
 
             {/* Sandbox Simulation Results */}
-            <div className="md:col-span-2 p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-4">
-              <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-                <span className="text-xs font-mono font-bold text-[#D4AF37] uppercase flex items-center gap-1.5">
+            <div className="md:col-span-2 p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
+                <span className="text-xs font-mono font-bold text-[#A98720] dark:text-[#D4AF37] uppercase flex items-center gap-1.5">
                   <Cpu className="w-4 h-4 animate-spin text-amber-500" />
                   CONSOLE DE SORTIE SANDBOX (MODE SIMULATION)
                 </span>
                 {simulationResults && (
                   <button
                     onClick={handleResetSimulation}
-                    className="p-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition-all cursor-pointer"
+                    className="p-1 rounded-lg bg-[#FAF7F0] dark:bg-gray-800 hover:bg-[#EFECE3] dark:hover:bg-gray-700 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white transition-all cursor-pointer border border-[#E5E0D5] dark:border-gray-700"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -890,8 +890,8 @@ export const IntelligenceCenter: React.FC = () => {
               </div>
 
               {!simulationResults ? (
-                <div className="p-12 text-center text-xs text-gray-500 italic space-y-2">
-                  <Info className="w-8 h-8 text-gray-600 mx-auto" />
+                <div className="p-12 text-center text-xs text-[#6B6661] dark:text-gray-500 italic space-y-2">
+                  <Info className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
                   <p>Veuillez sélectionner un scénario de test adversarial et cliquer sur "Lancer la Simulation".</p>
                 </div>
               ) : (
@@ -972,39 +972,39 @@ export const IntelligenceCenter: React.FC = () => {
       {activeSubTab === 'reliability' && (
         <div className="space-y-4 animate-in fade-in">
           
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-2">
-            <span className="text-xs font-black uppercase text-white flex items-center gap-2">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-2 shadow-xs">
+            <span className="text-xs font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
               <Users className="w-4 h-4 text-[#D4AF37]" />
               Index Souverain de Confiance des Sources (SourceReliabilityScore)
             </span>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-[#6B6661] dark:text-gray-400">
               La fiabilité d'un utilisateur évolue dynamiquement en fonction de la validation ou du rejet de ses signalements par la communauté. 
               Les nouveaux utilisateurs commencent avec une confiance modérée, tandis que les Sentinelles de confiance disposent d'un poids préférentiel. 
               Aucune punition n'est permanente.
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] border border-gray-800">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 shadow-xs">
             {/* Mobile stacked cards (< sm) */}
             <div className="sm:hidden space-y-2">
               {authorsTrustData.map((a, i) => (
-                <div key={i} className="p-2.5 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-xs">
+                <div key={i} className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 space-y-1.5 font-mono text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-white font-bold">{a.name}</span>
+                    <span className="text-[#171513] dark:text-white font-bold">{a.name}</span>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      a.flag === 'TRUSTWORTHY' ? 'bg-emerald-500/20 text-emerald-400' :
-                      a.flag === 'SUSPECTED_SPAMMER' ? 'bg-rose-500/20 text-rose-400 animate-pulse' :
-                      'bg-gray-800 text-gray-400'
+                      a.flag === 'TRUSTWORTHY' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400' :
+                      a.flag === 'SUSPECTED_SPAMMER' ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400 animate-pulse' :
+                      'bg-[#EFECE3] dark:bg-gray-800 text-[#57524D] dark:text-gray-400'
                     }`}>
                       {a.flag === 'TRUSTWORTHY' ? 'FIABLE' : a.flag === 'SUSPECTED_SPAMMER' ? 'SUSPECTÉ' : 'STABLE'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#D4AF37] font-bold">{a.level}</span>
+                    <span className="text-[#A98720] dark:text-[#D4AF37] font-bold">{a.level}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-emerald-400 font-bold">+{a.confirmed}</span>
-                      <span className="text-rose-400 font-bold">-{a.rejected}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-gray-900 border border-gray-800 text-white font-bold">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">+{a.confirmed}</span>
+                      <span className="text-red-600 dark:text-rose-400 font-bold">-{a.rejected}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-white font-bold">
                         {a.trustScore}/100
                       </span>
                     </div>
@@ -1017,7 +1017,7 @@ export const IntelligenceCenter: React.FC = () => {
             <div className="hidden sm:block overflow-x-hidden">
               <table className="w-full text-xs font-mono text-left border-collapse">
                 <thead>
-                  <tr className="text-gray-400 border-b border-gray-800 pb-1">
+                  <tr className="text-[#6B6661] dark:text-gray-400 border-b border-[#E5E0D5] dark:border-gray-800 pb-1">
                     <th className="py-2">Contributeur</th>
                     <th className="py-2">Niveau Titulaire</th>
                     <th className="py-2 text-center">Signalements Confirmés</th>
@@ -1028,13 +1028,13 @@ export const IntelligenceCenter: React.FC = () => {
                 </thead>
                 <tbody>
                   {authorsTrustData.map((a, i) => (
-                    <tr key={i} className="border-b border-gray-800/60 hover:bg-black/40">
-                      <td className="py-2.5 text-white font-bold">{a.name}</td>
-                      <td className="py-2.5 text-[#D4AF37] font-bold">{a.level}</td>
-                      <td className="py-2.5 text-center text-emerald-400 font-bold">+{a.confirmed}</td>
-                      <td className="py-2.5 text-center text-rose-400 font-bold">-{a.rejected}</td>
-                      <td className="py-2.5 text-center font-extrabold text-white">
-                        <div className="inline-block px-1.5 py-0.5 rounded bg-gray-900 border border-gray-800">
+                    <tr key={i} className="border-b border-[#E5E0D5] dark:border-gray-800/60 hover:bg-[#FAF7F0] dark:hover:bg-black/40">
+                      <td className="py-2.5 text-[#171513] dark:text-white font-bold">{a.name}</td>
+                      <td className="py-2.5 text-[#A98720] dark:text-[#D4AF37] font-bold">{a.level}</td>
+                      <td className="py-2.5 text-center text-emerald-600 dark:text-emerald-400 font-bold">+{a.confirmed}</td>
+                      <td className="py-2.5 text-center text-red-600 dark:text-rose-400 font-bold">-{a.rejected}</td>
+                      <td className="py-2.5 text-center font-extrabold text-[#171513] dark:text-white">
+                        <div className="inline-block px-1.5 py-0.5 rounded bg-white dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800">
                           {a.trustScore}/100
                         </div>
                       </td>

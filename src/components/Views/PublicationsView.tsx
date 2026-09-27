@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useUnifiedFeed } from '../../hooks/useUnifiedFeed';
 import { 
   Camera, 
   Video, 
@@ -24,6 +25,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { 
+  Alert,
   CitizenPublication, 
   CitizenPublicationLocation, 
   CitizenPublicationStatus, 
@@ -142,7 +144,8 @@ export function groupPublicationsByDate(
 interface PublicationsViewProps {
   user: SentinelleUser;
   selectedCity: CityPreset;
-  incidents?: Incident[];
+  incidents: Incident[];
+  alerts: Alert[];
   focusedPublicationId?: string | null;
   initialFilter?: FeedFilter;
   onBack: () => void;
@@ -153,7 +156,8 @@ interface PublicationsViewProps {
 export const PublicationsView: React.FC<PublicationsViewProps> = ({
   user,
   selectedCity,
-  incidents = [],
+  incidents,
+  alerts,
   focusedPublicationId,
   initialFilter = 'ALL',
   onBack,
@@ -161,10 +165,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenMap
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
-  const { alerts, incidents } = useModuleRegistry(); // Assuming these are available or need to be passed
-  const allFeedItems = useUnifiedFeed(alerts, incidents, publications, selectedCity);
+  
+  // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+  const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
+
+  // Flux unifié
+  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity);
   
   // Use allFeedItems for display
   const filteredAndSorted = useMemo(() => {

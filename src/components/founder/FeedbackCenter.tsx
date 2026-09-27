@@ -136,7 +136,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
 
         <button 
           onClick={loadData}
-          className="p-2 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] hover:text-white transition-colors flex items-center gap-1.5 text-xs font-mono cursor-pointer"
+          className="p-2 rounded-xl bg-white dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] hover:text-[#171513] dark:hover:text-white transition-colors flex items-center gap-1.5 text-xs font-mono cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           <span>Actualiser</span>
@@ -144,7 +144,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
       </div>
 
       {/* Segmented Control - BUGS vs RECOMMANDATIONS */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-gray-900/60 light:bg-gray-100 border border-gray-800 light:border-[#E5E0D5]">
+      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800">
         <button
           onClick={() => {
             setActiveTab('bugs');
@@ -153,8 +153,8 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
           }}
           className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeTab === 'bugs'
-              ? 'bg-red-500/20 text-red-400 border border-red-500/40 shadow-sm'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/40 shadow-sm'
+              : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
           }`}
         >
           <Bug className="w-4 h-4" />
@@ -169,8 +169,8 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
           }}
           className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
             activeTab === 'suggestions'
-              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40 shadow-sm'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40 shadow-sm'
+              : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
           }`}
         >
           <Lightbulb className="w-4 h-4" />
@@ -181,13 +181,13 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
       {/* Filter Bar */}
       <div className="flex flex-col sm:flex-row items-center gap-2">
         <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
             placeholder={activeTab === 'bugs' ? "Filtrer les bugs par description, module, utilisateur..." : "Filtrer les suggestions..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-black placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+            className="w-full pl-9 pr-4 py-2.5 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
           />
         </div>
 
@@ -197,7 +197,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
             className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap ${
               statusFilter === 'ALL'
                 ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                : 'bg-[#0A0D14] light:bg-[#FFFFFF] text-gray-400 border-gray-800 light:border-[#E5E0D5]'
+                : 'bg-white dark:bg-[#0A0D14] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
             }`}
           >
             TOUS ({currentList.length})
@@ -209,8 +209,8 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               onClick={() => setStatusFilter(st)}
               className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer whitespace-nowrap ${
                 statusFilter === st
-                  ? 'bg-white text-black border-white'
-                  : 'bg-[#0A0D14] light:bg-[#FFFFFF] text-gray-400 border-gray-800 light:border-[#E5E0D5]'
+                  ? 'bg-[#171513] text-white dark:bg-white dark:text-black border-transparent shadow-xs'
+                  : 'bg-white dark:bg-[#0A0D14] text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
               }`}
             >
               {st}
@@ -225,12 +225,12 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
         {/* Left Col: List */}
         <div className="lg:col-span-7 space-y-2.5">
           {filteredList.length === 0 ? (
-            <div className="p-12 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2">
-              <div className="w-12 h-12 rounded-full bg-gray-900 light:bg-gray-100 flex items-center justify-center mx-auto text-gray-500">
+            <div className="p-12 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-[#FAF7F0] dark:bg-gray-900 flex items-center justify-center mx-auto text-gray-500">
                 {activeTab === 'bugs' ? <Bug className="w-6 h-6" /> : <Lightbulb className="w-6 h-6" />}
               </div>
-              <h4 className="text-xs font-mono font-bold">Aucun retour trouvé</h4>
-              <p className="text-[11px] text-gray-500">
+              <h4 className="text-xs font-mono font-bold text-[#171513] dark:text-white">Aucun retour trouvé</h4>
+              <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
                 {searchQuery || statusFilter !== 'ALL' ? 'Modifiez vos filtres de recherche.' : 'Aucun élément n\'a été enregistré pour le moment.'}
               </p>
             </div>
@@ -243,8 +243,8 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   onClick={() => setSelectedItem(item)}
                   className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-[#10141D] light:bg-[#FAF7F0] border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-md'
-                      : 'bg-[#0A0D14] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
+                      ? 'bg-[#FAF7F0] dark:bg-[#10141D] border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-md'
+                      : 'bg-white dark:bg-[#0A0D14] border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -252,33 +252,33 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(item.status)}`}>
                         {item.status}
                       </span>
-                      <span className="text-[10px] font-mono font-bold text-[#D4AF37] px-2 py-0.5 rounded-full bg-[#D4AF37]/10">
+                      <span className="text-[10px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37] px-2 py-0.5 rounded-full bg-[#D4AF37]/10">
                         {item.category}
                       </span>
                       {item.affectedModule && (
-                        <span className="text-[10px] font-mono text-gray-400 flex items-center gap-1">
+                        <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 flex items-center gap-1">
                           <Layers className="w-3 h-3" />
                           <span>{item.affectedModule}</span>
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-gray-500 whitespace-nowrap flex items-center gap-1">
+                    <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-500 whitespace-nowrap flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       <span>{formatDate(item.createdAt)}</span>
                     </span>
                   </div>
 
-                  <p className="text-xs text-gray-300 light:text-[#1C1A17] line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#171513] dark:text-gray-300 line-clamp-2 leading-relaxed">
                     {item.description}
                   </p>
 
-                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-gray-900 light:border-gray-100 text-[10px] text-gray-500 font-mono">
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80 text-[10px] text-[#8C867E] dark:text-gray-500 font-mono">
                     <span className="flex items-center gap-1">
                       <User className="w-3 h-3" />
                       <span>{item.userName || 'Anonyme'} {item.userEmail ? `(${item.userEmail})` : ''}</span>
                     </span>
                     {item.mediaUrl && (
-                      <span className="text-[#D4AF37] font-bold">1 capture jointe</span>
+                      <span className="text-[#A98720] dark:text-[#D4AF37] font-bold">1 capture jointe</span>
                     )}
                   </div>
                 </div>
@@ -290,14 +290,14 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
         {/* Right Col: Detail & Action Panel */}
         <div className="lg:col-span-5">
           {selectedItem ? (
-            <div className="p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 sticky top-4 shadow-xl">
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-4 sticky top-4 shadow-xl">
               
-              <div className="flex items-center justify-between pb-3 border-b border-gray-800 light:border-gray-200">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E5E0D5] dark:border-gray-800">
                 <div className="flex items-center gap-2">
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(selectedItem.status)}`}>
                     {selectedItem.status}
                   </span>
-                  <span className="text-[10px] font-mono text-gray-400">
+                  <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400">
                     ID: {selectedItem.id}
                   </span>
                 </div>
@@ -313,10 +313,10 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
 
               {/* Description */}
               <div className="space-y-1">
-                <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
                   Description détaillée
                 </span>
-                <p className="text-xs text-gray-200 light:text-gray-800 bg-black/40 light:bg-gray-50 p-3 rounded-2xl border border-gray-800/60 light:border-gray-200 whitespace-pre-wrap leading-relaxed">
+                <p className="text-xs text-[#171513] dark:text-gray-200 bg-[#FAF7F0] dark:bg-black/40 p-3 rounded-2xl border border-[#E5E0D5] dark:border-gray-800/60 whitespace-pre-wrap leading-relaxed">
                   {selectedItem.description}
                 </p>
               </div>
@@ -324,10 +324,10 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               {/* Context si suggestion */}
               {selectedItem.context && (
                 <div className="space-y-1">
-                  <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                  <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
                     Contexte d'usage
                   </span>
-                  <p className="text-xs text-gray-300 light:text-gray-700 bg-black/20 p-2.5 rounded-xl border border-gray-800/40">
+                  <p className="text-xs text-[#57524D] dark:text-gray-300 bg-[#FAF7F0] dark:bg-black/20 p-2.5 rounded-xl border border-[#E5E0D5] dark:border-gray-800/40">
                     {selectedItem.context}
                   </p>
                 </div>
@@ -335,35 +335,35 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
 
               {/* Métadonnées */}
               <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
-                <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200">
-                  <span className="text-gray-500 block">Catégorie</span>
-                  <strong className="text-[#D4AF37]">{selectedItem.category}</strong>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
+                  <span className="text-[#6B6661] dark:text-gray-400 block">Catégorie</span>
+                  <strong className="text-[#A98720] dark:text-[#D4AF37]">{selectedItem.category}</strong>
                 </div>
 
                 {selectedItem.affectedModule && (
-                  <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200">
-                    <span className="text-gray-500 block">Module</span>
-                    <strong>{selectedItem.affectedModule}</strong>
+                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
+                    <span className="text-[#6B6661] dark:text-gray-400 block">Module</span>
+                    <strong className="text-[#171513] dark:text-white">{selectedItem.affectedModule}</strong>
                   </div>
                 )}
 
-                <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-gray-100 border border-gray-800/50 light:border-gray-200 col-span-2">
-                  <span className="text-gray-500 block">Auteur</span>
-                  <span>{selectedItem.userName} {selectedItem.userEmail ? `• ${selectedItem.userEmail}` : ''}</span>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block">Auteur</span>
+                  <span className="text-[#171513] dark:text-white">{selectedItem.userName} {selectedItem.userEmail ? `• ${selectedItem.userEmail}` : ''}</span>
                 </div>
               </div>
 
               {/* Capture d'écran jointe */}
               {selectedItem.mediaUrl && (
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-mono font-bold uppercase text-gray-500">
+                  <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
                     Capture d'écran
                   </span>
                   <a 
                     href={selectedItem.mediaUrl} 
                     target="_blank" 
                     rel="noreferrer"
-                    className="block rounded-2xl overflow-hidden border border-gray-800 hover:border-[#D4AF37] transition-all group relative"
+                    className="block rounded-2xl overflow-hidden border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] transition-all group relative"
                   >
                     <img 
                       src={selectedItem.mediaUrl} 
@@ -381,8 +381,8 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               )}
 
               {/* Modification du statut */}
-              <div className="space-y-2 pt-2 border-t border-gray-800 light:border-gray-200">
-                <span className="text-[10px] font-mono font-bold uppercase text-gray-500 block">
+              <div className="space-y-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
+                <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400 block">
                   Changer le statut souverain
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -393,7 +393,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-black border transition-all cursor-pointer ${
                         selectedItem.status === st
                           ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
-                          : 'bg-gray-900 light:bg-gray-100 text-gray-400 border-gray-800 light:border-gray-300 hover:text-white'
+                          : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:text-black dark:hover:text-white'
                       }`}
                     >
                       {st}
@@ -404,7 +404,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
 
             </div>
           ) : (
-            <div className="p-8 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-center text-gray-500 text-xs font-mono">
+            <div className="p-8 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 text-center text-[#6B6661] dark:text-gray-400 text-xs font-mono">
               Sélectionnez un signalement dans la liste pour consulter ses détails et modifier son statut.
             </div>
           )}

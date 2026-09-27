@@ -339,14 +339,14 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         </div>
 
         {/* LOW */}
-        <div className="p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 space-y-1">
-          <span className="text-[9px] font-bold text-gray-400 uppercase font-mono">Faibles</span>
+        <div className="p-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-1 shadow-xs">
+          <span className="text-[9px] font-bold text-[#6B6661] dark:text-gray-400 uppercase font-mono">Faibles</span>
           <div className="flex items-baseline gap-1">
-            <span className="text-lg font-black text-white font-mono">{countLow}</span>
-            <span className="text-[8px] font-mono text-gray-500 font-bold">Clôturées</span>
+            <span className="text-lg font-black text-[#171513] dark:text-white font-mono">{countLow}</span>
+            <span className="text-[8px] font-mono text-[#8C867E] dark:text-gray-500 font-bold">Clôturées</span>
           </div>
-          <div className="w-full bg-gray-900 h-1 rounded-full overflow-hidden">
-            <div className="bg-gray-600 h-full rounded-full w-1/4" />
+          <div className="w-full bg-[#E5E0D5] dark:bg-gray-900 h-1 rounded-full overflow-hidden">
+            <div className="bg-[#8C867E] dark:bg-gray-600 h-full rounded-full w-1/4" />
           </div>
         </div>
 
@@ -382,10 +382,10 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
               setActiveSubTab(tab.id as any);
               setSelectedAlert(null);
             }}
-            className={`px-3 py-1.5 rounded-xl font-mono font-bold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 rounded-xl font-mono font-bold whitespace-nowrap transition-all cursor-pointer ${
               activeSubTab === tab.id
                 ? 'bg-[#D4AF37] text-black font-extrabold shadow'
-                : 'bg-gray-900 text-gray-400 hover:text-white border border-gray-800/80'
+                : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800/80'
             }`}
           >
             {tab.label}
@@ -398,7 +398,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
         {/* LEFT COLUMN: Alerts Feed */}
         <div className={`space-y-2 ${selectedAlert ? 'lg:col-span-4' : 'lg:col-span-12'}`}>
           {filteredAlerts.length === 0 ? (
-            <div className="p-8 text-center bg-[#0A0A0A] rounded-2xl border border-gray-800 text-gray-500 text-xs">
+            <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] rounded-2xl border border-[#E5E0D5] dark:border-gray-800 text-[#6B6661] dark:text-gray-500 text-xs shadow-xs">
               Aucune alerte trouvée dans cette catégorie.
             </div>
           ) : (
@@ -409,10 +409,10 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                   setSelectedAlert(alert);
                   setShowActionModal(null);
                 }}
-                className={`p-3.5 rounded-2xl bg-[#0A0A0A] border text-left cursor-pointer transition-all space-y-2 relative ${
+                className={`p-3.5 rounded-2xl bg-white dark:bg-[#0A0A0A] border text-left cursor-pointer transition-all space-y-2 relative shadow-xs ${
                   selectedAlert?.alertId === alert.alertId
-                    ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-lg bg-[#161616]'
-                    : 'border-gray-800/80 hover:border-gray-700'
+                    ? 'border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-lg bg-[#FAF7F0] dark:bg-[#161616]'
+                    : 'border-[#E5E0D5] dark:border-gray-800/80 hover:border-[#D4AF37]/50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-1">
@@ -424,19 +424,19 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
                       <span className={`px-1.5 py-0.2 rounded font-mono text-[8px] font-black uppercase ${getStatusBadgeColor(alert.status)}`}>
                         {alert.status}
                       </span>
-                      <span className="text-[9px] text-gray-400 flex items-center gap-0.5 ml-auto font-mono">
+                      <span className="text-[9px] text-[#6B6661] dark:text-gray-400 flex items-center gap-0.5 ml-auto font-mono">
                         <MapPin className="w-2.5 h-2.5 text-[#D4AF37]" />
                         {alert.location.district}
                       </span>
                     </div>
-                    <h4 className="text-xs font-bold text-white line-clamp-1">{alert.title}</h4>
+                    <h4 className="text-xs font-bold text-[#171513] dark:text-white line-clamp-1">{alert.title}</h4>
                   </div>
                 </div>
 
-                <p className="text-[11px] text-gray-400 line-clamp-2 leading-relaxed">{alert.description}</p>
+                <p className="text-[11px] text-[#57524D] dark:text-gray-400 line-clamp-2 leading-relaxed">{alert.description}</p>
 
-                <div className="flex items-center justify-between text-[9px] text-gray-500 font-mono pt-1.5 border-t border-gray-800/50">
-                  <span>Confiance: <strong className="text-sky-400">{alert.confidenceScore}%</strong> • Risque: <strong className="text-red-400">{alert.riskScore}/100</strong></span>
+                <div className="flex items-center justify-between text-[9px] text-[#8C867E] dark:text-gray-500 font-mono pt-1.5 border-t border-[#E5E0D5] dark:border-gray-800/50">
+                  <span>Confiance: <strong className="text-sky-600 dark:text-sky-400">{alert.confidenceScore}%</strong> • Risque: <strong className="text-red-600 dark:text-red-400">{alert.riskScore}/100</strong></span>
                   <span>{new Date(alert.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
               </div>
@@ -446,7 +446,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
 
         {/* RIGHT COLUMN: SELECTED CONSOLE (Dry Run, Delivery, Config, etc.) */}
         {selectedAlert && (
-          <div className="lg:col-span-8 bg-[#0A0A0A] border border-gray-800 rounded-3xl p-4 sm:p-5 space-y-4 animate-in slide-in-from-right duration-200">
+          <div className="lg:col-span-8 bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 rounded-3xl p-4 sm:p-5 space-y-4 animate-in slide-in-from-right duration-200 shadow-xs">
             
             {/* Header with dismissal */}
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
@@ -1006,11 +1006,11 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
 
       {/* MODAL WINDOW FOR FOUNDER ACTION MOTIVATION */}
       {showActionModal && selectedAlert && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 font-sans text-white">
-          <div className="w-full max-w-md bg-[#0A0A0A] border-2 border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 font-sans text-[#171513] dark:text-white">
+          <div className="w-full max-w-md bg-white dark:bg-[#0A0A0A] border-2 border-[#D4AF37] rounded-3xl p-5 space-y-4 shadow-2xl">
             
-            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
-              <h4 className="text-xs font-black font-serif text-white uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-3">
+              <h4 className="text-xs font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                 <AlertOctagon className="w-4.5 h-4.5 text-[#D4AF37]" />
                 <span>
                   {showActionModal === 'approve' && 'Approbation d\'Alerte'}
@@ -1022,7 +1022,7 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
               </h4>
               <button 
                 onClick={() => setShowActionModal(null)}
-                className="p-1 rounded-lg bg-gray-900 text-gray-400 hover:text-white"
+                className="p-1 rounded-lg bg-[#FAF7F0] dark:bg-gray-900 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -1096,7 +1096,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
 
               <button 
                 onClick={refreshNodes}
-                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-200 hover:text-white transition-colors cursor-pointer"
+                className="p-1.5 rounded-xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-200 text-gray-400 light:text-gray-700 hover:text-white light:hover:text-black transition-colors cursor-pointer"
                 title="Actualiser le registre"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1331,7 +1331,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
                 {/* Modifier */}
                 <button
                   onClick={() => openEditModal(selectedNode)}
-                  className="py-2.5 px-3 rounded-2xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 hover:text-white text-xs font-black flex items-center justify-center gap-1.5 text-gray-300 light:text-gray-800 active:scale-[0.98] transition-all"
+                  className="py-2.5 px-3 rounded-2xl bg-gray-900 light:bg-gray-100 border border-gray-800 light:border-gray-300 hover:text-white light:hover:text-black text-xs font-black flex items-center justify-center gap-1.5 text-gray-300 light:text-gray-800 active:scale-[0.98] transition-all"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>Modifier</span>
@@ -1392,7 +1392,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
               {/* Visibilité */}
               <button
                 onClick={() => updateVisibility(selectedNode.id, !selectedNode.isCitizenVisible)}
-                className="w-full py-2.5 px-3 rounded-2xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 hover:text-white text-xs font-extrabold flex items-center justify-center gap-1.5 text-gray-400 light:text-gray-800 active:scale-[0.98] transition-all"
+                className="w-full py-2.5 px-3 rounded-2xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 hover:text-white light:hover:text-black text-xs font-extrabold flex items-center justify-center gap-1.5 text-gray-400 light:text-gray-800 active:scale-[0.98] transition-all"
               >
                 {selectedNode.isCitizenVisible ? (
                   <>

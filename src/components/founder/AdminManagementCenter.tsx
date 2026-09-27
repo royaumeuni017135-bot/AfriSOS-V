@@ -144,24 +144,24 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white">
       
       {/* Header Banner */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#121216] via-[#0A0A0C] to-[#050507] border border-[#D4AF37]/30 shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#121216] dark:via-[#0A0A0C] dark:to-[#050507] border border-[#D4AF37]/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-mono text-[10px] font-bold uppercase">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#8A6A12] font-mono text-[10px] font-bold uppercase">
               The Throne • Contrôle Souverain
             </span>
-            <span className="text-[10px] text-gray-400 font-mono">
-              Autorité Suprême : <strong className="text-white">{currentUser.email}</strong>
+            <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">
+              Autorité Suprême : <strong className="text-[#171513] dark:text-white">{currentUser.email}</strong>
             </span>
           </div>
-          <h2 className="text-lg font-black text-white font-serif tracking-wide flex items-center gap-2">
+          <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif tracking-wide flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
             <span>Gestion des Administrateurs & Délégations</span>
           </h2>
-          <p className="text-xs text-gray-400 mt-1 max-w-2xl">
+          <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 max-w-2xl">
             Attribuez des délégations granulaires aux administrateurs de confiance. Le Fondateur conserve l'autorité absolue. Aucun administrateur ne peut s'auto-promouvoir ou accéder aux secrets suprêmes.
           </p>
         </div>
@@ -179,11 +179,11 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-gray-800 pb-2">
+      <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
         <button
           onClick={() => setActiveTab('admins')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'admins' ? 'bg-[#D4AF37] text-black shadow-md' : 'bg-gray-900/60 text-gray-400 hover:text-white'
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === 'admins' ? 'bg-[#D4AF37] text-black shadow-md' : 'bg-[#FAF7F0] dark:bg-gray-900/60 text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" />
@@ -192,8 +192,8 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
         <button
           onClick={() => setActiveTab('audits')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            activeTab === 'audits' ? 'bg-[#D4AF37] text-black shadow-md' : 'bg-gray-900/60 text-gray-400 hover:text-white'
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === 'audits' ? 'bg-[#D4AF37] text-black shadow-md' : 'bg-[#FAF7F0] dark:bg-gray-900/60 text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
@@ -209,45 +209,45 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
             return (
               <div 
                 key={admin.id}
-                className={`p-5 rounded-3xl bg-[#101014] border transition-all space-y-4 shadow-xl ${
-                  admin.status === 'SUSPENDED' ? 'border-red-500/50 bg-red-950/10' : 'border-gray-800 hover:border-[#D4AF37]/50'
+                className={`p-5 rounded-3xl bg-white dark:bg-[#101014] border transition-all space-y-4 shadow-xl ${
+                  admin.status === 'SUSPENDED' ? 'border-red-500/50 bg-red-50/70 dark:bg-red-950/10' : 'border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
                 }`}
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/20 to-black border border-[#D4AF37]/40 flex items-center justify-center font-serif font-black text-[#D4AF37] text-base shadow-inner">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/20 to-black/80 border border-[#D4AF37]/40 flex items-center justify-center font-serif font-black text-[#D4AF37] text-base shadow-inner">
                       {admin.name.substring(0, 2).toUpperCase()}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="font-extrabold text-sm text-white font-serif">{admin.name}</h4>
+                        <h4 className="font-extrabold text-sm text-[#171513] dark:text-white font-serif">{admin.name}</h4>
                         <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${
-                          admin.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                          admin.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30'
                         }`}>
                           {admin.status === 'ACTIVE' ? 'Actif' : 'Suspendu'}
                         </span>
                       </div>
-                      <span className="text-[11px] text-gray-400 font-mono block pt-0.5">{admin.email}</span>
+                      <span className="text-[11px] text-[#6B6661] dark:text-gray-400 font-mono block pt-0.5">{admin.email}</span>
                       <span className="text-[10px] text-[#D4AF37] font-mono block">📍 {admin.city}</span>
                     </div>
                   </div>
 
-                  <span className="px-2.5 py-1 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-300 text-[10px] font-mono font-bold">
+                  <span className="px-2.5 py-1 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-300 text-[10px] font-mono font-bold">
                     ADMIN
                   </span>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-black/40 border border-gray-800/80 space-y-2">
+                <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/80 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-gray-400 font-medium">Promu par :</span>
-                    <span className="text-white font-mono">{admin.promotedBy}</span>
+                    <span className="text-[#6B6661] dark:text-gray-400 font-medium">Promu par :</span>
+                    <span className="text-[#171513] dark:text-white font-mono">{admin.promotedBy}</span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-gray-400 font-medium">Date de nomination :</span>
-                    <span className="text-gray-300 font-mono">{new Date(admin.promotedAt).toLocaleDateString('fr-FR')}</span>
+                    <span className="text-[#6B6661] dark:text-gray-400 font-medium">Date de nomination :</span>
+                    <span className="text-[#57524D] dark:text-gray-300 font-mono">{new Date(admin.promotedAt).toLocaleDateString('fr-FR')}</span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-gray-400 font-medium">Permissions accordées :</span>
+                    <span className="text-[#6B6661] dark:text-gray-400 font-medium">Permissions accordées :</span>
                     <span className="text-[#D4AF37] font-bold font-mono">{activePermsCount} / {ADMIN_PERMISSION_DEFINITIONS.length}</span>
                   </div>
                 </div>
@@ -258,7 +258,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                     if (!enabled) return null;
                     const def = ADMIN_PERMISSION_DEFINITIONS.find(d => d.key === key);
                     return (
-                      <span key={key} className="px-2 py-0.5 rounded-lg bg-gray-900 border border-gray-800 text-[9px] font-mono text-gray-300">
+                      <span key={key} className="px-2 py-0.5 rounded-lg bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[9px] font-mono text-[#57524D] dark:text-gray-300">
                         ✓ {def?.label || key}
                       </span>
                     );
@@ -266,13 +266,13 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-900">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80">
                   <button
                     onClick={() => {
                       setEditingAdmin(admin);
                       setEditPermissions({ ...admin.permissions });
                     }}
-                    className="px-3 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 hover:text-white border border-gray-800 text-xs font-bold transition-all flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 hover:bg-[#EFECE3] dark:hover:bg-gray-800 text-[#171513] dark:text-gray-300 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <Sliders className="w-3.5 h-3.5 text-[#D4AF37]" />
                     <span>Gérer permissions</span>
@@ -280,10 +280,10 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
                   <button
                     onClick={() => handleToggleStatus(admin.id, admin.name)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       admin.status === 'ACTIVE'
-                        ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                        : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30'
+                        : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
                     }`}
                   >
                     {admin.status === 'ACTIVE' ? 'Suspendre' : 'Activer'}
@@ -291,7 +291,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
                   <button
                     onClick={() => handleRevoke(admin.id, admin.name)}
-                    className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-bold transition-all flex items-center gap-1"
+                    className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Révoquer</span>
@@ -305,13 +305,13 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
       {/* Tab 2: Audit Logs */}
       {activeTab === 'audits' && (
-        <div className="p-5 rounded-3xl bg-[#101014] border border-gray-800 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-900">
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#101014] border border-[#E5E0D5] dark:border-gray-800 space-y-4 shadow-xl">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E5E0D5] dark:border-gray-900">
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] font-mono">
                 Journal d'Audit Supérieur - Administration
               </h3>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
                 Traçabilité inviolable de toutes les actions de nomination, modification de droits et révocations.
               </p>
             </div>
@@ -319,25 +319,25 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
           <div className="space-y-2.5">
             {audits.map((log) => (
-              <div key={log.id} className="p-4 rounded-2xl bg-black/40 border border-gray-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div key={log.id} className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37] font-bold text-xs shrink-0 mt-0.5">
                     🛡️
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-white">{log.actorName}</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-gray-900 border border-gray-800 text-[#D4AF37]">
+                      <span className="font-bold text-xs text-[#171513] dark:text-white">{log.actorName}</span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#E5E0D5] dark:bg-gray-900 border border-[#D4AF37]/40 text-[#D4AF37]">
                         {log.action}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-300">
-                      Cible : <strong className="text-white">{log.targetUserName}</strong> — {log.details}
+                    <p className="text-xs text-[#57524D] dark:text-gray-300">
+                      Cible : <strong className="text-[#171513] dark:text-white">{log.targetUserName}</strong> — {log.details}
                     </p>
                     {log.permissionsGranted && log.permissionsGranted.length > 0 && (
                       <div className="flex flex-wrap gap-1 pt-1">
                         {log.permissionsGranted.map(p => (
-                          <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-950/40 border border-purple-500/30 text-purple-300">
+                          <span key={p} className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950/40 border border-purple-300 dark:border-purple-500/30 text-purple-700 dark:text-purple-300">
                             {p}
                           </span>
                         ))}
@@ -347,10 +347,10 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 </div>
 
                 <div className="text-right shrink-0">
-                  <span className="text-[10px] font-mono text-gray-500 block">
+                  <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-500 block">
                     {new Date(log.timestamp).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </span>
-                  <span className="text-[10px] font-mono text-gray-600 block">
+                  <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-600 block">
                     {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
@@ -363,10 +363,10 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       {/* MODAL: Promote Admin */}
       {isPromoteModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[#0C0F17] border border-[#D4AF37]/60 rounded-3xl p-6 w-full max-w-xl space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#0C0F17] border border-[#D4AF37]/60 rounded-3xl p-6 w-full max-w-xl space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto text-[#171513] dark:text-white">
             <button
               onClick={() => setIsPromoteModalOpen(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1.5 rounded-xl bg-gray-900 border border-gray-800"
+              className="absolute top-4 right-4 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white p-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -376,13 +376,13 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 <UserPlus className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-black text-white font-serif">Nommer un Administrateur</h3>
+                <h3 className="text-base font-black text-[#171513] dark:text-white font-serif">Nommer un Administrateur</h3>
                 <p className="text-xs text-[#D4AF37] font-mono">Délégation de pouvoir avec permissions granulaires</p>
               </div>
             </div>
 
             {errorMessage && (
-              <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/30 text-red-400 text-xs">
+              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-500/30 text-red-700 dark:text-red-400 text-xs">
                 {errorMessage}
               </div>
             )}
@@ -390,36 +390,36 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
             <form onSubmit={handlePromoteSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nom complet <span className="text-red-400">*</span></label>
+                  <label className="text-[10px] uppercase font-bold text-[#6B6661] dark:text-gray-400 block mb-1">Nom complet <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     required
                     value={targetName}
                     onChange={(e) => setTargetName(e.target.value)}
                     placeholder="ex: Dr. Kouadio Marcel"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white text-xs focus:border-[#D4AF37] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] focus:outline-none placeholder-[#8C867E] dark:placeholder-gray-500"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Adresse E-mail <span className="text-red-400">*</span></label>
+                  <label className="text-[10px] uppercase font-bold text-[#6B6661] dark:text-gray-400 block mb-1">Adresse E-mail <span className="text-red-500">*</span></label>
                   <input
                     type="email"
                     required
                     value={targetEmail}
                     onChange={(e) => setTargetEmail(e.target.value)}
                     placeholder="ex: marcel.kouadio@afrisos.org"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white text-xs focus:border-[#D4AF37] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] focus:outline-none placeholder-[#8C867E] dark:placeholder-gray-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Zone / Commune principale</label>
+                <label className="text-[10px] uppercase font-bold text-[#6B6661] dark:text-gray-400 block mb-1">Zone / Commune principale</label>
                 <select
                   value={targetCity}
                   onChange={(e) => setTargetCity(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-white text-xs focus:border-[#D4AF37] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] focus:outline-none"
                 >
                   <option value="Abidjan - Cocody">Abidjan - Cocody</option>
                   <option value="Abidjan - Plateau">Abidjan - Plateau</option>
@@ -435,14 +435,14 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
               {/* Permissions checkboxes */}
               <div className="space-y-2">
                 <label className="text-[10px] uppercase font-bold text-[#D4AF37] block">Attribution des Permissions Admin</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-3 rounded-2xl bg-black/60 border border-gray-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
                   {ADMIN_PERMISSION_DEFINITIONS.map((def) => {
                     const isChecked = selectedPermissions[def.key];
                     return (
                       <label 
                         key={def.key}
                         className={`p-2.5 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                          isChecked ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-white' : 'bg-gray-900/50 border-gray-800 text-gray-400'
+                          isChecked ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-[#171513] dark:text-white' : 'bg-white dark:bg-gray-900/50 border-[#E5E0D5] dark:border-gray-800 text-[#6B6661] dark:text-gray-400'
                         }`}
                       >
                         <input

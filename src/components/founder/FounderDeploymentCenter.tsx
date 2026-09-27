@@ -856,7 +856,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               <button
                 type="button"
                 onClick={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
-                className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-white"
+                className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-[#171513] dark:hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1183,7 +1183,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                 <button
                   type="button"
                   onClick={() => setModuleSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-[#171513] dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1411,7 +1411,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                               className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                                 draft.isCitizenVisible !== false
                                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500 cursor-default ring-1 ring-emerald-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white hover:border-emerald-500'
+                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500'
                               }`}
                             >
                               <Eye className="w-4 h-4 text-emerald-400" />
@@ -1425,7 +1425,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                               className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                                 draft.isCitizenVisible === false
                                   ? 'bg-rose-500/20 text-rose-300 border-rose-500 cursor-default ring-1 ring-rose-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 text-gray-400 hover:text-white hover:border-rose-500'
+                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500'
                               }`}
                             >
                               <EyeOff className="w-4 h-4 text-rose-400" />
@@ -1647,7 +1647,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                 <button
                   type="button"
                   onClick={() => setCountrySearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-[#171513] dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

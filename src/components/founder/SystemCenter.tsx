@@ -35,36 +35,36 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white">
       
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         
         {/* Firebase Infrastructure */}
-        <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3">
-          <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
+          <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
             <Database className="w-4 h-4 text-[#D4AF37]" />
             <span>Nœud Firebase & Firestore Config</span>
           </h3>
 
           <div className="space-y-2 text-xs font-mono">
-            <div className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-center justify-between">
-              <span className="text-gray-400">Projet Firebase ID :</span>
-              <span className="font-bold text-[#D4AF37]">afri-3e790</span>
+            <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between">
+              <span className="text-[#6B6661] dark:text-gray-400">Projet Firebase ID :</span>
+              <span className="font-bold text-[#A98720] dark:text-[#D4AF37]">afri-3e790</span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-center justify-between">
-              <span className="text-gray-400">Statut Firestore DB :</span>
-              <span className="font-bold text-emerald-400">● Connecté & Opérationnel</span>
+            <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between">
+              <span className="text-[#6B6661] dark:text-gray-400">Statut Firestore DB :</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">● Connecté & Opérationnel</span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-center justify-between">
-              <span className="text-gray-400">Auth Persistance :</span>
-              <span className="font-bold text-white">Local / Session Fallback</span>
+            <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between">
+              <span className="text-[#6B6661] dark:text-gray-400">Auth Persistance :</span>
+              <span className="font-bold text-[#171513] dark:text-white">Local / Session Fallback</span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-black/60 border border-gray-800/80 flex items-center justify-between">
-              <span className="text-gray-400">PWA Service Worker :</span>
-              <span className="font-bold text-emerald-400">Inscrit (/sw.js)</span>
+            <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between">
+              <span className="text-[#6B6661] dark:text-gray-400">PWA Service Worker :</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">Inscrit (/sw.js)</span>
             </div>
           </div>
 
@@ -73,7 +73,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
               addAuditLog('Purge et resynchronisation du cache local effectuées', 'system');
               triggerQuickAction('Cache local client synchronisé avec les données Firestore !');
             }}
-            className="w-full py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+            className="w-full py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-800 hover:bg-[#EFECE3] dark:hover:bg-gray-700 text-[#171513] dark:text-gray-200 border border-[#E5E0D5] dark:border-gray-700 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
             <span>Resynchroniser le cache du réseau</span>
@@ -81,16 +81,16 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
         </div>
 
         {/* Audit Stream Panel */}
-        <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-gray-800 space-y-3 flex flex-col justify-between">
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 flex flex-col justify-between shadow-xs">
           <div>
-            <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2 mb-2">
+            <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2 mb-2">
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
               <span>Journal d'Audit du Fondateur</span>
             </h3>
             <div className="space-y-2 max-h-60 overflow-y-auto no-scrollbar font-mono text-[11px]">
               {auditLogs.map((log) => (
-                <div key={log.id} className="p-2 rounded-lg bg-black/50 border border-gray-800/60 text-gray-300 flex items-start gap-2">
-                  <span className="text-[10px] text-[#D4AF37] font-bold shrink-0">{log.timestamp}</span>
+                <div key={log.id} className="p-2 rounded-lg bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800/60 text-[#57524D] dark:text-gray-300 flex items-start gap-2">
+                  <span className="text-[10px] text-[#A98720] dark:text-[#D4AF37] font-bold shrink-0">{log.timestamp}</span>
                   <span className="leading-snug">{log.action}</span>
                 </div>
               ))}
@@ -101,21 +101,21 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
       </div>
 
       {/* DEDICATED SOVEREIGN TESTING & ASSERIONS PLATFORM */}
-      <div className="p-5 rounded-3xl bg-[#0A0A0A] border border-amber-500/20 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-800 pb-3">
+      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-amber-500/30 dark:border-amber-500/20 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-3">
           <div>
-            <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Plateforme de Test de Limites & Sécurité Family (Étape 3)</span>
             </h3>
-            <p className="text-[11px] text-gray-400">
+            <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
               Assurez la conformité stricte de la grille tarifaire : vérifie l'acceptation et le rejet systématique selon le quota du plan.
             </p>
           </div>
           <button
             onClick={handleRunTests}
             disabled={runningTests}
-            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg disabled:opacity-50"
+            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg disabled:opacity-50 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-stone-950" />
             <span>{runningTests ? 'Exécution...' : 'Lancer le diagnostic'}</span>
@@ -129,26 +129,26 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
               {testResults.map((result, idx) => (
                 <div key={idx} className={`p-3 rounded-xl border flex flex-col justify-between space-y-2 ${
                   result.passed 
-                    ? 'bg-emerald-950/15 border-emerald-500/30' 
-                    : 'bg-red-950/15 border-red-500/30'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/15 border-emerald-500/30' 
+                    : 'bg-red-50 dark:bg-red-950/15 border-red-500/30'
                 }`}>
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold text-white">{result.name}</span>
+                    <span className="text-xs font-bold text-[#171513] dark:text-white">{result.name}</span>
                     <span className={`text-[9px] px-2 py-0.5 rounded-full font-mono font-bold ${
-                      result.passed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                      result.passed ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400' : 'bg-red-500/20 text-red-700 dark:text-red-400'
                     }`}>
                       {result.passed ? 'PASSED' : 'FAILED'}
                     </span>
                   </div>
                   
                   <div className="space-y-1 text-[11px] font-mono">
-                    <div className="flex justify-between text-gray-400">
+                    <div className="flex justify-between text-[#6B6661] dark:text-gray-400">
                       <span>Attendu:</span>
-                      <span className="text-white">{result.expected}</span>
+                      <span className="text-[#171513] dark:text-white">{result.expected}</span>
                     </div>
-                    <div className="flex justify-between text-gray-400">
+                    <div className="flex justify-between text-[#6B6661] dark:text-gray-400">
                       <span>Reçu:</span>
-                      <span className={result.passed ? 'text-emerald-300' : 'text-red-300'}>{result.actual}</span>
+                      <span className={result.passed ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}>{result.actual}</span>
                     </div>
                   </div>
                 </div>
@@ -156,7 +156,7 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
             </div>
           </div>
         ) : (
-          <div className="p-6 text-center border border-dashed border-gray-800 rounded-2xl bg-black/20 text-gray-400 text-xs flex flex-col items-center gap-2">
+          <div className="p-6 text-center border border-dashed border-[#E5E0D5] dark:border-gray-800 rounded-2xl bg-[#FAF7F0] dark:bg-black/20 text-[#6B6661] dark:text-gray-400 text-xs flex flex-col items-center gap-2">
             <Sparkles className="w-6 h-6 text-amber-500/40 animate-pulse" />
             <span>Aucune exécution de diagnostic active. Cliquez sur "Lancer le diagnostic" pour vérifier la grille tarifaire.</span>
           </div>

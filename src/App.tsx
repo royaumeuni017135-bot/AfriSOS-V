@@ -54,6 +54,8 @@ import {
 
 import { CITY_PRESETS } from './data/mockData';
 import { IncidentRepository } from './repositories/IncidentRepository';
+import { AlertRepository } from './repositories/AlertRepository';
+import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
 import { 
   getStoredIncidents, 
@@ -192,6 +194,7 @@ function MainAppContent() {
 
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(2);
   const [unreadCommunicationsCount, setUnreadCommunicationsCount] = useState(0);
 
@@ -206,6 +209,7 @@ function MainAppContent() {
 
   const refreshAppData = () => {
     setIncidents(getStoredIncidents(firebaseUser?.uid || auth?.currentUser?.uid));
+    setAlerts(AlertRepository.getAll());
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
@@ -515,6 +519,9 @@ function MainAppContent() {
     const unsubscribeIncidents = IncidentRepository.subscribe(() => {
       refreshAppData();
     });
+    const unsubscribeAlerts = AlertRepository.subscribeToAlerts(() => {
+      refreshAppData();
+    });
 
     const handleVotesRestored = () => {
       refreshAppData();
@@ -565,6 +572,7 @@ function MainAppContent() {
       window.removeEventListener('pwa-update-available', handlePwaUpdate);
       window.removeEventListener('afrisos_votes_restored', handleVotesRestored);
       unsubscribeIncidents();
+      unsubscribeAlerts();
     };
   }, [firebaseUser?.uid]);
 
@@ -1025,6 +1033,7 @@ function MainAppContent() {
                 user={user}
                 selectedCity={selectedCity}
                 incidents={incidents}
+                alerts={alerts}
                 focusedPublicationId={focusedPublicationId}
                 initialFilter={publicationsInitialFilter}
                 onBack={navigateBack}

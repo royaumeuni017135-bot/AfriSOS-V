@@ -142,12 +142,12 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
               <div className="text-right">
                 <button 
                   onClick={() => fetchWeather(weatherCity)}
-                  className="p-1.5 rounded-lg bg-gray-800/80 light:bg-white text-gray-400 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg bg-white dark:bg-gray-800/80 border border-[#E5E0D5] dark:border-gray-700 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors cursor-pointer"
                   title="Actualiser la météo"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[9px] font-mono text-emerald-400 block pt-2">Données Directes</span>
+                <span className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400 block pt-2">Données Directes</span>
               </div>
             </div>
           )}
@@ -160,7 +160,7 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
               <Server className="w-4 h-4" />
               <span>RÉSEAU & NŒUDS B6</span>
             </span>
-            <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
+            <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
               100% NOMINAL
             </span>
           </div>
@@ -172,7 +172,7 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
             </div>
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-gray-400 light:text-[#6B6661]">Base de Données Firestore :</span>
-              <span className="font-bold text-emerald-400">Opérationnelle</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">Opérationnelle</span>
             </div>
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-gray-400 light:text-[#6B6661]">Protocole Code Rouge :</span>
@@ -187,26 +187,26 @@ export const LiveCommandCenter: React.FC<LiveCommandCenterProps> = ({
         <div className="p-4 rounded-2xl bg-[#101420] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-mono font-bold uppercase text-[#D4AF37] flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-amber-400" />
+              <Zap className="w-4 h-4 text-amber-500 dark:text-amber-400" />
               <span>ALERTES & ACTIVITÉ DIRECTE</span>
             </span>
-            <span className="text-[10px] font-mono font-extrabold text-amber-400">
+            <span className="text-[10px] font-mono font-extrabold text-amber-600 dark:text-amber-400">
               RÉSEAU ACTIF
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2 pt-1 text-center font-mono">
-            <div className="p-2 rounded-xl bg-[#050505] light:bg-white border border-gray-800 light:border-gray-200">
-              <span className="text-xs text-red-400 font-bold block">{criticalIncidentsCount}</span>
-              <span className="text-[9px] text-gray-400 block">Critiques</span>
+            <div className="p-2 rounded-xl bg-white dark:bg-[#050505] border border-[#E5E0D5] dark:border-gray-800">
+              <span className="text-xs text-red-500 dark:text-red-400 font-bold block">{criticalIncidentsCount}</span>
+              <span className="text-[9px] text-[#57524D] dark:text-gray-400 block">Critiques</span>
             </div>
-            <div className="p-2 rounded-xl bg-[#050505] light:bg-white border border-gray-800 light:border-gray-200">
-              <span className="text-xs text-[#D4AF37] font-bold block">{incidents.length}</span>
-              <span className="text-[9px] text-gray-400 block">Signalements</span>
+            <div className="p-2 rounded-xl bg-white dark:bg-[#050505] border border-[#E5E0D5] dark:border-gray-800">
+              <span className="text-xs text-[#A98720] dark:text-[#D4AF37] font-bold block">{incidents.length}</span>
+              <span className="text-[9px] text-[#57524D] dark:text-gray-400 block">Signalements</span>
             </div>
-            <div className="p-2 rounded-xl bg-[#050505] light:bg-white border border-gray-800 light:border-gray-200">
-              <span className="text-xs text-emerald-400 font-bold block">{verifiedIncidentsCount}</span>
-              <span className="text-[9px] text-gray-400 block">Certifiés</span>
+            <div className="p-2 rounded-xl bg-white dark:bg-[#050505] border border-[#E5E0D5] dark:border-gray-800">
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold block">{verifiedIncidentsCount}</span>
+              <span className="text-[9px] text-[#57524D] dark:text-gray-400 block">Certifiés</span>
             </div>
           </div>
         </div>

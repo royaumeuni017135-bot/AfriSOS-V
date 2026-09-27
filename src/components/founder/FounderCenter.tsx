@@ -225,23 +225,23 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
   if (appOnly) {
     return (
-      <div className="w-full max-w-full h-full max-h-full bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
+      <div className="w-full max-w-full h-full max-h-full bg-[#FAF7F0] dark:bg-[#050505] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
         {/* Minimal Regal Header Bar for App Only Mode */}
-        <header className="px-4 py-3 bg-[#0C101A] light:bg-white border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between shrink-0 shadow-lg z-10">
+        <header className="px-4 py-3 bg-white dark:bg-[#0C101A] border-b border-[#E5E0D5] dark:border-gray-800/80 flex items-center justify-between shrink-0 shadow-xs z-10">
           <div className="flex items-center gap-3">
             <button
               onClick={onBack}
-              className="p-2 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center active:scale-95"
+              className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-white/10 text-[#171513] dark:text-gray-300 hover:text-[#D4AF37] transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center active:scale-95"
               title="Retour à l'accueil"
             >
-              <ArrowLeft className="w-4 h-4 text-white light:text-[#171513]" />
+              <ArrowLeft className="w-4 h-4 text-[#171513] dark:text-white" />
             </button>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-[#D4AF37] font-mono font-bold tracking-widest uppercase">ESPACE FONDATEUR</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               </div>
-              <h1 className="text-sm font-black font-serif uppercase tracking-tight text-white light:text-gray-900 -mt-0.5">
+              <h1 className="text-sm font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white -mt-0.5">
                 Aperçu & Contrôle de l'Application
               </h1>
             </div>
@@ -257,7 +257,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   }
 
   return (
-    <div className="w-full max-w-full h-full max-h-full bg-[#050505] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
+    <div className="w-full max-w-full h-full max-h-full bg-[#FAF7F0] dark:bg-[#050505] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
