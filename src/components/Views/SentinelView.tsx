@@ -77,15 +77,27 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const [language, setLanguage] = useState('Français / Dioula');
   const [experience, setExperience] = useState('');
   const [appSubmittedMsg, setAppSubmittedMsg] = useState(false);
+  const [appFullName, setAppFullName] = useState(user?.name || '');
+  const [appPhone, setAppPhone] = useState('');
+  const [idCardUrl, setIdCardUrl] = useState('');
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   // Founder Sandbox simulation steps
   const [founderSimulatedEligibility, setFounderSimulatedEligibility] = useState(false);
   const [founderSimulatedFormSent, setFounderSimulatedFormSent] = useState(false);
 
   // Founder Citizen test mode states
-  const [founderCitizenTestMode, setFounderCitizenTestMode] = useState(false);
-  const [founderCitizenTestModeEligibilitySimulated, setFounderCitizenTestModeEligibilitySimulated] = useState(false);
-  const [founderCitizenTestModeFormSent, setFounderCitizenTestModeFormSent] = useState(false);
+  const [founderCitizenTestMode, setFounderCitizenTestMode] = useState(() => FounderSandboxService.getCitizenTestMode().active);
+  const [founderCitizenTestModeEligibilitySimulated, setFounderCitizenTestModeEligibilitySimulated] = useState(() => FounderSandboxService.getCitizenTestMode().eligibilitySimulated);
+  const [founderCitizenTestModeFormSent, setFounderCitizenTestModeFormSent] = useState(() => FounderSandboxService.getCitizenTestMode().formSent);
+
+  useEffect(() => {
+    FounderSandboxService.saveCitizenTestMode({
+      active: founderCitizenTestMode,
+      eligibilitySimulated: founderCitizenTestModeEligibilitySimulated,
+      formSent: founderCitizenTestModeFormSent
+    });
+  }, [founderCitizenTestMode, founderCitizenTestModeEligibilitySimulated, founderCitizenTestModeFormSent]);
 
   // Modal State for Add Info on Incident
   const [selectedIncidentForInfo, setSelectedIncidentForInfo] = useState<Incident | null>(null);
@@ -139,6 +151,12 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     }
   }, [isSentinel]);
 
+  useEffect(() => {
+    if (user?.name) {
+      setAppFullName(user.name);
+    }
+  }, [user]);
+
   // Toggle Pause/Active Mode
   const handleTogglePause = async () => {
     if (!profile) return;
@@ -156,6 +174,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       return;
     }
     if (!motivation || !zone) return;
+    if (!consentAccepted) {
+      showToast('⚠️ Vous devez accepter la certification de vos informations pour postuler.');
+      return;
+    }
 
     const newApp = await SentinelService.submitApplication({
       userId: user.id,
@@ -165,7 +187,11 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       motivation,
       zone,
       language,
-      experience
+      experience,
+      fullName: appFullName || user.name,
+      phone: appPhone,
+      idCardUrl: idCardUrl,
+      consentAccepted: consentAccepted
     });
 
     setMyApplication(newApp);
@@ -314,17 +340,29 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           )}
 
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
-              CONDITIONS D'ÉLIGIBILITÉ SENTINELLE
-            </span>
-            <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
-              Progression de la Candidature
-            </h2>
-            <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
-              Pour garantir la sérénité du réseau, l'accès au statut de Sentinelle exige d'avoir fait preuve d'un engagement civique exemplaire.
-            </p>
-          </div>
+          {isEligible ? (
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-3">
+              <span className="text-xl animate-bounce">🎉</span>
+              <div>
+                <h4 className="font-black text-[11px] uppercase tracking-wider">Éligibilité Confirmée — Formulaire Débloqué</h4>
+                <p className="text-[10px] text-gray-300 light:text-[#57524D] mt-0.5">
+                  Félicitations ! Vos conditions d'éligibilité sont entièrement validées. Vous pouvez dès à présent soumettre votre candidature ci-dessous.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
+                CONDITIONS D'ÉLIGIBILITÉ SENTINELLE
+              </span>
+              <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
+                Progression de la Candidature
+              </h2>
+              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
+                Pour garantir la sérénité du réseau, l'accès au statut de Sentinelle exige d'avoir fait preuve d'un engagement civique exemplaire.
+              </p>
+            </div>
+          )}
 
           {/* 4 Eligibility Progress Bars */}
           <div className="space-y-3 pt-1 text-xs">
@@ -405,7 +443,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           </div>
 
-          {isFounder && !simulatedEligibility && (
+          {isFounder && !isEligible && (
             <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
               <button
                 type="button"
@@ -426,100 +464,209 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           )}
         </div>
 
-        {/* SECTION 2: FORM */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm animate-in fade-in duration-200">
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
-              OFFICIEL AFRISOS
-            </span>
-            <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">DEVENIR SENTINELLE</h2>
-            <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
-              "Contribuez à rendre les déplacements et les informations plus fiables dans votre communauté."
-            </p>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2 text-xs text-gray-300 light:text-[#57524D]">
-            <h4 className="font-extrabold text-[#D4AF37] light:text-[#A98720]">Conditions & Engagements :</h4>
-            <ul className="space-y-1 list-disc list-inside text-[11px] text-gray-400 light:text-[#6B6661]">
-              <li>Posséder un compte Google authentifié actif</li>
-              <li>Avoir complété son profil avec zone principale</li>
-              <li>S'engager à ne transmettre que des informations vérifiées</li>
-              <li>Respecter la charte éthique anti-spam et anti-diffamation</li>
-            </ul>
-          </div>
-
-          <form onSubmit={handleSubmitApplication} className="space-y-3 text-xs">
-            <div>
-              <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Zone d'action principale *</label>
-              <input
-                type="text"
-                required
-                value={zone}
-                onChange={(e) => setZone(e.target.value)}
-                placeholder="Ex: Abidjan - Cocody, Plateau, Yopougon..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Langues parlées *</label>
-              <input
-                type="text"
-                required
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                placeholder="Ex: Français, Dioula, Baoulé, Anglais..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Motivation & Engagements *</label>
-              <textarea
-                required
-                rows={3}
-                value={motivation}
-                onChange={(e) => setMotivation(e.target.value)}
-                placeholder="Expliquez pourquoi vous souhaitez devenir une Sentinelle officielle dans votre quartier..."
-                className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none resize-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={!isEligible}
-              className={`w-full py-3 rounded-2xl font-extrabold text-xs shadow-lg transition-all ${
-                isEligible
-                  ? 'bg-[#D4AF37] hover:bg-[#F5D061] text-black active:scale-98'
-                  : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-              }`}
-            >
-              {isEligible ? "POSTULER COMME SENTINELLE" : "🔒 CONDITIONS REQUISES NON ATTEINTES"}
-            </button>
-          </form>
-
-          {isFounder && (
-            <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (founderCitizenTestMode) {
-                    setFounderCitizenTestModeFormSent(true);
-                  } else {
-                    setFounderSimulatedFormSent(true);
-                  }
-                  showToast('⚡ [BAC À SABLE] Candidature envoyée et approuvée ! Accès au Tableau de Bord débloqué.');
-                }}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
-              >
-                <Zap className="w-4 h-4 fill-current animate-bounce" />
-                <span>⚡ Simuler l'envoi de la candidature</span>
-              </button>
-              <p className="text-[10px] text-emerald-500/80 text-center italic">
-                * Action réservée au Fondateur : simule instantanément la soumission du formulaire et l'accréditation du statut Sentinelle.
+        {/* SECTION 2: FORM (WITH LOCK VISUAL AND ENRICHED FIELDS) */}
+        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm relative transition-all duration-300 overflow-hidden">
+          
+          {/* Padlock overlay when not eligible */}
+          {!isEligible && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
+              <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
+                <Lock className="w-6 h-6 animate-pulse" />
+              </div>
+              <p className="font-extrabold text-[#D4AF37] text-xs uppercase tracking-wider">Formulaire Verrouillé 🔒</p>
+              <p className="text-[11px] text-gray-300 light:text-gray-600 mt-1 max-w-[240px] leading-relaxed">
+                Complétez vos conditions d'éligibilité pour débloquer ce formulaire.
               </p>
             </div>
           )}
+
+          <div className={`${!isEligible ? 'opacity-30 pointer-events-none select-none' : 'opacity-100'} space-y-4 transition-all duration-300`}>
+            <div>
+              <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
+                OFFICIEL AFRISOS
+              </span>
+              <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">DEVENIR SENTINELLE</h2>
+              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
+                "Contribuez à rendre les déplacements et les informations plus fiables dans votre communauté."
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2 text-xs text-gray-300 light:text-[#57524D]">
+              <h4 className="font-extrabold text-[#D4AF37] light:text-[#A98720]">Conditions & Engagements :</h4>
+              <ul className="space-y-1 list-disc list-inside text-[11px] text-gray-400 light:text-[#6B6661]">
+                <li>Posséder un compte Google authentifié actif</li>
+                <li>S'engager à ne transmettre que des informations vérifiées</li>
+                <li>Fournir une pièce d'identité officielle valide pour approbation</li>
+                <li>Respecter la charte éthique anti-spam et anti-diffamation</li>
+              </ul>
+            </div>
+
+            <form onSubmit={handleSubmitApplication} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Nom Complet *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isEligible}
+                    value={appFullName}
+                    onChange={(e) => setAppFullName(e.target.value)}
+                    placeholder="Votre nom d'identité complet..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Téléphone de contact *</label>
+                  <input
+                    type="tel"
+                    required
+                    disabled={!isEligible}
+                    value={appPhone}
+                    onChange={(e) => setAppPhone(e.target.value)}
+                    placeholder="Ex: +225 07 00 00 00 00..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Zone d'action principale *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isEligible}
+                    value={zone}
+                    onChange={(e) => setZone(e.target.value)}
+                    placeholder="Ex: Abidjan - Cocody, Plateau, Yopougon..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Langues parlées *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isEligible}
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    placeholder="Ex: Français, Dioula, Baoulé, Anglais..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité officielle (Recto/Verso) *</label>
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    id="id-card-upload"
+                    accept="image/*"
+                    disabled={!isEligible}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          setIdCardUrl(reader.result as string);
+                          showToast('📷 Pièce d\'identité chargée avec succès.');
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="id-card-upload"
+                    className={`w-full p-4 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-2 cursor-pointer hover:border-[#D4AF37] transition-all ${
+                      !isEligible ? 'pointer-events-none' : ''
+                    }`}
+                  >
+                    {idCardUrl ? (
+                      <div className="text-center space-y-1">
+                        <span className="text-emerald-400 text-lg">✓</span>
+                        <p className="text-[10px] text-emerald-400 font-bold">Image de la pièce d'identité chargée</p>
+                        <p className="text-[9px] text-gray-500">Cliquez pour modifier la photo</p>
+                      </div>
+                    ) : (
+                      <div className="text-center space-y-1">
+                        <span className="text-gray-500 text-lg">📷</span>
+                        <p className="text-[10px] text-gray-400 light:text-gray-600 font-bold">Uploader une pièce d'identité</p>
+                        <p className="text-[9px] text-gray-500">Format d'image supporté : PNG, JPG, JPEG</p>
+                      </div>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Expériences & Motivations *</label>
+                <textarea
+                  required
+                  rows={2}
+                  disabled={!isEligible}
+                  value={motivation}
+                  onChange={(e) => setMotivation(e.target.value)}
+                  placeholder="Expliquez pourquoi vous souhaitez devenir une Sentinelle officielle dans votre quartier..."
+                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none resize-none"
+                />
+              </div>
+
+              <div className="flex items-start gap-2.5 pt-1">
+                <input
+                  type="checkbox"
+                  id="consent-checkbox"
+                  required
+                  disabled={!isEligible}
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-1 w-4 h-4 rounded bg-gray-900 border-gray-800 text-[#D4AF37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                />
+                <label htmlFor="consent-checkbox" className="text-[10px] text-gray-400 light:text-[#6B6661] leading-relaxed cursor-pointer select-none">
+                  Je certifie que les informations fournies sont exactes et j'accepte que mon identité soit vérifiable en cas de signalement frauduleux avéré. *
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!isEligible || !idCardUrl}
+                className={`w-full py-3 rounded-2xl font-extrabold text-xs shadow-lg transition-all ${
+                  isEligible && idCardUrl
+                    ? 'bg-[#D4AF37] hover:bg-[#F5D061] text-black active:scale-98'
+                    : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                }`}
+              >
+                {!isEligible 
+                  ? "🔒 CONDITIONS REQUISES NON ATTEINTES" 
+                  : !idCardUrl 
+                    ? "⚠️ VEUILLEZ CHARGER VOTRE PIÈCE D'IDENTITÉ" 
+                    : "POSTULER COMME SENTINELLE"}
+              </button>
+            </form>
+
+            {isFounder && (
+              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (founderCitizenTestMode) {
+                      setFounderCitizenTestModeFormSent(true);
+                    } else {
+                      setFounderSimulatedFormSent(true);
+                    }
+                    showToast('⚡ [BAC À SABLE] Candidature envoyée et approuvée ! Accès au Tableau de Bord débloqué.');
+                  }}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
+                >
+                  <Zap className="w-4 h-4 fill-current animate-bounce" />
+                  <span>⚡ Simuler l'envoi de la candidature</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );

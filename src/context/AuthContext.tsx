@@ -5,7 +5,7 @@ import {
   onAuthStateChanged, 
   User as FirebaseUser 
 } from 'firebase/auth';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -70,6 +70,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const createOrLoadMemberProfile = (fUser: FirebaseUser): SentinelleUser => {
     const existing = UserRepository.get();
     let memberProfile: SentinelleUser;
+
+    const emailLower = (fUser.email || '').toLowerCase().trim();
+    if (emailLower === 'royaumeuni017135@gmail.com') {
+      // 1. Force citizen properties locally
+      if (existing) {
+        existing.role = 'USER';
+        existing.isOfficialNeighborhoodSentinelle = false;
+        existing.trustScore = 10;
+        existing.points = 0;
+        existing.totalReports = 0;
+        existing.totalConfirmations = 0;
+        existing.usefulIncidentsCount = 0;
+        UserRepository.save(existing);
+      } else {
+        localStorage.removeItem('afrisos_user_v1');
+      }
+
+      // 2. Clear Sentinel Profile from localStorage
+      try {
+        const profilesRaw = localStorage.getItem('afrisos_sentinel_profiles_v1');
+        if (profilesRaw) {
+          const profiles = JSON.parse(profilesRaw);
+          const filtered = profiles.filter((p: any) => p.userId !== fUser.uid && p.userEmail !== emailLower);
+          localStorage.setItem('afrisos_sentinel_profiles_v1', JSON.stringify(filtered));
+        }
+      } catch {}
+
+      // 3. Clear Sentinel Applications from localStorage
+      try {
+        const appsRaw = localStorage.getItem('afrisos_sentinel_applications_v1');
+        if (appsRaw) {
+          const apps = JSON.parse(appsRaw);
+          const filtered = apps.filter((a: any) => a.userId !== fUser.uid && a.userEmail !== emailLower);
+          localStorage.setItem('afrisos_sentinel_applications_v1', JSON.stringify(filtered));
+        }
+      } catch {}
+
+      // 4. Force reset in Firestore if db configured
+      if (isFirestore(db)) {
+        const userRef = doc(db, 'users', fUser.uid);
+        setDoc(userRef, {
+          role: 'USER',
+          isOfficialNeighborhoodSentinelle: false,
+          status: 'Membre AfriSOS',
+          points: 0,
+          trustScore: 10,
+          contributions: 0
+        }, { merge: true }).catch(() => {});
+
+        // Delete sentinel profile in Firestore
+        deleteDoc(doc(db, 'sentinelProfiles', fUser.uid)).catch(() => {});
+
+        // Query and delete applications in Firestore
+        const appsRef = collection(db, 'sentinelApplications');
+        const q = query(appsRef, where('userId', '==', fUser.uid));
+        getDocs(q).then((snap) => {
+          snap.forEach((docSnap) => {
+            deleteDoc(doc(db, 'sentinelApplications', docSnap.id)).catch(() => {});
+          });
+        }).catch(() => {});
+      }
+    }
 
     if (existing && existing.id === fUser.uid) {
       const googlePhoto = fUser.photoURL;

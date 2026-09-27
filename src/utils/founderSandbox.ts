@@ -57,6 +57,22 @@ export class FounderSandboxService {
     return false;
   }
 
+  static getCitizenTestMode(): { active: boolean; eligibilitySimulated: boolean; formSent: boolean } {
+    try {
+      const raw = localStorage.getItem('afrisos_founder_citizen_test_mode_v1');
+      if (raw) {
+        return JSON.parse(raw);
+      }
+    } catch {}
+    return { active: false, eligibilitySimulated: false, formSent: false };
+  }
+
+  static saveCitizenTestMode(state: { active: boolean; eligibilitySimulated: boolean; formSent: boolean }) {
+    try {
+      localStorage.setItem('afrisos_founder_citizen_test_mode_v1', JSON.stringify(state));
+    } catch {}
+  }
+
   /**
    * Check if sandbox mode is enabled for Founder
    */

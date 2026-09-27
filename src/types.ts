@@ -285,6 +285,10 @@ export interface SentinelApplication {
   reviewedAt?: string;
   reviewedBy?: string;
   reviewNote?: string;
+  fullName?: string;
+  phone?: string;
+  idCardUrl?: string;
+  consentAccepted?: boolean;
 }
 
 export interface SentinelAction {

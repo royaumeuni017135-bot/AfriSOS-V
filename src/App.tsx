@@ -649,6 +649,18 @@ function MainAppContent() {
     return <SessionLoadingScreen />;
   }
 
+  // Check if current user is an active Sentinel
+  let isSentinel = false;
+  try {
+    const citizenTestStateRaw = localStorage.getItem('afrisos_founder_citizen_test_mode_v1');
+    const citizenTestState = citizenTestStateRaw ? JSON.parse(citizenTestStateRaw) : { active: false, formSent: false };
+    const isSentinelActive = user.isOfficialNeighborhoodSentinelle || 
+                             user.role === 'SENTINEL' || 
+                             user.role === 'SENIOR_SENTINEL' || 
+                             user.role === 'LEAD_SENTINEL';
+    isSentinel = citizenTestState.active ? citizenTestState.formSent : isSentinelActive;
+  } catch {}
+
   return (
     <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
       
@@ -736,7 +748,7 @@ function MainAppContent() {
           secondaryView === 'none' && (
             activeTab === 'home' ||
             activeTab === 'map' ||
-            activeTab === 'sentinel' ||
+            (activeTab === 'sentinel' && isSentinel) ||
             activeTab === 'alerts'
           ) ? (
           <Header

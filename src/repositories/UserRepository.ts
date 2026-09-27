@@ -13,7 +13,7 @@ export class UserRepository {
     if (!user) return user;
     
     const emailNorm = (user.email || '').toLowerCase().trim();
-    const isFounder = emailNorm === 'jhs.kmj7@gmail.com' || emailNorm === 'royaumeuni017135@gmail.com' || user.role === 'FOUNDER';
+    const isFounder = emailNorm === 'jhs.kmj7@gmail.com' || user.role === 'FOUNDER';
 
     if (isFounder) {
       return {

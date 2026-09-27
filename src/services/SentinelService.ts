@@ -171,6 +171,10 @@ export class SentinelService {
     zone: string;
     language: string;
     experience: string;
+    fullName?: string;
+    phone?: string;
+    idCardUrl?: string;
+    consentAccepted?: boolean;
   }): Promise<SentinelApplication> {
     const newApp: SentinelApplication = {
       id: `app_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -183,7 +187,11 @@ export class SentinelService {
       motivation: appData.motivation,
       zone: appData.zone,
       language: appData.language,
-      experience: appData.experience
+      experience: appData.experience,
+      fullName: appData.fullName,
+      phone: appData.phone,
+      idCardUrl: appData.idCardUrl,
+      consentAccepted: appData.consentAccepted
     };
 
     // Save locally
