@@ -288,6 +288,14 @@ export interface SentinelApplication {
   fullName?: string;
   phone?: string;
   idCardUrl?: string;
+  idCardFrontUrl?: string;
+  idCardBackUrl?: string;
+  birthDate?: string;
+  residentialAddress?: string;
+  profession?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  weeklyAvailability?: string;
   consentAccepted?: boolean;
 }
 

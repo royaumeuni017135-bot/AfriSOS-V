@@ -471,15 +471,25 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                     <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">Identité Civile & Contact :</span>
                     <p className="font-extrabold text-[#D4AF37]">{app.fullName || app.userName}</p>
                     <p className="text-[11px] font-mono text-gray-400">📞 {app.phone || 'Non spécifié'}</p>
+                    <p className="text-[11px] text-gray-400">🎂 Né(e) le : {app.birthDate || 'Non spécifié'}</p>
+                    <p className="text-[11px] text-gray-400">💼 Profession : {app.profession || 'Non spécifié'}</p>
                     <p className="text-[10px] text-gray-500 mt-1 italic">
                       {app.consentAccepted ? '✓ Charte d\'exactitude acceptée et signée' : '✗ Signature manquante'}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">Langues & Zone :</span>
-                    <p className="font-semibold">{app.zone}</p>
-                    <p className="text-gray-400">💬 {app.language || 'Non spécifié'}</p>
+                    <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">Adresse, Zone & Disponibilité :</span>
+                    <p className="font-semibold">🏠 {app.residentialAddress || 'Non spécifiée'}</p>
+                    <p className="text-gray-400">📍 Zone : {app.zone}</p>
+                    <p className="text-gray-400">💬 Langues : {app.language || 'Non spécifié'}</p>
+                    <p className="text-gray-400 font-mono text-[10px]">⏱ Dispo : {app.weeklyAvailability || 'Non spécifié'}</p>
                   </div>
+
+                  <div className="space-y-1 sm:col-span-2 border-t border-gray-800/60 pt-2">
+                    <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">Contact d'Urgence :</span>
+                    <p className="font-bold text-amber-400">🚨 {app.emergencyContactName || 'Non renseigné'} • 📞 {app.emergencyContactPhone || 'Non renseigné'}</p>
+                  </div>
+
                   <div className="space-y-1 sm:col-span-2 border-t border-gray-800/60 pt-2">
                     <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">Motivation :</span>
                     <p className="italic">"{app.motivation}"</p>
@@ -489,20 +499,52 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                     <p className="italic text-gray-400 light:text-[#6B645C]">"{app.experience || 'Non renseigné'}"</p>
                   </div>
 
-                  {app.idCardUrl && (
-                    <div className="sm:col-span-2 pt-2 border-t border-gray-800/60 space-y-1">
-                      <span className="text-[9px] text-gray-500 light:text-[#78716A] uppercase font-mono block">📷 Pièce d'identité jointe (Accès restreint Admin) :</span>
-                      <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2 max-w-sm">
-                        <img 
-                          src={app.idCardUrl} 
-                          alt="Pièce d'identité" 
-                          className="max-h-40 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
-                          onClick={() => {
-                            // Expand image in popup
-                            const w = window.open();
-                            w?.document.write(`<img src="${app.idCardUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
-                          }}
-                        />
+                  {(app.idCardFrontUrl || app.idCardBackUrl || app.idCardUrl) && (
+                    <div className="sm:col-span-2 pt-2 border-t border-gray-800/60 space-y-2">
+                      <span className="text-[9px] text-amber-400 uppercase font-mono block font-bold">🔒 Pièces d'Identité Officielles (Accès strict Admin / Fondateur) :</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {app.idCardFrontUrl && (
+                          <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2">
+                            <span className="text-[9px] font-mono text-gray-400 block mb-1">RECTO :</span>
+                            <img 
+                              src={app.idCardFrontUrl} 
+                              alt="Pièce d'identité Recto" 
+                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
+                              onClick={() => {
+                                const w = window.open();
+                                w?.document.write(`<img src="${app.idCardFrontUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
+                              }}
+                            />
+                          </div>
+                        )}
+                        {app.idCardBackUrl && (
+                          <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2">
+                            <span className="text-[9px] font-mono text-gray-400 block mb-1">VERSO :</span>
+                            <img 
+                              src={app.idCardBackUrl} 
+                              alt="Pièce d'identité Verso" 
+                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
+                              onClick={() => {
+                                const w = window.open();
+                                w?.document.write(`<img src="${app.idCardBackUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
+                              }}
+                            />
+                          </div>
+                        )}
+                        {app.idCardUrl && !app.idCardFrontUrl && !app.idCardBackUrl && (
+                          <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2 sm:col-span-2">
+                            <span className="text-[9px] font-mono text-gray-400 block mb-1">DOCUMENT :</span>
+                            <img 
+                              src={app.idCardUrl} 
+                              alt="Pièce d'identité" 
+                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
+                              onClick={() => {
+                                const w = window.open();
+                                w?.document.write(`<img src="${app.idCardUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

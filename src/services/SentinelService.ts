@@ -174,6 +174,14 @@ export class SentinelService {
     fullName?: string;
     phone?: string;
     idCardUrl?: string;
+    idCardFrontUrl?: string;
+    idCardBackUrl?: string;
+    birthDate?: string;
+    residentialAddress?: string;
+    profession?: string;
+    emergencyContactName?: string;
+    emergencyContactPhone?: string;
+    weeklyAvailability?: string;
     consentAccepted?: boolean;
   }): Promise<SentinelApplication> {
     const newApp: SentinelApplication = {
@@ -191,6 +199,14 @@ export class SentinelService {
       fullName: appData.fullName,
       phone: appData.phone,
       idCardUrl: appData.idCardUrl,
+      idCardFrontUrl: appData.idCardFrontUrl,
+      idCardBackUrl: appData.idCardBackUrl,
+      birthDate: appData.birthDate,
+      residentialAddress: appData.residentialAddress,
+      profession: appData.profession,
+      emergencyContactName: appData.emergencyContactName,
+      emergencyContactPhone: appData.emergencyContactPhone,
+      weeklyAvailability: appData.weeklyAvailability,
       consentAccepted: appData.consentAccepted
     };
 

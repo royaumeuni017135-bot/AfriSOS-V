@@ -63,6 +63,9 @@ export function getStoredUser(): SentinelleUser {
 
 export function saveUser(user: SentinelleUser): void {
   UserRepository.save(user);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('afrisos_user_updated', { detail: user }));
+  }
 }
 
 export function getStoredFavorites(): FavoritePlace[] {
@@ -419,6 +422,29 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       type: 'community',
       incidentId
     });
+  }
+
+  // Update author stats if vote is confirm
+  if (targetIncident && voteType === 'confirm' && newUserVote === 'confirm') {
+    const authorId = targetIncident.authorId;
+    if (authorId && authorId === currentUser.id) {
+      currentUser.usefulIncidentsCount = (currentUser.usefulIncidentsCount || 0) + 1;
+      currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
+      saveUser(currentUser);
+    }
+    if (authorId) {
+      try {
+        const profilesRaw = localStorage.getItem('afrisos_sentinel_profiles_v1');
+        if (profilesRaw) {
+          const profiles = JSON.parse(profilesRaw);
+          const sp = profiles.find((p: any) => p.userId === authorId);
+          if (sp) {
+            sp.confirmedReports = (sp.confirmedReports || 0) + 1;
+            localStorage.setItem('afrisos_sentinel_profiles_v1', JSON.stringify(profiles));
+          }
+        }
+      } catch {}
+    }
   }
 
   // Retourne la liste avec le vote dynamique appliqué pour le rafraîchissement d'état

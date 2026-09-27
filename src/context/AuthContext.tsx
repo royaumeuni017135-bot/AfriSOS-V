@@ -208,6 +208,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    const handleUserUpdate = (e: any) => {
+      if (e.detail) {
+        setUser(e.detail);
+      }
+    };
+    window.addEventListener('afrisos_user_updated', handleUserUpdate as EventListener);
+    return () => {
+      window.removeEventListener('afrisos_user_updated', handleUserUpdate as EventListener);
+    };
+  }, []);
+
+  useEffect(() => {
     if (isFirebaseConfigured && auth) {
       const unsubscribe = onAuthStateChanged(auth, (fUser) => {
         if (fUser) {

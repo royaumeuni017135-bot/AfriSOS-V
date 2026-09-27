@@ -79,7 +79,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const [appSubmittedMsg, setAppSubmittedMsg] = useState(false);
   const [appFullName, setAppFullName] = useState(user?.name || '');
   const [appPhone, setAppPhone] = useState('');
-  const [idCardUrl, setIdCardUrl] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [residentialAddress, setResidentialAddress] = useState('');
+  const [idCardFrontUrl, setIdCardFrontUrl] = useState('');
+  const [idCardBackUrl, setIdCardBackUrl] = useState('');
+  const [profession, setProfession] = useState('');
+  const [emergencyContactName, setEmergencyContactName] = useState('');
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
+  const [weeklyAvailability, setWeeklyAvailability] = useState('5-10 heures / semaine');
   const [consentAccepted, setConsentAccepted] = useState(false);
 
   // Founder Sandbox simulation steps
@@ -190,8 +197,15 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       experience,
       fullName: appFullName || user.name,
       phone: appPhone,
-      idCardUrl: idCardUrl,
-      consentAccepted: consentAccepted
+      idCardFrontUrl,
+      idCardBackUrl,
+      birthDate,
+      residentialAddress,
+      profession,
+      emergencyContactName,
+      emergencyContactPhone,
+      weeklyAvailability,
+      consentAccepted
     });
 
     setMyApplication(newApp);
@@ -532,6 +546,46 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Date de naissance *</label>
+                  <input
+                    type="date"
+                    required
+                    disabled={!isEligible}
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Profession ou activité *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isEligible}
+                    value={profession}
+                    onChange={(e) => setProfession(e.target.value)}
+                    placeholder="Ex: Enseignant, Commerçant, Ingénieur..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Adresse complète de résidence (Quartier, Ville) *</label>
+                <input
+                  type="text"
+                  required
+                  disabled={!isEligible}
+                  value={residentialAddress}
+                  onChange={(e) => setResidentialAddress(e.target.value)}
+                  placeholder="Ex: Cocody Riviera 2, Abidjan"
+                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
                   <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Zone d'action principale *</label>
                   <input
                     type="text"
@@ -539,7 +593,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     disabled={!isEligible}
                     value={zone}
                     onChange={(e) => setZone(e.target.value)}
-                    placeholder="Ex: Abidjan - Cocody, Plateau, Yopougon..."
+                    placeholder="Ex: Abidjan - Cocody, Plateau..."
                     className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
                   />
                 </div>
@@ -552,18 +606,62 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     disabled={!isEligible}
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    placeholder="Ex: Français, Dioula, Baoulé, Anglais..."
+                    placeholder="Ex: Français, Dioula, Anglais..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Contact d'urgence (Nom) *</label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!isEligible}
+                    value={emergencyContactName}
+                    onChange={(e) => setEmergencyContactName(e.target.value)}
+                    placeholder="Nom d'un proche..."
+                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Contact d'urgence (Téléphone) *</label>
+                  <input
+                    type="tel"
+                    required
+                    disabled={!isEligible}
+                    value={emergencyContactPhone}
+                    onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                    placeholder="Tél du proche..."
                     className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité officielle (Recto/Verso) *</label>
-                <div className="space-y-2">
+                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Disponibilité hebdomadaire estimée *</label>
+                <select
+                  disabled={!isEligible}
+                  value={weeklyAvailability}
+                  onChange={(e) => setWeeklyAvailability(e.target.value)}
+                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
+                >
+                  <option value="2-5 heures / semaine">2-5 heures / semaine</option>
+                  <option value="5-10 heures / semaine">5-10 heures / semaine</option>
+                  <option value="10-20 heures / semaine">10-20 heures / semaine</option>
+                  <option value="Temps partiel (> 20h)">Temps partiel (&gt; 20h)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* ID Card Front */}
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité (RECTO) *</label>
                   <input
                     type="file"
-                    id="id-card-upload"
+                    id="id-card-front-upload"
                     accept="image/*"
                     disabled={!isEligible}
                     onChange={(e) => {
@@ -571,8 +669,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       if (file) {
                         const reader = new FileReader();
                         reader.onloadend = () => {
-                          setIdCardUrl(reader.result as string);
-                          showToast('📷 Pièce d\'identité chargée avec succès.');
+                          setIdCardFrontUrl(reader.result as string);
+                          showToast('📷 Pièce d\'identité RECTO chargée.');
                         };
                         reader.readAsDataURL(file);
                       }
@@ -580,22 +678,55 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     className="hidden"
                   />
                   <label
-                    htmlFor="id-card-upload"
-                    className={`w-full p-4 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-2 cursor-pointer hover:border-[#D4AF37] transition-all ${
-                      !isEligible ? 'pointer-events-none' : ''
-                    }`}
+                    htmlFor="id-card-front-upload"
+                    className={`w-full p-3 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all ${!isEligible ? 'pointer-events-none' : ''}`}
                   >
-                    {idCardUrl ? (
-                      <div className="text-center space-y-1">
-                        <span className="text-emerald-400 text-lg">✓</span>
-                        <p className="text-[10px] text-emerald-400 font-bold">Image de la pièce d'identité chargée</p>
-                        <p className="text-[9px] text-gray-500">Cliquez pour modifier la photo</p>
+                    {idCardFrontUrl ? (
+                      <div className="text-center">
+                        <span className="text-emerald-400 font-bold text-xs">✓ RECTO chargé</span>
+                        <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
                       </div>
                     ) : (
-                      <div className="text-center space-y-1">
-                        <span className="text-gray-500 text-lg">📷</span>
-                        <p className="text-[10px] text-gray-400 light:text-gray-600 font-bold">Uploader une pièce d'identité</p>
-                        <p className="text-[9px] text-gray-500">Format d'image supporté : PNG, JPG, JPEG</p>
+                      <div className="text-center">
+                        <span className="text-gray-400 text-xs">📷 Uploader Recto</span>
+                      </div>
+                    )}
+                  </label>
+                </div>
+
+                {/* ID Card Back */}
+                <div>
+                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité (VERSO) *</label>
+                  <input
+                    type="file"
+                    id="id-card-back-upload"
+                    accept="image/*"
+                    disabled={!isEligible}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          setIdCardBackUrl(reader.result as string);
+                          showToast('📷 Pièce d\'identité VERSO chargée.');
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="id-card-back-upload"
+                    className={`w-full p-3 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all ${!isEligible ? 'pointer-events-none' : ''}`}
+                  >
+                    {idCardBackUrl ? (
+                      <div className="text-center">
+                        <span className="text-emerald-400 font-bold text-xs">✓ VERSO chargé</span>
+                        <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
+                      </div>
+                    ) : (
+                      <div className="text-center">
+                        <span className="text-gray-400 text-xs">📷 Uploader Verso</span>
                       </div>
                     )}
                   </label>
@@ -632,18 +763,20 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
               <button
                 type="submit"
-                disabled={!isEligible || !idCardUrl}
+                disabled={!isEligible || !idCardFrontUrl || !idCardBackUrl || !birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone}
                 className={`w-full py-3 rounded-2xl font-extrabold text-xs shadow-lg transition-all ${
-                  isEligible && idCardUrl
+                  isEligible && idCardFrontUrl && idCardBackUrl && birthDate && residentialAddress && profession && emergencyContactName && emergencyContactPhone
                     ? 'bg-[#D4AF37] hover:bg-[#F5D061] text-black active:scale-98'
                     : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
                 }`}
               >
                 {!isEligible 
                   ? "🔒 CONDITIONS REQUISES NON ATTEINTES" 
-                  : !idCardUrl 
-                    ? "⚠️ VEUILLEZ CHARGER VOTRE PIÈCE D'IDENTITÉ" 
-                    : "POSTULER COMME SENTINELLE"}
+                  : (!idCardFrontUrl || !idCardBackUrl)
+                    ? "⚠️ VEUILLEZ UPLOADER RECTO ET VERSO DE VOTRE PIÈC D'IDENTITÉ"
+                    : (!birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone)
+                      ? "⚠️ VEUILLEZ REMPLIR TOUS LES CHAMPS OBLIGATOIRES"
+                      : "POSTULER COMME SENTINELLE"}
               </button>
             </form>
 

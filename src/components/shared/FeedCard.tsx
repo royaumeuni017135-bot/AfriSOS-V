@@ -464,8 +464,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           }}
         >
           <video
+            key={pub.mediaUrl}
             src={pub.mediaUrl}
-            preload="metadata"
+            preload="auto"
             playsInline
             controls
             controlsList="nodownload"

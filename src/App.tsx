@@ -302,12 +302,20 @@ function MainAppContent() {
   };
 
   const changeView = (view: typeof secondaryView) => {
+    if (view === 'sentinel') {
+      changeTab('sentinel');
+      return;
+    }
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
 
   const openViewFromDrawer = (view: typeof secondaryView) => {
     setIsDrawerOpen(false);
+    if (view === 'sentinel') {
+      openTabFromDrawer('sentinel');
+      return;
+    }
     window.history.pushState({ view, fromDrawer: true }, '');
     pushNavigation(activeTab, view, true);
   };
@@ -775,16 +783,20 @@ function MainAppContent() {
           />
         ) : undefined}
         bottomNav={
-          secondaryView === 'none' && (
+          (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'report' ||
             activeTab === 'sentinel' ||
-            activeTab === 'alerts'
+            activeTab === 'alerts' ||
+            secondaryView === 'sentinel'
           ) ? (
             <BottomNav
-              activeTab={activeTab}
-              onTabChange={changeTab}
+              activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+              onTabChange={(tab) => {
+                if (secondaryView === 'sentinel') setSecondaryView('none');
+                changeTab(tab);
+              }}
               unreadAlertsCount={unreadNotifsCount}
               isSuperFounder={isSuperFounder}
               onOpenFounderTerritory={() => {
