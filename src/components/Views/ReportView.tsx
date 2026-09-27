@@ -70,6 +70,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaType, setMediaType] = useState<'PHOTO' | 'VIDEO' | null>(null);
+  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [selectedCoordinates, setSelectedCoordinates] = useState<{ lat: number; lng: number } | null>(null);
   const [locationSource, setLocationSource] = useState<'GPS' | 'SEARCH' | 'MAP' | 'DEFAULT'>('DEFAULT');
@@ -299,47 +301,64 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowSearchModal(false);
   };
 
+  // Nettoyage de l'Object URL à la fermeture du composant
+  useEffect(() => {
+    return () => {
+      if (mediaPreview && mediaType === 'VIDEO') {
+        URL.revokeObjectURL(mediaPreview);
+      }
+    };
+  }, [mediaPreview, mediaType]);
+
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 15 * 1024 * 1024) {
-        alert('L\'image est trop volumineuse (max 15 Mo). Veuillez choisir une image plus légère.');
+      if (file.size > 25 * 1024 * 1024) {
+        alert('L\'image est trop volumineuse (max 25 Mo). Veuillez choisir une image plus légère.');
         return;
       }
-      if (mediaPreview && mediaFile?.type.startsWith('video/')) {
+      if (mediaPreview && mediaType === 'VIDEO') {
         URL.revokeObjectURL(mediaPreview);
       }
+      setMediaAspectRatio(null);
       setMediaFile(file);
+      setMediaType('PHOTO');
       const reader = new FileReader();
       reader.onloadend = () => {
         setMediaPreview(reader.result as string);
       };
       reader.readAsDataURL(file);
     }
+    e.target.value = '';
   };
 
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 50 * 1024 * 1024) {
-        alert('La vidéo est trop volumineuse (max 50 Mo). Veuillez choisir une vidéo plus courte.');
+      if (file.size > 100 * 1024 * 1024) {
+        alert('La vidéo est trop volumineuse (max 100 Mo). Veuillez choisir une vidéo plus courte.');
         return;
       }
-      if (mediaPreview && mediaFile?.type.startsWith('video/')) {
+      if (mediaPreview && mediaType === 'VIDEO') {
         URL.revokeObjectURL(mediaPreview);
       }
+      setMediaAspectRatio(null);
       setMediaFile(file);
+      setMediaType('VIDEO');
       const videoObjectUrl = URL.createObjectURL(file);
       setMediaPreview(videoObjectUrl);
     }
+    e.target.value = '';
   };
 
   const handleClearMedia = () => {
-    if (mediaPreview && mediaFile?.type.startsWith('video/')) {
+    if (mediaPreview && mediaType === 'VIDEO') {
       URL.revokeObjectURL(mediaPreview);
     }
     setMediaPreview(null);
     setMediaFile(null);
+    setMediaType(null);
+    setMediaAspectRatio(null);
   };
 
   // AfriSOS Intelligence Analysis Simulation
@@ -420,7 +439,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setIsSubmitting(true);
     setSubmissionState('SUBMITTING');
     setSubmissionError(null);
-    setUploadStatusText(mediaFile ? (mediaFile.type.startsWith('video/') ? 'Compression et optimisation de la vidéo...' : 'Compression et optimisation de la photo...') : 'Préparation du signalement...');
+    setUploadStatusText(mediaFile ? ((mediaType === 'VIDEO' || mediaFile.type.startsWith('video/')) ? 'Compression et optimisation de la vidéo...' : 'Compression et optimisation de la photo...') : 'Préparation du signalement...');
 
     const reportKey = `rep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
@@ -429,7 +448,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       // Real direct upload to Cloudflare R2 if file selected
       if (mediaFile && navigator.onLine) {
-        const isVideo = mediaFile.type.startsWith('video/');
+        const isVideo = Boolean(
+          mediaType === 'VIDEO' || 
+          mediaFile.type.startsWith('video/') ||
+          (mediaFile.name && /\.(mp4|mov|webm|m4v|3gp|avi)$/i.test(mediaFile.name))
+        );
         const uploadResult = await MediaUploadService.uploadFile(
           mediaFile,
           isVideo ? 'reports/videos' : 'reports/images'
@@ -907,9 +930,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 space-y-2 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5">
-                {mediaFile?.type.startsWith('video/') ? (
+                {mediaType === 'VIDEO' ? (
                   <>
-                    <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Vidéo jointe ({(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)
+                    <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Vidéo jointe {mediaFile ? `(${(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)` : ''}
                   </>
                 ) : (
                   <>
@@ -920,21 +943,50 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <button
                 type="button"
                 onClick={handleClearMedia}
-                className="text-xs text-red-400 light:text-red-700 hover:text-red-300 font-bold"
+                className="text-xs text-red-500 hover:text-red-400 font-bold px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer"
               >
                 Supprimer
               </button>
             </div>
-            <div className="relative rounded-xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#EAE5D9] flex items-center justify-center">
-              {mediaFile?.type.startsWith('video/') ? (
+            
+            {/* Conteneur adaptatif au ratio naturel (paysage 4:3, portrait 9:16, carré) */}
+            <div 
+              className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black flex items-center justify-center w-full transition-all mx-auto"
+              style={{
+                aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
+                maxHeight: '80vh',
+              }}
+            >
+              {mediaType === 'VIDEO' ? (
                 <video
+                  key={mediaPreview}
                   src={mediaPreview}
                   controls
                   playsInline
-                  className="w-full max-h-56 object-contain rounded-xl"
-                />
+                  preload="auto"
+                  controlsList="nodownload"
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    if (v.videoWidth && v.videoHeight) {
+                      setMediaAspectRatio(v.videoWidth / v.videoHeight);
+                    }
+                  }}
+                  className="w-full h-full max-h-[80vh] object-contain rounded-2xl bg-black"
+                >
+                  Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
+                </video>
               ) : (
-                <img src={mediaPreview} alt="Aperçu" className="w-full h-40 object-cover rounded-xl" />
+                <img 
+                  src={mediaPreview} 
+                  alt="Aperçu de la preuve" 
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth && img.naturalHeight) {
+                      setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                    }
+                  }}
+                  className="w-full h-full max-h-[80vh] object-contain rounded-2xl" 
+                />
               )}
             </div>
           </div>

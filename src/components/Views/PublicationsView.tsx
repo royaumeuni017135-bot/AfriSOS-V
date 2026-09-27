@@ -229,6 +229,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // Modale d'agrandissement d'image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
+  const [composerMediaAspectRatio, setComposerMediaAspectRatio] = useState<number | null>(null);
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -385,10 +386,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }
   };
 
+  // Nettoyage de l'Object URL à la fermeture / annulation
+  useEffect(() => {
+    return () => {
+      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(mediaPreview);
+      }
+    };
+  }, [mediaPreview, composerMediaType]);
+
   // Sélection d'une photo depuis l'appareil
   const handlePhotoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(mediaPreview);
+      }
+      setComposerMediaAspectRatio(null);
       setSelectedMediaFile(file);
       setComposerMediaType('PHOTO');
       const reader = new FileReader();
@@ -403,20 +417,25 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const handleVideoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(mediaPreview);
+      }
+      setComposerMediaAspectRatio(null);
       setSelectedMediaFile(file);
       setComposerMediaType('VIDEO');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setMediaPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      const videoBlobUrl = URL.createObjectURL(file);
+      setMediaPreview(videoBlobUrl);
     }
   };
 
   const handleCancelComposer = () => {
+    if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
+      URL.revokeObjectURL(mediaPreview);
+    }
     setIsComposerOpen(false);
     setCaption('');
     setMediaPreview(null);
+    setComposerMediaAspectRatio(null);
     setSelectedMediaFile(null);
     setSelectedEmergencyId('');
     setSubmitError(null);
@@ -1029,19 +1048,42 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   </button>
                 </div>
 
-                <div className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black max-h-64 flex items-center justify-center">
+                <div 
+                  className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black flex items-center justify-center w-full transition-all mx-auto"
+                  style={{
+                    aspectRatio: composerMediaAspectRatio ? `${composerMediaAspectRatio}` : undefined,
+                    maxHeight: '80vh',
+                  }}
+                >
                   {composerMediaType === 'PHOTO' ? (
                     <img 
                       src={mediaPreview} 
                       alt="Aperçu publication" 
-                      className="w-full max-h-60 object-contain mx-auto" 
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth && img.naturalHeight) {
+                          setComposerMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                        }
+                      }}
+                      className="w-full h-full max-h-[80vh] object-contain mx-auto" 
                     />
                   ) : (
                     <video 
                       src={mediaPreview} 
                       controls 
-                      className="w-full max-h-60 object-contain mx-auto bg-black" 
-                    />
+                      playsInline
+                      preload="auto"
+                      controlsList="nodownload"
+                      onLoadedMetadata={(e) => {
+                        const vid = e.currentTarget;
+                        if (vid.videoWidth && vid.videoHeight) {
+                          setComposerMediaAspectRatio(vid.videoWidth / vid.videoHeight);
+                        }
+                      }}
+                      className="w-full h-full max-h-[80vh] object-contain mx-auto bg-black" 
+                    >
+                      Votre navigateur ne supporte pas la lecture de cette vidéo.
+                    </video>
                   )}
                 </div>
               </div>

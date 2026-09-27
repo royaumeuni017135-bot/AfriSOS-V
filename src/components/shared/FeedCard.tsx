@@ -97,6 +97,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   // Notification Copier le lien
   const [isCopied, setIsCopied] = useState(false);
 
+  // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
+  const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
+
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser.id;
   const isAuthor = Boolean(
@@ -409,24 +412,34 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         </p>
       )}
 
-      {/* 4. Média associé (Photo ou Vidéo avec agrandissement) */}
+      {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}
       {pub.mediaUrl && pub.mediaType === 'PHOTO' && (
         <div 
           onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'PHOTO')}
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group max-h-72"
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
+          style={{
+            aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
+            maxHeight: '80vh',
+          }}
         >
           <img
             src={pub.mediaUrl}
             alt="Illustration citoyenne"
             loading="lazy"
-            className="w-full max-h-72 object-cover group-hover:scale-[1.01] transition-transform duration-200"
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth && img.naturalHeight) {
+                setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+              }
+            }}
+            className="w-full h-full max-h-[80vh] object-contain group-hover:scale-[1.01] transition-transform duration-200"
             onError={(e) => {
               console.warn('Image loading error:', pub.mediaUrl);
               e.currentTarget.onerror = null;
               e.currentTarget.style.display = 'none';
             }}
           />
-          <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
+          <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs shadow-md">
             <Maximize2 className="w-3 h-3" />
             <span>Agrandir</span>
           </div>
@@ -435,21 +448,43 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
         <div 
-          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'VIDEO')}
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group max-h-72"
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black group w-full flex items-center justify-center transition-all mx-auto"
+          style={{
+            aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
+            maxHeight: '80vh',
+          }}
         >
           <video
             src={pub.mediaUrl}
             preload="metadata"
             playsInline
-            muted
+            controls
+            controlsList="nodownload"
+            onLoadedMetadata={(e) => {
+              const vid = e.currentTarget;
+              if (vid.videoWidth && vid.videoHeight) {
+                setMediaAspectRatio(vid.videoWidth / vid.videoHeight);
+              }
+            }}
             onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
-            className="w-full max-h-72 object-cover pointer-events-none group-hover:scale-[1.01] transition-transform duration-200 bg-black"
-          />
-          <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
+            className="w-full h-full max-h-[80vh] object-contain bg-black rounded-2xl"
+          >
+            Votre navigateur ne supporte pas la lecture de cette vidéo.
+          </video>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onZoomMedia && pub.mediaUrl) {
+                onZoomMedia(pub.mediaUrl, 'VIDEO');
+              }
+            }}
+            className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs z-10 cursor-pointer shadow-md transition-colors"
+            title="Plein écran"
+          >
             <Maximize2 className="w-3 h-3" />
-            <span>Agrandir</span>
-          </div>
+            <span>Plein écran</span>
+          </button>
         </div>
       )}
 

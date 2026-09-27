@@ -887,23 +887,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Média associé au signalement : Photo ou Vidéo R2/local */}
                   {inc.mediaUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5">
+                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black">
                       {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') || inc.mediaUrl.endsWith('.webm') || inc.mediaUrl.endsWith('.mov') ? (
                         <div 
                           onClick={() => {
                             setZoomImageUrl(inc.mediaUrl!);
                             setZoomMediaType('VIDEO');
                           }}
-                          className="relative max-h-72 cursor-pointer group"
+                          className="relative max-h-[75vh] cursor-pointer group flex items-center justify-center bg-black"
                         >
                           <video 
                             src={inc.mediaUrl} 
                             preload="metadata"
                             playsInline
                             muted
-                            className="w-full h-auto object-cover max-h-72 pointer-events-none group-hover:scale-[1.01] transition-transform duration-200"
+                            className="w-full h-auto object-contain max-h-[75vh] group-hover:scale-[1.01] transition-transform duration-200"
                           />
-                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity shadow-sm">
                             <Maximize2 className="w-3.5 h-3.5" />
                           </div>
                         </div>
@@ -913,15 +913,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             setZoomImageUrl(inc.mediaUrl!);
                             setZoomMediaType('PHOTO');
                           }}
-                          className="relative max-h-72 cursor-pointer group"
+                          className="relative max-h-[75vh] cursor-pointer group flex items-center justify-center bg-black"
                         >
                           <img 
                             src={inc.mediaUrl} 
                             alt={inc.title}
                             loading="lazy"
-                            className="w-full h-auto object-cover max-h-72 group-hover:scale-[1.01] transition-transform duration-200"
+                            className="w-full h-auto object-contain max-h-[75vh] group-hover:scale-[1.01] transition-transform duration-200"
                           />
-                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
+                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity shadow-sm">
                             <Maximize2 className="w-3.5 h-3.5" />
                           </div>
                         </div>
