@@ -117,20 +117,22 @@ export const IntelligenceCenter: React.FC = () => {
 
   // Source Reliability Audit State
   const uniqueAuthors = useMemo(() => {
-    const authorsMap = new Map<string, { name: string; level: string }>();
+    const authorsMap = new Map<string, { id?: string; name: string; level: string }>();
     incidents.forEach(inc => {
-      if (inc.authorName) {
-        authorsMap.set(inc.authorName.trim().toLowerCase(), {
-          name: inc.authorName,
+      const key = inc.authorId || (inc.authorName ? inc.authorName.trim().toLowerCase() : null);
+      if (key && !authorsMap.has(key)) {
+        authorsMap.set(key, {
+          id: inc.authorId,
+          name: inc.authorName || 'Citoyen AfriSOS',
           level: inc.authorLevel || 'Nouveau'
         });
       }
     });
 
     if (authorsMap.size === 0) {
-      authorsMap.set('moussa_diop', { name: 'Moussa Diop', level: 'Sentinelle' });
-      authorsMap.set('awa_kone', { name: 'Awa Koné', level: 'Protecteur' });
-      authorsMap.set('koffi_mensah', { name: 'Koffi Mensah', level: 'Éclaireur' });
+      authorsMap.set('moussa_diop', { id: 'usr-1', name: 'Moussa Diop', level: 'Sentinelle' });
+      authorsMap.set('awa_kone', { id: 'usr-2', name: 'Awa Koné', level: 'Protecteur' });
+      authorsMap.set('koffi_mensah', { id: 'usr-3', name: 'Koffi Mensah', level: 'Éclaireur' });
     }
 
     return Array.from(authorsMap.values());
@@ -138,7 +140,7 @@ export const IntelligenceCenter: React.FC = () => {
 
   const authorsTrustData = useMemo(() => {
     return uniqueAuthors.map(author => {
-      const trust = calculateSourceReliability(author.name, author.level, incidents);
+      const trust = calculateSourceReliability(author.name, author.level, incidents, author.id);
       return {
         ...author,
         trustScore: trust.score,

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
+import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { 
   Filter, 
   MapPin, 
@@ -1565,7 +1566,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {selectedIncident.authorAvatar && (
                 <img src={selectedIncident.authorAvatar} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
               )}
-              <span className="truncate">Signalé par : <strong className="text-[#171513] dark:text-white">{selectedIncident.authorName || 'Citoyen Anonyme'}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
+              <span className="truncate">Signalé par : <strong className="text-[#171513] dark:text-white">{getPublicAuthorName(selectedIncident)}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
             </div>
             <span className="shrink-0 flex items-center gap-1">
               <Clock className="w-3 h-3 text-[#D4AF37] light:text-[#A98720]" />
@@ -1884,13 +1885,13 @@ export const MapView: React.FC<MapViewProps> = ({
                 {selectedPublication.authorAvatar ? (
                   <img src={selectedPublication.authorAvatar} alt="" className="w-full h-full object-cover" />
                 ) : (
-                  <span>{selectedPublication.authorName?.charAt(0) || 'C'}</span>
+                  <span>{getPublicAuthorName(selectedPublication).charAt(0).toUpperCase()}</span>
                 )}
               </div>
               <div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-xs font-bold text-[#171513] dark:text-white leading-none">
-                    {selectedPublication.authorName}
+                    {getPublicAuthorName(selectedPublication)}
                   </span>
                   <span className="px-1.5 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 text-[9px] font-mono font-bold">
                     {selectedPublication.mediaType === 'VIDEO' ? '🎥 VIDÉO' : '📷 PHOTO'}

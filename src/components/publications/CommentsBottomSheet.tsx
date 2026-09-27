@@ -3,6 +3,7 @@ import { CitizenPublication, CitizenPublicationComment } from '../../types';
 import { PublicationService } from '../../services/PublicationService';
 import { useAuth } from '../../context/AuthContext';
 import { formatTimeAgo } from '../../utils/storage';
+import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc } from 'firebase/firestore';
 import { X, Send, MessageSquare, ShieldCheck, Heart } from 'lucide-react';
@@ -235,16 +236,16 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                       {comm.authorAvatar ? (
                         <img
                           src={comm.authorAvatar}
-                          alt={comm.authorName}
+                          alt={getPublicAuthorName(comm)}
                           className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]/60 shrink-0"
                         />
                       ) : (
                         <div className="w-6 h-6 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[10px] font-black flex items-center justify-center shrink-0">
-                          {comm.authorName ? comm.authorName.charAt(0).toUpperCase() : 'C'}
+                          {getPublicAuthorName(comm).charAt(0).toUpperCase()}
                         </div>
                       )}
                       <span className="text-xs font-bold text-gray-950 dark:text-white truncate">
-                        {comm.authorName || 'Citoyen AfriSOS'}
+                        {getPublicAuthorName(comm)}
                       </span>
                       {isCurrentUser && (
                         <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-[#D4AF37] text-black shrink-0">

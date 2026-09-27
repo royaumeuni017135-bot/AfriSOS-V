@@ -55,6 +55,7 @@ export interface Incident {
   updatedAt: string;
   authorId?: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel: SentinelleLevel;
   mediaUrl?: string;
@@ -215,6 +216,7 @@ export interface SentinelleUser {
   name: string;
   firstName?: string;
   pseudo?: string;
+  publicPseudo?: string; // Permanent generated public pseudonym (e.g. Veilleur-4821)
   bio?: string;
   email?: string;
   avatar: string;
@@ -244,6 +246,7 @@ export interface SentinelProfile {
   userId: string;
   sentinelId: string;
   userName: string;
+  publicPseudo?: string;
   userEmail?: string;
   avatar: string;
   role: SentinelRole;
@@ -1138,6 +1141,7 @@ export interface CitizenPublicationComment {
   id: string;
   authorId: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
   content: string;
@@ -1150,6 +1154,7 @@ export interface CitizenPublication {
   id: string;
   authorId: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
   caption: string;

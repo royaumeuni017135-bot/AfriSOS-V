@@ -2,6 +2,7 @@ import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
 import { auth } from '../config/firebase';
+import { generateStablePublicPseudo } from '../utils/publicIdentity';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -165,6 +166,7 @@ export class PublicationService {
       id: publicationId,
       authorId: input.authorId,
       authorName: input.authorName || 'Citoyen AfriSOS',
+      authorPseudo: (input as any).authorPseudo || generateStablePublicPseudo(input.authorId, undefined, input.authorName),
       authorAvatar: input.authorAvatar,
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
       caption: captionTrimmed,
@@ -370,6 +372,7 @@ export class PublicationService {
       id: `comm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       authorId: currentUid || author.id,
       authorName: author.name,
+      authorPseudo: (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, undefined, author.name),
       authorAvatar: author.avatar,
       authorLevel: author.level,
       content: trimmed,

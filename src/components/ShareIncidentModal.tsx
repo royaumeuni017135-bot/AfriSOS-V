@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Share2, Check, Copy, ShieldCheck, MapPin, Clock, AlertTriangle } from 'lucide-react';
 import { Incident } from '../types';
 import { formatTimeAgo } from '../utils/storage';
+import { getPublicAuthorName } from '../utils/publicIdentity';
 
 interface ShareIncidentModalProps {
   incident: Incident | null;
@@ -89,7 +90,7 @@ export const ShareIncidentModal: React.FC<ShareIncidentModalProps> = ({ incident
             </div>
             <div className="flex items-center gap-2 text-gray-400 light:text-[#57524D]">
               <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>Signalé {formatTimeAgo(incident.createdAt)} par {incident.authorName}</span>
+              <span>Signalé {formatTimeAgo(incident.createdAt)} par {getPublicAuthorName(incident)}</span>
             </div>
           </div>
 

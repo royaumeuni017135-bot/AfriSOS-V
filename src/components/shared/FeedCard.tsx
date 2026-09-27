@@ -30,6 +30,8 @@ import { formatTimeAgo } from '../../utils/storage';
 import { VoteButtons } from '../VoteButtons';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { getPublicAuthorName } from '../../utils/publicIdentity';
+import { PublicProfileModal } from '../PublicProfileModal';
 
 export interface FeedCardProps {
   publication: CitizenPublication;
@@ -96,6 +98,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
   // Notification Copier le lien
   const [isCopied, setIsCopied] = useState(false);
+
+  // Modal mini-profil public
+  const [isPublicProfileOpen, setIsPublicProfileOpen] = useState(false);
 
   // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
@@ -316,23 +321,27 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média */}
       <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div 
+          onClick={() => setIsPublicProfileOpen(true)}
+          className="flex items-center gap-2.5 min-w-0 cursor-pointer group hover:opacity-90 transition-opacity"
+          title="Voir le profil public"
+        >
           {pub.authorAvatar ? (
             <img
               src={pub.authorAvatar}
-              alt={pub.authorName || 'Citoyen'}
-              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0"
+              alt={getPublicAuthorName(pub)}
+              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 group-hover:scale-105 transition-transform"
             />
           ) : (
-            <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0">
-              {pub.authorName ? pub.authorName.slice(0, 2).toUpperCase() : 'CI'}
+            <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
+              {getPublicAuthorName(pub).slice(0, 2).toUpperCase()}
             </div>
           )}
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-black text-gray-900 dark:text-white truncate">
-                {pub.authorName || 'Citoyen AfriSOS'}
+              <span className="text-xs font-black text-gray-900 dark:text-white truncate group-hover:text-[#D4AF37] transition-colors">
+                {getPublicAuthorName(pub)}
               </span>
               {isAuthor && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37] font-bold">
@@ -831,6 +840,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Public Profile Modal */}
+      <PublicProfileModal
+        isOpen={isPublicProfileOpen}
+        onClose={() => setIsPublicProfileOpen(false)}
+        author={{
+          authorId: pub.authorId,
+          authorName: pub.authorName,
+          authorPseudo: pub.authorPseudo,
+          authorAvatar: pub.authorAvatar,
+          authorLevel: pub.authorLevel,
+          city: pub.location?.city
+        }}
+      />
     </article>
   );
 };

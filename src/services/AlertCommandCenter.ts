@@ -60,7 +60,7 @@ export class AlertPolicy {
     let confidenceScore = 20;
     const confirmations = incidents.reduce((acc, curr) => acc + curr.confirmationsCount, 0);
     const contestations = incidents.reduce((acc, curr) => acc + curr.contestationsCount, 0);
-    const distinctAuthors = new Set(incidents.map(i => i.authorName)).size;
+    const distinctAuthors = new Set(incidents.map(i => i.authorId || i.authorName)).size;
     const hasSentinel = incidents.some(i => i.authorLevel === 'Sentinelle' || i.authorLevel === 'Protecteur' || i.authorLevel === 'Ambassadeur' || i.authorLevel === 'Héros AfriSOS');
 
     confidenceScore += distinctAuthors * 15;
@@ -242,7 +242,7 @@ export class AlertEngine {
         createdAt: nowStr,
         updatedAt: nowStr,
         expiresAt: new Date(expiresMs).toISOString(),
-        createdBy: newIncident.authorName || 'system',
+        createdBy: newIncident.authorId || newIncident.authorName || 'system',
         engineVersion: ENGINE_VERSION,
         simulation: false,
         acknowledgedCount: 0

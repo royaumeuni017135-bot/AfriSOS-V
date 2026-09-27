@@ -9,6 +9,7 @@ import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
+import { generateStablePublicPseudo } from '../utils/publicIdentity';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -18,13 +19,14 @@ export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529
 export const GUEST_USER: SentinelleUser = {
   id: GUEST_USER_ID,
   name: 'Invité AfriSOS',
+  publicPseudo: 'Citoyen-Invité',
   avatar: AFRICAN_DEFAULT_AVATAR,
   city: 'Abidjan',
   district: 'Plateau',
   level: 'Nouveau',
   badgeTitle: 'Invité',
   points: 0,
-  trustScore: 50,
+  trustScore: 10,
   totalReports: 0,
   totalConfirmations: 0,
   usefulIncidentsCount: 0,
@@ -72,12 +74,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (existing && existing.id === fUser.uid) {
       const googlePhoto = fUser.photoURL;
       const shouldUseGooglePhoto = googlePhoto && (!existing.avatar || existing.avatar.includes('unsplash.com'));
-      memberProfile = {
+      memberProfile = UserRepository.sanitizeUser({
         ...existing,
+        publicPseudo: existing.publicPseudo || generateStablePublicPseudo(fUser.uid, existing.role),
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
         avatar: shouldUseGooglePhoto ? googlePhoto : (existing.avatar || googlePhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150')
-      };
+      });
       UserRepository.save(memberProfile);
     } else {
       const generatedPseudo = (fUser.displayName || fUser.email?.split('@')[0] || 'citoyen')
@@ -85,10 +88,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .replace(/[^a-z0-9]/g, '_')
         .slice(0, 20);
 
-      memberProfile = {
+      memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
         name: fUser.displayName || fUser.email?.split('@')[0] || 'Membre AfriSOS',
         pseudo: generatedPseudo,
+        publicPseudo: generateStablePublicPseudo(fUser.uid),
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
         avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
@@ -97,7 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         level: 'Nouveau',
         badgeTitle: 'Membre AfriSOS',
         points: 0,
-        trustScore: 50,
+        trustScore: 10,
         totalReports: 0,
         totalConfirmations: 0,
         usefulIncidentsCount: 0,
@@ -113,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             category: 'special'
           }
         ]
-      };
+      });
       UserRepository.save(memberProfile);
     }
 
@@ -259,7 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         level: 'Nouveau',
         badgeTitle: 'Membre AfriSOS',
         points: 0,
-        trustScore: 50,
+        trustScore: 10,
         totalReports: 0,
         totalConfirmations: 0,
         usefulIncidentsCount: 0,

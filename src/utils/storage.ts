@@ -5,6 +5,7 @@ import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
 import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
+import { generateStablePublicPseudo } from './publicIdentity';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { AlertEngine } from '../services/AlertCommandCenter';
 import { db, auth } from '../config/firebase';
@@ -256,6 +257,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     contestationsCount: 0,
     authorId: currentUser.id || 'sentinel_guest',
     authorName: currentUser.name,
+    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(currentUser.id, currentUser.role),
     authorAvatar: currentUser.avatar,
     authorLevel: currentUser.level
   };
@@ -283,7 +285,8 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   };
 
   // 5. Evaluate Badges
-  const userIncidents = updatedIncidents.filter(i => i.authorName === currentUser.name);
+  const isUserAuthor = (i: Incident) => (i.authorId && i.authorId === currentUser.id) || (!i.authorId && i.authorName === currentUser.name);
+  const userIncidents = updatedIncidents.filter(isUserAuthor);
   const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
   updatedUser.badges = badgeResult.updatedBadges;
 
@@ -403,7 +406,8 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       trustScore: Math.min(100, currentUser.trustScore + 1)
     };
 
-    const userIncidents = updated.filter(i => i.authorName === currentUser.name);
+    const isUserAuthor = (i: Incident) => (i.authorId && i.authorId === currentUser.id) || (!i.authorId && i.authorName === currentUser.name);
+    const userIncidents = updated.filter(isUserAuthor);
     const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
     updatedUser.badges = badgeResult.updatedBadges;
 

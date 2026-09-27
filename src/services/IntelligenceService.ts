@@ -150,7 +150,8 @@ function areTypesCompatible(typeA: string, typeB: string): boolean {
 export function calculateSourceReliability(
   authorName: string,
   authorLevel: string,
-  allIncidents: Incident[]
+  allIncidents: Incident[],
+  authorId?: string
 ): { score: number; level: string; confirmedCount: number; rejectedCount: number; flag: string } {
   let score = 50; // default initial score for normal users
   
@@ -163,9 +164,12 @@ export function calculateSourceReliability(
   else if (authorLevel === 'Ambassadeur') score = 92;
   else if (authorLevel === 'Héros AfriSOS') score = 98;
 
-  const userIncidents = allIncidents.filter(
-    inc => inc.authorName && inc.authorName.trim().toLowerCase() === authorName.trim().toLowerCase()
-  );
+  const userIncidents = allIncidents.filter(inc => {
+    if (authorId && inc.authorId) {
+      return inc.authorId === authorId;
+    }
+    return Boolean(inc.authorName && authorName && inc.authorName.trim().toLowerCase() === authorName.trim().toLowerCase());
+  });
 
   let confirmedCount = 0;
   let rejectedCount = 0;
@@ -629,8 +633,9 @@ export function detectSuspiciousCoordinatedActivity(incidents: Incident[]): { de
     if (!groups[key]) {
       groups[key] = { authors: new Set(), count: 0 };
     }
-    if (inc.authorName) {
-      groups[key].authors.add(inc.authorName.trim().toLowerCase());
+    const authorKey = inc.authorId || (inc.authorName ? inc.authorName.trim().toLowerCase() : null);
+    if (authorKey) {
+      groups[key].authors.add(authorKey);
     }
     groups[key].count++;
   });
@@ -859,12 +864,12 @@ export function correlateIncidentsIntoSituations(incidents: Incident[]): Situati
     const sourceTrustScores: number[] = [];
 
     cluster.forEach(c => {
-      if (c.authorName) {
-        const normalizedAuthorName = c.authorName.trim().toLowerCase();
-        distinctAuthors.add(normalizedAuthorName);
+      const authorKey = c.authorId || (c.authorName ? c.authorName.trim().toLowerCase() : null);
+      if (authorKey) {
+        distinctAuthors.add(authorKey);
         
         // Calculate dynamic source reliability score
-        const trust = calculateSourceReliability(c.authorName, c.authorLevel, incidents);
+        const trust = calculateSourceReliability(c.authorName, c.authorLevel, incidents, c.authorId);
         sourceTrustScores.push(trust.score);
       }
     });

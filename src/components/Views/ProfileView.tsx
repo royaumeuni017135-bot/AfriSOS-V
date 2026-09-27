@@ -105,7 +105,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   openEditMode,
   onEditModeHandled
 }) => {
-  const { isGuest, isAuthenticated, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
+  const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
   
   // App navigation state
@@ -244,7 +244,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const walletObj = getOrCreateWallet(user.id);
   const [currentPlan, setCurrentPlan] = useState(getStoredUserPlan());
-  const myIncidents = getStoredIncidents().filter(i => i.authorName === user.name);
+  const currentUid = firebaseUser?.uid || user.id;
+  const myIncidents = getStoredIncidents().filter(i => 
+    (i.authorId && (i.authorId === currentUid || i.authorId === user.id)) ||
+    (!i.authorId && i.authorName === user.name)
+  );
 
   // Check if profile has minimal info
   const isProfileIncomplete = isAuthenticated && (!user.bio || !user.pseudo);

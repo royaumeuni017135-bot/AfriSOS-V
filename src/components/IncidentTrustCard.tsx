@@ -3,6 +3,7 @@ import { ShieldCheck, CheckCircle2, AlertTriangle, Clock, Camera, UserCheck, Awa
 import { Incident } from '../types';
 import { calculateIncidentTrust } from '../services/IncidentTrustService';
 import { formatTimeAgo } from '../utils/storage';
+import { getPublicAuthorName } from '../utils/publicIdentity';
 
 interface IncidentTrustCardProps {
   incident: Incident;
@@ -71,7 +72,7 @@ export const IncidentTrustCard: React.FC<IncidentTrustCardProps> = ({ incident, 
       <div className="text-xs text-gray-300 light:text-[#57524D] space-y-1 px-1">
         <p className="flex items-center gap-1.5">
           <UserCheck className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-          <span>Auteur : <strong className="text-[#171513] dark:text-white">{incident.authorName}</strong> ({incident.authorLevel})</span>
+          <span>Auteur : <strong className="text-[#171513] dark:text-white">{getPublicAuthorName(incident)}</strong> ({incident.authorLevel})</span>
         </p>
         <p className="text-[11px] text-gray-400 light:text-[#857F76] italic">
           💡 La confiance est calculée en croisant les observations indépendantes, la présence de photos et la réputation de l'auteur.

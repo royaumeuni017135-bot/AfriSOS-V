@@ -4,13 +4,51 @@ import { CURRENT_USER } from '../data/mockData';
 const USER_STORAGE_KEY = 'afrisos_user_v1';
 
 export class UserRepository {
+  /**
+   * Enforces global reset rules for citizen profiles:
+   * - Non-Sentinel citizens: trustScore = 10/100, eligibility progress counters = 0.
+   * - Approved Sentinels & Founder: Preserved intact.
+   */
+  static sanitizeUser(user: SentinelleUser): SentinelleUser {
+    if (!user) return user;
+    
+    const emailNorm = (user.email || '').toLowerCase().trim();
+    const isFounder = emailNorm === 'jhs.kmj7@gmail.com' || user.role === 'FOUNDER';
+
+    if (isFounder) {
+      return {
+        ...user,
+        role: 'FOUNDER',
+        isOfficialNeighborhoodSentinelle: true
+      };
+    }
+
+    const isSentinel = 
+      user.role === 'SENTINEL' || 
+      user.role === 'SENIOR_SENTINEL' || 
+      user.role === 'LEAD_SENTINEL' || 
+      user.isOfficialNeighborhoodSentinelle;
+
+    if (!isSentinel) {
+      return {
+        ...user,
+        trustScore: 10,
+        totalReports: 0,
+        totalConfirmations: 0,
+        usefulIncidentsCount: 0
+      };
+    }
+    return user;
+  }
+
   static get(): SentinelleUser | null {
     try {
       const raw = localStorage.getItem(USER_STORAGE_KEY);
       if (!raw) {
         return null;
       }
-      return JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      return this.sanitizeUser(parsed);
     } catch {
       return null;
     }
