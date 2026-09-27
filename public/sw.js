@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-v2.3.1-icons-updated';
+const CACHE_NAME = 'afrisos-v2.4.0-gold-logo-fixed';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   '/.well-known/assetlinks.json',
   '/branding/afrisos-symbol.svg',
   '/branding/afrisos-symbol-light.svg',
+  '/branding/afrisos-symbol-dark.png',
   '/branding/afrisos-logo.svg',
   '/branding/afrisos-logo-dark.svg',
   '/branding/afrisos-logo-light.svg',
@@ -16,7 +17,10 @@ const ASSETS_TO_CACHE = [
   '/icons/icon-maskable-192.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
-  '/icons/favicon.png'
+  '/icons/favicon.png',
+  '/icons/favicon-16.png',
+  '/icons/favicon-32.png',
+  '/icons/favicon-48.png'
 ];
 
 // Installation: Cache core shell resiliently and skip waiting

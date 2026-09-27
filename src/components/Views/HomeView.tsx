@@ -46,7 +46,8 @@ import {
   IncidentType, 
   Alert, 
   CitizenPublication,
-  CitizenPublicationMediaType
+  CitizenPublicationMediaType,
+  CitizenPublicationStatus
 } from '../../types';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
@@ -59,6 +60,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
+import { FeedCard } from '../shared/FeedCard';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -215,6 +217,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [savedPubIds, setSavedPubIds] = useState<string[]>(() => {
     return PublicationService.getSavedPublicationIds(user.id);
   });
+
+  const isSuperFounder = useMemo(() => {
+    return PublicationService.isFounder(user.email);
+  }, [user.email]);
+
+  const handleDeletePublication = (pubId: string) => {
+    if (!window.confirm('Voulez-vous supprimer définitivement cette publication ?')) {
+      return;
+    }
+    const res = PublicationService.deletePublication(pubId, user.id, user.email);
+    if (res.success) {
+      showToast('Publication supprimée.');
+      setPublications(prev => prev.filter(p => p.id !== pubId));
+    } else {
+      showToast(res.error || 'Suppression impossible.');
+    }
+  };
+
+  const handleFounderStatusChange = (pubId: string, status: CitizenPublicationStatus) => {
+    PublicationService.setPublicationStatus(pubId, status, user.email);
+    showToast(`Statut mis à jour : ${status}`);
+  };
 
   const handleToggleSavePublication = (pubId: string) => {
     const isSaved = PublicationService.toggleSavePublication(pubId, user.id);
@@ -517,6 +541,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
       await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
     } catch (err: any) {
       // Annulation en cas d'erreur de base de données
+      setPublications(originalPublications);
+      showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    }
+  };
+
+  // Action Contester / Dislike d'une publication
+  const handleToggleDislike = async (pubId: string) => {
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour contester ou voter sur une publication citoyenne, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+
+    const originalPublications = [...publications];
+    const pubToDislike = publications.find(p => p.id === pubId);
+    if (!pubToDislike) return;
+
+    const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
+    const isAlreadyDisliked = currentDislikedBy.includes(firebaseUser.uid);
+    let updatedDislikedBy: string[];
+    if (isAlreadyDisliked) {
+      updatedDislikedBy = currentDislikedBy.filter(id => id !== firebaseUser.uid);
+    } else {
+      updatedDislikedBy = [...currentDislikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
+    }
+
+    setPublications(prev => prev.map(p => p.id === pubId ? { ...p, dislikedBy: updatedDislikedBy, dislikesCount: updatedDislikedBy.length } : p));
+
+    try {
+      await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+    } catch (err: any) {
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     }
@@ -944,197 +998,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
             // ==========================================
             if (item.itemType === 'PUBLICATION' && item.publicationData) {
               const pub = item.publicationData;
-              const isLiked = Boolean(
-                pub.likedBy && Array.isArray(pub.likedBy) && firebaseUser?.uid && pub.likedBy.includes(firebaseUser.uid)
-              );
+              const isSaved = savedPubIds.includes(pub.id);
 
               return (
-                <div
-                  key={item.id}
-                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
-                >
-                  {/* Entête Auteur Citoyen */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {pub.authorAvatar ? (
-                        <img 
-                          src={pub.authorAvatar} 
-                          alt={pub.authorName} 
-                          className="w-9 h-9 rounded-full object-cover border border-[#D4AF37]/60 shrink-0" 
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-xs font-black text-[#D4AF37] shrink-0">
-                          {pub.authorName.charAt(0)}
-                        </div>
-                      )}
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 truncate">
-                          <span className="text-xs font-black text-[#171513] dark:text-white truncate">
-                            {pub.authorName}
-                          </span>
-                          <span className="text-[9px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] shrink-0">
-                            {pub.authorLevel}
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-mono text-gray-400 light:text-[#8C867E] block">
-                          {item.timeAgo}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold uppercase tracking-wider bg-[#D4AF37]/10 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/20 shrink-0">
-                      {item.badgeLabel}
-                    </span>
-                  </div>
-
-                  {/* Contenu textuel */}
-                  {pub.caption && (
-                    <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed whitespace-pre-line">
-                      {pub.caption}
-                    </p>
-                  )}
-
-                  {/* Média : Photo avec chargement progressif */}
-                  {pub.mediaType === 'PHOTO' && pub.mediaUrl && (
-                    <div 
-                      onClick={() => {
-                        setZoomImageUrl(pub.mediaUrl!);
-                        setZoomMediaType('PHOTO');
-                      }}
-                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-72 cursor-pointer group"
-                    >
-                      <img 
-                        src={pub.mediaUrl} 
-                        alt="Photo citoyenne" 
-                        className="w-full h-auto object-cover max-h-72 group-hover:scale-[1.01] transition-transform duration-200"
-                        onError={(e) => {
-                          console.warn('Home image loading error:', pub.mediaUrl);
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                      <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Média : Vidéo avec preload metadata */}
-                  {pub.mediaType === 'VIDEO' && pub.mediaUrl && (
-                    <div 
-                      onClick={() => {
-                        setZoomImageUrl(pub.mediaUrl!);
-                        setZoomMediaType('VIDEO');
-                      }}
-                      className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-gray-100/40 dark:bg-white/5 max-h-80 cursor-pointer group"
-                    >
-                      <video 
-                        src={pub.mediaUrl} 
-                        preload="metadata"
-                        playsInline
-                        muted
-                        onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
-                        onLoadedMetadata={() => console.log('[VIDEO] Metadata loaded:', pub.mediaUrl)}
-                        className="w-full max-h-80 object-cover pointer-events-none group-hover:scale-[1.01] transition-transform duration-200"
-                      />
-                      <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/60 text-white backdrop-blur-sm opacity-80 group-hover:opacity-100 transition-opacity">
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Localisation */}
-                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#6B6661]">
-                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                    <span className="truncate">{item.locationName}</span>
-                  </div>
-
-                  {/* Actions réelles de publication : 💬 Commenter, ↗️ Partager, 🔖 Enregistrer, ⚠️ Signaler + 📍 Carte */}
-                  {(() => {
-                    const isSaved = savedPubIds.includes(pub.id);
-                    const commentsCount = pub.comments?.length || 0;
-                    const hasLocation = Boolean(pub.location?.addressName || (pub.location?.lat && pub.location?.lng));
-
-                    return (
-                      <div className="flex items-center justify-between gap-1 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] flex-wrap">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* 👍 Soutien par pouce */}
-                          <button
-                            onClick={() => handleToggleLike(pub.id)}
-                            className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] ${
-                              isLiked
-                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800 font-extrabold'
-                                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-emerald-500/50'
-                            }`}
-                            title={isLiked ? "Retirer mon soutien" : "Soutenir avec un pouce"}
-                          >
-                            <ThumbsUp className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-emerald-500' : ''}`} />
-                            <span>{pub.likesCount || 0}</span>
-                          </button>
-
-                          {/* 💬 Commenter -> Ouvre la BottomSheet en temps réel */}
-                          <CommentButton 
-                            pubId={pub.id}
-                            onClick={() => setSelectedCommentPub(pub)}
-                            initialCount={commentsCount}
-                            id={`home-pub-comment-btn-${pub.id}`}
-                          />
-
-                          {/* ↗️ Partager */}
-                          <button
-                            onClick={() => handleSharePublication(pub)}
-                            className="p-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-[#D4AF37] transition-all active:scale-95 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                            title="Partager"
-                          >
-                            <Share2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 🔖 Enregistrer */}
-                          <button
-                            onClick={() => handleToggleSavePublication(pub.id)}
-                            className={`p-2.5 rounded-xl border transition-all active:scale-95 min-h-[44px] min-w-[44px] flex items-center justify-center ${
-                              isSaved
-                                ? 'bg-[#D4AF37]/20 border-[#D4AF37]/40 text-[#D4AF37] light:text-[#A98720]'
-                                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-white'
-                            }`}
-                            title={isSaved ? 'Enregistré' : 'Enregistrer'}
-                          >
-                            <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current text-[#D4AF37]' : ''}`} />
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {/* 📍 Voir sur la carte */}
-                          {hasLocation && (
-                            <button
-                              onClick={() => onNavigateTab('map')}
-                              className="px-2.5 py-1.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-[#D4AF37] light:text-[#A98720] text-xs font-bold flex items-center gap-1 active:scale-95 transition-all min-h-[44px]"
-                              title="Localiser sur la carte"
-                            >
-                              <Navigation className="w-3 h-3" />
-                              <span>Carte</span>
-                            </button>
-                          )}
-
-                          {/* ⚠️ Signaler */}
-                          <button
-                            onClick={() => {
-                              if (isGuest || !user || user.id === 'guest_user_id') {
-                                triggerAuthRequiredModal("Pour signaler un contenu ou un abus, vous devez vous connecter.");
-                                return;
-                              }
-                              setReportingPubId(pub.id);
-                            }}
-                            className="text-[10px] text-gray-500 light:text-[#8C867E] hover:text-red-400 font-bold transition-colors px-2 py-1 min-h-[44px] flex items-center cursor-pointer"
-                          >
-                            Signaler
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
+                <FeedCard
+                  key={pub.id}
+                  publication={pub}
+                  currentUser={user}
+                  firebaseUser={firebaseUser}
+                  isGuest={isGuest}
+                  isSaved={isSaved}
+                  isSuperFounder={isSuperFounder}
+                  onToggleLike={handleToggleLike}
+                  onToggleDislike={handleToggleDislike}
+                  triggerAuthRequiredModal={triggerAuthRequiredModal}
+                  onOpenComments={(p) => setSelectedCommentPub(p)}
+                  onShare={handleSharePublication}
+                  onToggleSave={handleToggleSavePublication}
+                  onOpenMap={() => onNavigateTab('map')}
+                  onOpenReport={(pubId) => {
+                    if (isGuest || !user || user.id === 'guest_user_id') {
+                      triggerAuthRequiredModal("Pour signaler un contenu ou un abus, vous devez vous connecter.");
+                      return;
+                    }
+                    setReportingPubId(pubId);
+                  }}
+                  onDelete={handleDeletePublication}
+                  onFounderStatusChange={handleFounderStatusChange}
+                  onZoomMedia={(url, type) => {
+                    setZoomImageUrl(url);
+                    setZoomMediaType(type);
+                  }}
+                />
               );
             }
 

@@ -106,8 +106,8 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         disabled={isUpdating}
         className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer ${
           isLiked
-            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800 font-extrabold shadow-xs'
-            : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-emerald-500/50'
+            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 font-extrabold shadow-xs'
+            : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50'
         }`}
         title={isLiked ? "Retirer mon soutien" : "Soutenir avec un pouce 👍"}
       >
@@ -123,8 +123,8 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
           disabled={isUpdating}
           className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer ${
             isDisliked
-              ? 'bg-rose-500/20 border-rose-500 text-rose-400 light:text-rose-800 font-extrabold shadow-xs'
-              : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-rose-500/50'
+              ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-400 font-extrabold shadow-xs'
+              : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-rose-500/50'
           }`}
           title={isDisliked ? "Retirer ma contestation" : "Contester avec un pouce bas 👎"}
         >

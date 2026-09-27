@@ -1,0 +1,801 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  MapPin, 
+  Share2, 
+  Bookmark, 
+  Clock, 
+  Maximize2, 
+  Eye, 
+  EyeOff, 
+  Navigation, 
+  AlertTriangle, 
+  RefreshCw, 
+  Trash2,
+  MoreHorizontal,
+  Edit3,
+  Flag,
+  Copy,
+  Check,
+  X,
+  MessageCircle,
+  AlertCircle
+} from 'lucide-react';
+import { 
+  CitizenPublication, 
+  CitizenPublicationLocation, 
+  CitizenPublicationStatus, 
+  SentinelleUser 
+} from '../../types';
+import { formatTimeAgo } from '../../utils/storage';
+import { VoteButtons } from '../VoteButtons';
+import { PublicationService } from '../../services/PublicationService';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+
+export interface FeedCardProps {
+  publication: CitizenPublication;
+  currentUser: SentinelleUser;
+  firebaseUser?: any;
+  isGuest?: boolean;
+  isSaved: boolean;
+  isSuperFounder?: boolean;
+  isRetrying?: boolean;
+  onToggleLike?: (pubId: string) => void;
+  onToggleDislike?: (pubId: string) => void;
+  onVoteChange?: (pubId: string, likesCount: number, likedBy: string[], dislikesCount?: number, dislikedBy?: string[]) => void;
+  onOpenComments: (pub: CitizenPublication) => void;
+  onShare: (pub: CitizenPublication) => void;
+  onToggleSave: (pubId: string) => void;
+  onOpenMap?: (location: CitizenPublicationLocation, publicationId?: string) => void;
+  onOpenReport?: (pubId: string, reason?: string) => void;
+  onDelete?: (pubId: string) => void;
+  onEdit?: (pub: CitizenPublication) => void;
+  onFounderStatusChange?: (pubId: string, status: CitizenPublicationStatus) => void;
+  onZoomMedia?: (url: string, type: 'PHOTO' | 'VIDEO') => void;
+  onRetryPublish?: (pubId: string) => void;
+  triggerAuthRequiredModal?: (msg?: string) => void;
+}
+
+export const FeedCard: React.FC<FeedCardProps> = ({
+  publication: pub,
+  currentUser,
+  firebaseUser,
+  isGuest = false,
+  isSaved,
+  isSuperFounder = false,
+  isRetrying = false,
+  onToggleLike,
+  onToggleDislike,
+  onVoteChange,
+  onOpenComments,
+  onShare,
+  onToggleSave,
+  onOpenMap,
+  onOpenReport,
+  onDelete,
+  onEdit,
+  onFounderStatusChange,
+  onZoomMedia,
+  onRetryPublish,
+  triggerAuthRequiredModal
+}) => {
+  // Menu Plus d'options ⋯
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Boîte de dialogue Signalement
+  const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<string>('Contenu inapproprié');
+  const [reportCustomNote, setReportCustomNote] = useState<string>('');
+  const [isReporting, setIsReporting] = useState(false);
+  const [reportSuccessMsg, setReportSuccessMsg] = useState<string | null>(null);
+
+  // Boîte de dialogue Modification (pour l'auteur)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editCaption, setEditCaption] = useState<string>(pub.caption || '');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // Notification Copier le lien
+  const [isCopied, setIsCopied] = useState(false);
+
+  // Identifiants et permissions
+  const currentUid = firebaseUser?.uid || currentUser.id;
+  const isAuthor = Boolean(
+    (firebaseUser?.uid && pub.authorId === firebaseUser.uid) || 
+    pub.authorId === currentUser.id
+  );
+  const canDelete = Boolean(onDelete && (isAuthor || isSuperFounder));
+  const canEdit = Boolean(isAuthor || isSuperFounder);
+  const hasReported = Boolean(
+    pub.reportedBy && Array.isArray(pub.reportedBy) && (
+      pub.reportedBy.includes(currentUid) || 
+      pub.reportedBy.includes(currentUser.id)
+    )
+  );
+
+  const commentsCount = pub.comments?.length || pub.commentsCount || 0;
+  const likesCount = typeof pub.confirmationsCount === 'number' 
+    ? pub.confirmationsCount 
+    : (typeof pub.likesCount === 'number' ? pub.likesCount : (pub.likedBy?.length || 0));
+  const likedBy = pub.likedBy || [];
+  const dislikesCount = typeof pub.contestationsCount === 'number' 
+    ? pub.contestationsCount 
+    : (typeof pub.dislikesCount === 'number' ? pub.dislikesCount : (pub.dislikedBy?.length || 0));
+  const dislikedBy = pub.dislikedBy || [];
+
+  const pubLat = pub.location?.lat ?? pub.location?.latitude;
+  const pubLng = pub.location?.lng ?? pub.location?.longitude;
+  const hasCoordinates = typeof pubLat === 'number' && typeof pubLng === 'number';
+  const hasLocation = Boolean(hasCoordinates || pub.location?.addressName || pub.location?.city);
+
+  // Fermer le menu lors d'un clic extérieur
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    if (isMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isMenuOpen]);
+
+  // Gestion du clic carte
+  const handleMapClick = () => {
+    if (!onOpenMap) return;
+    const loc: CitizenPublicationLocation = {
+      lat: pubLat || 0,
+      lng: pubLng || 0,
+      latitude: pubLat || 0,
+      longitude: pubLng || 0,
+      addressName: pub.location?.addressName || pub.location?.district || pub.location?.city || 'Localisation Publication',
+      city: pub.location?.city || '',
+      district: pub.location?.district || ''
+    };
+    onOpenMap(loc, pub.id);
+  };
+
+  // Actions de Vote unifiées
+  const handleServiceToggleLike = async (itemId: string, uid: string) => {
+    if (onToggleLike) {
+      onToggleLike(itemId);
+    } else {
+      await PublicationService.toggleLike(itemId, uid, currentUser.id);
+    }
+  };
+
+  const handleServiceToggleDislike = async (itemId: string, uid: string) => {
+    if (onToggleDislike) {
+      onToggleDislike(itemId);
+    } else {
+      await PublicationService.toggleDislike(itemId, uid, currentUser.id);
+    }
+  };
+
+  const handleVoteChange = (
+    newLikesCount: number,
+    newLikedBy: string[],
+    newDislikesCount?: number,
+    newDislikedBy?: string[]
+  ) => {
+    if (onVoteChange) {
+      onVoteChange(pub.id, newLikesCount, newLikedBy, newDislikesCount, newDislikedBy);
+    }
+  };
+
+  // Copier le lien
+  const handleCopyLink = async () => {
+    try {
+      const shareUrl = `${window.location.origin}${window.location.pathname}#pub-${pub.id}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const tempInput = document.createElement('input');
+        tempInput.value = shareUrl;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      }
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2500);
+    } catch (e) {
+      console.warn('Impossible de copier le lien:', e);
+    }
+    setIsMenuOpen(false);
+  };
+
+  // Ouvrir le modal de signalement
+  const handleOpenReportDialog = () => {
+    setIsMenuOpen(false);
+    if (isGuest || !currentUid || currentUid === 'guest_user_id') {
+      if (triggerAuthRequiredModal) {
+        triggerAuthRequiredModal("Pour signaler un contenu ou un abus, vous devez vous connecter.");
+      }
+      return;
+    }
+    if (onOpenReport) {
+      onOpenReport(pub.id);
+    }
+    setIsReportDialogOpen(true);
+  };
+
+  // Confirmer l'envoi du signalement
+  const handleSubmitReport = async () => {
+    setIsReporting(true);
+    try {
+      const finalReason = reportCustomNote.trim() 
+        ? `${reportReason} : ${reportCustomNote.trim()}`
+        : reportReason;
+      
+      PublicationService.reportPublication(pub.id, currentUid, finalReason);
+      setReportSuccessMsg("Signalement pris en compte. Merci pour votre vigilance citoyenne.");
+      setTimeout(() => {
+        setIsReportDialogOpen(false);
+        setReportSuccessMsg(null);
+        setReportCustomNote('');
+      }, 1500);
+    } catch (err) {
+      console.error('Erreur signalement:', err);
+      setIsReportDialogOpen(false);
+    } finally {
+      setIsReporting(false);
+    }
+  };
+
+  // Ouvrir la boîte d'édition
+  const handleOpenEditDialog = () => {
+    setIsMenuOpen(false);
+    setEditCaption(pub.caption || '');
+    setIsEditDialogOpen(true);
+  };
+
+  // Sauvegarder la modification
+  const handleSaveEdit = async () => {
+    setIsSavingEdit(true);
+    try {
+      const updatedPub: CitizenPublication = {
+        ...pub,
+        caption: editCaption.trim(),
+        updatedAt: new Date().toISOString()
+      };
+      PublicationRepository.update(updatedPub);
+      if (onEdit) {
+        onEdit(updatedPub);
+      }
+      setIsEditDialogOpen(false);
+    } catch (err) {
+      console.error('Erreur édition publication:', err);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  return (
+    <article
+      id={`feed-card-${pub.id}`}
+      className={`relative p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-all ${
+        pub.deliveryStatus === 'failed'
+          ? 'border-red-400 dark:border-red-800/80 bg-red-500/[0.03]'
+          : 'border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/40'
+      } ${pub.deliveryStatus === 'sending' ? 'opacity-85' : ''}`}
+    >
+      {/* 1. Statut d'envoi Firestore / Réseau */}
+      {pub.deliveryStatus === 'sending' && (
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+          <Clock className="w-3.5 h-3.5 animate-spin text-[#D4AF37]" />
+          <span>Envoi en cours…</span>
+        </div>
+      )}
+
+      {pub.deliveryStatus === 'failed' && (
+        <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs">
+          <div className="flex items-center gap-2 font-bold min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+            <span className="truncate">Échec de l'envoi — Réessayer</span>
+          </div>
+          {onRetryPublish && (
+            <button
+              type="button"
+              disabled={isRetrying}
+              onClick={() => onRetryPublish(pub.id)}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs transition-all flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50 cursor-pointer"
+              title="Relancer l'écriture Firestore sans ré-uploader le média"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+              <span>{isRetrying ? 'Envoi…' : 'Réessayer'}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média */}
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {pub.authorAvatar ? (
+            <img
+              src={pub.authorAvatar}
+              alt={pub.authorName || 'Citoyen'}
+              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0"
+            />
+          ) : (
+            <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0">
+              {pub.authorName ? pub.authorName.slice(0, 2).toUpperCase() : 'CI'}
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-black text-gray-900 dark:text-white truncate">
+                {pub.authorName || 'Citoyen AfriSOS'}
+              </span>
+              {isAuthor && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37] font-bold">
+                  Vous
+                </span>
+              )}
+              {pub.authorLevel && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
+                  {pub.authorLevel}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[10px] text-gray-600 dark:text-gray-400 mt-0.5">
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                <span>{pub.createdAt ? formatTimeAgo(pub.createdAt) : "À l'instant"}</span>
+              </span>
+              {pub.location?.city && (
+                <>
+                  <span>•</span>
+                  <span className="truncate">{pub.location.city}</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Badges Média & Modération Fondateur */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-gray-100 dark:bg-white/5 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/10">
+            {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
+          </span>
+
+          {(isSuperFounder || (pub.status && pub.status !== 'PUBLISHED')) && (
+            <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border ${
+              pub.status === 'PUBLISHED'
+                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                : pub.status === 'PENDING'
+                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
+                : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+            }`}>
+              {pub.status || 'PUBLISHED'}
+            </span>
+          )}
+
+          {isSuperFounder && onFounderStatusChange && (
+            <div className="flex items-center gap-1">
+              {pub.status !== 'HIDDEN' ? (
+                <button
+                  type="button"
+                  onClick={() => onFounderStatusChange(pub.id, 'HIDDEN')}
+                  className="p-1 rounded bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 text-[10px] cursor-pointer"
+                  title="Masquer (Fondateur)"
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onFounderStatusChange(pub.id, 'PUBLISHED')}
+                  className="p-1 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] cursor-pointer"
+                  title="Publier (Fondateur)"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Texte descriptif de la publication */}
+      {pub.caption && (
+        <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal">
+          {pub.caption}
+        </p>
+      )}
+
+      {/* 4. Média associé (Photo ou Vidéo avec agrandissement) */}
+      {pub.mediaUrl && pub.mediaType === 'PHOTO' && (
+        <div 
+          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'PHOTO')}
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group max-h-72"
+        >
+          <img
+            src={pub.mediaUrl}
+            alt="Illustration citoyenne"
+            loading="lazy"
+            className="w-full max-h-72 object-cover group-hover:scale-[1.01] transition-transform duration-200"
+            onError={(e) => {
+              console.warn('Image loading error:', pub.mediaUrl);
+              e.currentTarget.onerror = null;
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+          <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
+            <Maximize2 className="w-3 h-3" />
+            <span>Agrandir</span>
+          </div>
+        </div>
+      )}
+
+      {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
+        <div 
+          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'VIDEO')}
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group max-h-72"
+        >
+          <video
+            src={pub.mediaUrl}
+            preload="metadata"
+            playsInline
+            muted
+            onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
+            className="w-full max-h-72 object-cover pointer-events-none group-hover:scale-[1.01] transition-transform duration-200 bg-black"
+          />
+          <div className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1">
+            <Maximize2 className="w-3 h-3" />
+            <span>Agrandir</span>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Bannière d'urgence liée */}
+      {pub.emergencyEventId && (
+        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
+          <span className="text-base">🚨</span>
+          <span className="font-bold truncate">
+            Lié à la vigilance : {pub.emergencyTitle || 'Alerte active'}
+          </span>
+        </div>
+      )}
+
+      {/* 6. Localisation textuelle */}
+      {pub.location?.addressName && (
+        <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-400">
+          <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37] shrink-0" />
+          <span className="truncate">{pub.location.addressName}</span>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------------ */}
+      {/* 7. DISPOSITION EXACTE DES BOUTONS EN UNE SEULE LIGNE EN BAS       */}
+      {/* 1. 👍 (Pouce haut) + 2. 👎 (Pouce bas) — Composant VoteButtons     */}
+      {/* 3. 💬 Commenter (avec compteur)                                   */}
+      {/* 4. 🗺️ Voir sur la carte                                           */}
+      {/* 5. ⋯ (Plus d'options pop-up : Partager, Favoris, Modifier, etc.)   */}
+      {/* ------------------------------------------------------------------ */}
+      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié */}
+          <VoteButtons
+            itemId={pub.id}
+            itemType="publication"
+            likesCount={likesCount}
+            likedBy={likedBy}
+            dislikesCount={dislikesCount}
+            dislikedBy={dislikedBy}
+            firebaseUser={firebaseUser}
+            isGuest={isGuest}
+            triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+            onVoteChange={handleVoteChange}
+            serviceToggleLike={handleServiceToggleLike}
+            serviceToggleDislike={handleServiceToggleDislike}
+          />
+
+          {/* 3. 💬 Commenter (avec compteur commentsCount) */}
+          <button
+            type="button"
+            id={`feed-comment-btn-${pub.id}`}
+            onClick={() => onOpenComments(pub)}
+            className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer"
+            title="Commenter cette publication"
+          >
+            <MessageCircle className="w-4 h-4 text-amber-600 dark:text-[#D4AF37]" />
+            <span>{commentsCount}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
+          {onOpenMap && (
+            <button
+              type="button"
+              id={`feed-map-btn-${pub.id}`}
+              onClick={handleMapClick}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 min-h-[40px] active:scale-95 transition-all cursor-pointer"
+              title="Voir sur la carte"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Carte</span>
+            </button>
+          )}
+
+          {/* 5. ⋯ Bouton 'Plus d'options' avec pop-up */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              id={`feed-more-btn-${pub.id}`}
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              className={`p-2 rounded-xl border transition-all min-h-[40px] min-w-[40px] flex items-center justify-center cursor-pointer ${
+                isMenuOpen
+                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
+                  : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'
+              }`}
+              title="Plus d'options"
+              aria-expanded={isMenuOpen}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+
+            {/* Menu Pop-up contextuel */}
+            {isMenuOpen && (
+              <div 
+                className="absolute right-0 bottom-full mb-2 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1"
+                role="menu"
+              >
+                {/* ↗️ Partager */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onShare(pub);
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  <Share2 className="w-4 h-4 text-blue-500" />
+                  <span>Partager</span>
+                </button>
+
+                {/* 🔖 Enregistrer / Retirer des favoris */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onToggleSave(pub.id);
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  <Bookmark className={`w-4 h-4 ${isSaved ? 'text-[#D4AF37] fill-current' : 'text-amber-500'}`} />
+                  <span>{isSaved ? 'Retirer des favoris' : 'Enregistrer dans les favoris'}</span>
+                </button>
+
+                {/* 🔗 Copier le lien */}
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                  role="menuitem"
+                >
+                  {isCopied ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lien copié !</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-gray-500" />
+                      <span>Copier le lien</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="h-px bg-gray-200 dark:bg-gray-800 my-1" />
+
+                {/* Options Auteur / Fondateur : Modifier & Supprimer */}
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleOpenEditDialog}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Edit3 className="w-4 h-4 text-amber-500" />
+                    <span>Modifier</span>
+                  </button>
+                )}
+
+                {canDelete && onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onDelete(pub.id);
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-500" />
+                    <span>Supprimer</span>
+                  </button>
+                )}
+
+                {/* Option Non-Auteur : Signaler ce contenu */}
+                {!isAuthor && (
+                  <button
+                    type="button"
+                    onClick={handleOpenReportDialog}
+                    disabled={hasReported}
+                    className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
+                      hasReported
+                        ? 'text-gray-400 dark:text-gray-500 cursor-not-allowed'
+                        : 'text-amber-700 dark:text-amber-400 hover:bg-amber-500/10'
+                    }`}
+                    role="menuitem"
+                  >
+                    <Flag className="w-4 h-4 text-amber-600" />
+                    <span>{hasReported ? 'Contenu déjà signalé' : 'Signaler ce contenu'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* BOÎTE DE DIALOGUE : SIGNALER CE CONTENU                            */}
+      {/* ------------------------------------------------------------------ */}
+      {isReportDialogOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#161616] border border-gray-200 dark:border-gray-800 p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black text-sm">
+                <Flag className="w-4 h-4" />
+                <span>Signaler ce contenu</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsReportDialogOpen(false)}
+                className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {reportSuccessMsg ? (
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold text-center space-y-2">
+                <Check className="w-6 h-6 mx-auto text-emerald-500" />
+                <p>{reportSuccessMsg}</p>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  Aidez-nous à préserver la sécurité et la fiabilité d'Afri SOS en précisant le motif de votre signalement :
+                </p>
+
+                <div className="space-y-2 text-xs font-semibold text-gray-800 dark:text-gray-200">
+                  {[
+                    'Contenu inapproprié ou violent',
+                    'Information fausse ou intox',
+                    'Spam ou publicité abusive',
+                    'Autre motif'
+                  ].map((reason) => (
+                    <label 
+                      key={reason}
+                      className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                        reportReason === reason
+                          ? 'border-[#D4AF37] bg-[#D4AF37]/10 font-bold text-amber-900 dark:text-[#D4AF37]'
+                          : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="reportReason"
+                        value={reason}
+                        checked={reportReason === reason}
+                        onChange={(e) => setReportReason(e.target.value)}
+                        className="accent-[#D4AF37]"
+                      />
+                      <span>{reason}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <textarea
+                  value={reportCustomNote}
+                  onChange={(e) => setReportCustomNote(e.target.value)}
+                  placeholder="Précision supplémentaire (facultatif)…"
+                  rows={2}
+                  maxLength={200}
+                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none"
+                />
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsReportDialogOpen(false)}
+                    className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer min-h-[40px]"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isReporting}
+                    onClick={handleSubmitReport}
+                    className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] disabled:opacity-50"
+                  >
+                    {isReporting ? 'Envoi…' : 'Signaler'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ------------------------------------------------------------------ */}
+      {/* BOÎTE DE DIALOGUE : MODIFIER LE TEXTE DE LA PUBLICATION             */}
+      {/* ------------------------------------------------------------------ */}
+      {isEditDialogOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#161616] border border-gray-200 dark:border-gray-800 p-5 space-y-4 shadow-2xl animate-in zoom-in-95">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-amber-600 dark:text-[#D4AF37] font-black text-sm">
+                <Edit3 className="w-4 h-4" />
+                <span>Modifier la publication</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditDialogOpen(false)}
+                className="p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-white/10 text-gray-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono font-bold uppercase text-gray-600 dark:text-gray-400">
+                Description / Témoignage
+              </label>
+              <textarea
+                value={editCaption}
+                onChange={(e) => setEditCaption(e.target.value)}
+                rows={3}
+                maxLength={600}
+                placeholder="Modifiez la description…"
+                className="w-full p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed"
+              />
+              <div className="text-right text-[10px] text-gray-500 font-mono">
+                {editCaption.length}/600
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsEditDialogOpen(false)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer min-h-[40px]"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isSavingEdit}
+                onClick={handleSaveEdit}
+                className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#C29F30] text-black text-xs font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] disabled:opacity-50"
+              >
+                {isSavingEdit ? 'Enregistrement…' : 'Enregistrer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+};

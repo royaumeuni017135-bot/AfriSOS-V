@@ -564,6 +564,96 @@ export class PublicationRepository {
   }
 
   /**
+   * Mention de contestation citoyenne (Pouce bas / Contestation).
+   */
+  static async toggleDislike(
+    publicationId: string,
+    userId: string,
+    altUserId?: string
+  ): Promise<{ success: boolean; dislikesCount: number; isDisliked: boolean }> {
+    if (!publicationId) {
+      return { success: false, dislikesCount: 0, isDisliked: false };
+    }
+
+    const originalList = this.getAll();
+    const list = [...originalList];
+    let pub = list.find(p => p.id === publicationId);
+    const nowIso = new Date().toISOString();
+
+    if (!pub) {
+      pub = {
+        id: publicationId,
+        authorId: userId,
+        authorName: 'Citoyen AfriSOS',
+        caption: 'Publication / Signalement',
+        mediaType: 'PHOTO',
+        createdAt: nowIso,
+        status: 'PUBLISHED',
+        deliveryStatus: 'sent',
+        visibility: 'PUBLIC',
+        reportCount: 0,
+        reportedBy: [],
+        likesCount: 0,
+        likedBy: [],
+        dislikesCount: 0,
+        dislikedBy: [],
+        commentsCount: 0,
+        comments: []
+      };
+      list.unshift(pub);
+    }
+
+    const currentDislikedBy = Array.isArray(pub.dislikedBy) ? [...pub.dislikedBy] : [];
+    const isAlreadyDisliked = currentDislikedBy.includes(userId) || Boolean(altUserId && currentDislikedBy.includes(altUserId));
+
+    let updatedDislikedBy: string[];
+    if (isAlreadyDisliked) {
+      updatedDislikedBy = currentDislikedBy.filter(id => id !== userId && id !== altUserId);
+    } else {
+      updatedDislikedBy = [...currentDislikedBy.filter(id => id !== userId && id !== altUserId), userId];
+    }
+
+    const newDislikesCount = updatedDislikedBy.length;
+
+    const updatedPub: CitizenPublication = {
+      ...pub,
+      dislikesCount: newDislikesCount,
+      dislikedBy: updatedDislikedBy,
+      updatedAt: nowIso
+    };
+
+    const index = list.findIndex(p => p.id === publicationId);
+    if (index !== -1) {
+      list[index] = updatedPub;
+    } else {
+      list.unshift(updatedPub);
+    }
+    this.saveAll(list);
+
+    // Synchronisation Firestore
+    if (db) {
+      try {
+        const pubRef = doc(db, 'publications', publicationId);
+        await setDoc(pubRef, {
+          dislikedBy: updatedDislikedBy,
+          dislikesCount: newDislikesCount,
+          updatedAt: nowIso
+        }, { merge: true });
+      } catch (err) {
+        console.error('[PublicationRepository] Firestore toggleDislike failed, rolling back:', err);
+        this.saveAll(originalList);
+        throw err;
+      }
+    }
+
+    return {
+      success: true,
+      dislikesCount: newDislikesCount,
+      isDisliked: !isAlreadyDisliked
+    };
+  }
+
+  /**
    * Met à jour une publication existante (likes, commentaires, signalements, modération).
    */
   static update(updatedPub: CitizenPublication): void {

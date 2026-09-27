@@ -1166,6 +1166,10 @@ export interface CitizenPublication {
   reportedBy?: string[]; // IDs des utilisateurs ayant signalé
   likesCount?: number;
   likedBy?: string[];
+  dislikesCount?: number;
+  dislikedBy?: string[];
+  confirmationsCount?: number;
+  contestationsCount?: number;
   commentsCount?: number;
   comments?: CitizenPublicationComment[];
   emergencyEventId?: string; // Association facultative à un incident de sécurité

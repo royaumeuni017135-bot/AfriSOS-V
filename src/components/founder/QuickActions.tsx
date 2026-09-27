@@ -48,7 +48,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-red-950 block">{criticalIncidentsCount} Critiques</span>
-            <span className="text-[9px] text-red-300/80 block font-mono">Intervention directe</span>
+            <span className="text-[9px] text-red-700/80 dark:text-red-300/80 block font-mono">Intervention directe</span>
           </div>
         </button>
 
@@ -62,7 +62,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-amber-950 block">{pendingModerationCount} En attente</span>
-            <span className="text-[9px] text-amber-300/80 block font-mono">Validation signalements</span>
+            <span className="text-[9px] text-amber-800/80 dark:text-amber-300/80 block font-mono">Validation signalements</span>
           </div>
         </button>
 
@@ -76,7 +76,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-emerald-950 block">{activeSentinelsCount} Actives</span>
-            <span className="text-[9px] text-emerald-300/80 block font-mono">Grades & Distinctions</span>
+            <span className="text-[9px] text-emerald-800/80 dark:text-emerald-300/80 block font-mono">Grades & Distinctions</span>
           </div>
         </button>
 
@@ -90,7 +90,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-blue-950 block">Chat Direct</span>
-            <span className="text-[9px] text-blue-300/80 block font-mono">Assistance citoyens</span>
+            <span className="text-[9px] text-blue-800/80 dark:text-blue-300/80 block font-mono">Assistance citoyens</span>
           </div>
         </button>
 
@@ -104,7 +104,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-purple-950 block">Déploiement</span>
-            <span className="text-[9px] text-purple-300/80 block font-mono">Contrôle réel</span>
+            <span className="text-[9px] text-purple-800/80 dark:text-purple-300/80 block font-mono">Contrôle réel</span>
           </div>
         </button>
 
@@ -118,7 +118,7 @@ export const QuickActions: React.FC<QuickActionsProps> = ({
           </div>
           <div>
             <span className="text-sm font-black text-white light:text-indigo-950 block">Broadcast</span>
-            <span className="text-[9px] text-indigo-300/80 block font-mono">Annonce réseau</span>
+            <span className="text-[9px] text-indigo-800/80 dark:text-indigo-300/80 block font-mono">Annonce réseau</span>
           </div>
         </button>
 

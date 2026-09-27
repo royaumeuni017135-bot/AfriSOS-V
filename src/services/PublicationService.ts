@@ -313,6 +313,18 @@ export class PublicationService {
   }
 
   /**
+   * Mention de contestation citoyenne (Pouce bas).
+   * Persistant et synchronisé dans Firestore.
+   */
+  static async toggleDislike(
+    publicationId: string,
+    userId: string,
+    _altUserId?: string
+  ): Promise<{ success: boolean; dislikesCount: number; isDisliked: boolean }> {
+    return PublicationRepository.toggleDislike(publicationId, userId, _altUserId);
+  }
+
+  /**
    * Arbitrage direct de modération réservé au Fondateur Suprême
    */
   static setPublicationStatus(
