@@ -18,7 +18,8 @@ export type FounderTab =
   | 'mobility'
   | 'deployment'
   | 'territory'
-  | 'feedback';
+  | 'feedback'
+  | 'raphael-logs';
 
 export interface AuditLog {
   id: string;

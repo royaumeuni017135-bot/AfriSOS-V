@@ -16,6 +16,7 @@ import {
   MapPin,
   Wallet,
   Wrench,
+  Bot,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -233,5 +234,15 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Gouvernance / Retours',
     colorHex: '#EF4444',
     badgeClass: 'text-red-400 light:text-red-600 border-red-500/30 bg-red-500/10'
+  },
+  { 
+    id: 'raphael-logs', 
+    label: '🤖 Logs Raphaël (IA)', 
+    icon: Bot, 
+    desc: 'Observabilité & échanges IA Copilote',
+    category: 'intelligence',
+    categoryLabel: 'Système / Analytics',
+    colorHex: '#0284C7',
+    badgeClass: 'text-sky-400 light:text-sky-600 border-sky-500/30 bg-sky-500/10'
   }
 ];

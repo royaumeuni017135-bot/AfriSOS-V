@@ -460,6 +460,7 @@ export function filterIncidentsForCity(incidents: Incident[], city: CityPreset):
 
   return incidents.filter(inc => {
     if (!inc.location) return false;
+    if (inc.intelligenceStatus === 'EXPIRED') return false;
 
     const incCityNorm = (inc.location.city || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const incDistrictNorm = (inc.location.district || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

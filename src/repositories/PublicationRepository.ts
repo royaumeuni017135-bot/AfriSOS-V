@@ -52,6 +52,50 @@ function sanitizeForFirestore(obj: Record<string, any>): Record<string, any> {
   return clean;
 }
 
+/**
+ * Vérifie si une publication possède un média valide (insensible à la casse et filet de sécurité sur les extensions).
+ */
+function isValidMedia(p: { mediaUrl?: string; mediaType?: string }): boolean {
+  if (!p || !p.mediaUrl || typeof p.mediaUrl !== 'string' || !p.mediaUrl.startsWith('https://')) {
+    return false;
+  }
+  const mType = String(p.mediaType || '').toUpperCase().trim();
+  if (mType === 'PHOTO' || mType === 'VIDEO' || mType === 'TEXT') {
+    return true;
+  }
+  const lowerUrl = p.mediaUrl.toLowerCase().split('?')[0];
+  if (
+    lowerUrl.endsWith('.jpg') || 
+    lowerUrl.endsWith('.jpeg') || 
+    lowerUrl.endsWith('.png') || 
+    lowerUrl.endsWith('.webp') || 
+    lowerUrl.endsWith('.gif') || 
+    lowerUrl.endsWith('.mp4') || 
+    lowerUrl.endsWith('.webm') || 
+    lowerUrl.endsWith('.mov') || 
+    lowerUrl.endsWith('.qt')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Normalise le type de média.
+ */
+function getNormalizedMediaType(p: { mediaUrl?: string; mediaType?: string }): 'PHOTO' | 'VIDEO' | 'TEXT' {
+  const mType = String(p.mediaType || '').toUpperCase().trim();
+  if (mType === 'VIDEO') return 'VIDEO';
+  if (mType === 'TEXT') return 'TEXT';
+  if (mType === 'PHOTO') return 'PHOTO';
+  
+  const lowerUrl = (p.mediaUrl || '').toLowerCase().split('?')[0];
+  if (lowerUrl.endsWith('.mp4') || lowerUrl.endsWith('.webm') || lowerUrl.endsWith('.mov') || lowerUrl.endsWith('.qt')) {
+    return 'VIDEO';
+  }
+  return 'PHOTO';
+}
+
 export class PublicationRepository {
   /**
    * Récupère toutes les publications communautaires réelles.
@@ -69,8 +113,8 @@ export class PublicationRepository {
       if (raw) {
         const temp = JSON.parse(raw);
         if (Array.isArray(temp)) {
-          // Filtrer immédiatement les simulations, publications virtuelles et publications sans média R2 valide
-          parsed = temp.filter(p => p && p.id && p.mediaUrl && typeof p.mediaUrl === 'string' && p.mediaUrl.startsWith('https://') && (p.mediaType === 'PHOTO' || p.mediaType === 'VIDEO'));
+          // Filtrer immédiatement avec isValidMedia (insensible à la casse + filet de sécurité)
+          parsed = temp.filter(p => isValidMedia(p));
         }
       }
 
@@ -81,6 +125,7 @@ export class PublicationRepository {
         const commentsCount = typeof pub.commentsCount === 'number' ? pub.commentsCount : rawComments.length;
         return {
           ...pub,
+          mediaType: getNormalizedMediaType(pub),
           likesCount: likedBy.length,
           likedBy,
           commentsCount,
@@ -165,8 +210,8 @@ export class PublicationRepository {
             console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_data' });
             return;
           }
-          // Garde-fou strict : toute publication affichée doit posséder un média R2 hébergé valide
-          if (!data.mediaUrl || typeof data.mediaUrl !== 'string' || !data.mediaUrl.startsWith('https://') || (data.mediaType !== 'PHOTO' && data.mediaType !== 'VIDEO')) {
+          // Garde-fou strict : toute publication affichée doit posséder un média R2 hébergé valide (via isValidMedia)
+          if (!isValidMedia(data)) {
             console.log(`[PUB_FEED_AUDIT] FILTERED_OUT id=${docId} FILTER_REASON=no_valid_media`);
             console.log('[PUB_LIFECYCLE] FILTERED', { docId, reason: 'no_valid_media' });
             return;
@@ -187,6 +232,7 @@ export class PublicationRepository {
             ...data,
             id: docId,
             status: data.status || 'PUBLISHED',
+            mediaType: getNormalizedMediaType(data),
             deliveryStatus: 'sent', // Confirmé par la base de données Firestore
             likesCount: likedBy.length,
             likedBy,

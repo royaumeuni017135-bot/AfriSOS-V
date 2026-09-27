@@ -7,7 +7,7 @@ import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { AlertEngine } from '../services/AlertCommandCenter';
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {

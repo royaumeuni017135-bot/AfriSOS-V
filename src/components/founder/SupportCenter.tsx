@@ -291,7 +291,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                           className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/50"
                         />
                         {conv.unreadCountSupport > 0 && (
-                          <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-mono font-bold flex items-center justify-center animate-pulse">
+                          <span className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-mono font-bold flex items-center justify-center animate-pulse">
                             {conv.unreadCountSupport}
                           </span>
                         )}

@@ -64,7 +64,7 @@ const PRESET_TAGS = [
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const [type, setType] = useState<IncidentType>('accident');
-  const [district, setDistrict] = useState(selectedCity.districts[0] || 'Centre-ville');
+  const [district, setDistrict] = useState('');
   const [addressName, setAddressName] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
@@ -86,6 +86,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   // Submission Lifecycle States
   const [submissionState, setSubmissionState] = useState<SubmissionState>('DRAFT');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState('Traitement & Transmission...');
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [lastReportResult, setLastReportResult] = useState<AddIncidentResult | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
@@ -118,11 +119,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   } | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
 
-  useEffect(() => {
-    if (selectedCity && selectedCity.districts && selectedCity.districts.length > 0) {
-      setDistrict(selectedCity.districts[0]);
-    }
-  }, [selectedCity]);
+
 
   useEffect(() => {
     const handleOnline = () => {
@@ -388,6 +385,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       return;
     }
 
+    if (locationSource === 'DEFAULT' || (!selectedCoordinates && !gpsLocation) || !district || district.trim() === '') {
+      alert("Veuillez choisir explicitement votre position sur le terrain (en activant le GPS, en recherchant un lieu, ou en sélectionnant un point sur la carte) avant de soumettre.");
+      return;
+    }
+
     // Vérification du territoire
     const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
     const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
@@ -418,6 +420,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setIsSubmitting(true);
     setSubmissionState('SUBMITTING');
     setSubmissionError(null);
+    setUploadStatusText(mediaFile ? (mediaFile.type.startsWith('video/') ? 'Compression et optimisation de la vidéo...' : 'Compression et optimisation de la photo...') : 'Préparation du signalement...');
 
     const reportKey = `rep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
@@ -434,12 +437,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
         if (!uploadResult.success) {
           console.error('[ReportView] R2 Upload failed:', uploadResult.error);
-          throw new Error(`Échec de l'envoi de la photo : ${uploadResult.error}. Veuillez vérifier votre connexion ou réessayer.`);
+          throw new Error(`Échec de l'envoi du média : ${uploadResult.error}. Veuillez vérifier votre connexion ou réessayer.`);
         } else {
           finalMediaUrl = uploadResult.mediaUrl;
         }
       }
 
+      setUploadStatusText('Enregistrement du signalement...');
       console.log('[MEDIA] FIRESTORE_SAVE');
 
       const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} - ${district}`;
@@ -944,7 +948,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         >
           {isSubmitting ? (
             <span className="animate-spin text-black font-bold flex items-center gap-2">
-              <RefreshCw className="w-4 h-4" /> Traitement & Transmission...
+              <RefreshCw className="w-4 h-4" /> {uploadStatusText}
             </span>
           ) : (
             <>

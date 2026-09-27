@@ -3,6 +3,7 @@ import { AlertOctagon, CheckCircle2, Trash2, Search, ShieldCheck, Flame, Chevron
 import { Incident, SOSAlertData } from '../../types';
 import { voteIncident, saveIncidents } from '../../utils/storage';
 import { SOSRepository } from '../../repositories/SOSRepository';
+import { auth } from '../../config/firebase';
 
 interface EmergencyCenterProps {
   incidents: Incident[];
@@ -53,8 +54,8 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
     fetchSOS();
   };
 
-  const handleCertify = (id: string) => {
-    const res = voteIncident(id, 'confirm');
+  const handleCertify = async (id: string) => {
+    const res = await voteIncident(id, 'confirm', auth?.currentUser?.uid || 'founder_admin');
     setIncidents(res.incidents);
     addAuditLog(`Certification souveraine de l'incident #${id}`, 'moderation');
     triggerQuickAction(`Incident #${id} certifié par le Centre d'Urgence.`);

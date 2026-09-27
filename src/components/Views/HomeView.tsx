@@ -1339,17 +1339,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     return (
                       <div className="flex items-center justify-between gap-1 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] flex-wrap">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* ❤️ J'aime */}
+                          {/* 👍 Soutien par pouce */}
                           <button
                             onClick={() => handleToggleLike(pub.id)}
                             className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[44px] ${
                               isLiked
-                                ? 'bg-rose-500/15 border-rose-500/40 text-rose-600 dark:text-rose-400 font-black'
-                                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:text-rose-500'
+                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800 font-extrabold'
+                                : 'bg-white/5 light:bg-[#FAF7F0] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#4A453F] hover:border-emerald-500/50'
                             }`}
-                            title={isLiked ? "Je n'aime plus" : "J'aime / Soutien"}
+                            title={isLiked ? "Retirer mon soutien" : "Soutenir avec un pouce"}
                           >
-                            <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-rose-500' : ''}`} />
+                            <ThumbsUp className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-emerald-500' : ''}`} />
                             <span>{pub.likesCount || 0}</span>
                           </button>
 

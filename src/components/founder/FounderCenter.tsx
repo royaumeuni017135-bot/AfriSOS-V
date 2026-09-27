@@ -5,6 +5,7 @@ import { Incident } from '../../types';
 import { TerritoryNode } from '../../types/territory';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
+import { auth } from '../../config/firebase';
 
 import { AccessDeniedScreen } from './screens/AccessDeniedScreen';
 import { CredentialCheckScreen } from './screens/CredentialCheckScreen';
@@ -33,6 +34,7 @@ import { AppPreviewControl } from './preview/AppPreviewControl';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
+import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 
 const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -169,15 +171,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     triggerQuickAction(`Médaille d'Or du Fondateur décernée à ${name} !`);
   };
 
-  const handleVoteOnMap = (id: string, voteType: 'confirm' | 'contest') => {
-    const res = voteIncident(id, voteType);
+  const handleVoteOnMap = async (id: string, voteType: 'confirm' | 'contest') => {
+    const res = await voteIncident(id, voteType, auth?.currentUser?.uid || 'founder_admin');
     setIncidents(res.incidents);
     addAuditLog(`Vote fondateur (${voteType}) enregistré sur l'incident #${id}`, 'moderation');
     triggerQuickAction(`Vote ${voteType === 'confirm' ? 'de confirmation' : 'de contestation'} enregistré.`);
   };
 
-  const handleCertifyIncident = (id: string) => {
-    const res = voteIncident(id, 'confirm');
+  const handleCertifyIncident = async (id: string) => {
+    const res = await voteIncident(id, 'confirm', auth?.currentUser?.uid || 'founder_admin');
     setIncidents(res.incidents);
     addAuditLog(`Certification de l'incident #${id} par le Fondateur`, 'moderation');
     triggerQuickAction(`Incident #${id} certifié avec succès.`);
@@ -439,6 +441,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         {activeTab === 'finance' && (
           <FinanceCenter 
             onAddAuditLog={addAuditLog} 
+          />
+        )}
+
+        {activeTab === 'raphael-logs' && (
+          <RaphaelLogsCenter 
+            triggerQuickAction={triggerQuickAction} 
           />
         )}
 

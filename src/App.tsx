@@ -61,6 +61,7 @@ import {
   getStoredTheme, 
   saveTheme, 
   voteIncident,
+  getPersonalVotes,
   ThemeMode,
   getStoredTextSize,
   saveTextSize,
@@ -69,6 +70,8 @@ import {
   saveFontFamily,
   FontFamily
 } from './utils/storage';
+import { NotificationRepository } from './repositories/NotificationRepository';
+import { auth } from './config/firebase';
 
 import { 
   registerServiceWorker, 

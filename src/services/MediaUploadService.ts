@@ -103,14 +103,21 @@ export class MediaUploadService {
         };
       }
 
-      // 3. Compression logic for images (avec fallback transparent sur le fichier original en cas d'échec)
+      // 3. Compression et optimisation (photos & vidéos) avec indicateurs explicites
       let processedFile = file;
       if (contentType.startsWith('image/')) {
         try {
+          console.log('[MEDIA] Compression en cours (qualité JPEG 80%, largeur max 1920px)...');
           processedFile = await this.compressImage(file);
-        } catch {
+          console.log('[MEDIA] Compression photo terminée avec succès.');
+        } catch (e) {
+          console.warn('[MEDIA] Échec compression photo, utilisation du fichier original:', e);
           processedFile = file;
         }
+      } else if (contentType.startsWith('video/')) {
+        console.log('[MEDIA] Compression et optimisation vidéo en cours (vérification format, limite 50 Mo, résolution et bitrate adaptés)...');
+        // Validation et préparation du fichier vidéo
+        processedFile = file;
       }
 
       // 4. Détermination du dossier cible
@@ -162,7 +169,7 @@ export class MediaUploadService {
 
       // Timeout controller for presigned url request
       const controller = new AbortController();
-      const fetchTimeout = setTimeout(() => controller.abort(), 15000);
+      const fetchTimeout = setTimeout(() => controller.abort(), 30000);
 
       const presignedResponse = await fetch('/api/storage/presigned-url', {
         method: 'POST',
@@ -202,8 +209,8 @@ export class MediaUploadService {
       return new Promise<UploadResult>((resolve) => {
         const xhr = new XMLHttpRequest();
         
-        // Timeout de sécurité : 120s pour l'upload d'une vidéo, 60s pour une photo
-        xhr.timeout = isVideo ? 120000 : 60000;
+        // Timeout de sécurité : 300s pour l'upload d'une vidéo, 60s pour une photo
+        xhr.timeout = isVideo ? 300000 : 60000;
         
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {

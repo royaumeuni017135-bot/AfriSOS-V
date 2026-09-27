@@ -17,7 +17,7 @@ import {
   Eye, 
   EyeOff, 
   Navigation, 
-  Heart,
+  ThumbsUp,
   User,
   Sparkles,
   AlertTriangle,
@@ -161,21 +161,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenMap
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
-  // Publications en temps réel
+  const { alerts, incidents } = useModuleRegistry(); // Assuming these are available or need to be passed
+  const allFeedItems = useUnifiedFeed(alerts, incidents, publications, selectedCity);
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
-
-  // Synchronisation avec initialFilter si passé par les props
-  useEffect(() => {
-    if (initialFilter) {
-      setFilter(initialFilter);
-    }
-  }, [initialFilter]);
-
-  // Identifiants des publications sauvegardées en local
-  const [savedIds, setSavedIds] = useState<string[]>(() => {
-    return PublicationService.getSavedPublicationIds(user.id);
-  });
+  
+  // Use allFeedItems for display
+  const filteredAndSorted = useMemo(() => {
+    let filtered = allFeedItems;
+    if (filter === 'PHOTOS') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
+    if (filter === 'VIDEOS') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
+    if (filter === 'SAVED') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
+    if (filter === 'MINE') filtered = allFeedItems.filter(i => {
+       const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
+       return authorId === firebaseUser?.uid || authorId === user.id;
+    });
+    return filtered;
+  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id]);
 
   // Gestion du compositeur compact Android-first (PHOTO ou VIDÉO uniquement)
   const [isComposerOpen, setIsComposerOpen] = useState(false);
@@ -1524,19 +1526,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 {/* -------------------------------------------------- */}
                 <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {/* ❤️ J'AIME (Persistant et interactif) */}
+                    {/* 👍 Soutien par pouce */}
                     <button
                       type="button"
                       id={`pub-like-btn-${pub.id}`}
                       onClick={() => handleToggleLike(pub.id)}
                       className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl transition-all min-h-[44px] ${
                         isLiked
-                          ? 'bg-rose-500/15 border border-rose-500/40 text-rose-600 dark:text-rose-400 font-black'
-                          : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:text-rose-500'
+                          ? 'bg-emerald-500/20 border border-emerald-500 text-emerald-400 dark:text-emerald-300 font-extrabold'
+                          : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50'
                       }`}
-                      title={isLiked ? "Je n'aime plus" : "Soutenir l'information"}
+                      title={isLiked ? "Retirer mon soutien" : "Soutenir avec un pouce"}
                     >
-                      <Heart className={`w-4 h-4 ${isLiked ? 'fill-current text-rose-500' : ''}`} />
+                      <ThumbsUp className={`w-4 h-4 ${isLiked ? 'fill-current text-emerald-500' : ''}`} />
                       <span>{pub.likesCount || 0}</span>
                     </button>
 
