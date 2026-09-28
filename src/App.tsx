@@ -789,6 +789,7 @@ function MainAppContent() {
             activeTab === 'report' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
+            activeTab === 'profile' ||
             secondaryView === 'sentinel'
           ) ? (
             <BottomNav

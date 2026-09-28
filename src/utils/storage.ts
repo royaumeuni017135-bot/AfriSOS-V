@@ -427,12 +427,13 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   // Update author stats if vote is confirm
   if (targetIncident && voteType === 'confirm' && newUserVote === 'confirm') {
     const authorId = targetIncident.authorId;
-    if (authorId && authorId === currentUser.id) {
-      currentUser.usefulIncidentsCount = (currentUser.usefulIncidentsCount || 0) + 1;
-      currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
-      saveUser(currentUser);
-    }
-    if (authorId) {
+    // Only increment author's usefulIncidentsCount if ANOTHER user confirmed it (community validation)
+    if (authorId && authorId !== userId) {
+      const storedUser = UserRepository.get();
+      if (storedUser && storedUser.id === authorId) {
+        storedUser.usefulIncidentsCount = (storedUser.usefulIncidentsCount || 0) + 1;
+        saveUser(storedUser);
+      }
       try {
         const profilesRaw = localStorage.getItem('afrisos_sentinel_profiles_v1');
         if (profilesRaw) {
@@ -444,6 +445,11 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
           }
         }
       } catch {}
+    }
+    // Only increment voter's totalConfirmations if voter confirmed someone else's report
+    if (targetIncident.authorId !== userId) {
+      currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
+      saveUser(currentUser);
     }
   }
 

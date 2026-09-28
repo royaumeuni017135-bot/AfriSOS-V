@@ -1237,9 +1237,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }`}
         >
           <span>Tous</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-            {counts.all}
-          </span>
+          {counts.all > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+              {counts.all}
+            </span>
+          )}
         </button>
 
         <button
@@ -1253,7 +1255,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         >
           <User className="w-3.5 h-3.5" />
           <span>Mes publications</span>
-          {counts.mine > 0 && (
+          {counts.mine > 0 && counts.mine < counts.all && (
             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
               {counts.mine}
             </span>
@@ -1270,9 +1272,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }`}
         >
           <span>📷 Photos</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-            {counts.photos}
-          </span>
+          {counts.photos > 0 && (counts.videos > 0 || counts.photos < counts.all) && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+              {counts.photos}
+            </span>
+          )}
         </button>
 
         <button
@@ -1285,9 +1289,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }`}
         >
           <span>🎥 Vidéos</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-            {counts.videos}
-          </span>
+          {counts.videos > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
+              {counts.videos}
+            </span>
+          )}
         </button>
 
         <button
@@ -1300,7 +1306,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }`}
         >
           <span>🚨 Urgences</span>
-          {counts.emergencies > 0 && (
+          {counts.emergencies > 0 && counts.emergencies < counts.all && (
             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/20 text-white">
               {counts.emergencies}
             </span>

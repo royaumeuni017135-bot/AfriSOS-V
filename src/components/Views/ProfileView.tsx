@@ -114,17 +114,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => clearTimeout(timer);
   }, []);
 
-  if (isInitializing) {
-    return (
-      <div className="w-full max-w-2xl mx-auto py-24 flex flex-col items-center justify-center space-y-4 animate-in fade-in duration-150">
-        <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] animate-spin">
-          <Sparkles className="w-6 h-6" />
-        </div>
-        <p className="text-xs font-mono text-gray-400 font-bold tracking-wider uppercase">Chargement du profil citoyen...</p>
-      </div>
-    );
-  }
-
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
@@ -269,6 +258,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Check if profile has minimal info
   const isProfileIncomplete = isAuthenticated && (!user.bio || !user.pseudo);
+
+  if (isInitializing) {
+    return (
+      <div className="w-full max-w-2xl mx-auto py-24 flex flex-col items-center justify-center space-y-4 animate-in fade-in duration-150">
+        <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] animate-spin">
+          <Sparkles className="w-6 h-6" />
+        </div>
+        <p className="text-xs font-mono text-gray-400 font-bold tracking-wider uppercase">Chargement du profil citoyen...</p>
+      </div>
+    );
+  }
 
   const handleAddFavorite = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1095,6 +1095,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
         </div>
+
+        {/* Logout Button */}
+        {!isGuest && (
+          <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={signOutUser}
+              className="w-full py-3 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-sm cursor-pointer"
+            >
+              <LogOut className="w-4 h-4 text-white" />
+              <span>Se déconnecter de la session</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 3. Navigation Tabs */}
