@@ -230,6 +230,7 @@ export interface SentinelleUser {
   totalReports: number;
   totalConfirmations: number;
   usefulIncidentsCount: number;
+  completedMissions?: number;
   isOfficialNeighborhoodSentinelle: boolean;
   rankToday?: number;
   rankWeek?: number;

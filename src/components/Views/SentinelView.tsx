@@ -48,6 +48,8 @@ import {
 import { FounderSandboxService } from '../../utils/founderSandbox';
 import { SENTINEL_APPLICATIONS_OPEN, checkSentinelEligibility } from '../../config/sentinelConfig';
 import { getStoredIncidents } from '../../utils/storage';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
+import { isIncidentExpired, getIncidentExpirationDate } from '../../services/IncidentExpirationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface SentinelViewProps {
@@ -117,9 +119,15 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const [appealReason, setAppealReason] = useState('');
   const [appealSubmitted, setAppealSubmitted] = useState(false);
 
-  // Load Sentinel Profile & Application on Mount
+  // Load Sentinel Profile & Application & Subscribe to Incidents
   useEffect(() => {
     loadSentinelData();
+    const unsub = IncidentRepository.subscribe((updatedInc) => {
+      setIncidents(updatedInc);
+    });
+    return () => {
+      if (unsub) unsub();
+    };
   }, [user.id, firebaseUser]);
 
   const loadSentinelData = async () => {
@@ -320,11 +328,155 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     setTimeout(() => setActionSuccessToast(null), 3500);
   };
 
-  // Calculated Progress Metrics
+  // 1. Format Time Remaining Before Expiration
+  const formatTimeRemaining = (expiresAtDate: Date): string => {
+    const diffMs = expiresAtDate.getTime() - Date.now();
+    if (diffMs <= 0) return 'Expiré';
+    const totalMinutes = Math.floor(diffMs / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    if (hours > 0) {
+      return `${hours}h ${mins}min`;
+    }
+    return `${mins}min`;
+  };
+
+  // 2. Real Active Non-Expired Incidents Sorted by Urgency then Recency
+  const SEVERITY_WEIGHT: Record<string, number> = {
+    critique: 4,
+    eleve: 3,
+    modere: 2,
+    faible: 1
+  };
+
+  const activeIncidents = React.useMemo(() => {
+    return incidents
+      .filter(inc => !isIncidentExpired(inc))
+      .sort((a, b) => {
+        const wA = SEVERITY_WEIGHT[a.severity] || 1;
+        const wB = SEVERITY_WEIGHT[b.severity] || 1;
+        if (wB !== wA) return wB - wA;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+  }, [incidents]);
+
+  // 3. Dynamically Generated Missions from Unconfirmed Active Incidents
+  const activeMissions = React.useMemo(() => {
+    const storedMissions = SentinelService.getStoredMissions();
+    
+    // Filter active incidents that still need confirmation / levée de doute
+    const unconfirmedIncidents = activeIncidents.filter(
+      inc => inc.confidenceStatus !== 'confirme' && inc.confidenceStatus !== 'resolu'
+    );
+
+    const dynamicMissions: SentinelMission[] = unconfirmedIncidents.map(inc => {
+      const existing = storedMissions.find(m => m.incidentId === inc.id || m.id === `m_dyn_${inc.id}`);
+      const status = existing ? existing.status : 'AVAILABLE';
+
+      return {
+        id: `m_dyn_${inc.id}`,
+        title: `Vérification : ${inc.title}`,
+        description: `Inspecter et valider l'incident (${inc.type}) signalé à ${inc.location.district || inc.location.addressName || inc.location.city}.`,
+        zone: `${inc.location.city}${inc.location.district ? ' - ' + inc.location.district : ''}`,
+        priority: inc.severity === 'critique' ? 'CRITICAL' : inc.severity === 'eleve' ? 'URGENTE' : 'MOYENNE',
+        status: status as any,
+        createdAt: inc.createdAt,
+        expiresAt: inc.expiresAt,
+        xpReward: 25,
+        incidentId: inc.id
+      };
+    });
+
+    // Keep any manual missions that are already accepted/completed
+    const manualMissions = storedMissions.filter(m => !m.incidentId || !m.id.startsWith('m_dyn_'));
+    return [...dynamicMissions, ...manualMissions];
+  }, [activeIncidents, missions]);
+
+  // 4. Mini-Classement Top 5 Sentinelles
+  const topSentinels = React.useMemo(() => {
+    const allProfiles = SentinelService.getStoredProfiles();
+    let list = [...allProfiles];
+    if (user.id && profile && !list.some(p => p.userId === user.id)) {
+      list.unshift(profile);
+    }
+    return list
+      .sort((a, b) => (b.xp || 0) - (a.xp || 0))
+      .slice(0, 5);
+  }, [profile, user.id]);
+
+  // 5. Calculated Progress Metrics
   const currentXp = profile?.xp || user.points || 0;
   const currentRankInfo = getSentinelRankForXp(currentXp);
   const nextRankInfo = getNextSentinelRankInfo(currentXp);
   const trustScore = profile?.trustScore || user.trustScore || 85;
+
+  // Real eligibility stats
+  const publishedReportsCount = user.totalReports || profile?.totalReports || 0;
+  const confirmedReportsCount = Math.max(user.usefulIncidentsCount || 0, user.totalConfirmations || 0, profile?.confirmedReports || 0);
+  const completedMissionsCount = user.completedMissions || profile?.completedMissions || missions.filter(m => m.status === 'COMPLETED').length;
+
+  // Real Badges with thresholds
+  const badgesWithProgress = React.useMemo(() => {
+    return OFFICIAL_SENTINEL_BADGES.map(badge => {
+      let unlocked = false;
+      let current = 0;
+      let required = 1;
+      let progressText = '';
+
+      switch (badge.id) {
+        case 'sb_1': // Première Veille
+          required = 1;
+          current = Math.min(1, confirmedReportsCount + publishedReportsCount);
+          unlocked = current >= required || Boolean(badge.unlocked);
+          progressText = unlocked ? 'Débloqué ✓' : `${current} / ${required} contribution`;
+          break;
+        case 'sb_2': // Observateur
+          required = 10;
+          current = Math.min(10, confirmedReportsCount);
+          unlocked = current >= required;
+          progressText = unlocked ? 'Débloqué ✓' : `${current} / ${required} confirmations`;
+          break;
+        case 'sb_3': // Sentinelle Locale
+          required = 25;
+          current = Math.min(25, publishedReportsCount);
+          unlocked = current >= required;
+          progressText = unlocked ? 'Débloqué ✓' : `${current} / ${required} signalements`;
+          break;
+        case 'sb_4': // Réactivité
+          required = 5;
+          current = Math.min(5, completedMissionsCount);
+          unlocked = current >= required;
+          progressText = unlocked ? 'Débloqué ✓' : `${current} / ${required} missions réussies`;
+          break;
+        case 'sb_5': // Fiabilité Élite
+          required = 90;
+          current = trustScore;
+          unlocked = current >= required;
+          progressText = unlocked ? 'Débloqué ✓' : `${current}% / ${required}% score de confiance`;
+          break;
+        case 'sb_6': // Médaille d'Or du Fondateur
+          unlocked = Boolean(profile?.founderBadgeGranted);
+          current = unlocked ? 1 : 0;
+          required = 1;
+          progressText = unlocked ? 'Débloqué ✓' : 'Décision officielle du Fondateur';
+          break;
+        default:
+          unlocked = Boolean(badge.unlocked);
+          progressText = unlocked ? 'Débloqué ✓' : 'En cours';
+      }
+
+      const progressPercent = Math.min(100, Math.round((current / Math.max(1, required)) * 100));
+
+      return {
+        ...badge,
+        unlocked,
+        current,
+        required,
+        progressText,
+        progressPercent
+      };
+    });
+  }, [publishedReportsCount, confirmedReportsCount, completedMissionsCount, trustScore, profile]);
 
   // Render function for Candidature & Conditions screen
   const renderCandidatureAndEligibility = () => {
@@ -960,10 +1112,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             />
           </div>
 
-          <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661]">
-            <span>Score de Fiabilité : <strong className="text-emerald-400 light:text-emerald-700 font-mono">{trustScore} / 100</strong></span>
+          <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661] flex-wrap gap-1">
+            <span>Zone : <strong className="text-gray-200 light:text-[#171513] font-bold">📍 {profile?.primaryZone || zone || 'Abidjan - Cocody'}</strong></span>
             {nextRankInfo.nextRank ? (
-              <span className="text-[#D4AF37] light:text-[#A98720]">Encore <strong>{nextRankInfo.xpNeeded} XP</strong> avant {nextRankInfo.nextRank.split(' ')[1]}</span>
+              <span className="text-[#D4AF37] light:text-[#A98720] font-bold">Encore <strong>{nextRankInfo.xpNeeded} XP</strong> avant {nextRankInfo.nextRank.replace(/^[🌱🛡⭐🏅👑]\s*/, '')}</span>
             ) : (
               <span className="text-amber-300 light:text-amber-700 font-bold">RANG MAXIMUM ATTEINT 👑</span>
             )}
@@ -1055,26 +1207,26 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {activeTab === 'overview' && (
         <div className="space-y-4">
           
-          {/* Quick Stats Grid */}
+          {/* 4 Statistiques reliées aux vrais compteurs (mêmes champs que l'écran d'éligibilité) */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
-              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">XP Cumulée</span>
-              <span className="text-base font-black text-[#D4AF37] light:text-[#A98720] font-mono block">{currentXp}</span>
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Publiés</span>
+              <span className="text-base font-black text-[#171513] dark:text-white font-mono block">{publishedReportsCount}</span>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
-              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Score Confiance</span>
-              <span className="text-base font-black text-emerald-400 light:text-emerald-700 font-mono block">{trustScore} %</span>
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Confirmés</span>
+              <span className="text-base font-black text-[#D4AF37] light:text-[#A98720] font-mono block">{confirmedReportsCount}</span>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
-              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Validations</span>
-              <span className="text-base font-black text-[#171513] dark:text-white font-mono block">{profile?.confirmedReports || actions.length}</span>
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Taux Fiabilité</span>
+              <span className="text-base font-black text-emerald-400 light:text-emerald-700 font-mono block">{trustScore}%</span>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Missions Réussies</span>
-              <span className="text-base font-black text-[#D4AF37] light:text-[#A98720] font-mono block">{missions.filter(m => m.status === 'COMPLETED').length}</span>
+              <span className="text-base font-black text-purple-400 light:text-purple-700 font-mono block">{completedMissionsCount}</span>
             </div>
           </div>
 
@@ -1162,11 +1314,16 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           )}
 
-          {/* Action Log / Recent Contributions */}
+          {/* Action Log / Recent Contributions (10 dernières actions réelles) */}
           <div className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-              <Activity className="w-4 h-4" />
-              <span>Historique Récent de Contribution</span>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Activity className="w-4 h-4" />
+                <span>Historique Récent de Contribution</span>
+              </span>
+              <span className="text-[10px] font-mono font-bold text-gray-500 light:text-[#7A746E]">
+                {actions.length} action{actions.length > 1 ? 's' : ''}
+              </span>
             </h3>
 
             {actions.length === 0 ? (
@@ -1175,19 +1332,78 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               </p>
             ) : (
               <div className="space-y-2">
-                {actions.slice(0, 5).map((act) => (
+                {actions.slice(0, 10).map((act) => (
                   <div key={act.id} className="p-2.5 rounded-xl bg-gray-900/80 light:bg-[#F7F4EC] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-gray-200 light:text-[#171513] block">{act.details || act.type}</span>
-                      <span className="text-[10px] text-gray-500 light:text-[#7A746E] font-mono">{new Date(act.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <div className="min-w-0 pr-2">
+                      <span className="font-bold text-gray-200 light:text-[#171513] block truncate">{act.details || act.type}</span>
+                      <span className="text-[10px] text-gray-500 light:text-[#7A746E] font-mono">
+                        {new Date(act.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </span>
                     </div>
-                    <span className="text-xs font-extrabold font-mono text-[#D4AF37] light:text-[#A98720]">
+                    <span className="text-xs font-extrabold font-mono text-[#D4AF37] light:text-[#A98720] shrink-0">
                       +{act.xpAwarded} XP
                     </span>
                   </div>
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Mini-Classement des 5 Meilleures Sentinelles de la Zone */}
+          <div className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+                <Trophy className="w-4 h-4 text-[#D4AF37]" />
+                <span>Top 5 Sentinelles du Secteur</span>
+              </h3>
+              <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
+                📍 {profile?.primaryZone || zone || 'Abidjan - Cocody'}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {topSentinels.map((sentinel, idx) => {
+                const isMe = sentinel.userId === user.id;
+                const medals = ['🥇', '🥈', '🥉', '#4', '#5'];
+                return (
+                  <div
+                    key={sentinel.userId || idx}
+                    className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs transition-all ${
+                      isMe 
+                        ? 'bg-[#D4AF37]/15 light:bg-[#F3E6BA] border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
+                        : 'bg-gray-900/60 light:bg-[#F7F4EC] border-gray-800/80 light:border-[#E5E0D5]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="font-extrabold text-sm w-5 text-center shrink-0">
+                        {medals[idx] || `#${idx + 1}`}
+                      </span>
+
+                      <img
+                        src={sentinel.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                        alt={sentinel.userName}
+                        className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]/40 shrink-0"
+                      />
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-extrabold text-gray-200 light:text-[#171513] truncate">
+                            {sentinel.userName} {isMe && <span className="text-[10px] text-[#D4AF37] font-black">(Vous)</span>}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          {sentinel.rankTitle || 'Sentinelle Officielle'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className="font-mono font-black text-[#D4AF37] light:text-[#A98720] text-xs shrink-0 pl-2">
+                      {sentinel.xp || 0} XP
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
         </div>
@@ -1199,77 +1415,93 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
             <h3 className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4" />
-              <span>Incidents de Terrain en Attente de Confirmation</span>
+              <span>Incidents de Terrain Actifs & Non Expirés</span>
             </h3>
             <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-              Chaque confirmation indépendante renforce l'indice de fiabilité générale et déclenche les alertes prioritaires.
+              Signalements réels du secteur classés par urgence. Les Sentinelles évaluent les alertes et confirment le niveau de risque.
             </p>
           </div>
 
-          {incidents.length === 0 ? (
-            <div className="p-8 text-center bg-[#0D0D0D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] shadow-xs">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-60 mb-2" />
-              <p className="text-xs font-bold">Aucun incident critique non confirmé dans votre zone.</p>
+          {activeIncidents.length === 0 ? (
+            <div className="p-8 text-center bg-[#0D0D0D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] shadow-xs space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-80" />
+              <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Aucun incident actif à valider dans votre zone.</p>
+              <p className="text-[11px] text-gray-400 light:text-[#7A746E]">Toutes les alertes récentes ont été traitées ou sont arrivées à expiration.</p>
             </div>
           ) : (
-            incidents.map((inc) => (
-              <div 
-                key={inc.id}
-                className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 transition-all space-y-3 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] font-extrabold font-mono uppercase px-2 py-0.5 rounded-full border ${
-                        inc.severity === 'critique' ? 'bg-red-950/80 light:bg-red-50 text-red-400 light:text-red-700 border-red-800 light:border-red-300' :
-                        inc.severity === 'eleve' ? 'bg-orange-950/80 light:bg-orange-50 text-orange-400 light:text-orange-700 border-orange-800 light:border-orange-300' :
-                        'bg-amber-950/80 light:bg-amber-50 text-amber-400 light:text-amber-800 border-amber-800 light:border-amber-300'
-                      }`}>
-                        {inc.severity}
-                      </span>
-                      <span className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">📍 {inc.location.district || inc.location.city}</span>
+            activeIncidents.map((inc) => {
+              const expDate = getIncidentExpirationDate(inc);
+              const timeRemainingText = formatTimeRemaining(expDate);
+              const isMyIncident = (inc.authorId && user.id && inc.authorId === user.id) || (inc.authorName && user.name && inc.authorName === user.name);
+
+              return (
+                <div 
+                  key={inc.id}
+                  className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 transition-all space-y-3 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`text-[10px] font-extrabold font-mono uppercase px-2 py-0.5 rounded-full border ${
+                          inc.severity === 'critique' ? 'bg-red-950/80 light:bg-red-50 text-red-400 light:text-red-700 border-red-800 light:border-red-300' :
+                          inc.severity === 'eleve' ? 'bg-orange-950/80 light:bg-orange-50 text-orange-400 light:text-orange-700 border-orange-800 light:border-orange-300' :
+                          'bg-amber-950/80 light:bg-amber-50 text-amber-400 light:text-amber-800 border-amber-800 light:border-amber-300'
+                        }`}>
+                          {inc.severity}
+                        </span>
+                        <span className="text-[10px] text-gray-400 light:text-[#7A746E] font-mono">📍 {inc.location.district || inc.location.city}</span>
+                        <span className="text-[10px] text-amber-400 light:text-amber-800 font-mono font-bold flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                          <Clock className="w-3 h-3 shrink-0" /> Expire dans {timeRemainingText}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-1">{inc.title}</h4>
+                      <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5 leading-relaxed">{inc.description}</p>
                     </div>
-                    <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-1">{inc.title}</h4>
-                    <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5">{inc.description}</p>
+
+                    <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-2 py-1 rounded-xl border border-emerald-800/60 light:border-emerald-300 shrink-0">
+                      {inc.confirmationsCount} confirmations
+                    </span>
                   </div>
 
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-2 py-1 rounded-xl border border-emerald-800/60 light:border-emerald-300 shrink-0">
-                    {inc.confirmationsCount} confirmations
-                  </span>
+                  {/* Self-incident Notice or Actions Buttons */}
+                  {isMyIncident ? (
+                    <div className="p-2.5 rounded-xl bg-gray-900/90 light:bg-[#F2EFE8] border border-gray-800 light:border-[#E5E0D5] text-[11px] text-gray-400 light:text-[#6B6661] text-center font-bold italic">
+                      ℹ️ Votre propre signalement (vote désactivé pour la Sentinelle émettrice)
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
+                      <button
+                        onClick={() => handleIncidentAction(inc, 'confirm')}
+                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
+                          inc.userVoted === 'confirm'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Confirmer (+5 XP)</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleIncidentAction(inc, 'contest')}
+                        className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] hover:bg-gray-700 light:hover:bg-[#E8E4DB] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1 border border-transparent light:border-[#E5E0D5]"
+                      >
+                        <XCircle className="w-3.5 h-3.5 text-red-400 light:text-red-600" />
+                        <span>Infirmer</span>
+                      </button>
+
+                      <button
+                        onClick={() => setSelectedIncidentForInfo(inc)}
+                        className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
+                        <span>Précision (+5 XP)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-
-                {/* Actions Buttons for Sentinel */}
-                <div className="flex items-center gap-2 pt-1 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                  <button
-                    onClick={() => handleIncidentAction(inc, 'confirm')}
-                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
-                      inc.userVoted === 'confirm'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-[#D4AF37] text-black hover:bg-[#F5D061]'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Confirmer (+5 XP)</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleIncidentAction(inc, 'contest')}
-                    className="py-2 px-3 rounded-xl bg-gray-800 light:bg-[#F2EFE8] hover:bg-gray-700 light:hover:bg-[#E8E4DB] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1 border border-transparent light:border-[#E5E0D5]"
-                  >
-                    <XCircle className="w-3.5 h-3.5 text-red-400 light:text-red-600" />
-                    <span>Infirmer</span>
-                  </button>
-
-                  <button
-                    onClick={() => setSelectedIncidentForInfo(inc)}
-                    className="py-2 px-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-[#171513] dark:text-white font-bold text-xs flex items-center justify-center gap-1"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
-                    <span>Précision</span>
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -1283,97 +1515,105 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               <span>Centre Tactique des Missions de Terrain</span>
             </h3>
             <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-              Engagez-vous sur des missions géolocalisées pour corroborer les incidents de votre secteur et sécuriser la population.
+              Missions générées automatiquement depuis les incidents en cours. Une mission disparaît dès que l'incident est confirmé ou expiré.
             </p>
           </div>
 
-          <div className="space-y-3">
-            {missions.map((mission) => {
-              const isUrgent = mission.priority === 'URGENTE' || mission.priority === 'HIGH' || mission.priority === 'CRITICAL';
-              const isMyAcceptedMission = mission.status === 'ACCEPTED' || mission.status === 'IN_PROGRESS';
-              
-              return (
-                <div 
-                  key={mission.id}
-                  className={`p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border transition-all space-y-3 relative overflow-hidden shadow-xs ${
-                    isUrgent 
-                      ? 'border-red-500/50 light:border-red-400 shadow-[0_0_15px_rgba(239,68,68,0.1)]' 
-                      : 'border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
-                  }`}
-                >
-                  {/* Urgent Warning Banner */}
-                  {isUrgent && mission.status !== 'COMPLETED' && (
-                    <div className="bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-200 p-2 rounded-2xl flex items-center gap-2 text-red-400 light:text-red-700 animate-pulse text-[10px] font-mono font-bold">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>⚠️ DEPLOIEMENT REQUIS : INCIDENT CRITIQUE SIGNALÉ</span>
-                    </div>
-                  )}
-
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[9px] font-bold font-mono px-2 py-0.5 rounded-full bg-gray-900 light:bg-[#F2EFE8] text-gray-300 light:text-[#171513] border border-gray-800 light:border-[#E5E0D5]">
-                          📍 {mission.zone}
-                        </span>
-                        <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-950/40 light:bg-amber-50 text-amber-400 light:text-amber-800 border border-amber-800/60 light:border-amber-300">
-                          +{mission.xpReward} XP
-                        </span>
-                        <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                          mission.priority === 'CRITICAL' || mission.priority === 'URGENTE' ? 'bg-red-950/60 light:bg-red-50 text-red-400 light:text-red-700 border border-red-800/40 light:border-red-300' :
-                          'bg-gray-950 light:bg-[#F7F4EC] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
-                        }`}>
-                          Priorité: {mission.priority}
-                        </span>
+          {activeMissions.length === 0 ? (
+            <div className="p-8 text-center bg-[#0D0D0D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661] shadow-xs space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-80" />
+              <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Toutes les alertes de votre zone ont été vérifiées.</p>
+              <p className="text-[11px] text-gray-400 light:text-[#7A746E]">Aucune mission d'inspection ou de confirmation en attente actuellement.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {activeMissions.map((mission) => {
+                const isUrgent = mission.priority === 'URGENTE' || mission.priority === 'HIGH' || mission.priority === 'CRITICAL';
+                const isMyAcceptedMission = mission.status === 'ACCEPTED' || mission.status === 'IN_PROGRESS';
+                
+                return (
+                  <div 
+                    key={mission.id}
+                    className={`p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border transition-all space-y-3 relative overflow-hidden shadow-xs ${
+                      isUrgent 
+                        ? 'border-red-500/50 light:border-red-400 shadow-[0_0_15px_rgba(239,68,68,0.1)]' 
+                        : 'border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
+                    }`}
+                  >
+                    {/* Urgent Warning Banner */}
+                    {isUrgent && mission.status !== 'COMPLETED' && (
+                      <div className="bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-200 p-2 rounded-2xl flex items-center gap-2 text-red-400 light:text-red-700 animate-pulse text-[10px] font-mono font-bold">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>⚠️ DÉPLOIEMENT REQUIS : LEVÉE DE DOUTE SUR INCIDENT CRITIQUE</span>
                       </div>
-                      
-                      <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-2">{mission.title}</h4>
-                      <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">{mission.description}</p>
+                    )}
+
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[9px] font-bold font-mono px-2 py-0.5 rounded-full bg-gray-900 light:bg-[#F2EFE8] text-gray-300 light:text-[#171513] border border-gray-800 light:border-[#E5E0D5]">
+                            📍 {mission.zone}
+                          </span>
+                          <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-950/40 light:bg-amber-50 text-amber-400 light:text-amber-800 border border-amber-800/60 light:border-amber-300">
+                            +{mission.xpReward} XP
+                          </span>
+                          <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                            mission.priority === 'CRITICAL' || mission.priority === 'URGENTE' ? 'bg-red-950/60 light:bg-red-50 text-red-400 light:text-red-700 border border-red-800/40 light:border-red-300' :
+                            'bg-gray-950 light:bg-[#F7F4EC] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+                          }`}>
+                            Priorité: {mission.priority}
+                          </span>
+                        </div>
+                        
+                        <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-2">{mission.title}</h4>
+                        <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">{mission.description}</p>
+                      </div>
+
+                      <span className={`text-[9px] font-mono font-extrabold px-2 py-1 rounded-xl border shrink-0 ${
+                        mission.status === 'COMPLETED' ? 'bg-emerald-950 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border-emerald-800 light:border-emerald-300' :
+                        isMyAcceptedMission ? 'bg-emerald-950 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border-emerald-800 light:border-emerald-300' :
+                        'bg-amber-950 light:bg-amber-50 text-amber-400 light:text-amber-800 border-amber-800 light:border-amber-300'
+                      }`}>
+                        {mission.status === 'COMPLETED' ? '✓ RÉUSSIE' :
+                         isMyAcceptedMission ? '⚡ ACCEPTÉE' : 'DISPONIBLE'}
+                      </span>
                     </div>
 
-                    <span className={`text-[9px] font-mono font-extrabold px-2 py-1 rounded-xl border shrink-0 ${
-                      mission.status === 'COMPLETED' ? 'bg-emerald-950 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border-emerald-800 light:border-emerald-300' :
-                      isMyAcceptedMission ? 'bg-emerald-950 light:bg-emerald-50 text-emerald-400 light:text-emerald-800 border-emerald-800 light:border-emerald-300' :
-                      'bg-amber-950 light:bg-amber-50 text-amber-400 light:text-amber-800 border-amber-800 light:border-amber-300'
-                    }`}>
-                      {mission.status === 'COMPLETED' ? '✓ RÉUSSIE' :
-                       isMyAcceptedMission ? '⚡ ACCEPTÉE' : 'DISPONIBLE'}
-                    </span>
-                  </div>
+                    {/* Operational Action Block */}
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2.5 border-t border-gray-800/80 light:border-[#E5E0D5] text-[10px] font-mono">
+                      <span className="text-gray-500 light:text-[#7A746E]">
+                        ID Mission : <strong className="text-gray-400 light:text-[#171513]">{mission.id}</strong>
+                      </span>
 
-                  {/* Operational Action Block */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2.5 border-t border-gray-800/80 light:border-[#E5E0D5] text-[10px] font-mono">
-                    <span className="text-gray-500 light:text-[#7A746E]">
-                      ID Mission : <strong className="text-gray-400 light:text-[#171513]">{mission.id}</strong>
-                    </span>
-
-                    <div className="flex items-center gap-2">
-                      {mission.status === 'AVAILABLE' || mission.status === 'ASSIGNED' ? (
-                        <button
-                          onClick={() => handleAcceptMission(mission.id)}
-                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Accepter la Mission</span>
-                        </button>
-                      ) : isMyAcceptedMission ? (
-                        <button
-                          onClick={() => handleCompleteMission(mission.id)}
-                          className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Confirmer & Valider la Mission (+25 XP)</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs text-emerald-400 light:text-emerald-700 font-extrabold flex items-center gap-1">
-                          <CheckCircle2 className="w-4 h-4" /> Récompense attribuée (+25 XP)
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {mission.status === 'AVAILABLE' || mission.status === 'ASSIGNED' ? (
+                          <button
+                            onClick={() => handleAcceptMission(mission.id)}
+                            className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Accepter la Mission</span>
+                          </button>
+                        ) : isMyAcceptedMission ? (
+                          <button
+                            onClick={() => handleCompleteMission(mission.id)}
+                            className="w-full sm:w-auto py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Confirmer & Valider la Mission (+25 XP)</span>
+                          </button>
+                        ) : (
+                          <span className="text-xs text-emerald-400 light:text-emerald-700 font-extrabold flex items-center gap-1">
+                            <CheckCircle2 className="w-4 h-4" /> Récompense attribuée (+25 XP)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -1394,35 +1634,54 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {OFFICIAL_SENTINEL_BADGES.map((badge) => {
-              const isUnlocked = badge.unlocked || profile?.founderBadgeGranted || (badge.category === 'guardian' && currentXp >= 500);
+            {badgesWithProgress.map((badge) => {
               return (
                 <div 
                   key={badge.id}
-                  className={`p-4 rounded-3xl border transition-all flex items-start gap-3 shadow-xs ${
-                    isUnlocked 
+                  className={`p-4 rounded-3xl border transition-all flex flex-col justify-between gap-3 shadow-xs ${
+                    badge.unlocked 
                       ? 'bg-[#0D0D0D] light:bg-[#FFFFFF] border-[#D4AF37]/60 light:border-[#D4AF37]/50 shadow-sm' 
-                      : 'bg-[#0D0D0D]/50 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5] opacity-80'
+                      : 'bg-[#0D0D0D]/50 light:bg-[#FAF7F0] border-gray-800/80 light:border-[#E5E0D5]'
                   }`}
                 >
-                  <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center text-xl shrink-0 ${
-                    isUnlocked ? 'bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 border-[#D4AF37]' : 'bg-gray-900 light:bg-[#F2EFE8] border-gray-800 light:border-[#E5E0D5] text-gray-600 light:text-[#8C867E]'
-                  }`}>
-                    {badge.icon}
+                  <div className="flex items-start gap-3">
+                    <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center text-xl shrink-0 ${
+                      badge.unlocked ? 'bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 border-[#D4AF37]' : 'bg-gray-900 light:bg-[#F2EFE8] border-gray-800 light:border-[#E5E0D5] text-gray-600 light:text-[#8C867E]'
+                    }`}>
+                      {badge.icon}
+                    </div>
+
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <h4 className="text-xs font-extrabold text-[#171513] dark:text-white truncate">{badge.name}</h4>
+                        {badge.unlocked ? (
+                          <span className="text-[9px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-800/60 light:border-emerald-300 shrink-0">
+                            DÉBLOQUÉ
+                          </span>
+                        ) : (
+                          <Lock className="w-3.5 h-3.5 text-gray-500 light:text-[#8C867E] shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">{badge.description}</p>
+                    </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-extrabold text-[#171513] dark:text-white">{badge.name}</h4>
-                      {isUnlocked ? (
-                        <span className="text-[9px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-800/60 light:border-emerald-300">
-                          DÉBLOQUÉ
-                        </span>
-                      ) : (
-                        <Lock className="w-3.5 h-3.5 text-gray-600 light:text-[#8C867E]" />
-                      )}
+                  {/* Progress bar towards next badge */}
+                  <div className="pt-2 border-t border-gray-800/60 light:border-[#E5E0D5] space-y-1">
+                    <div className="flex justify-between items-center text-[10px] font-mono">
+                      <span className="text-gray-400 light:text-[#7A746E]">Progression</span>
+                      <span className={`font-bold ${badge.unlocked ? 'text-emerald-400 light:text-emerald-800' : 'text-[#D4AF37]'}`}>
+                        {badge.progressText}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-gray-400 light:text-[#6B6661]">{badge.description}</p>
+                    <div className="w-full h-1.5 rounded-full bg-gray-800 light:bg-gray-200 overflow-hidden">
+                      <div 
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          badge.unlocked ? 'bg-emerald-400' : 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061]'
+                        }`}
+                        style={{ width: `${badge.progressPercent}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               );

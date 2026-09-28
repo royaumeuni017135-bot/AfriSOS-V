@@ -51,12 +51,30 @@ service cloud.firestore {
     // Incidents collection
     match /incidents/{incidentId} {
       allow read: if true;
-      allow create: if isAuthenticated();
-      allow update: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid) || (
-        // Allow community votes, confirmation extensions, resolution and automatic expiration updates
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'intelligenceStatus', 'updatedAt'])
+
+      // 1. Création réservée à un utilisateur connecté (authorId = son uid ou admin)
+      allow create: if isAuthenticated() && (
+        request.resource.data.authorId == request.auth.uid || isFounder()
       );
-      allow delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+
+      // 2. Mise à jour :
+      // - Admin/Founder : accès complet (y compris intelligenceStatus et expiresAt)
+      // - Auteur : modification de son propre incident (hors intelligenceStatus réservé)
+      // - Utilisateur connecté (communauté) : uniquement les votes, confirmations et calcul d'extension
+      allow update: if isFounder() || (
+        isAuthenticated() && (
+          // Modification par l'auteur
+          (resource.data.authorId == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['intelligenceStatus'])) ||
+          // Votes & confirmations communautaires (champs de compteurs + extension expiresAt + updatedAt)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'updatedAt']) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'updatedAt'])
+        )
+      );
+
+      // 3. Suppression réservée à l'auteur ou à un admin
+      allow delete: if isFounder() || (
+        isAuthenticated() && resource.data.authorId == request.auth.uid
+      );
     }
 
     // Citizen Publications collection (Community Feed)
