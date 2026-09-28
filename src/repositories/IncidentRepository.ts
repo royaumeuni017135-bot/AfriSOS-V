@@ -1,6 +1,7 @@
 import { Incident, ConfidenceStatus } from '../types';
 import { INITIAL_INCIDENTS } from '../data/mockData';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
+import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
 import { collection, doc, setDoc, onSnapshot, getDocs } from 'firebase/firestore';
 
@@ -30,14 +31,27 @@ export class IncidentRepository {
   static getAll(): Incident[] {
     try {
       const raw = localStorage.getItem(INCIDENTS_STORAGE_KEY);
+      let list: Incident[] = [];
       if (!raw) {
-        this.saveAll(INITIAL_INCIDENTS);
+        list = INITIAL_INCIDENTS;
         localStorage.setItem(DEMO_INIT_KEY, 'true');
-        return INITIAL_INCIDENTS;
+      } else {
+        list = JSON.parse(raw);
       }
-      return JSON.parse(raw);
+      return list.map(inc => {
+        if (!inc.expiresAt) {
+          return {
+            ...inc,
+            expiresAt: calculateInitialExpiresAt(inc.createdAt, inc.type)
+          };
+        }
+        return inc;
+      });
     } catch {
-      return INITIAL_INCIDENTS;
+      return INITIAL_INCIDENTS.map(inc => ({
+        ...inc,
+        expiresAt: inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type)
+      }));
     }
   }
 
@@ -66,17 +80,23 @@ export class IncidentRepository {
     }
     lastIncidentCreationTimes.set(authorKey, now);
 
+    const nowIso = new Date().toISOString();
+    const finalIncident: Incident = {
+      ...incident,
+      expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
+    };
+
     const all = this.getAll();
     // Filter out if already exists by id
-    const filtered = all.filter(i => i.id !== incident.id);
-    const updated = [incident, ...filtered];
+    const filtered = all.filter(i => i.id !== finalIncident.id);
+    const updated = [finalIncident, ...filtered];
     this.saveAll(updated);
 
     // Asynchronously synchronize to Firestore if available
     if (db) {
       try {
-        const incidentRef = doc(db, 'incidents', incident.id);
-        const cleanPayload: Record<string, any> = { ...incident };
+        const incidentRef = doc(db, 'incidents', finalIncident.id);
+        const cleanPayload: Record<string, any> = { ...finalIncident };
         // Remove undefined values for Firestore compatibility
         Object.keys(cleanPayload).forEach(key => {
           if (cleanPayload[key] === undefined) {

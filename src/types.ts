@@ -63,6 +63,7 @@ export interface Incident {
   confidenceScore?: number; // 0 - 100
   intelligenceStatus?: SituationStatus;
   situationId?: string;
+  expiresAt?: string; // ISO date de péremption garantie
 }
 
 export type SituationStatus = 
@@ -1192,6 +1193,7 @@ export interface CitizenPublication {
   emergencyEventId?: string; // Association facultative à un incident de sécurité
   emergencyTitle?: string;
   incidentId?: string; // Phase 6 - reference to original incident source of truth
+  expiresAt?: string; // ISO date de fin de visibilité
 }
 
 export interface CreatePublicationInput {

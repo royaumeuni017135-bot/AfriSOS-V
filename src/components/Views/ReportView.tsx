@@ -21,6 +21,7 @@ import {
   FileText
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint } from '../../types';
+import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -681,6 +682,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <span className="text-xs font-bold leading-tight text-gray-200 light:text-[#171513]">{t.label}</span>
               </button>
             ))}
+          </div>
+          {/* Notification de durée de visibilité */}
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/10 light:bg-[#F9F4E8] border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#8C6D1F] text-xs font-bold animate-in fade-in">
+            <Clock className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D1F]" />
+            <span>Cette alerte restera visible {getExpirationDurationHours(type)}h</span>
           </div>
         </div>
 

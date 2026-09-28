@@ -7,6 +7,7 @@ import { applyPointsToUser } from '../services/PointsService';
 import { checkAndUnlockBadges } from '../services/BadgeService';
 import { generateStablePublicPseudo } from './publicIdentity';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
+import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } from '../config/expirationConfig';
 import { AlertEngine } from '../services/AlertCommandCenter';
 import { db, auth } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
@@ -250,11 +251,15 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   }
 
   // 2. Create Incident
+  const nowIso = new Date().toISOString();
+  const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
+
   const newIncident: Incident = {
     ...newIncidentData,
     id: `inc_${Date.now()}`,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    expiresAt: initialExpiresAt,
     confidenceStatus: 'en_verification',
     confirmationsCount: 1,
     contestationsCount: 0,
@@ -373,11 +378,18 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       confidence = 'peu_fiable';
     }
 
+    // Règle de vie : chaque confirmation communautaire repousse expiresAt de 2h (plafonné à 2x durée de base)
+    let newExpiresAt = inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type);
+    if (voteType === 'confirm' && currentVote !== 'confirm') {
+      newExpiresAt = calculateExtendedExpiresAtOnConfirmation(newExpiresAt, inc.createdAt, inc.type);
+    }
+
     return {
       ...inc,
       confirmationsCount: newConfirms,
       contestationsCount: newContests,
       confidenceStatus: confidence,
+      expiresAt: newExpiresAt,
       updatedAt: new Date().toISOString()
     };
   });
@@ -392,7 +404,8 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       await IncidentRepository.update(incidentId, {
         confirmationsCount: targetIncident.confirmationsCount,
         contestationsCount: targetIncident.contestationsCount,
-        confidenceStatus: targetIncident.confidenceStatus
+        confidenceStatus: targetIncident.confidenceStatus,
+        expiresAt: targetIncident.expiresAt
       });
     } catch (err) {
       // Rollback vote personnel en local en cas d'échec
@@ -503,3 +516,45 @@ export function formatTimeAgo(isoString: string): string {
   const diffDays = Math.floor(diffHours / 24);
   return `Il y a ${diffDays} j`;
 }
+
+/**
+ * Règle de vie : Marquer un incident comme 'Résolu' (par l'auteur, une Sentinelle ou Fondateur)
+ * L'élément expire immédiatement (expiresAt = now, confidenceStatus = 'resolu', intelligenceStatus = 'RESOLVED').
+ */
+export async function resolveIncident(incidentId: string, resolvedByUserId?: string): Promise<Incident[]> {
+  const incidents = IncidentRepository.getAll();
+  const nowIso = new Date().toISOString();
+  let target: Incident | undefined;
+
+  const updated = incidents.map((inc) => {
+    if (inc.id === incidentId) {
+      target = {
+        ...inc,
+        confidenceStatus: 'resolu' as const,
+        intelligenceStatus: 'RESOLVED' as const,
+        expiresAt: nowIso,
+        updatedAt: nowIso
+      };
+      return target;
+    }
+    return inc;
+  });
+
+  IncidentRepository.saveAll(updated);
+
+  if (target) {
+    try {
+      await IncidentRepository.update(incidentId, {
+        confidenceStatus: 'resolu',
+        intelligenceStatus: 'RESOLVED',
+        expiresAt: nowIso,
+        updatedAt: nowIso
+      });
+    } catch (e) {
+      console.warn('[storage] Firestore resolution sync failed (saved in local store):', e);
+    }
+  }
+
+  return updated;
+}
+

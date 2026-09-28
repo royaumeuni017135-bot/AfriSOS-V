@@ -53,8 +53,8 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isAuthenticated();
       allow update: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid) || (
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['intelligenceStatus', 'updatedAt']) &&
-        request.resource.data.intelligenceStatus == 'EXPIRED'
+        // Allow community votes, confirmation extensions, resolution and automatic expiration updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmationsCount', 'contestationsCount', 'confidenceStatus', 'expiresAt', 'intelligenceStatus', 'updatedAt'])
       );
       allow delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }

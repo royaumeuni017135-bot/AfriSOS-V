@@ -130,14 +130,14 @@ app.get("/api/health", (_req, res) => {
 // TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES 30 MIN)
 // ========================================================
 const SERVER_EXPIRATION_HOURS_BY_TYPE: Record<string, number> = {
-  accident: 6,
-  inondation: 12,
-  incendie: 12,
-  route_bloquee: 12,
   trafic: 2,
-  coupure: 12,
+  accident: 6,
   danger: 6,
   autre: 6,
+  incendie: 8,
+  inondation: 24,
+  route_bloquee: 24,
+  coupure: 24,
 };
 
 async function runIncidentExpirationCron() {
@@ -161,26 +161,39 @@ async function runIncidentExpirationCron() {
     snapshot.docs.forEach((docSnap) => {
       const data = docSnap.data();
       const currentIntelligenceStatus = data.intelligenceStatus;
+      const confidenceStatus = data.confidenceStatus;
 
       // Ne pas toucher aux incidents déjà marqués EXPIRED ou RESOLVED
-      if (currentIntelligenceStatus === "EXPIRED" || currentIntelligenceStatus === "RESOLVED") {
+      if (currentIntelligenceStatus === "EXPIRED" || currentIntelligenceStatus === "RESOLVED" || confidenceStatus === "resolu") {
         return;
       }
 
-      const createdAtStr = data.createdAt;
-      const type = data.type || "autre";
-      if (!createdAtStr) return;
+      let isExpired = false;
+      let calculatedExpiresAt = data.expiresAt;
 
-      const createdMs = new Date(createdAtStr).getTime();
-      if (isNaN(createdMs)) return;
+      if (data.expiresAt) {
+        const expMs = new Date(data.expiresAt).getTime();
+        if (!isNaN(expMs) && nowMs >= expMs) {
+          isExpired = true;
+        }
+      } else if (data.createdAt) {
+        const createdMs = new Date(data.createdAt).getTime();
+        if (!isNaN(createdMs)) {
+          const type = data.type || "autre";
+          const maxHours = SERVER_EXPIRATION_HOURS_BY_TYPE[type] || 6;
+          const expMs = createdMs + maxHours * 3600000;
+          calculatedExpiresAt = new Date(expMs).toISOString();
+          if (nowMs >= expMs) {
+            isExpired = true;
+          }
+        }
+      }
 
-      const elapsedHours = (nowMs - createdMs) / (1000 * 60 * 60);
-      const maxHours = SERVER_EXPIRATION_HOURS_BY_TYPE[type] || 6;
-
-      if (elapsedHours >= maxHours) {
+      if (isExpired) {
         // Mise à jour de intelligenceStatus uniquement sans supprimer le document (conservation historique)
         batch.update(docSnap.ref, {
           intelligenceStatus: "EXPIRED",
+          expiresAt: calculatedExpiresAt || new Date().toISOString(),
           updatedAt: new Date().toISOString()
         });
         expiredCount++;

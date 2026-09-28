@@ -1,5 +1,6 @@
 import { CitizenPublication, CitizenPublicationComment, PublicationDeliveryStatus } from '../types';
 import { auth, db } from '../config/firebase';
+import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 import { 
   collection, 
   doc, 
@@ -130,6 +131,7 @@ export class PublicationRepository {
           likedBy,
           commentsCount,
           comments: rawComments,
+          expiresAt: pub.expiresAt || calculatePublicationExpiresAt(pub.createdAt || new Date().toISOString()),
           deliveryStatus: pub.deliveryStatus || 'sent'
         };
       });
@@ -237,7 +239,8 @@ export class PublicationRepository {
             likesCount: likedBy.length,
             likedBy,
             commentsCount,
-            comments: rawComments
+            comments: rawComments,
+            expiresAt: data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString())
           };
           console.log('[PUB_LIFECYCLE] TRANSFORMED', {
             docId,
@@ -330,6 +333,7 @@ export class PublicationRepository {
       likedBy: Array.isArray(publication.likedBy) ? [...publication.likedBy] : [],
       commentsCount: Array.isArray(publication.comments) ? publication.comments.length : 0,
       comments: Array.isArray(publication.comments) ? [...publication.comments] : [],
+      expiresAt: publication.expiresAt || calculatePublicationExpiresAt(publication.createdAt || new Date().toISOString()),
       deliveryStatus: 'sending'
     };
 
