@@ -54,7 +54,7 @@ import {
 } from './types';
 
 import { CITY_PRESETS } from './data/mockData';
-import { filterIncidentsForCity } from './data/locations';
+import { filterIncidentsForCity, filterAlertsForCity } from './data/locations';
 import { isIncidentExpired } from './services/IncidentExpirationService';
 import { IncidentRepository } from './repositories/IncidentRepository';
 import { AlertRepository } from './repositories/AlertRepository';
@@ -222,6 +222,10 @@ function MainAppContent() {
     return filterIncidentsForCity(incidents, selectedCity);
   }, [incidents, selectedCity]);
 
+  const cityAlerts = useMemo(() => {
+    return filterAlertsForCity(alerts, selectedCity);
+  }, [alerts, selectedCity]);
+
   const criticalIncidentsCount = useMemo(() => {
     return cityIncidents.filter((inc) => {
       if (isIncidentExpired(inc)) return false;
@@ -235,7 +239,7 @@ function MainAppContent() {
 
   const activeOfficialAlerts = useMemo(() => {
     const nowMs = Date.now();
-    return (alerts || []).filter((a) => {
+    return (cityAlerts || []).filter((a) => {
       if (a.simulation) return false;
       if (a.status === 'RESOLVED' || a.status === 'EXPIRED' || a.status === 'CANCELLED') return false;
       if (a.expiresAt) {
@@ -244,7 +248,7 @@ function MainAppContent() {
       }
       return a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW';
     });
-  }, [alerts]);
+  }, [cityAlerts]);
 
   const criticalOfficialAlertsCount = useMemo(() => {
     return activeOfficialAlerts.filter(a => a.severity === 'critique' || a.severity === 'eleve').length;

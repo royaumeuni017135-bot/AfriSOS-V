@@ -318,8 +318,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return filterIncidentsForCity(incidents, selectedCity);
   }, [incidents, selectedCity]);
 
+  const cityAlerts = useMemo(() => {
+    return filterAlertsForCity(alerts, selectedCity);
+  }, [alerts, selectedCity]);
+
   // 4. Flux unifié (utilisant le hook partagé)
   const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity);
+
+  const criticalCityAlertsCount = useMemo(() => {
+    const nowMs = Date.now();
+    return (cityAlerts || []).filter(a => {
+      if (a.simulation) return false;
+      if (a.status === 'RESOLVED' || a.status === 'EXPIRED' || a.status === 'CANCELLED') return false;
+      if (a.expiresAt) {
+        const expMs = new Date(a.expiresAt).getTime();
+        if (!isNaN(expMs) && expMs <= nowMs) return false;
+      }
+      return (a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW') && (a.severity === 'critique' || a.severity === 'eleve');
+    }).length;
+  }, [cityAlerts]);
+
+  const totalCriticalCount = criticalIncidents.length + criticalCityAlertsCount;
 
   const generalRisk = useMemo(() => {
     return calculateGeneralRisk(cityIncidents);
@@ -718,7 +737,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
           <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
             <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
-              {criticalIncidents.length}
+              {totalCriticalCount}
             </span>
             <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
               Critiques

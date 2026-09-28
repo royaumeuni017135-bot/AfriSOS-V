@@ -33,6 +33,8 @@ import {
   Incident, 
   SentinelleUser 
 } from '../../types';
+import { filterIncidentsForCity } from '../../data/locations';
+import { isIncidentExpired, isPublicationExpired } from '../../services/IncidentExpirationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -45,28 +47,21 @@ import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
+import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 
-export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE';
+export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE' | 'EXPIRED';
 
-export interface PublicationGroup {
+export interface FeedItemGroup {
   id: string;
   label: string;
   dayTimestamp: number;
-  publications: CitizenPublication[];
+  items: VigilanceFeedItem[];
 }
 
-/**
- * Regroupe les publications par période calendaire dans le fuseau horaire local :
- * - "Aujourd'hui"
- * - "Hier"
- * - "Avant-hier"
- * - Dates antérieures au format lisible (ex. "Lundi 22 septembre")
- * Conserve un tri chronologique décroissant (plus récent en haut) au sein de chaque groupe.
- */
-export function groupPublicationsByDate(
-  pubs: CitizenPublication[], 
+export function groupFeedItemsByDate(
+  items: VigilanceFeedItem[], 
   referenceDate: Date = new Date()
-): PublicationGroup[] {
+): FeedItemGroup[] {
   const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
   const todayTime = today.getTime();
 
@@ -78,13 +73,13 @@ export function groupPublicationsByDate(
   dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 2);
   const dayBeforeYesterdayTime = dayBeforeYesterday.getTime();
 
-  const groupsMap = new Map<string, PublicationGroup>();
+  const groupsMap = new Map<string, FeedItemGroup>();
 
-  for (const pub of pubs) {
-    const pubDate = pub.createdAt ? new Date(pub.createdAt) : new Date();
-    const validDate = isNaN(pubDate.getTime()) ? new Date() : pubDate;
-    const pubDay = new Date(validDate.getFullYear(), validDate.getMonth(), validDate.getDate());
-    const dayTime = pubDay.getTime();
+  for (const item of items) {
+    const itemDate = item.timestamp ? new Date(item.timestamp) : new Date();
+    const validDate = isNaN(itemDate.getTime()) ? new Date() : itemDate;
+    const itemDay = new Date(validDate.getFullYear(), validDate.getMonth(), validDate.getDate());
+    const dayTime = itemDay.getTime();
 
     let id: string;
     let label: string;
@@ -120,21 +115,24 @@ export function groupPublicationsByDate(
         id,
         label,
         dayTimestamp: groupTimestamp,
-        publications: []
+        items: []
       });
     }
 
-    groupsMap.get(id)!.publications.push(pub);
+    groupsMap.get(id)!.items.push(item);
   }
 
-  // Trier les groupes par date décroissante (Aujourd'hui d'abord, puis Hier, puis Avant-hier, puis jours précédents)
   const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => b.dayTimestamp - a.dayTimestamp);
 
-  // À l'intérieur de chaque groupe, trier chronologiquement décroissant (les plus récents en haut)
   for (const group of sortedGroups) {
-    group.publications.sort((a, b) => {
-      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    group.items.sort((a, b) => {
+      const isTermA = a.status === 'RESOLVED';
+      const isTermB = b.status === 'RESOLVED';
+      if (isTermA && !isTermB) return 1;
+      if (!isTermA && isTermB) return -1;
+
+      const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
       return timeB - timeA;
     });
   }
@@ -172,21 +170,13 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
 
-  // Flux unifié
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity);
-  
-  // Use allFeedItems for display
-  const filteredAndSorted = useMemo(() => {
-    let filtered = allFeedItems;
-    if (filter === 'PHOTOS') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
-    if (filter === 'VIDEOS') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
-    if (filter === 'SAVED') filtered = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
-    if (filter === 'MINE') filtered = allFeedItems.filter(i => {
-       const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
-       return authorId === firebaseUser?.uid || authorId === user.id;
-    });
-    return filtered;
-  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id]);
+  // 1. Filtrage territorial strict des incidents pour la ville sélectionnée
+  const cityIncidents = useMemo(() => {
+    return filterIncidentsForCity(incidents, selectedCity);
+  }, [incidents, selectedCity]);
+
+  // 2. Flux unifié (exactement le même hook que HomeView.tsx)
+  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity);
 
   // Gestion du compositeur compact Android-first (PHOTO ou VIDÉO uniquement)
   const [isComposerOpen, setIsComposerOpen] = useState(false);
@@ -781,28 +771,45 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     showToast(`Statut mis à jour : ${status}`);
   };
 
-  // Flux communautaire commun classé intelligemment (proximité puis récence)
-  const isMinePublication = (p: CitizenPublication) => {
-    return Boolean(firebaseUser && p.authorId === firebaseUser.uid) || p.authorId === user.id;
-  };
-
-  const filteredAndSortedPublications = useMemo(() => {
-    // 1. Filtrage thématique actif
-    const filtered = publications.filter(p => {
-      if (filter === 'PHOTOS') return p.mediaType === 'PHOTO';
-      if (filter === 'VIDEOS') return p.mediaType === 'VIDEO';
-      if (filter === 'SAVED') return savedIds.includes(p.id);
-      if (filter === 'EMERGENCIES') return Boolean(p.emergencyEventId || p.incidentId);
-      if (filter === 'MINE') return isMinePublication(p);
-      return true;
-    });
-
-    // 2. Classement de pertinence géographique (proximité) + urgences + récence chronologique
-    return PublicationService.rankPublicationsForViewer(filtered, {
-      lat: selectedCity.lat,
-      lng: selectedCity.lng
-    });
-  }, [publications, filter, savedIds, selectedCity, user.id, firebaseUser?.uid]);
+  // Filtering feed items according to active filter tab
+  const filteredFeedItems = useMemo(() => {
+    switch (filter) {
+      case 'PHOTOS':
+        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
+      case 'VIDEOS':
+        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
+      case 'SAVED':
+        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
+      case 'MINE':
+        return allFeedItems.filter(i => {
+          const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
+          return authorId === firebaseUser?.uid || authorId === user.id;
+        });
+      case 'EMERGENCIES':
+        return allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical);
+      case 'EXPIRED':
+        return allFeedItems.filter(i => {
+          if (i.itemType === 'INCIDENT' && i.incidentData) {
+            return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
+          }
+          if (i.itemType === 'PUBLICATION' && i.publicationData) {
+            return isPublicationExpired(i.publicationData, incidents);
+          }
+          return i.status === 'RESOLVED';
+        });
+      case 'ALL':
+      default:
+        return allFeedItems.filter(i => {
+          if (i.itemType === 'INCIDENT' && i.incidentData) {
+            return !isIncidentExpired(i.incidentData);
+          }
+          if (i.itemType === 'PUBLICATION' && i.publicationData) {
+            return !isPublicationExpired(i.publicationData, incidents);
+          }
+          return true;
+        });
+    }
+  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id, incidents]);
 
   // Date de référence pour le regroupement par périodes calendaires (Aujourd'hui, Hier, Avant-hier, ...)
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -832,22 +839,38 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     };
   }, []);
 
-  // Regroupement visuel du fil sous des en-têtes de section ("Aujourd'hui", "Hier", "Avant-hier", etc.)
-  const groupedPublications = useMemo(() => {
-    return groupPublicationsByDate(filteredAndSortedPublications, referenceDate);
-  }, [filteredAndSortedPublications, referenceDate]);
+  // Regroupement visuel du fil unifié sous des en-têtes de section ("Aujourd'hui", "Hier", "Avant-hier", etc.)
+  const groupedFeedItems = useMemo(() => {
+    return groupFeedItemsByDate(filteredFeedItems, referenceDate);
+  }, [filteredFeedItems, referenceDate]);
 
   // Compteurs réels exacts
   const counts = useMemo(() => {
+    const activeItems = allFeedItems.filter(i => {
+      if (i.itemType === 'INCIDENT' && i.incidentData) return !isIncidentExpired(i.incidentData);
+      if (i.itemType === 'PUBLICATION' && i.publicationData) return !isPublicationExpired(i.publicationData, incidents);
+      return true;
+    });
+
+    const expiredItems = allFeedItems.filter(i => {
+      if (i.itemType === 'INCIDENT' && i.incidentData) return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
+      if (i.itemType === 'PUBLICATION' && i.publicationData) return isPublicationExpired(i.publicationData, incidents);
+      return i.status === 'RESOLVED';
+    });
+
     return {
-      all: publications.length,
-      photos: publications.filter(p => p.mediaType === 'PHOTO').length,
-      videos: publications.filter(p => p.mediaType === 'VIDEO').length,
-      saved: publications.filter(p => savedIds.includes(p.id)).length,
-      emergencies: publications.filter(p => Boolean(p.emergencyEventId || p.incidentId)).length,
-      mine: publications.filter(isMinePublication).length
+      all: activeItems.length,
+      photos: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO').length,
+      videos: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO').length,
+      saved: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id)).length,
+      emergencies: activeItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical).length,
+      mine: activeItems.filter(i => {
+        const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
+        return authorId === firebaseUser?.uid || authorId === user.id;
+      }).length,
+      expired: expiredItems.length
     };
-  }, [publications, savedIds, user.id, firebaseUser?.uid]);
+  }, [allFeedItems, savedIds, firebaseUser?.uid, user.id, incidents]);
 
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
@@ -1306,7 +1329,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }`}
         >
           <span>🚨 Urgences</span>
-          {counts.emergencies > 0 && counts.emergencies < counts.all && (
+          {counts.emergencies > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/20 text-white">
               {counts.emergencies}
             </span>
@@ -1330,13 +1353,30 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </span>
           )}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setFilter('EXPIRED')}
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
+            filter === 'EXPIRED'
+              ? 'bg-amber-600 text-white shadow-sm'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
+          }`}
+        >
+          <span>⏳ Expiré</span>
+          {counts.expired > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/20 text-white">
+              {counts.expired}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* -------------------------------------------------- */}
       {/* 5. FLUX PRINCIPAL DES PUBLICATIONS                 */}
       {/* -------------------------------------------------- */}
       <div className="space-y-4" id="publications-list">
-        {filteredAndSortedPublications.length === 0 ? (
+        {filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">
@@ -1344,24 +1384,20 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 ? 'Vous n\'avez encore partagé aucune publication.' 
                 : filter === 'SAVED'
                 ? 'Aucune publication enregistrée dans vos favoris.'
+                : filter === 'EXPIRED'
+                ? 'Aucun élément expiré enregistré.'
                 : 'Aucune publication citoyenne pour le moment.'}
             </h3>
             <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
               {filter === 'MINE'
                 ? 'Prenez une photo ou vidéo sur le terrain pour alerter et informer votre communauté.'
+                : filter === 'EXPIRED'
+                ? 'Les alertes et incidents résolus ou ayant dépassé leur durée de vie apparaissent ici.'
                 : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
-            <button
-              type="button"
-              onClick={() => handleOpenComposer('PHOTO', 'GALLERY')}
-              className="py-2.5 px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 active:scale-95 transition-all shadow-sm"
-            >
-              <Camera className="w-4 h-4" />
-              <span>Publier une photo</span>
-            </button>
           </div>
         ) : (
-          groupedPublications.map((group) => (
+          groupedFeedItems.map((group) => (
             <section 
               key={group.id} 
               className="space-y-3" 
@@ -1376,44 +1412,112 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
               </div>
 
-              {/* Publications de cette période */}
+              {/* Éléments de cette période */}
               <div className="space-y-3">
-                {group.publications.map((pub) => {
-                  const isSaved = savedIds.includes(pub.id);
+                {group.items.map((item) => {
+                  if (item.itemType === 'PUBLICATION' && item.publicationData) {
+                    const pub = item.publicationData;
+                    const isSaved = savedIds.includes(pub.id);
 
-                  return (
-                    <FeedCard
-                      key={pub.id}
-                      publication={pub}
-                      currentUser={user}
-                      firebaseUser={firebaseUser}
-                      isGuest={isGuest}
-                      isSaved={isSaved}
-                      isSuperFounder={isSuperFounder}
-                      isRetrying={retryingPubId === pub.id}
-                      onToggleLike={handleToggleLike}
-                      onToggleDislike={handleToggleDislike}
-                      triggerAuthRequiredModal={triggerAuthRequiredModal}
-                      onOpenComments={(p) => setCommentModalPub(p)}
-                      onShare={handleShare}
-                      onToggleSave={handleToggleSave}
-                      onOpenMap={onOpenMap}
-                      onOpenReport={handleOpenReportModal}
-                      onDelete={handleDelete}
-                      onFounderStatusChange={handleFounderStatusChange}
-                      onZoomMedia={(url, type) => {
-                        setZoomImageUrl(url);
-                        setZoomMediaType(type);
-                      }}
-                      onRetryPublish={handleRetryPublish}
-                    />
-                  );
+                    return (
+                      <FeedCard
+                        key={pub.id}
+                        publication={pub}
+                        currentUser={user}
+                        firebaseUser={firebaseUser}
+                        isGuest={isGuest}
+                        isSaved={isSaved}
+                        isSuperFounder={isSuperFounder}
+                        isRetrying={retryingPubId === pub.id}
+                        onToggleLike={handleToggleLike}
+                        onToggleDislike={handleToggleDislike}
+                        triggerAuthRequiredModal={triggerAuthRequiredModal}
+                        onOpenComments={(p) => setCommentModalPub(p)}
+                        onShare={handleShare}
+                        onToggleSave={handleToggleSave}
+                        onOpenMap={onOpenMap}
+                        onOpenReport={handleOpenReportModal}
+                        onDelete={handleDelete}
+                        onFounderStatusChange={handleFounderStatusChange}
+                        onZoomMedia={(url, type) => {
+                          setZoomImageUrl(url);
+                          setZoomMediaType(type);
+                        }}
+                        onRetryPublish={handleRetryPublish}
+                      />
+                    );
+                  }
+
+                  if (item.itemType === 'INCIDENT' && item.incidentData) {
+                    const inc = item.incidentData;
+                    const isExpired = isIncidentExpired(inc) || inc.intelligenceStatus === 'EXPIRED';
+                    const isResolved = inc.confidenceStatus === 'resolu' || item.status === 'RESOLVED';
+
+                    return (
+                      <div
+                        key={inc.id}
+                        id={`pub-card-${inc.id}`}
+                        className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-white/5">
+                              {item.badgeLabel}
+                            </span>
+                            {isExpired && (
+                              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                ⏳ EXPIRÉ
+                              </span>
+                            )}
+                            {isResolved && !isExpired && (
+                              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">
+                                TERMINÉ
+                              </span>
+                            )}
+                          </div>
+
+                          <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400 font-bold flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>{item.timeAgo}</span>
+                          </span>
+                        </div>
+
+                        <div className="space-y-1">
+                          <h3 className="text-xs font-black text-gray-900 dark:text-white leading-snug">
+                            {inc.title}
+                          </h3>
+                          {inc.description && (
+                            <p className="text-xs text-gray-700 dark:text-gray-300 font-medium leading-relaxed">
+                              {inc.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {inc.mediaUrl && (
+                          <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
+                            {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') ? (
+                              <video src={inc.mediaUrl} controls className="w-full h-auto max-h-[75vh]" />
+                            ) : (
+                              <img src={inc.mediaUrl} alt={inc.title} className="w-full h-auto max-h-[75vh] object-contain" />
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-1 text-[11px] text-gray-600 dark:text-gray-400 font-bold">
+                          <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37] shrink-0" />
+                          <span className="truncate">{item.locationName}</span>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return null;
                 })}
               </div>
-      </section>
-    ))
-  )}
-</div>
+            </section>
+          ))
+        )}
+      </div>
 
       {/* -------------------------------------------------- */}
       {/* 6. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL (Android & Web) */}
