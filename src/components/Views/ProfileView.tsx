@@ -108,6 +108,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
   
+  const [isInitializing, setIsInitializing] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsInitializing(false), 120);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (isInitializing) {
+    return (
+      <div className="w-full max-w-2xl mx-auto py-24 flex flex-col items-center justify-center space-y-4 animate-in fade-in duration-150">
+        <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] animate-spin">
+          <Sparkles className="w-6 h-6" />
+        </div>
+        <p className="text-xs font-mono text-gray-400 font-bold tracking-wider uppercase">Chargement du profil citoyen...</p>
+      </div>
+    );
+  }
+
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');

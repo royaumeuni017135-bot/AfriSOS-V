@@ -643,10 +643,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="pt-2 border-t border-gray-200 dark:border-gray-800/60">
               <button
                 onClick={() => setIsSignOutConfirming(true)}
-                className="w-full py-2.5 px-3 rounded-xl bg-red-50 dark:bg-red-950/20 hover:bg-red-100 dark:hover:bg-red-950/30 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-900/30 text-xs font-bold flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer"
+                className="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer shadow-md"
               >
-                <LogOut className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span className="font-extrabold">Se déconnecter de la session</span>
+                <LogOut className="w-4 h-4 text-white" />
+                <span>Se déconnecter de la session</span>
               </button>
             </div>
 
