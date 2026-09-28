@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Home, Map, PlusCircle, ShieldCheck, Bell, MapPin } from 'lucide-react';
+import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
@@ -29,7 +29,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showAlerts = isModuleVisible('alerts', 'nav');
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#E5E0D5] safe-pb pt-1.5 px-3">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-lg border-t border-gray-800/80 light:border-[#E5E0D5] safe-pb pt-1.5 px-3">
       {/* Menu popup Founder pour Territoires & Carte */}
       {showFounderMenu && isSuperFounder && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
@@ -127,7 +127,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
             }`}
           >
-            <ShieldCheck className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+            <SatelliteDish className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
             <span className="text-[10px] mt-1 font-medium">Sentinelles</span>
           </button>
         )}

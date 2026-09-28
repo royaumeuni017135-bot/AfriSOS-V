@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
@@ -29,6 +29,7 @@ import { SettingsView } from './components/Views/SettingsView';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
+import { ExpiredView } from './components/Views/ExpiredView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
@@ -53,6 +54,8 @@ import {
 } from './types';
 
 import { CITY_PRESETS } from './data/mockData';
+import { filterIncidentsForCity } from './data/locations';
+import { isIncidentExpired } from './services/IncidentExpirationService';
 import { IncidentRepository } from './repositories/IncidentRepository';
 import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
@@ -149,7 +152,7 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The-Throne-Of-TheFounder'
   );
@@ -160,7 +163,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -213,6 +216,42 @@ function MainAppContent() {
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
+
+  // Synchronisation stricte et 100% cohérente des compteurs territoriaux pour le header et l'accueil
+  const cityIncidents = useMemo(() => {
+    return filterIncidentsForCity(incidents, selectedCity);
+  }, [incidents, selectedCity]);
+
+  const criticalIncidentsCount = useMemo(() => {
+    return cityIncidents.filter((inc) => {
+      if (isIncidentExpired(inc)) return false;
+      return (
+        inc.severity === 'critique' ||
+        inc.type === 'incendie' ||
+        (inc.confirmationsCount || 0) >= 3
+      );
+    }).length;
+  }, [cityIncidents]);
+
+  const activeOfficialAlerts = useMemo(() => {
+    const nowMs = Date.now();
+    return (alerts || []).filter((a) => {
+      if (a.simulation) return false;
+      if (a.status === 'RESOLVED' || a.status === 'EXPIRED' || a.status === 'CANCELLED') return false;
+      if (a.expiresAt) {
+        const expMs = new Date(a.expiresAt).getTime();
+        if (!isNaN(expMs) && expMs <= nowMs) return false;
+      }
+      return a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW';
+    });
+  }, [alerts]);
+
+  const criticalOfficialAlertsCount = useMemo(() => {
+    return activeOfficialAlerts.filter(a => a.severity === 'critique' || a.severity === 'eleve').length;
+  }, [activeOfficialAlerts]);
+
+  const headerCriticalAlertsCount = criticalIncidentsCount + criticalOfficialAlertsCount;
+  const headerActiveAlertsCount = activeOfficialAlerts.length;
 
   // Push a new navigation state
   const pushNavigation = (tab: MainTab, view: typeof secondaryView, fromDrawer: boolean = false) => {
@@ -762,6 +801,8 @@ function MainAppContent() {
           <Header
             selectedCity={selectedCity}
             onCityChange={setSelectedCity}
+            criticalAlertsCount={headerCriticalAlertsCount}
+            activeAlertsCount={headerActiveAlertsCount}
             unreadNotifsCount={unreadNotifsCount}
             onOpenInbox={() => changeTab('alerts')}
             onOpenCopilot={() => changeView('copilot')}
@@ -1072,6 +1113,17 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Alertes & Publications Expirées (Archive en lecture seule) */}
+        {secondaryView === 'expired' && (
+          <ViewScrollContainer viewKey="sec_expired" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+            <ExpiredView
+              incidents={IncidentRepository.getAll()}
+              onBack={navigateBack}
+              selectedCity={selectedCity}
+            />
+          </ViewScrollContainer>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <ViewScrollContainer
           viewKey="home"
@@ -1096,6 +1148,7 @@ function MainAppContent() {
               setPublicationsInitialFilter('ALL');
               changeView('publications');
             }}
+            onOpenExpiredView={() => changeView('expired')}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
             onOpenSentinelHub={() => changeView('sentinel')}
@@ -1136,6 +1189,7 @@ function MainAppContent() {
                 setPublicationsInitialFilter('ALL');
                 changeView('publications');
               }}
+              onOpenExpiredView={() => changeView('expired')}
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenServices={() => changeView('services')}
               onOpenSentinelHub={() => changeView('sentinel')}

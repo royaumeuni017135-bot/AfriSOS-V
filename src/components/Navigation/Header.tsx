@@ -32,6 +32,8 @@ import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 interface HeaderProps {
   selectedCity: CityPreset;
   onCityChange: (city: CityPreset) => void;
+  criticalAlertsCount?: number;
+  activeAlertsCount?: number;
   unreadNotifsCount?: number;
   onOpenInbox?: () => void;
   onOpenCopilot?: () => void;
@@ -52,6 +54,8 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   selectedCity,
   onCityChange,
+  criticalAlertsCount: propCriticalAlertsCount,
+  activeAlertsCount: propActiveAlertsCount,
   onOpenSettings,
   onOpenProfile,
   onOpenDrawer,
@@ -91,9 +95,12 @@ export const Header: React.FC<HeaderProps> = ({
     localTimeStr,
     alertsStatus,
     alertsText,
-    criticalAlertsCount,
-    activeAlertsCount
+    criticalAlertsCount: syncCriticalAlertsCount,
+    activeAlertsCount: syncActiveAlertsCount
   } = syncData;
+
+  const criticalAlertsCount = propCriticalAlertsCount !== undefined ? propCriticalAlertsCount : syncCriticalAlertsCount;
+  const activeAlertsCount = propActiveAlertsCount !== undefined ? propActiveAlertsCount : syncActiveAlertsCount;
 
   const showSettings = isModuleVisible('settings', 'nav');
   const showProfile = isModuleVisible('profile', 'nav');
@@ -285,7 +292,7 @@ export const Header: React.FC<HeaderProps> = ({
               activeAlertsCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'
             }`} />
             <span className="text-[10px] sm:text-[11px] font-bold text-gray-200 light:text-[#171513]">
-              {criticalAlertsCount > 0 ? `${criticalAlertsCount} crit.` : `${activeAlertsCount} al.`}
+              {criticalAlertsCount > 0 ? `${criticalAlertsCount} crit.` : (activeAlertsCount > 0 ? `${activeAlertsCount} al.` : '0 crit.')}
             </span>
           </div>
 
@@ -305,8 +312,8 @@ export const Header: React.FC<HeaderProps> = ({
               }} 
             />
 
-            {/* Menu Container avec scroll indépendant */}
-            <div className="fixed inset-x-2 top-14 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[480px] max-h-[82vh] z-50 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Menu Container avec scroll indépendant et marges latérales de 16px */}
+            <div className="fixed left-4 right-4 top-14 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px] max-w-[calc(100vw-32px)] max-h-[82vh] z-50 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
               
               {/* Header du sélecteur */}
               <div className="px-4 py-3.5 border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-between bg-white/[0.02] light:bg-black/[0.02]">
@@ -329,9 +336,10 @@ export const Header: React.FC<HeaderProps> = ({
                     setShowCityMenu(false);
                     setSearchQuery('');
                   }}
-                  className="p-1.5 rounded-xl text-gray-400 hover:text-white light:hover:text-[#171513] hover:bg-white/10 light:hover:bg-black/5 transition-colors"
+                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-white/15 hover:bg-white/25 text-white light:bg-gray-200 light:hover:bg-gray-300 light:text-gray-900 border border-white/20 light:border-gray-300 shadow-sm flex items-center justify-center transition-all active:scale-95 shrink-0"
+                  aria-label="Fermer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5 stroke-[2.5]" />
                 </button>
               </div>
 

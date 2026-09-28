@@ -479,11 +479,11 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
 
         {/* SECTION 2: FORM (WITH LOCK VISUAL AND ENRICHED FIELDS) */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm relative transition-all duration-300 overflow-hidden">
+        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm relative overflow-hidden transition-all duration-300">
           
-          {/* Padlock overlay when not eligible */}
+          {/* Padlock overlay when not eligible - strictly confined inside relative card with z-10 */}
           {!isEligible && (
-            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
               <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
                 <Lock className="w-6 h-6 animate-pulse" />
               </div>
@@ -808,7 +808,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   // DEDICATED VIEW FOR NON-SENTINELS: ONLY CONDITIONS & FORM ON THE SAME SCREEN, NOTHING ELSE!
   if (!isSentinel) {
     return (
-      <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
             <Zap className="w-4 h-4 fill-current" />
@@ -853,7 +853,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
       
       {/* Toast Notification */}
       {actionSuccessToast && (

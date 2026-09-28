@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Alert, Incident, CitizenPublication, CityPreset } from '../types';
 import { filterIncidentsForCity } from '../data/locations';
+import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExpirationService';
 
 export type VigilanceItemType = 'INCIDENT' | 'PUBLICATION' | 'ALERT';
 
@@ -82,7 +83,7 @@ export const useUnifiedFeed = (
 
     // 1. EXTRACTION DES INCIDENTS CRITIQUES À PART (Pour les alertes / notifications)
     const criticalIncidents = validCityIncidents.filter((inc) => {
-      if (inc.intelligenceStatus === 'EXPIRED') return false;
+      if (isIncidentExpired(inc)) return false;
       return (
         inc.severity === 'critique' ||
         inc.type === 'incendie' ||
@@ -98,6 +99,7 @@ export const useUnifiedFeed = (
     // A. D'abord les publications citoyennes (qui contiennent les médias terrain vérifiés)
     publications.forEach((pub) => {
       if (pub.status === 'REMOVED' || pub.status === 'HIDDEN') return;
+      if (isPublicationExpired(pub, incidents)) return;
       const validDate = parseValidDate(pub.createdAt);
       if (!validDate) return; // Exclusion des documents sans date valide
 
@@ -137,7 +139,7 @@ export const useUnifiedFeed = (
 
     // B. Ensuite les incidents réels de terrain (en éliminant strictement les doublons et les expirés)
     validCityIncidents.forEach((inc) => {
-      if (inc.intelligenceStatus === 'EXPIRED') return;
+      if (isIncidentExpired(inc)) return;
       if (seenIncidentIds.has(inc.id) || seenFeedIds.has(inc.id)) return; // Déjà présent via une publication
 
       const validDate = parseValidDate(inc.createdAt);

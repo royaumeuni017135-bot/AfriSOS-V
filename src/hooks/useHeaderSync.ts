@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { IVORIAN_COMMUNES_AND_CITIES } from '../data/locations';
 import { OFFICIAL_COMMUNES_LIST } from '../data/officialCommunes';
 import { AlertRepository } from '../repositories/AlertRepository';
+import { IncidentRepository } from '../repositories/IncidentRepository';
+import { isIncidentExpired } from '../services/IncidentExpirationService';
 import { Alert } from '../types';
 import { TerritoryRegistryRepository, TerritoryHierarchyChain } from '../repositories/TerritoryRegistryRepository';
 
@@ -117,28 +119,42 @@ export function useHeaderSync(): HeaderSyncData {
     const updateAlertsSummary = (alertsList: Alert[]) => {
       if (!isMounted) return;
       try {
-        if (!alertsList || alertsList.length === 0) {
-          setAlertsStatus('AVAILABLE');
-          setActiveAlertsCount(0);
-          setCriticalAlertsCount(0);
-          setAlertsText('Aucune alerte majeure');
-          return;
-        }
+        const nowMs = Date.now();
+        const activeList = (alertsList || []).filter((a) => {
+          if (a.simulation) return false;
+          if (a.status === 'RESOLVED' || a.status === 'EXPIRED' || a.status === 'CANCELLED') return false;
+          if (a.expiresAt) {
+            const expMs = new Date(a.expiresAt).getTime();
+            if (!isNaN(expMs) && expMs <= nowMs) return false;
+          }
+          return a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW';
+        });
 
-        const activeList = alertsList.filter((a) => a.status !== 'RESOLVED');
         const criticalList = activeList.filter(
           (a) => a.severity === 'critique' || a.severity === 'eleve'
         );
 
+        let criticalIncidentsCount = 0;
+        try {
+          const activeIncidents = IncidentRepository.getActive();
+          criticalIncidentsCount = activeIncidents.filter(inc => {
+            if (isIncidentExpired(inc)) return false;
+            return inc.severity === 'critique' || inc.type === 'incendie' || (inc.confirmationsCount || 0) >= 3;
+          }).length;
+        } catch {
+          // ignore
+        }
+
+        const totalCritical = criticalList.length + criticalIncidentsCount;
         setActiveAlertsCount(activeList.length);
-        setCriticalAlertsCount(criticalList.length);
+        setCriticalAlertsCount(totalCritical);
         setAlertsStatus('AVAILABLE');
 
-        if (activeList.length === 0) {
+        if (activeList.length === 0 && criticalIncidentsCount === 0) {
           setAlertsText('Aucune alerte majeure');
-        } else if (criticalList.length > 0) {
+        } else if (totalCritical > 0) {
           setAlertsText(
-            `${criticalList.length} alerte${criticalList.length > 1 ? 's' : ''} critique${criticalList.length > 1 ? 's' : ''} à proximité`
+            `${totalCritical} alerte${totalCritical > 1 ? 's' : ''} critique${totalCritical > 1 ? 's' : ''} à proximité`
           );
         } else {
           setAlertsText(

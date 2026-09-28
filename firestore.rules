@@ -52,7 +52,11 @@ service cloud.firestore {
     match /incidents/{incidentId} {
       allow read: if true;
       allow create: if isAuthenticated();
-      allow update, delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+      allow update: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid) || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['intelligenceStatus', 'updatedAt']) &&
+        request.resource.data.intelligenceStatus == 'EXPIRED'
+      );
+      allow delete: if isFounder() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
     }
 
     // Citizen Publications collection (Community Feed)

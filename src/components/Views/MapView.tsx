@@ -56,6 +56,7 @@ import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
+import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { filterIncidentsForCity } from '../../data/locations';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
@@ -792,6 +793,7 @@ export const MapView: React.FC<MapViewProps> = ({
     // 6. PUBLICATIONS CITOYENNES GÉOLOCALISÉES GLOBALES (Communes à tous les utilisateurs & invités)
     if ((viewMode === 'publications' || activeFilter === 'publications' || activeFilter === 'all' || Boolean(focusedPublicationId)) && isModuleActive('map_publications')) {
       publications.forEach((pub) => {
+        if (isPublicationExpired(pub, incidents)) return;
         const pLat = pub.location?.lat ?? pub.location?.latitude;
         const pLng = pub.location?.lng ?? pub.location?.longitude;
 

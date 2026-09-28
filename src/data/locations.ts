@@ -1,4 +1,5 @@
 import { CityPreset, Incident, CitizenPublication, Alert } from '../types';
+import { isIncidentExpired } from '../services/IncidentExpirationService';
 
 export interface SupportedCountry {
   code: string;
@@ -460,7 +461,7 @@ export function filterIncidentsForCity(incidents: Incident[], city: CityPreset):
 
   return incidents.filter(inc => {
     if (!inc.location) return false;
-    if (inc.intelligenceStatus === 'EXPIRED') return false;
+    if (isIncidentExpired(inc)) return false;
 
     const incCityNorm = (inc.location.city || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const incDistrictNorm = (inc.location.district || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

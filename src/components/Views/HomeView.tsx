@@ -85,6 +85,7 @@ interface HomeViewProps {
   onOpenFounderDashboard?: () => void;
   onOpenFamily?: () => void;
   onOpenPublications?: () => void;
+  onOpenExpiredView?: () => void;
   initialFilter?: FeedFilter;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
@@ -130,6 +131,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenFounderDashboard,
   onOpenFamily,
   onOpenPublications,
+  onOpenExpiredView,
   initialFilter = 'ALL',
   onVoteIncident,
   onShareIncident
@@ -1118,19 +1120,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           )}
 
-          {/* Sentinelles Hub */}
-          {onOpenSentinelHub && (
+          {/* Expirés / Alertes terminées */}
+          {onOpenExpiredView && (
             <button
-              onClick={onOpenSentinelHub}
+              onClick={onOpenExpiredView}
               className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
             >
-              <span className="text-lg">🛰️</span>
+              <span className="text-lg">🕒</span>
               <div className="min-w-0">
                 <span className="text-xs font-bold text-[#171513] dark:text-white block truncate">
-                  Sentinelles
+                  Expirés
                 </span>
                 <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">
-                  Réseau communautaire
+                  Alertes terminées
                 </span>
               </div>
             </button>
