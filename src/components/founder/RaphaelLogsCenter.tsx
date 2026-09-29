@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Bot, Search, Filter, AlertTriangle, CheckCircle, RefreshCw, Globe, User, Clock, MessageSquare } from 'lucide-react';
+import { Bot, Search, Filter, AlertTriangle, CheckCircle, RefreshCw, Globe, User, Clock, MessageSquare, Zap, ShieldAlert } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { collection, getDocs, query, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 
@@ -13,6 +13,11 @@ interface RaphaelLog {
   source?: string;
   flagged?: boolean;
   smartActionsTriggered?: string[];
+  sentinelDispatchPayload?: {
+    incidentType?: string;
+    description?: string;
+    urgencyLevel?: 'faible' | 'modérée' | 'critique' | string;
+  } | null;
 }
 
 interface RaphaelLogsCenterProps {
@@ -25,6 +30,7 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
   const [filterCity, setFilterCity] = useState<string>('ALL');
   const [filterUser, setFilterUser] = useState<string>('');
   const [filterFlaggedOnly, setFilterFlaggedOnly] = useState(false);
+  const [filterDispatchOnly, setFilterDispatchOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
   const fetchLogs = async () => {
@@ -62,12 +68,28 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
         {
           id: 'mock_2',
           userId: 'user_marcory_02',
+          userMessage: 'Urgence agression en cours vers le rond-point Marcory !',
+          raphaelResponse: '🚨 [ALERTE D\'URGENCE DÉTECTÉE] : Évaluation de sécurité pour le dispatch des Sentinelles à proximité.',
+          timestamp: new Date(Date.now() - 1800000).toISOString(),
+          selectedCity: 'Abidjan',
+          source: 'llm',
+          flagged: true,
+          smartActionsTriggered: ['sentinel_dispatch'],
+          sentinelDispatchPayload: {
+            incidentType: 'agression',
+            description: 'Tentative de vol avec intimidation physique rond-point Marcory',
+            urgencyLevel: 'critique'
+          }
+        },
+        {
+          id: 'mock_3',
+          userId: 'user_yopougon_03',
           userMessage: 'Alerte inondation carrefour anoumabo',
-          raphaelResponse: '🚨 [ALERTE D\'URGENCE DÉTECTÉE] : Signalement pris en compte.',
+          raphaelResponse: '🚨 Signalement d\'inondation pris en compte.',
           timestamp: new Date(Date.now() - 3600000).toISOString(),
           selectedCity: 'Abidjan',
           source: 'deterministic',
-          flagged: true
+          flagged: false
         }
       ]);
     } finally {
@@ -96,12 +118,21 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
     if (filterCity !== 'ALL' && log.selectedCity && log.selectedCity !== filterCity) return false;
     if (filterUser && log.userId && !log.userId.toLowerCase().includes(filterUser.toLowerCase())) return false;
     if (filterFlaggedOnly && !log.flagged) return false;
+    
+    const isDispatchLog = Boolean(
+      log.smartActionsTriggered?.includes('sentinel_dispatch') ||
+      log.sentinelDispatchPayload
+    );
+    if (filterDispatchOnly && !isDispatchLog) return false;
+
     if (searchTerm) {
       const query = searchTerm.toLowerCase();
       const matchMsg = log.userMessage?.toLowerCase().includes(query);
       const matchResp = log.raphaelResponse?.toLowerCase().includes(query);
       const matchUser = log.userId?.toLowerCase().includes(query);
-      if (!matchMsg && !matchResp && !matchUser) return false;
+      const matchIncType = log.sentinelDispatchPayload?.incidentType?.toLowerCase().includes(query);
+      const matchIncDesc = log.sentinelDispatchPayload?.description?.toLowerCase().includes(query);
+      if (!matchMsg && !matchResp && !matchUser && !matchIncType && !matchIncDesc) return false;
     }
     return true;
   });
@@ -136,7 +167,7 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
       </div>
 
       {/* Filter Controls Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Search Input */}
         <div className="relative">
           <Search className="absolute left-3 top-3 w-4 h-4 text-[#8C867E] dark:text-gray-400" />
@@ -176,6 +207,19 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
           />
         </div>
 
+        {/* Sentinel Dispatch Toggle Filter */}
+        <button
+          onClick={() => setFilterDispatchOnly(!filterDispatchOnly)}
+          className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            filterDispatchOnly 
+              ? 'bg-rose-50 dark:bg-rose-500/20 border-rose-300 dark:border-rose-500/50 text-rose-700 dark:text-rose-400 shadow-sm' 
+              : 'bg-[#FAF7F0] dark:bg-black border-[#E5E0D5] dark:border-gray-800 text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
+          }`}
+        >
+          <Zap className="w-3.5 h-3.5 text-amber-500" />
+          <span>{filterDispatchOnly ? '🚨 Dispatches seuls' : 'Tous les types'}</span>
+        </button>
+
         {/* Flagged Toggle */}
         <button
           onClick={() => setFilterFlaggedOnly(!filterFlaggedOnly)}
@@ -186,7 +230,7 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
           }`}
         >
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>{filterFlaggedOnly ? 'Signalés uniquement' : 'Tous les signalements'}</span>
+          <span>{filterFlaggedOnly ? 'Signalés uniquement' : 'Tous signalements'}</span>
         </button>
       </div>
 
@@ -203,76 +247,134 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
             <p className="text-xs text-[#6B6661] dark:text-gray-400">Modifiez vos filtres de recherche pour afficher les interactions.</p>
           </div>
         ) : (
-          filteredLogs.map((log) => (
-            <div 
-              key={log.id} 
-              className={`p-4 rounded-3xl border transition-all space-y-3 ${
-                log.flagged 
-                  ? 'bg-rose-50/70 dark:bg-rose-950/10 border-rose-300 dark:border-rose-500/40' 
-                  : 'bg-white dark:bg-[#0A0A0A] border-[#E5E0D5] dark:border-gray-800 hover:border-sky-500/30'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800/80 pb-2.5">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-mono font-bold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-500/20">
-                    👤 {log.userId || 'Anonyme'}
-                  </span>
-                  <span className="text-xs font-mono text-[#6B6661] dark:text-gray-400 bg-[#FAF7F0] dark:bg-black/60 px-2 py-0.5 rounded-lg border border-[#E5E0D5] dark:border-gray-800">
-                    📍 {log.selectedCity || 'Abidjan'}
-                  </span>
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md font-bold uppercase ${
-                    log.source === 'llm' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400' : 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400'
-                  }`}>
-                    Moteur : {log.source || 'llm'}
-                  </span>
-                </div>
+          filteredLogs.map((log) => {
+            const isSentinelDispatch = Boolean(
+              log.smartActionsTriggered?.includes('sentinel_dispatch') ||
+              log.sentinelDispatchPayload
+            );
 
-                <div className="flex items-center gap-3">
-                  <span className="text-[11px] font-mono text-[#8C867E] dark:text-gray-500 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    {log.timestamp ? new Date(log.timestamp).toLocaleString('fr-FR') : 'Récemment'}
-                  </span>
-                  <button
-                    onClick={() => handleToggleFlag(log.id, !!log.flagged)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
-                      log.flagged
-                        ? 'bg-rose-500 text-white border-rose-600'
-                        : 'bg-[#FAF7F0] dark:bg-black text-[#6B6661] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-rose-500/50 hover:text-rose-600 dark:hover:text-rose-400'
-                    }`}
-                  >
-                    {log.flagged ? '🚩 Signalé' : 'Marquer'}
-                  </button>
-                </div>
-              </div>
+            return (
+              <div 
+                key={log.id} 
+                className={`p-4 rounded-3xl border transition-all space-y-3 ${
+                  isSentinelDispatch
+                    ? 'bg-gradient-to-br from-rose-50/80 via-white to-amber-50/30 dark:from-rose-950/20 dark:via-[#0A0A0A] dark:to-amber-950/10 border-rose-300 dark:border-rose-500/50 shadow-md'
+                    : log.flagged 
+                      ? 'bg-rose-50/70 dark:bg-rose-950/10 border-rose-300 dark:border-rose-500/40' 
+                      : 'bg-white dark:bg-[#0A0A0A] border-[#E5E0D5] dark:border-gray-800 hover:border-sky-500/30'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800/80 pb-2.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono font-bold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-500/10 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-500/20">
+                      👤 {log.userId || 'Anonyme'}
+                    </span>
+                    <span className="text-xs font-mono text-[#6B6661] dark:text-gray-400 bg-[#FAF7F0] dark:bg-black/60 px-2 py-0.5 rounded-lg border border-[#E5E0D5] dark:border-gray-800">
+                      📍 {log.selectedCity || 'Abidjan'}
+                    </span>
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md font-bold uppercase ${
+                      log.source === 'llm' ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400' : 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400'
+                    }`}>
+                      Moteur : {log.source || 'llm'}
+                    </span>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                {/* User Message */}
-                <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 space-y-1">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#6B6661] dark:text-gray-400">Message citoyen :</span>
-                  <p className="text-[#171513] dark:text-white font-medium leading-relaxed">{log.userMessage || '—'}</p>
-                </div>
-
-                {/* Raphael Response */}
-                <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-sky-950/15 border border-sky-200 dark:border-sky-500/20 space-y-1">
-                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Réponse de Raphaël :</span>
-                  <p className="text-[#171513] dark:text-gray-200 font-medium leading-relaxed">{log.raphaelResponse || '—'}</p>
-                </div>
-              </div>
-
-              {log.smartActionsTriggered && log.smartActionsTriggered.length > 0 && (
-                <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-amber-800 dark:text-amber-400">
-                  <span className="font-bold">⚡ Actions déclenchées :</span>
-                  <div className="flex gap-1 flex-wrap">
-                    {log.smartActionsTriggered.map((act, idx) => (
-                      <span key={idx} className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-2 py-0.5 rounded-md">
-                        {act}
+                    {/* BADGE VISUEL DISTINCTIF POUR DISPATCH SENTINELLE */}
+                    {isSentinelDispatch && (
+                      <span className="text-xs font-mono font-black text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-500/20 px-2.5 py-0.5 rounded-full border border-rose-300 dark:border-rose-500/40 flex items-center gap-1 shadow-sm">
+                        <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        🚨 Dispatch Sentinelle
                       </span>
-                    ))}
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-mono text-[#8C867E] dark:text-gray-500 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {log.timestamp ? new Date(log.timestamp).toLocaleString('fr-FR') : 'Récemment'}
+                    </span>
+                    <button
+                      onClick={() => handleToggleFlag(log.id, !!log.flagged)}
+                      className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        log.flagged
+                          ? 'bg-rose-500 text-white border-rose-600'
+                          : 'bg-[#FAF7F0] dark:bg-black text-[#6B6661] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-rose-500/50 hover:text-rose-600 dark:hover:text-rose-400'
+                      }`}
+                    >
+                      {log.flagged ? '🚩 Signalé' : 'Marquer'}
+                    </button>
                   </div>
                 </div>
-              )}
-            </div>
-          ))
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {/* User Message */}
+                  <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 space-y-1">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#6B6661] dark:text-gray-400">Message citoyen :</span>
+                    <p className="text-[#171513] dark:text-white font-medium leading-relaxed">{log.userMessage || '—'}</p>
+                  </div>
+
+                  {/* Raphael Response */}
+                  <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-sky-950/15 border border-sky-200 dark:border-sky-500/20 space-y-1">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">Réponse de Raphaël :</span>
+                    <p className="text-[#171513] dark:text-gray-200 font-medium leading-relaxed">{log.raphaelResponse || '—'}</p>
+                  </div>
+                </div>
+
+                {/* PANNEAU VISUEL ÉDIFIANT SI DISPATCH SENTINELLE PRÉSENT */}
+                {isSentinelDispatch && (
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-50/90 to-amber-50/90 dark:from-rose-950/30 dark:to-amber-950/20 border border-rose-200 dark:border-rose-500/30 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-rose-800 dark:text-rose-300 border-b border-rose-200/60 dark:border-rose-500/20 pb-1.5">
+                      <span className="flex items-center gap-1.5 font-serif uppercase tracking-wider">
+                        🚨 Action de Dispatch Transmise (Function Calling)
+                      </span>
+                      {log.sentinelDispatchPayload?.urgencyLevel && (
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] uppercase font-mono font-bold ${
+                          log.sentinelDispatchPayload.urgencyLevel === 'critique' 
+                            ? 'bg-rose-600 text-white' 
+                            : 'bg-amber-500 text-stone-950'
+                        }`}>
+                          Urgence : {log.sentinelDispatchPayload.urgencyLevel}
+                        </span>
+                      )}
+                    </div>
+
+                    {log.sentinelDispatchPayload ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400 block font-bold">Type d'urgence :</span>
+                          <span className="font-semibold text-rose-950 dark:text-rose-100 capitalize">
+                            {log.sentinelDispatchPayload.incidentType || 'Urgence terrain'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400 block font-bold">Résumé transmis :</span>
+                          <span className="font-medium text-[#171513] dark:text-gray-200">
+                            {log.sentinelDispatchPayload.description || 'Non précisé'}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#6B6661] dark:text-gray-300 italic">
+                        Demande de sécurité urgente traitée et relayée aux Sentinelles du secteur.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {log.smartActionsTriggered && log.smartActionsTriggered.length > 0 && (
+                  <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-amber-800 dark:text-amber-400">
+                    <span className="font-bold">⚡ Actions déclenchées :</span>
+                    <div className="flex gap-1 flex-wrap">
+                      {log.smartActionsTriggered.map((act, idx) => (
+                        <span key={idx} className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-2 py-0.5 rounded-md">
+                          {act}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 
