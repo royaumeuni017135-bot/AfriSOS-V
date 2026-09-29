@@ -1,3 +1,16 @@
+import { db } from '../../config/firebase';
+import { 
+  collection, 
+  doc, 
+  setDoc, 
+  deleteDoc, 
+  getDocs, 
+  onSnapshot, 
+  query, 
+  orderBy, 
+  limit 
+} from 'firebase/firestore';
+
 export type AdminPermission =
   | 'users.read'
   | 'moderation.manage'
@@ -36,7 +49,7 @@ export const DEFAULT_ADMIN_PERMISSIONS: Record<AdminPermission, boolean> = {
   'support.manage': true,
   'alerts.manage': true,
   'broadcast.manage': false,
-  'deployment.manage': false, // Sensitive - unchecked by default
+  'deployment.manage': false, // Sensible - décoché par défaut
   'business.manage': false,
   'intelligence.manage': false
 };
@@ -51,6 +64,8 @@ export interface AdminUser {
   permissions: Record<AdminPermission, boolean>;
   promotedAt: string;
   promotedBy: string;
+  updatedAt?: string;
+  isFirestoreDoc?: boolean;
 }
 
 export interface AdminAuditLog {
@@ -63,6 +78,7 @@ export interface AdminAuditLog {
   permissionsGranted?: string[];
   details: string;
   timestamp: string;
+  isFirestoreDoc?: boolean;
 }
 
 const ADMIN_STORAGE_KEY = 'afrisos_admin_users_v1';
@@ -78,7 +94,8 @@ const INITIAL_ADMINS: AdminUser[] = [
     status: 'ACTIVE',
     permissions: { ...DEFAULT_ADMIN_PERMISSIONS, 'broadcast.manage': true },
     promotedAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)'
+    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)',
+    isFirestoreDoc: false
   },
   {
     id: 'usr_02',
@@ -89,7 +106,8 @@ const INITIAL_ADMINS: AdminUser[] = [
     status: 'ACTIVE',
     permissions: { ...DEFAULT_ADMIN_PERMISSIONS, 'intelligence.manage': true },
     promotedAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)'
+    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)',
+    isFirestoreDoc: false
   }
 ];
 
@@ -103,7 +121,8 @@ const INITIAL_AUDITS: AdminAuditLog[] = [
     action: 'PROMOTE_ADMIN',
     permissionsGranted: ['users.read', 'moderation.manage', 'sentinels.manage', 'support.manage', 'alerts.manage', 'broadcast.manage'],
     details: 'Nomination d\'administrateur délégué secteur Abidjan Nord',
-    timestamp: new Date(Date.now() - 30 * 86400000).toISOString()
+    timestamp: new Date(Date.now() - 30 * 86400000).toISOString(),
+    isFirestoreDoc: false
   },
   {
     id: 'audit_init_2',
@@ -114,12 +133,116 @@ const INITIAL_AUDITS: AdminAuditLog[] = [
     action: 'PROMOTE_ADMIN',
     permissionsGranted: ['users.read', 'moderation.manage', 'sentinels.manage', 'support.manage', 'alerts.manage', 'intelligence.manage'],
     details: 'Nomination d\'administrateur délégué secteur Abidjan Est',
-    timestamp: new Date(Date.now() - 14 * 86400000).toISOString()
+    timestamp: new Date(Date.now() - 14 * 86400000).toISOString(),
+    isFirestoreDoc: false
   }
 ];
 
 export class AdminManagementService {
-  static getAdmins(): AdminUser[] {
+  /**
+   * Écoute en temps réel des administrateurs depuis Firestore collection /adminPermissions
+   */
+  static subscribeAdmins(callback: (admins: AdminUser[]) => void): () => void {
+    if (!db) {
+      callback(this.getAdminsLocal());
+      return () => {};
+    }
+
+    try {
+      const colRef = collection(db, 'adminPermissions');
+      const unsubscribe = onSnapshot(
+        colRef,
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const list: AdminUser[] = [];
+            snapshot.forEach((d) => {
+              const data = d.data();
+              list.push({
+                id: d.id,
+                name: data.name || 'Administrateur',
+                email: data.email || 'Non renseigné',
+                city: data.city || 'Abidjan',
+                role: 'ADMIN',
+                status: data.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+                permissions: data.permissions || { ...DEFAULT_ADMIN_PERMISSIONS },
+                promotedAt: data.promotedAt || new Date().toISOString(),
+                promotedBy: data.promotedBy || 'Fondateur Suprême',
+                updatedAt: data.updatedAt,
+                isFirestoreDoc: true
+              });
+            });
+            this.saveAdminsLocal(list);
+            callback(list);
+          } else {
+            const local = this.getAdminsLocal();
+            callback(local);
+          }
+        },
+        (err) => {
+          console.warn('[AdminManagementService] Erreur lecture Firestore /adminPermissions:', err?.message || err);
+          callback(this.getAdminsLocal());
+        }
+      );
+      return unsubscribe;
+    } catch (e) {
+      console.warn('[AdminManagementService] Subscription error:', e);
+      callback(this.getAdminsLocal());
+      return () => {};
+    }
+  }
+
+  /**
+   * Écoute en temps réel des logs d'audit admin depuis Firestore collection /adminAuditLogs
+   */
+  static subscribeAuditLogs(callback: (audits: AdminAuditLog[]) => void): () => void {
+    if (!db) {
+      callback(this.getAuditLogsLocal());
+      return () => {};
+    }
+
+    try {
+      const colRef = collection(db, 'adminAuditLogs');
+      const q = query(colRef, orderBy('timestamp', 'desc'), limit(100));
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const list: AdminAuditLog[] = [];
+            snapshot.forEach((d) => {
+              const data = d.data();
+              list.push({
+                id: d.id,
+                actorId: data.actorId || 'founder',
+                actorName: data.actorName || 'Fondateur Suprême',
+                targetUserId: data.targetUserId || '',
+                targetUserName: data.targetUserName || '',
+                action: data.action || 'UPDATE_PERMISSIONS',
+                permissionsGranted: data.permissionsGranted || [],
+                details: data.details || '',
+                timestamp: data.timestamp || new Date().toISOString(),
+                isFirestoreDoc: true
+              });
+            });
+            this.saveAuditLogsLocal(list);
+            callback(list);
+          } else {
+            callback(this.getAuditLogsLocal());
+          }
+        },
+        (err) => {
+          console.warn('[AdminManagementService] Erreur lecture Firestore /adminAuditLogs:', err?.message || err);
+          callback(this.getAuditLogsLocal());
+        }
+      );
+      return unsubscribe;
+    } catch (e) {
+      console.warn('[AdminManagementService] Audit subscription error:', e);
+      callback(this.getAuditLogsLocal());
+      return () => {};
+    }
+  }
+
+  static getAdminsLocal(): AdminUser[] {
     try {
       const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
       if (!raw) {
@@ -133,7 +256,7 @@ export class AdminManagementService {
     }
   }
 
-  static getAuditLogs(): AdminAuditLog[] {
+  static getAuditLogsLocal(): AdminAuditLog[] {
     try {
       const raw = localStorage.getItem(AUDIT_STORAGE_KEY);
       if (!raw) {
@@ -147,7 +270,7 @@ export class AdminManagementService {
     }
   }
 
-  private static saveAdmins(admins: AdminUser[]): void {
+  private static saveAdminsLocal(admins: AdminUser[]): void {
     try {
       localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(admins));
     } catch (e) {
@@ -155,32 +278,41 @@ export class AdminManagementService {
     }
   }
 
-  private static saveAuditLog(log: AdminAuditLog): void {
+  private static saveAuditLogsLocal(logs: AdminAuditLog[]): void {
     try {
-      const logs = this.getAuditLogs();
-      const updated = [log, ...logs];
-      localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(updated));
+      localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(logs));
     } catch (e) {
       console.error('Failed to save audit log', e);
     }
   }
 
-  static promoteUserToAdmin(
+  private static async syncAuditLogFirestore(log: AdminAuditLog): Promise<void> {
+    if (!db) return;
+    try {
+      const docRef = doc(db, 'adminAuditLogs', log.id);
+      await setDoc(docRef, { ...log, isFirestoreDoc: true });
+    } catch (e: any) {
+      console.warn('[AdminManagementService] Non-blocking audit write warning:', e?.message || e);
+    }
+  }
+
+  /**
+   * Promouvoir un utilisateur au rôle Administrateur avec écriture Firestore
+   */
+  static async promoteUserToAdmin(
     actor: { id: string; name: string; isFounder: boolean },
     targetUser: { id: string; name: string; email: string; city?: string },
     permissions: Record<AdminPermission, boolean>
-  ): AdminUser {
+  ): Promise<AdminUser> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême possède l\'autorité pour nommer un administrateur.');
     }
-
-    const admins = this.getAdmins();
-    const existingIndex = admins.findIndex(a => a.id === targetUser.id);
 
     const activePermissions = Object.entries(permissions)
       .filter(([_, enabled]) => enabled)
       .map(([key, _]) => key);
 
+    const nowIso = new Date().toISOString();
     const newAdmin: AdminUser = {
       id: targetUser.id,
       name: targetUser.name,
@@ -189,19 +321,24 @@ export class AdminManagementService {
       role: 'ADMIN',
       status: 'ACTIVE',
       permissions: { ...permissions },
-      promotedAt: new Date().toISOString(),
-      promotedBy: actor.name
+      promotedAt: nowIso,
+      promotedBy: actor.name,
+      updatedAt: nowIso,
+      isFirestoreDoc: true
     };
 
+    // 1. Sauvegarde locale
+    const admins = this.getAdminsLocal();
+    const existingIndex = admins.findIndex(a => a.id === targetUser.id);
     if (existingIndex >= 0) {
       admins[existingIndex] = newAdmin;
     } else {
       admins.push(newAdmin);
     }
+    this.saveAdminsLocal(admins);
 
-    this.saveAdmins(admins);
-
-    this.saveAuditLog({
+    // 2. Journal d'audit
+    const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
       actorName: actor.name,
@@ -210,35 +347,56 @@ export class AdminManagementService {
       action: 'PROMOTE_ADMIN',
       permissionsGranted: activePermissions,
       details: `Promotion au rôle Administrateur avec ${activePermissions.length} permissions accordées.`,
-      timestamp: new Date().toISOString()
-    });
+      timestamp: nowIso,
+      isFirestoreDoc: true
+    };
+
+    const audits = [auditLog, ...this.getAuditLogsLocal()];
+    this.saveAuditLogsLocal(audits);
+
+    // 3. Écriture Firestore dans /adminPermissions et /adminAuditLogs
+    if (db) {
+      try {
+        const adminDocRef = doc(db, 'adminPermissions', targetUser.id);
+        await setDoc(adminDocRef, newAdmin, { merge: true });
+        await this.syncAuditLogFirestore(auditLog);
+      } catch (err: any) {
+        console.error('[AdminManagementService] Firestore write failed:', err);
+        throw new Error(`Erreur lors de l'enregistrement dans Firestore : ${err?.message || err}`);
+      }
+    }
 
     return newAdmin;
   }
 
-  static updateAdminPermissions(
+  /**
+   * Mettre à jour les permissions d'un administrateur avec écriture Firestore
+   */
+  static async updateAdminPermissions(
     actor: { id: string; name: string; isFounder: boolean },
     targetUserId: string,
     permissions: Record<AdminPermission, boolean>
-  ): AdminUser {
+  ): Promise<AdminUser> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier les permissions d\'un administrateur.');
     }
 
-    const admins = this.getAdmins();
+    const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     if (!admin) {
       throw new Error('Administrateur introuvable.');
     }
 
+    const nowIso = new Date().toISOString();
     admin.permissions = { ...permissions };
-    this.saveAdmins(admins);
+    admin.updatedAt = nowIso;
+    this.saveAdminsLocal(admins);
 
     const activePermissions = Object.entries(permissions)
       .filter(([_, enabled]) => enabled)
       .map(([key, _]) => key);
 
-    this.saveAuditLog({
+    const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
       actorName: actor.name,
@@ -247,59 +405,94 @@ export class AdminManagementService {
       action: 'UPDATE_PERMISSIONS',
       permissionsGranted: activePermissions,
       details: `Mise à jour des permissions administratives (${activePermissions.length} actives).`,
-      timestamp: new Date().toISOString()
-    });
+      timestamp: nowIso,
+      isFirestoreDoc: true
+    };
+
+    const audits = [auditLog, ...this.getAuditLogsLocal()];
+    this.saveAuditLogsLocal(audits);
+
+    if (db) {
+      try {
+        const adminDocRef = doc(db, 'adminPermissions', targetUserId);
+        await setDoc(adminDocRef, admin, { merge: true });
+        await this.syncAuditLogFirestore(auditLog);
+      } catch (err: any) {
+        console.error('[AdminManagementService] Firestore update failed:', err);
+        throw new Error(`Erreur mise à jour Firestore : ${err?.message || err}`);
+      }
+    }
 
     return admin;
   }
 
-  static revokeAdminRights(
+  /**
+   * Révoquer les droits d'un administrateur avec suppression Firestore
+   */
+  static async revokeAdminRights(
     actor: { id: string; name: string; isFounder: boolean },
     targetUserId: string
-  ): void {
+  ): Promise<void> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut révoquer les droits d\'un administrateur.');
     }
 
-    const admins = this.getAdmins();
+    const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
-    if (!admin) {
-      throw new Error('Administrateur introuvable.');
-    }
+    const adminName = admin ? admin.name : targetUserId;
 
     const updatedAdmins = admins.filter(a => a.id !== targetUserId);
-    this.saveAdmins(updatedAdmins);
+    this.saveAdminsLocal(updatedAdmins);
 
-    this.saveAuditLog({
+    const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
       actorName: actor.name,
-      targetUserId: admin.id,
-      targetUserName: admin.name,
+      targetUserId: targetUserId,
+      targetUserName: adminName,
       action: 'REVOKE_ADMIN',
       details: `Révocation complète des privilèges d'administrateur. Rétrogradation au statut d'utilisateur standard.`,
-      timestamp: new Date().toISOString()
-    });
+      timestamp: new Date().toISOString(),
+      isFirestoreDoc: true
+    };
+
+    const audits = [auditLog, ...this.getAuditLogsLocal()];
+    this.saveAuditLogsLocal(audits);
+
+    if (db) {
+      try {
+        const adminDocRef = doc(db, 'adminPermissions', targetUserId);
+        await deleteDoc(adminDocRef);
+        await this.syncAuditLogFirestore(auditLog);
+      } catch (err: any) {
+        console.error('[AdminManagementService] Firestore delete failed:', err);
+      }
+    }
   }
 
-  static toggleAdminStatus(
+  /**
+   * Suspendre ou réactiver un administrateur avec synchronisation Firestore
+   */
+  static async toggleAdminStatus(
     actor: { id: string; name: string; isFounder: boolean },
     targetUserId: string
-  ): AdminUser {
+  ): Promise<AdminUser> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier le statut d\'un administrateur.');
     }
 
-    const admins = this.getAdmins();
+    const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     if (!admin) {
       throw new Error('Administrateur introuvable.');
     }
 
+    const nowIso = new Date().toISOString();
     admin.status = admin.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
-    this.saveAdmins(admins);
+    admin.updatedAt = nowIso;
+    this.saveAdminsLocal(admins);
 
-    this.saveAuditLog({
+    const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
       actorName: actor.name,
@@ -307,8 +500,22 @@ export class AdminManagementService {
       targetUserName: admin.name,
       action: admin.status === 'SUSPENDED' ? 'SUSPEND_ADMIN' : 'RESTORE_ADMIN',
       details: `Statut de l'administrateur passé à ${admin.status === 'SUSPENDED' ? 'SUSPENDU' : 'ACTIF'}.`,
-      timestamp: new Date().toISOString()
-    });
+      timestamp: nowIso,
+      isFirestoreDoc: true
+    };
+
+    const audits = [auditLog, ...this.getAuditLogsLocal()];
+    this.saveAuditLogsLocal(audits);
+
+    if (db) {
+      try {
+        const adminDocRef = doc(db, 'adminPermissions', targetUserId);
+        await setDoc(adminDocRef, admin, { merge: true });
+        await this.syncAuditLogFirestore(auditLog);
+      } catch (err: any) {
+        console.error('[AdminManagementService] Firestore toggle failed:', err);
+      }
+    }
 
     return admin;
   }

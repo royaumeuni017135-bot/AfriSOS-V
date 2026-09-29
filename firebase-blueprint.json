@@ -618,9 +618,50 @@
         "source": { "type": "string", "enum": ["llm", "deterministic"] }
       },
       "required": ["userId", "userMessage", "raphaelResponse", "timestamp", "selectedCity", "flagged", "source"]
+    },
+    "adminPermissionDoc": {
+      "title": "AdminPermissionDoc",
+      "description": "Delegated RBAC permissions and status for an administrator appointed by the Founder",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "city": { "type": "string" },
+        "role": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "permissions": { "type": "object" },
+        "promotedAt": { "type": "string" },
+        "promotedBy": { "type": "string" }
+      },
+      "required": ["id", "name", "email", "role", "status", "permissions", "promotedAt", "promotedBy"]
+    },
+    "adminAuditLogDoc": {
+      "title": "AdminAuditLogDoc",
+      "description": "Immutable audit log of administrator delegation, permission changes and revocations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetUserName": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "actorId", "actorName", "targetUserId", "targetUserName", "action", "details", "timestamp"]
     }
   },
   "firestore": {
+    "/adminPermissions/{adminId}": {
+      "schema": "#/entities/adminPermissionDoc",
+      "description": "Delegated administrator RBAC permissions controlled by Super Founder"
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": "#/entities/adminAuditLogDoc",
+      "description": "Immutable security log of admin appointments and permission adjustments"
+    },
     "/raphael_logs/{logId}": {
       "schema": "#/entities/raphaelLog",
       "description": "Observability logs for Raphaël AI Copilote queries accessible by Super Founder"

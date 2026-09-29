@@ -378,5 +378,18 @@ service cloud.firestore {
       allow read: if isFounder();
       allow create, update, delete: if isFounder();
     }
+
+    // Admin Permissions & Delegations (Founder Control)
+    match /adminPermissions/{adminId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == adminId);
+      allow write: if isFounder();
+    }
+
+    // Admin Audit Logs (Founder Control)
+    match /adminAuditLogs/{logId} {
+      allow read: if isFounder();
+      allow create: if isFounder();
+      allow update, delete: if false;
+    }
   }
 }

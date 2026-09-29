@@ -31,6 +31,7 @@ import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { AppPreviewControl } from './preview/AppPreviewControl';
+import { LiveCommandCenter } from './LiveCommandCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
@@ -304,6 +305,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             globalCrisisMode={globalCrisisMode}
             onNavigateTab={(tab) => setActiveTab(tab)}
             sentinelsList={sentinelsList}
+          />
+        )}
+
+        {activeTab === 'command' && (
+          <LiveCommandCenter 
+            incidents={incidents}
+            globalCrisisMode={globalCrisisMode}
           />
         )}
 

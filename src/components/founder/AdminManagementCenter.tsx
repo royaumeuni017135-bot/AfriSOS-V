@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
   ShieldAlert, 
@@ -15,7 +15,9 @@ import {
   UserCheck, 
   ChevronRight, 
   X,
-  Sliders
+  Sliders,
+  Database,
+  RefreshCw
 } from 'lucide-react';
 import { 
   AdminManagementService, 
@@ -31,9 +33,11 @@ interface AdminManagementCenterProps {
 }
 
 export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ currentUser, triggerQuickAction }) => {
-  const [admins, setAdmins] = useState<AdminUser[]>(AdminManagementService.getAdmins());
-  const [audits, setAudits] = useState<AdminAuditLog[]>(AdminManagementService.getAuditLogs());
-  const [activeTab, setActiveTab] = useState<'admins' | 'promote' | 'audits'>('admins');
+  const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [audits, setAudits] = useState<AdminAuditLog[]>([]);
+  const [activeTab, setActiveTab] = useState<'admins' | 'audits'>('admins');
+  const [loading, setLoading] = useState(true);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
 
   // Promotion modal state
   const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
@@ -52,7 +56,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     'business.manage': false,
     'intelligence.manage': false
   });
-  const [promoteConfirm, setPromoteConfirm] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Permission edit modal state
@@ -69,12 +73,25 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     'intelligence.manage': false
   });
 
-  const refreshData = () => {
-    setAdmins(AdminManagementService.getAdmins());
-    setAudits(AdminManagementService.getAuditLogs());
-  };
+  // Abonnement temps réel Firestore aux collections /adminPermissions et /adminAuditLogs
+  useEffect(() => {
+    const unsubAdmins = AdminManagementService.subscribeAdmins((fetchedAdmins) => {
+      setAdmins(fetchedAdmins);
+      setIsLiveConnected(true);
+      setLoading(false);
+    });
 
-  const handlePromoteSubmit = (e: React.FormEvent) => {
+    const unsubAudits = AdminManagementService.subscribeAuditLogs((fetchedAudits) => {
+      setAudits(fetchedAudits);
+    });
+
+    return () => {
+      unsubAdmins();
+      unsubAudits();
+    };
+  }, []);
+
+  const handlePromoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     if (!targetName.trim() || !targetEmail.trim()) {
@@ -82,62 +99,63 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      AdminManagementService.promoteUserToAdmin(
+      await AdminManagementService.promoteUserToAdmin(
         { id: currentUser.id, name: currentUser.name, isFounder: currentUser.isFounder },
         { id: targetUserId, name: targetName.trim(), email: targetEmail.trim(), city: targetCity },
         selectedPermissions
       );
-      triggerQuickAction(`Administrateur ${targetName} promu avec succès.`);
-      refreshData();
+      triggerQuickAction(`Administrateur ${targetName} promu avec succès dans Firestore.`);
       setIsPromoteModalOpen(false);
-      setPromoteConfirm(false);
       setTargetName('');
       setTargetEmail('');
     } catch (err: any) {
       setErrorMessage(err.message || 'Erreur lors de la promotion.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleUpdatePermissionsSubmit = (e: React.FormEvent) => {
+  const handleUpdatePermissionsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAdmin) return;
+    setIsSubmitting(true);
     try {
-      AdminManagementService.updateAdminPermissions(
+      await AdminManagementService.updateAdminPermissions(
         { id: currentUser.id, name: currentUser.name, isFounder: currentUser.isFounder },
         editingAdmin.id,
         editPermissions
       );
-      triggerQuickAction(`Permissions de ${editingAdmin.name} mises à jour.`);
-      refreshData();
+      triggerQuickAction(`Permissions de ${editingAdmin.name} mises à jour dans Firestore.`);
       setEditingAdmin(null);
     } catch (err: any) {
       alert(err.message || 'Erreur');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleRevoke = (adminId: string, adminName: string) => {
+  const handleRevoke = async (adminId: string, adminName: string) => {
     if (!window.confirm(`Voulez-vous vraiment révoquer les privilèges d'administrateur de ${adminName} ?`)) return;
     try {
-      AdminManagementService.revokeAdminRights(
+      await AdminManagementService.revokeAdminRights(
         { id: currentUser.id, name: currentUser.name, isFounder: currentUser.isFounder },
         adminId
       );
-      triggerQuickAction(`Droits administrateur révoqués pour ${adminName}.`);
-      refreshData();
+      triggerQuickAction(`Droits administrateur révoqués pour ${adminName} (supprimé de Firestore).`);
     } catch (err: any) {
       alert(err.message);
     }
   };
 
-  const handleToggleStatus = (adminId: string, adminName: string) => {
+  const handleToggleStatus = async (adminId: string, adminName: string) => {
     try {
-      AdminManagementService.toggleAdminStatus(
+      await AdminManagementService.toggleAdminStatus(
         { id: currentUser.id, name: currentUser.name, isFounder: currentUser.isFounder },
         adminId
       );
-      triggerQuickAction(`Statut de ${adminName} mis à jour.`);
-      refreshData();
+      triggerQuickAction(`Statut de ${adminName} mis à jour dans Firestore.`);
     } catch (err: any) {
       alert(err.message);
     }
@@ -149,12 +167,16 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       {/* Header Banner */}
       <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#121216] dark:via-[#0A0A0C] dark:to-[#050507] border border-[#D4AF37]/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#8A6A12] font-mono text-[10px] font-bold uppercase">
               The Throne • Contrôle Souverain
             </span>
             <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">
               Autorité Suprême : <strong className="text-[#171513] dark:text-white">{currentUser.email}</strong>
+            </span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Firestore /adminPermissions
             </span>
           </div>
           <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif tracking-wide flex items-center gap-2">
@@ -162,7 +184,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
             <span>Gestion des Administrateurs & Délégations</span>
           </h2>
           <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 max-w-2xl">
-            Attribuez des délégations granulaires aux administrateurs de confiance. Le Fondateur conserve l'autorité absolue. Aucun administrateur ne peut s'auto-promouvoir ou accéder aux secrets suprêmes.
+            Attribuez des délégations granulaires aux administrateurs de confiance. Le Fondateur conserve l'autorité absolue. Toutes les modifications sont synchronisées de manière permanente dans Firestore.
           </p>
         </div>
 
@@ -205,7 +227,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       {activeTab === 'admins' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {admins.map((admin) => {
-            const activePermsCount = Object.values(admin.permissions).filter(Boolean).length;
+            const activePermsCount = Object.values(admin.permissions || {}).filter(Boolean).length;
             return (
               <div 
                 key={admin.id}
@@ -215,7 +237,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/20 to-black/80 border border-[#D4AF37]/40 flex items-center justify-center font-serif font-black text-[#D4AF37] text-base shadow-inner">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/20 to-black/80 border border-[#D4AF37]/40 flex items-center justify-center font-serif font-black text-[#D4AF37] text-base shadow-inner shrink-0">
                       {admin.name.substring(0, 2).toUpperCase()}
                     </div>
                     <div>
@@ -254,7 +276,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
                 {/* Permissions pills preview */}
                 <div className="flex flex-wrap gap-1">
-                  {Object.entries(admin.permissions).map(([key, enabled]) => {
+                  {Object.entries(admin.permissions || {}).map(([key, enabled]) => {
                     if (!enabled) return null;
                     const def = ADMIN_PERMISSION_DEFINITIONS.find(d => d.key === key);
                     return (
@@ -312,7 +334,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 Journal d'Audit Supérieur - Administration
               </h3>
               <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
-                Traçabilité inviolable de toutes les actions de nomination, modification de droits et révocations.
+                Traçabilité inviolable dans Firestore de toutes les actions de nomination, modification de droits et révocations.
               </p>
             </div>
           </div>
@@ -377,7 +399,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
               </div>
               <div>
                 <h3 className="text-base font-black text-[#171513] dark:text-white font-serif">Nommer un Administrateur</h3>
-                <p className="text-xs text-[#D4AF37] font-mono">Délégation de pouvoir avec permissions granulaires</p>
+                <p className="text-xs text-[#D4AF37] font-mono">Délégation de pouvoir enregistrée dans Firestore</p>
               </div>
             </div>
 
@@ -483,15 +505,16 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 <button
                   type="button"
                   onClick={() => setIsPromoteModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 text-xs font-bold"
+                  className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-black text-xs font-extrabold shadow-lg cursor-pointer"
+                  disabled={isSubmitting}
+                  className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-black text-xs font-extrabold shadow-lg cursor-pointer disabled:opacity-50"
                 >
-                  Confirmer la promotion Admin
+                  {isSubmitting ? 'Enregistrement Firestore...' : 'Confirmer la promotion Admin'}
                 </button>
               </div>
             </form>
@@ -502,10 +525,10 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       {/* MODAL: Edit Permissions */}
       {editingAdmin && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-[#0C0F17] border border-[#D4AF37]/60 rounded-3xl p-6 w-full max-w-xl space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#0C0F17] border border-[#D4AF37]/60 rounded-3xl p-6 w-full max-w-xl space-y-5 shadow-2xl relative max-h-[90vh] overflow-y-auto text-[#171513] dark:text-white">
             <button
               onClick={() => setEditingAdmin(null)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1.5 rounded-xl bg-gray-900 border border-gray-800"
+              className="absolute top-4 right-4 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white p-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -515,7 +538,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 <Sliders className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-black text-white font-serif">Modifier les Permissions</h3>
+                <h3 className="text-base font-black text-[#171513] dark:text-white font-serif">Modifier les Permissions</h3>
                 <p className="text-xs text-[#D4AF37] font-mono">Administrateur : {editingAdmin.name} ({editingAdmin.email})</p>
               </div>
             </div>
@@ -523,14 +546,14 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
             <form onSubmit={handleUpdatePermissionsSubmit} className="space-y-4">
               <div className="space-y-2">
                 <label className="text-[10px] uppercase font-bold text-[#D4AF37] block">Permissions Administratives Déléguées</label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto p-3 rounded-2xl bg-black/60 border border-gray-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
                   {ADMIN_PERMISSION_DEFINITIONS.map((def) => {
                     const isChecked = editPermissions[def.key];
                     return (
                       <label 
                         key={def.key}
                         className={`p-2.5 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                          isChecked ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-white' : 'bg-gray-900/50 border-gray-800 text-gray-400'
+                          isChecked ? 'bg-[#D4AF37]/10 border-[#D4AF37]/40 text-[#171513] dark:text-white' : 'bg-white dark:bg-gray-900/50 border-[#E5E0D5] dark:border-gray-800 text-[#6B6661] dark:text-gray-400'
                         }`}
                       >
                         <input
@@ -560,15 +583,16 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 <button
                   type="button"
                   onClick={() => setEditingAdmin(null)}
-                  className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 text-xs font-bold"
+                  className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-gray-300 text-xs font-bold cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-black text-xs font-extrabold shadow-lg cursor-pointer"
+                  disabled={isSubmitting}
+                  className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-black text-xs font-extrabold shadow-lg cursor-pointer disabled:opacity-50"
                 >
-                  Enregistrer les modifications
+                  {isSubmitting ? 'Enregistrement Firestore...' : 'Enregistrer les modifications'}
                 </button>
               </div>
             </form>
