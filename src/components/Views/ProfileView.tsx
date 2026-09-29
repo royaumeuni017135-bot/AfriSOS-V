@@ -1114,7 +1114,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
             <button
               type="button"
-              onClick={signOutUser}
+              onClick={() => signOutUser()}
               className="w-full py-3 px-4 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all min-h-[44px] shadow-sm cursor-pointer"
             >
               <LogOut className="w-4 h-4 text-white" />

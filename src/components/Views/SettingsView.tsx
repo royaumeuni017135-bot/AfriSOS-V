@@ -647,36 +647,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* Bouton Déconnexion (Uniquement si connecté) */}
             <div className="pt-2 border-t border-gray-200 dark:border-gray-800/60">
               <button
-                onClick={() => setIsSignOutConfirming(true)}
+                type="button"
+                onClick={() => signOutUser(() => onBack())}
                 className="w-full py-3 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-colors min-h-[44px] cursor-pointer shadow-md"
               >
                 <LogOut className="w-4 h-4 text-white" />
                 <span>Se déconnecter de la session</span>
               </button>
             </div>
-
-            {/* Dialogue de confirmation de déconnexion */}
-            {isSignOutConfirming && (
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#121212] border border-red-500/50 space-y-2.5 shadow-md">
-                <p className="text-xs text-gray-900 dark:text-gray-100 font-medium leading-relaxed">
-                  Confirmez-vous la déconnexion ? Vos alertes d'urgence et paramètres locaux seront conservés.
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setIsSignOutConfirming(false)}
-                    className="flex-1 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs min-h-[44px]"
-                  >
-                    Annuler
-                  </button>
-                  <button
-                    onClick={handleSignOut}
-                    className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs min-h-[44px] shadow-sm"
-                  >
-                    Confirmer la déconnexion
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>

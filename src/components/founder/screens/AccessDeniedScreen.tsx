@@ -6,7 +6,7 @@ interface AccessDeniedScreenProps {
   currentUserEmail: string;
   SUPER_FOUNDER_EMAIL: string;
   signInWithGoogle: () => void;
-  signOutUser: () => Promise<void>;
+  signOutUser: (onConfirmedCallback?: () => void) => void;
   onBack: () => void;
 }
 
@@ -79,9 +79,8 @@ export const AccessDeniedScreen: React.FC<AccessDeniedScreenProps> = ({
             </button>
           ) : (
             <button
-              onClick={async () => {
-                await signOutUser();
-                await signInWithGoogle();
+              onClick={() => {
+                signOutUser(signInWithGoogle);
               }}
               className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-xl hover:brightness-110 transition-all active:scale-[0.99]"
             >

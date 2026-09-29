@@ -43,6 +43,7 @@ import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SessionLoadingScreen } from './components/auth/SessionLoadingScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
+import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 
@@ -752,6 +753,9 @@ function MainAppContent() {
 
       {/* Auth Required Modal Popup */}
       <AuthRequiredModal />
+
+      {/* Sign Out Confirmation Modal Popup */}
+      <SignOutConfirmationModal />
 
       {/* Offline Status Indicator */}
       <OfflineBanner />

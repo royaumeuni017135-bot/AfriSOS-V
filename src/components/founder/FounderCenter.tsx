@@ -269,9 +269,8 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         criticalIncidentsCount={criticalIncidentsCount}
         globalCrisisMode={globalCrisisMode}
         toggleGlobalCrisis={toggleGlobalCrisis}
-        onSignOut={async () => {
-          await signOutUser();
-          onBack();
+        onSignOut={() => {
+          signOutUser(onBack);
         }}
         onBack={onBack}
       />

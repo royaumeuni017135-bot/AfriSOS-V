@@ -132,6 +132,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
   const recognitionRef = useRef<any>(null);
+  const baseQueryRef = useRef<string>('');
+  const silenceTimerRef = useRef<any>(null);
   const isSpeechRecognitionSupported = typeof window !== 'undefined' && Boolean(
     (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
   );
@@ -240,6 +242,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const toggleListening = () => {
     if (!isSpeechRecognitionSupported) return;
 
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+
     if (isListening) {
       if (recognitionRef.current) {
         try {
@@ -254,6 +261,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     if (!SpeechRecognition) return;
 
     try {
+      // Mémorise le texte déjà existant dans le champ avant de commencer à parler
+      baseQueryRef.current = inputQuery.trim();
+
       const recognition = new SpeechRecognition();
       recognition.lang = 'fr-FR';
       recognition.continuous = false;
@@ -264,25 +274,63 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       };
 
       recognition.onresult = (event: any) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
+        // Reconstruit l'ensemble de la transcription de la session actuelle
+        let fullTranscript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (result && result[0] && result[0].transcript) {
+            fullTranscript += result[0].transcript;
+          }
         }
-        if (transcript) {
-          setInputQuery(prev => {
-            const trimmed = prev.trim();
-            return trimmed ? `${trimmed} ${transcript.trim()}` : transcript.trim();
-          });
+
+        const cleanVoice = fullTranscript.trim();
+        if (cleanVoice) {
+          const base = baseQueryRef.current;
+          // Remplace proprement le contenu sans jamais additionner/dupliquer les résultats intermédiaires
+          setInputQuery(base ? `${base} ${cleanVoice}` : cleanVoice);
         }
+
+        // Arrêt automatique propre après un court silence
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+        }
+        silenceTimerRef.current = setTimeout(() => {
+          if (recognitionRef.current) {
+            try {
+              recognitionRef.current.stop();
+            } catch {}
+          }
+        }, 1800);
+      };
+
+      recognition.onspeechend = () => {
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
+        try {
+          recognition.stop();
+        } catch {}
       };
 
       recognition.onerror = (event: any) => {
-        console.warn('[Copilot SpeechRecognition] Erreur de reconnaissance:', event.error);
+        if (event.error !== 'no-speech') {
+          console.warn('[Copilot SpeechRecognition] Erreur de reconnaissance:', event.error);
+        }
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
         setIsListening(false);
       };
 
       recognition.onend = () => {
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+          silenceTimerRef.current = null;
+        }
         setIsListening(false);
+        recognitionRef.current = null;
       };
 
       recognitionRef.current = recognition;
@@ -297,6 +345,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   useEffect(() => {
     return () => {
       stopSpeaking();
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();

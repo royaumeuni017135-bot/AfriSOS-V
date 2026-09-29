@@ -43,7 +43,12 @@ export interface AuthContextType {
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   continueAsGuest: () => void;
-  signOutUser: () => Promise<void>;
+  signOutUser: (onConfirmedCallback?: () => void) => void;
+  requestSignOut: (onConfirmedCallback?: () => void) => void;
+  confirmSignOut: () => Promise<void>;
+  cancelSignOut: () => void;
+  executeSignOut: () => Promise<void>;
+  showSignOutModal: boolean;
   showAuthModal: boolean;
   authModalReason: string | null;
   triggerAuthRequiredModal: (reason?: string) => void;
@@ -65,6 +70,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
+  const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
 
   // Helper to construct/load user profile from Firebase User & sync to Firestore
   const createOrLoadMemberProfile = (fUser: FirebaseUser): SentinelleUser => {
@@ -408,7 +415,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(AUTH_MODE_KEY, 'guest');
   };
 
-  const signOutUser = async () => {
+  const executeSignOut = async () => {
     if (isFirebaseConfigured && auth) {
       try {
         await firebaseSignOut(auth);
@@ -421,6 +428,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(GUEST_USER);
     UserRepository.clear();
     localStorage.setItem(AUTH_MODE_KEY, 'guest');
+  };
+
+  const requestSignOut = (onConfirmedCallback?: () => void) => {
+    if (onConfirmedCallback) {
+      setPendingSignOutCallback(() => onConfirmedCallback);
+    } else {
+      setPendingSignOutCallback(null);
+    }
+    setShowSignOutModal(true);
+  };
+
+  const cancelSignOut = () => {
+    setShowSignOutModal(false);
+    setPendingSignOutCallback(null);
+  };
+
+  const confirmSignOut = async () => {
+    setShowSignOutModal(false);
+    await executeSignOut();
+    if (pendingSignOutCallback) {
+      try {
+        pendingSignOutCallback();
+      } catch (e) {
+        console.warn('[Auth] Error in pending signOut callback:', e);
+      }
+      setPendingSignOutCallback(null);
+    }
+  };
+
+  const signOutUser = (onConfirmedCallback?: () => void) => {
+    requestSignOut(onConfirmedCallback);
   };
 
   const triggerAuthRequiredModal = (reason?: string) => {
@@ -518,6 +556,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         continueAsGuest,
         signOutUser,
+        requestSignOut,
+        confirmSignOut,
+        cancelSignOut,
+        executeSignOut,
+        showSignOutModal,
         showAuthModal,
         authModalReason,
         triggerAuthRequiredModal,
