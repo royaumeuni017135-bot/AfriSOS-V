@@ -47,7 +47,7 @@ import {
   FOUNDER_EMAIL
 } from '../../services/SentinelService';
 import { FounderSandboxService } from '../../utils/founderSandbox';
-import { SENTINEL_APPLICATIONS_OPEN, checkSentinelEligibility } from '../../config/sentinelConfig';
+import { SENTINEL_APPLICATIONS_OPEN, checkSentinelEligibility, SENTINEL_ELIGIBILITY_THRESHOLDS } from '../../config/sentinelConfig';
 import { getStoredIncidents } from '../../utils/storage';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { isIncidentExpired, getIncidentExpirationDate } from '../../services/IncidentExpirationService';
@@ -111,15 +111,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const [showFormInfoModal, setShowFormInfoModal] = useState(false);
   const [showProgramInfoModal, setShowProgramInfoModal] = useState(false);
 
-  useEffect(() => {
-    FounderSandboxService.saveCitizenTestMode({
-      active: founderCitizenTestMode,
-      eligibilitySimulated: founderCitizenTestModeEligibilitySimulated,
-      formSent: founderCitizenTestModeFormSent,
-      approvedSimulated: founderCitizenTestModeApproved
-    });
-  }, [founderCitizenTestMode, founderCitizenTestModeEligibilitySimulated, founderCitizenTestModeFormSent, founderCitizenTestModeApproved]);
-
   // Centralized handlers for Founder Citizen Test Mode
   const handleResetAndExitCitizenTestMode = () => {
     setFounderCitizenTestMode(false);
@@ -128,6 +119,22 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     setFounderCitizenTestModeApproved(false);
     setFounderSimulatedEligibility(false);
     setFounderSimulatedFormSent(false);
+    
+    // Reset all application form fields
+    setAppSubmittedMsg(false);
+    setMotivation('');
+    setExperience('');
+    setAppPhone('');
+    setBirthDate('');
+    setResidentialAddress('');
+    setIdCardFrontUrl('');
+    setIdCardBackUrl('');
+    setProfession('');
+    setEmergencyContactName('');
+    setEmergencyContactPhone('');
+    setConsentAccepted(false);
+    setMyApplication(null);
+
     FounderSandboxService.resetCitizenTestMode();
     showToast('🧪 Mode test citoyen réinitialisé et quitté.');
   };
@@ -139,6 +146,22 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     setFounderCitizenTestModeApproved(false);
     setFounderSimulatedEligibility(false);
     setFounderSimulatedFormSent(false);
+
+    // Reset all application form fields
+    setAppSubmittedMsg(false);
+    setMotivation('');
+    setExperience('');
+    setAppPhone('');
+    setBirthDate('');
+    setResidentialAddress('');
+    setIdCardFrontUrl('');
+    setIdCardBackUrl('');
+    setProfession('');
+    setEmergencyContactName('');
+    setEmergencyContactPhone('');
+    setConsentAccepted(false);
+    setMyApplication(null);
+
     FounderSandboxService.saveCitizenTestMode({
       active: true,
       eligibilitySimulated: false,
@@ -547,7 +570,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     const eligibility = checkSentinelEligibility(user);
 
     return (
-      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-36 space-y-5 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
           <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
             <Zap className="w-4 h-4 fill-current" />
@@ -596,23 +619,31 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           )
         )}
 
-        <div className="flex items-center justify-between gap-3 p-1">
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
-              PROGRAMME CIVIQUE AFRISOS
-            </span>
-            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white">
-              Devenir Sentinelle de Quartier
-            </h1>
+        {/* HERO BANNER CARD - GOLDEN GRADIENT */}
+        <div className="relative overflow-hidden p-6 rounded-3xl bg-gradient-to-br from-[#1E1807] via-[#0B0B0C] to-[#120F05] border border-[#D4AF37]/50 shadow-xl space-y-4">
+          <div className="absolute top-0 right-0 -mt-8 -mr-8 w-32 h-32 bg-[#D4AF37]/10 rounded-full blur-2xl" />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30 inline-block">
+                Badge d'Honneur Civique
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-white tracking-wide leading-tight">
+                Devenir Sentinelle de Quartier
+              </h1>
+              <p className="text-xs text-gray-300 max-w-md">
+                Devenez le référent de confiance d'AfriSOS pour protéger et veiller sur vos voisins en coordonnant les urgences de terrain.
+              </p>
+            </div>
+            
+            <button
+              type="button"
+              onClick={() => setShowProgramInfoModal(true)}
+              className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F3D982] to-[#D4AF37] hover:scale-[1.03] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-95 shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 fill-current animate-spin-slow" />
+              <span>✨ En savoir plus sur le programme Sentinelle</span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowProgramInfoModal(true)}
-            className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2A200A] via-[#1A1A1A] to-[#2A200A] border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-extrabold text-xs flex items-center gap-1.5 shadow-lg transition-all active:scale-95 shrink-0 cursor-pointer"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
-            <span>✨ En savoir plus</span>
-          </button>
         </div>
 
         {myApplication?.status === 'REJECTED' && (
@@ -628,94 +659,106 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         )}
 
         {/* 4 Eligibility Progress Bars */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 space-y-4 shadow-sm">
+        <div className="p-5 sm:p-6 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-4 shadow-xl">
           <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
-              ÉTAPE 1 / 4 — CONDITIONS D'ÉLIGIBILITÉ
+            <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
+              ÉTAPE 1 / 4 — EXIGENCES D'ACCÈS
             </span>
             <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
-              Progression de la Candidature
+              Votre Progression Civique
             </h2>
-            <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
-              Pour garantir la sérénité du réseau, l'accès au statut de Sentinelle exige d'avoir fait preuve d'un engagement civique exemplaire.
+            <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+              Le Comité valide automatiquement votre éligibilité dès que votre historique d'engagement atteint les seuils souverains d'AfriSOS.
             </p>
           </div>
 
-          <div className="space-y-3 pt-1 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
             {/* Condition 1 */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.totalReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  1. Signalements publiés ({eligibility.totalReports.current} / {eligibility.totalReports.required})
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold flex items-center gap-1.5 text-gray-200 light:text-[#171513]">
+                  {eligibility.totalReports.met ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Clock className="w-4 h-4 text-amber-400" />}
+                  1. Signalements publiés
                 </span>
                 <span className={`font-mono font-bold text-[10px] ${eligibility.totalReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.totalReports.met ? 'Rempli ✓' : `${eligibility.totalReports.required - eligibility.totalReports.current} restants`}
+                  {eligibility.totalReports.current} / {eligibility.totalReports.required}
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-gray-800 light:bg-gray-200 overflow-hidden">
                 <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  className={`h-full transition-all duration-500 ${eligibility.totalReports.met ? 'bg-emerald-500' : 'bg-amber-500'}`}
                   style={{ width: `${Math.min(100, (eligibility.totalReports.current / eligibility.totalReports.required) * 100)}%` }}
                 />
               </div>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">
+                {eligibility.totalReports.met ? '✓ Seuil de publication franchi.' : `Encore ${eligibility.totalReports.required - eligibility.totalReports.current} signalement(s) nécessaire(s).`}
+              </p>
             </div>
 
             {/* Condition 2 */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.confirmedReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  2. Signalements confirmés ({eligibility.confirmedReports.current} / {eligibility.confirmedReports.required})
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold flex items-center gap-1.5 text-gray-200 light:text-[#171513]">
+                  {eligibility.confirmedReports.met ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Clock className="w-4 h-4 text-amber-400" />}
+                  2. Signalements validés
                 </span>
                 <span className={`font-mono font-bold text-[10px] ${eligibility.confirmedReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.confirmedReports.met ? 'Rempli ✓' : `${eligibility.confirmedReports.required - eligibility.confirmedReports.current} restants`}
+                  {eligibility.confirmedReports.current} / {eligibility.confirmedReports.required}
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-gray-800 light:bg-gray-200 overflow-hidden">
                 <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  className={`h-full transition-all duration-500 ${eligibility.confirmedReports.met ? 'bg-emerald-500' : 'bg-amber-500'}`}
                   style={{ width: `${Math.min(100, (eligibility.confirmedReports.current / eligibility.confirmedReports.required) * 100)}%` }}
                 />
               </div>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">
+                {eligibility.confirmedReports.met ? '✓ Utilité publique confirmée.' : `Encore ${eligibility.confirmedReports.required - eligibility.confirmedReports.current} confirmation(s) communautaire(s).`}
+              </p>
             </div>
 
             {/* Condition 3 */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.trustScore.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  3. Score de Confiance global ({eligibility.trustScore.current}% / {eligibility.trustScore.required}%)
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold flex items-center gap-1.5 text-gray-200 light:text-[#171513]">
+                  {eligibility.trustScore.met ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Clock className="w-4 h-4 text-amber-400" />}
+                  3. Indice de Confiance
                 </span>
                 <span className={`font-mono font-bold text-[10px] ${eligibility.trustScore.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.trustScore.met ? 'Rempli ✓' : 'Insuffisant'}
+                  {eligibility.trustScore.current}% / {eligibility.trustScore.required}%
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-gray-800 light:bg-gray-200 overflow-hidden">
                 <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  className={`h-full transition-all duration-500 ${eligibility.trustScore.met ? 'bg-emerald-500' : 'bg-amber-500'}`}
                   style={{ width: `${Math.min(100, (eligibility.trustScore.current / eligibility.trustScore.required) * 100)}%` }}
                 />
               </div>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">
+                {eligibility.trustScore.met ? '✓ Réputation solide.' : `Maintenez des signalements précis pour remonter votre score.`}
+              </p>
             </div>
 
             {/* Condition 4 */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.accountAgeDays.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  4. Ancienneté du compte ({eligibility.accountAgeDays.current} jours / {eligibility.accountAgeDays.required} jours)
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold flex items-center gap-1.5 text-gray-200 light:text-[#171513]">
+                  {eligibility.accountAgeDays.met ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Clock className="w-4 h-4 text-amber-400" />}
+                  4. Ancienneté du compte
                 </span>
                 <span className={`font-mono font-bold text-[10px] ${eligibility.accountAgeDays.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.accountAgeDays.met ? 'Rempli ✓' : 'En attente'}
+                  {eligibility.accountAgeDays.current} j / {eligibility.accountAgeDays.required} j
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-gray-800 light:bg-gray-200 overflow-hidden">
                 <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  className={`h-full transition-all duration-500 ${eligibility.accountAgeDays.met ? 'bg-emerald-500' : 'bg-amber-500'}`}
                   style={{ width: `${Math.min(100, (eligibility.accountAgeDays.current / eligibility.accountAgeDays.required) * 100)}%` }}
                 />
               </div>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">
+                {eligibility.accountAgeDays.met ? '✓ Expérience requise validée.' : `Compte actif depuis ${eligibility.accountAgeDays.current} jours.`}
+              </p>
             </div>
           </div>
 
@@ -741,20 +784,20 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
 
         {/* Locked Form below */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 opacity-40 select-none relative overflow-hidden">
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/85 backdrop-blur-[2px] rounded-3xl p-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
+        <div className="p-6 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] opacity-50 select-none relative overflow-hidden">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 backdrop-blur-[3px] rounded-3xl p-6 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-black border border-[#D4AF37] text-[#D4AF37] flex items-center justify-center mb-3.5 shadow-2xl shadow-[#D4AF37]/20">
               <Lock className="w-6 h-6 animate-pulse" />
             </div>
-            <p className="font-extrabold text-[#D4AF37] text-xs uppercase tracking-wider">Formulaire Verrouillé 🔒</p>
-            <p className="text-[11px] text-gray-300 mt-1 max-w-[260px] leading-relaxed">
-              Remplissez les 4 conditions ci-dessus pour débloquer le formulaire de candidature active.
+            <p className="font-extrabold text-[#D4AF37] text-xs uppercase tracking-wider">Candidature Verrouillée 🔒</p>
+            <p className="text-[11px] text-gray-300 mt-1.5 max-w-[280px] leading-relaxed">
+              Les conditions d'accès ne sont pas encore réunies. Continuez à signaler et confirmer les incidents de votre quartier pour débloquer votre accès.
             </p>
           </div>
 
           <div>
-            <h2 className="text-lg font-black font-serif text-white">DEVENIR SENTINELLE</h2>
-            <p className="text-xs text-gray-400">Formulaire réservé aux citoyens ayant validé leurs conditions.</p>
+            <h2 className="text-lg font-black font-serif text-white">FORMULAIRE DE RECRUTEMENT</h2>
+            <p className="text-xs text-gray-400">Veuillez d'abord compléter l'Étape 1.</p>
           </div>
         </div>
       </div>
@@ -2312,10 +2355,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Récapitulatif des 4 Conditions d'accès
                 </h4>
                 <ol className="space-y-1 list-decimal list-inside text-gray-300 text-[11px]">
-                  <li>Publier au moins <strong className="text-white">3 signalements citoyens</strong> d'incidents.</li>
-                  <li>Obtenir au moins <strong className="text-white">3 confirmations</strong> d'autres membres.</li>
-                  <li>Maintenir un <strong className="text-white">Score de Confiance d'au moins 75%</strong>.</li>
-                  <li>Ancienneté du compte depuis au moins <strong className="text-white">1 jour</strong>.</li>
+                  <li>Publier au moins <strong className="text-white">{SENTINEL_ELIGIBILITY_THRESHOLDS.minReports} signalements citoyens</strong> d'incidents.</li>
+                  <li>Obtenir au moins <strong className="text-white">{SENTINEL_ELIGIBILITY_THRESHOLDS.minConfirmed} confirmations</strong> d'autres membres.</li>
+                  <li>Maintenir un <strong className="text-white">Score de Confiance d'au moins {SENTINEL_ELIGIBILITY_THRESHOLDS.minTrustScore}%</strong>.</li>
+                  <li>Ancienneté du compte depuis au moins <strong className="text-white">{SENTINEL_ELIGIBILITY_THRESHOLDS.minAccountAgeDays} jours</strong>.</li>
                 </ol>
               </div>
             </div>

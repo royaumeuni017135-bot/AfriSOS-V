@@ -193,6 +193,100 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
+  },
+
+  // BRANCHE CONTRÔLE VOCAL (VOICE)
+  {
+    id: 'voice_listen',
+    name: 'Reconnaissance Vocale',
+    description: 'Saisie simplifiée permettant de dicter vos requêtes de sécurité directement à l\'aide du microphone.',
+    branch: 'voice',
+    requiredLevel: 2,
+    requiredXp: 100,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 10,
+    position: { x: -300, y: 150 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'voice_speak',
+    name: 'Synthèse Vocale',
+    description: 'Lecture vocale des rapports de sécurité de Raphaël AI pour une audition fluide dans l\'action.',
+    branch: 'voice',
+    requiredLevel: 2,
+    requiredXp: 120,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 11,
+    position: { x: 300, y: 150 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'voice_live',
+    name: 'Dialogue Vocal Continu',
+    description: 'Canal de communication bidirectionnel vocal continu en direct avec Raphaël.',
+    branch: 'voice',
+    requiredLevel: 6,
+    requiredXp: 900,
+    prerequisiteSkillIds: ['voice_listen', 'voice_speak'],
+    requiredMissions: [],
+    order: 12,
+    position: { x: 0, y: 200 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+
+  // BRANCHE COGNITION & MÉMOIRE (COGNITION)
+  {
+    id: 'profile_memory',
+    name: 'Mémoire de Profil',
+    description: 'Sauvegarde de vos préférences et axes habituels pour personnaliser les briefings de risques de Raphaël.',
+    branch: 'cognition',
+    requiredLevel: 4,
+    requiredXp: 350,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 13,
+    position: { x: -100, y: 400 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'visual_analysis',
+    name: 'Analyse Visuelle de Preuves',
+    description: 'Traitement automatique des images et indices chargés pour corroborer instantanément les signalements.',
+    branch: 'cognition',
+    requiredLevel: 5,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 14,
+    position: { x: 100, y: 400 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'web_grounding',
+    name: 'Recoupement Web Externe',
+    description: 'Interrogation dynamique des APIs métropolitaines et fils officiels d\'actualités de la ville.',
+    branch: 'cognition',
+    requiredLevel: 8,
+    requiredXp: 1100,
+    prerequisiteSkillIds: ['profile_memory'],
+    requiredMissions: [],
+    order: 15,
+    position: { x: 0, y: 500 },
+    enabled: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   }
 ];
 

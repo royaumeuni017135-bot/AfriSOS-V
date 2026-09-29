@@ -80,6 +80,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const photoSub = useSubFeature('report_photo');
   const videoSub = useSubFeature('report_video');
   const audioSub = useSubFeature('report_audio');
+
+  // Sub-features for the 5 new fields (Request #5)
+  const peopleCountSub = useSubFeature('report_field_people_count');
+  const accessibilitySub = useSubFeature('report_field_accessibility');
+  const witnessTypeSub = useSubFeature('report_field_witness_type');
+  const incidentTimeSub = useSubFeature('report_field_incident_time');
+  const proximityHelpSub = useSubFeature('report_field_proximity_help');
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState('');
   const [addressName, setAddressName] = useState('');
@@ -140,10 +147,17 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
   // 5 Enriched Incident Fields State
   const [subtype, setSubtype] = useState<string>('');
-  const [currentStatus, setCurrentStatus] = useState<'en_cours' | 'en_amelioration' | 'termine' | ''>('');
+  const [currentStatus] = useState<'en_cours' | 'en_amelioration' | 'termine'>('en_cours');
   const [hasCasualties, setHasCasualties] = useState<'oui' | 'non' | 'inconnu' | ''>('');
   const [servicesNeeded, setServicesNeeded] = useState<string[]>([]);
   const [ongoingDanger, setOngoingDanger] = useState<'oui' | 'non' | ''>('');
+
+  // 5 New Enriched Fields State (Request #5)
+  const [peopleCount, setPeopleCount] = useState<string>('');
+  const [accessibility, setAccessibility] = useState<string>('');
+  const [witnessType, setWitnessType] = useState<string>('');
+  const [incidentTime, setIncidentTime] = useState<string>('maintenant');
+  const [proximityHelp, setProximityHelp] = useState<boolean>(false);
 
 
 
@@ -508,7 +522,12 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         currentStatus ? `Situation: ${currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : 'Terminé'}` : null,
         hasCasualties ? `Blessés/Touchés: ${hasCasualties === 'oui' ? 'Oui' : hasCasualties === 'non' ? 'Non' : 'Je ne sais pas'}` : null,
         servicesNeeded.length > 0 ? `Secours requis: ${servicesNeeded.join(', ')}` : null,
-        ongoingDanger ? `Danger présent: ${ongoingDanger === 'oui' ? 'Oui' : 'Non'}` : null
+        ongoingDanger ? `Danger présent: ${ongoingDanger === 'oui' ? 'Oui' : 'Non'}` : null,
+        (peopleCountSub.active && peopleCount) ? `Personnes concernées: ${peopleCount === '1' ? '1' : peopleCount === '2_5' ? '2 à 5' : peopleCount === '6_10' ? '6 à 10' : 'Plus de 10'}` : null,
+        (accessibilitySub.active && accessibility) ? `Accessibilité: ${accessibility === 'voiture' ? '🚗 Accessible en voiture' : accessibility === 'pied' ? '🚶 À pied uniquement' : '🚧 Route coupée / inaccessible'}` : null,
+        (witnessTypeSub.active && witnessType) ? `Témoignage: ${witnessType === 'direct' ? '👁️ Vu directement' : '📢 Rapporté par quelqu\'un d\'autre'}` : null,
+        (incidentTimeSub.active && incidentTime) ? `Heure des faits: ${incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a environ 15 min' : incidentTime === '1h' ? 'Il y a environ 1h' : 'Il y a plusieurs heures'}` : null,
+        (proximityHelpSub.active && proximityHelp) ? `Besoin d'aide de proximité: Oui 🚨` : null
       ].filter(Boolean).join(' • ');
 
       const fullDescription = description.trim() 
@@ -795,32 +814,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </div>
           </div>
 
-          {/* 2. Situation actuelle */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-gray-400 block">Situation actuelle</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'en_cours', label: '🔴 En cours' },
-                { id: 'en_amelioration', label: '🟡 En amélioration' },
-                { id: 'termine', label: '🟢 Terminé' }
-              ].map((st) => (
-                <button
-                  type="button"
-                  key={st.id}
-                  onClick={() => setCurrentStatus(prev => prev === st.id ? '' : (st.id as any))}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                    currentStatus === st.id
-                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. Blessés ou personnes touchées */}
+          {/* 2. Blessés ou personnes touchées */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
             <div className="grid grid-cols-3 gap-1.5">
@@ -909,6 +903,131 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               ))}
             </div>
           </div>
+
+          {/* 6. Nombre de personnes concernées (Request #5) */}
+          {peopleCountSub.active && (
+            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+              <span className="text-[11px] font-bold text-gray-400 block">Nombre de personnes concernées</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { id: '1', label: '1' },
+                  { id: '2_5', label: '2 à 5' },
+                  { id: '6_10', label: '6 à 10' },
+                  { id: '10_plus', label: 'Plus de 10' }
+                ].map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => setPeopleCount(prev => prev === item.id ? '' : item.id)}
+                    className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                      peopleCount === item.id
+                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 7. Accessibilité du lieu (Request #5) */}
+          {accessibilitySub.active && (
+            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+              <span className="text-[11px] font-bold text-gray-400 block">Accessibilité du lieu</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                {[
+                  { id: 'voiture', label: '🚗 Accessible en voiture' },
+                  { id: 'pied', label: '🚶 À pied uniquement' },
+                  { id: 'bloque', label: '🚧 Route coupée / inaccessible' }
+                ].map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => setAccessibility(prev => prev === item.id ? '' : item.id)}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-left truncate ${
+                      accessibility === item.id
+                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 8. Nature du témoignage (Request #5) */}
+          {witnessTypeSub.active && (
+            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+              <span className="text-[11px] font-bold text-gray-400 block">Nature du témoignage</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { id: 'direct', label: '👁️ Vu directement' },
+                  { id: 'rapporte', label: '📢 Rapporté par quelqu\'un d\'autre' }
+                ].map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => setWitnessType(prev => prev === item.id ? '' : item.id)}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                      witnessType === item.id
+                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 9. Heure approximative des faits (Request #5) */}
+          {incidentTimeSub.active && (
+            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+              <span className="text-[11px] font-bold text-gray-400 block">Heure approximative des faits</span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {[
+                  { id: 'maintenant', label: '⏱️ Maintenant' },
+                  { id: '15min', label: '⏳ ~15 min' },
+                  { id: '1h', label: '⏳ ~1h' },
+                  { id: 'heures', label: '⏳ Plusieurs heures' }
+                ].map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => setIncidentTime(item.id)}
+                    className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                      incidentTime === item.id
+                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 10. Besoin d'aide de proximité (Request #5) */}
+          {proximityHelpSub.active && (
+            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+              <span className="text-[11px] font-bold text-gray-400 block">Besoin d'aide de proximité</span>
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-gray-900/60 light:bg-white border border-gray-800 light:border-gray-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={proximityHelp}
+                  onChange={(e) => setProximityHelp(e.target.checked)}
+                  className="w-4 h-4 rounded bg-gray-900 border-gray-700 text-[#D4AF37] focus:ring-0 cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-gray-300 light:text-gray-800 font-bold">🚨 Demander l'assistance immédiate du voisinage</span>
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Step 3: Location with GPS, Search Place, or Interactive Map */}

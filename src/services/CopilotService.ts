@@ -20,6 +20,7 @@ export interface CopilotQueryContext {
   currentGps?: PositionResult;
   userTrustScore?: number;
   userRole?: string;
+  unlockedSkills?: Record<string, boolean>;
 }
 
 export interface CopilotResponseResult {
@@ -92,7 +93,8 @@ export class CopilotService {
               accuracy: context.currentGps.accuracy,
               address: context.currentGps.addressName
             } : null,
-            selectedCity
+            selectedCity,
+            unlockedSkills: context.unlockedSkills
           })
         });
 
@@ -138,7 +140,8 @@ export class CopilotService {
       generalRisk,
       context.currentGps,
       conversationHistory,
-      !isOnline
+      !isOnline,
+      context.unlockedSkills
     );
 
     return {
@@ -158,7 +161,8 @@ export class CopilotService {
     generalRisk: GeneralRiskAnalysis,
     gps: PositionResult | undefined,
     history: CopilotMessage[],
-    isOffline: boolean
+    isOffline: boolean,
+    unlockedSkills?: Record<string, boolean>
   ): CopilotMessage {
     const prompt = rawPrompt.toLowerCase().trim();
     const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -173,7 +177,10 @@ export class CopilotService {
     let actions: CopilotAction[] = [];
     const relatedIncidentIds: string[] = [];
 
+    const hasSkill = (id: string) => unlockedSkills ? unlockedSkills[id] === true : true;
+
     // --- CASE A: CRITICAL EMERGENCY / AGGRESSION / DIRECT THREAT ---
+    // (ALWAYS ACCESSIBLE, NEVER GATED FOR CITIZEN SAFETY)
     if (
       prompt.includes('agression') ||
       prompt.includes('braquage') ||
@@ -190,6 +197,26 @@ export class CopilotService {
         { label: '🚨 Déclencher SOS d\'Urgence', actionType: 'TRIGGER_SOS' },
         { label: '📞 Appeler Police Secours (170)', actionType: 'CALL_EMERGENCY', payload: 'tel:170' }
       ];
+      return {
+        id: `copilot_${Date.now()}`,
+        sender: 'copilot',
+        text,
+        timestamp: timeStr,
+        sourceType,
+        confidenceLevel,
+        confidenceScore: generalRisk.score,
+        actions,
+        territorialContext: {
+          city: selectedCity.name,
+          riskScore: generalRisk.score,
+          riskLabel: generalRisk.label,
+          incidentCount: cityIncidents.length,
+          activeAlertsCount: activeAlerts.length,
+          gpsAccuracy: gps?.accuracy || null,
+          isOffline,
+          dataTimestamp: timeStr
+        }
+      };
     }
 
     // --- CASE B: SITUATION AROUND ME / GPS PROXIMITY / OÙ SUIS-JE ---
@@ -203,6 +230,33 @@ export class CopilotService {
       prompt.includes('où suis je') ||
       prompt.includes('ou suis je')
     ) {
+      if (!hasSkill('spatial_intelligence')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Intelligence Spatiale (spatial_intelligence)**\n\nPour que je puisse analyser l'état de votre terrain et cartographier les incidents autour de vous, vous devez débloquer la compétence **Intelligence Spatiale** dans votre arbre d'Évolution d'IA.`;
+        actions = [{ label: '⚡ Voir mon Évolution', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+
       if (gps && gps.locationAvailable) {
         // Calculate real distances
         const nearbyIncidents = cityIncidents.filter(inc => {
@@ -231,7 +285,7 @@ export class CopilotService {
       } else {
         sourceType = 'SYSTEM_ANALYSIS';
         confidenceLevel = 'INSUFFICIENT_DATA';
-        text = `📍 **Localisation GPS non disponible :**\nJe n'ai pas accès à vos coordonnées GPS exactes pour calculer les distances immédiates.\n\n📊 **Synthèse globale pour ${selectedCity.name} :**\n- ${cityIncidents.length} incident(s) actif(s) enregistré(s).\n- ${activeAlerts.length} alerte(s) officielle(s) en cours.\n- Indice de risque : **${generalRisk.label}** (${generalRisk.score}/100).\n\nActivez la géolocalisation pour une analyse au mètre près.`;
+        text = `📍 **Localisation GPS non disponible :**\nJe n'ai pas accès à vos coordonnées GPS exactes pour calculer les distances immédiates.\n\n📊 **Synthèse globale pour ${selectedCity.name} :**\n- ${cityIncidents.length} incident(s) actif(s) enregistré(s).\n- ${activeAlerts.length} alerte(s) officielle(s) en cours.\n- Indice de risque : **${generalRisk.label}** (${generalRisk.score}/100).\n\nActivez la géolocalisation pour une analysis au mètre près.`;
         actions = [{ label: '🗺️ Ouvrir la carte', actionType: 'NAVIGATE_MAP' }];
       }
     }
@@ -244,6 +298,33 @@ export class CopilotService {
       prompt.includes('état du trajet') ||
       prompt.includes('mon itinéraire')
     ) {
+      if (!hasSkill('predictive_rerouting')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Recalcul Préventif (predictive_rerouting)**\n\nL'analyse proactive des perturbations sur votre tracé et le calcul d'itinéraires alternatifs ultra-sécurisés de contournement nécessitent la compétence **Recalcul Préventif** (Niveau 5).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+
       const activeTrip = ProtectedTripRepository.getActiveTrip();
       if (activeTrip) {
         sourceType = 'REAL_DATA';
@@ -392,6 +473,33 @@ export class CopilotService {
       prompt.includes('sécurité') ||
       prompt.includes('niveau de risque')
     ) {
+      if (!hasSkill('risk_anticipation')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Anticipation des Menaces (risk_anticipation)**\n\nL'évaluation de l'indice de risque territorial et les conseils d'orientation sécuritaire nécessitent de débloquer la compétence **Anticipation des Menaces** (Niveau 3).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+
       sourceType = 'SYSTEM_ANALYSIS';
       confidenceLevel = 'HIGH';
       text = `🛡️ **Évaluation Territoriale de Sécurité (${selectedCity.name}) :**\n\n- **Niveau de risque global :** **${generalRisk.label}** (Indice : ${generalRisk.score}/100)\n- **Incidents actifs dans la ville :** ${cityIncidents.length}\n- **Routes perturbées :** ${generalRisk.interruptedRoutes}\n- **Alertes officielles en cours :** ${activeAlerts.length}\n\n💡 **Analyse & Conseil :**\n${generalRisk.advice}\n\n*Facteurs pris en compte :* ${generalRisk.mainFactors.slice(0, 3).join(', ') || 'Corroboration des signalements Sentinelles'}.`;
@@ -408,10 +516,125 @@ export class CopilotService {
       prompt.includes('sentinelle') ||
       prompt.includes('mon profil')
     ) {
+      if ((prompt.includes('coordonner') || prompt.includes('rallier') || prompt.includes('activer') || prompt.includes('dispatch')) && !hasSkill('sentinel_coordination')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Coordination Citoyenne (sentinel_coordination)**\n\nLe ralliement tactique et la coordination de proximité du réseau de Sentinelles AfriSOS volontaires nécessitent la compétence **Coordination Citoyenne** (Niveau 4).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+
       sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'HIGH';
       text = `⭐ **Le Système de Confiance AfriSOS :**\n\nLe score de confiance (0 à 100) garantit l'intégrité des informations :\n\n1. **Signalements vérifiés :** Chaque confirmation par des témoins ou des Sentinelles augmente la fiabilité du signalement.\n2. **Réputation des membres :** Les utilisateurs réguliers gravissent les échelons (*Nouveau → Éclaireur → Sentinelle → Protecteur*).\n3. **Anti-Spam :** Les faux signalements répétés réduisent le poids des signalements de leur auteur.\n\nVous pouvez consulter et améliorer votre statut dans votre profil !`;
       actions = [{ label: '🛡️ Voir mon profil & Score', actionType: 'NAVIGATE_PROFILE' }];
+    }
+
+    // --- NEW CASE J: ADDITIONAL SOUVEREIGN GATES (ARMOR SHIELD, CITIZEN CORROBORATION, PRIORITY BROADCASTING) ---
+    else if (prompt.includes('bouclier') || prompt.includes('escorte') || prompt.includes('corridor') || prompt.includes('suivi en direct')) {
+      if (!hasSkill('armor_shield')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Bouclier Citoyen (armor_shield)**\n\nL'activation d'un corridor de déplacement hautement protégé sous escorte collaborative virtuelle et suivi géo-localisé continu nécessite la compétence **Bouclier Citoyen** (Niveau 10).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+    }
+
+    else if (prompt.includes('consens') || prompt.includes('voter') || prompt.includes('valider') || prompt.includes('corroborer') || prompt.includes('consensus')) {
+      if (!hasSkill('citizen_corroboration')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Corroboration Décentralisée (citizen_corroboration)**\n\nL'accès au protocole de consensus décentralisé et de vote de corroboration d'incidents citoyens nécessite la compétence **Corroboration Décentralisée** (Niveau 7).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
+    }
+
+    else if (prompt.includes('diffuser') || prompt.includes('prioritaire') || prompt.includes('diffusion d\'urgence')) {
+      if (!hasSkill('priority_broadcasting')) {
+        sourceType = 'SYSTEM_ANALYSIS';
+        confidenceLevel = 'UNVERIFIED';
+        text = `🔒 **Compétence verrouillée : Diffusion d'Urgence (priority_broadcasting)**\n\nLe pouvoir de diffusion d'alertes géolocalisées ultra-prioritaires sur le réseau d'AfriSOS nécessite la compétence **Diffusion d'Urgence** (Niveau 5).`;
+        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
+        return {
+          id: `copilot_${Date.now()}`,
+          sender: 'copilot',
+          text,
+          timestamp: timeStr,
+          sourceType,
+          confidenceLevel,
+          confidenceScore: generalRisk.score,
+          actions,
+          territorialContext: {
+            city: selectedCity.name,
+            riskScore: generalRisk.score,
+            riskLabel: generalRisk.label,
+            incidentCount: cityIncidents.length,
+            activeAlertsCount: activeAlerts.length,
+            gpsAccuracy: gps?.accuracy || null,
+            isOffline,
+            dataTimestamp: timeStr
+          }
+        };
+      }
     }
 
     // --- CASE H: HOW TO REPORT AN INCIDENT ---

@@ -26,7 +26,7 @@ import {
   CitizenPublicationStatus, 
   SentinelleUser 
 } from '../../types';
-import { formatTimeAgo } from '../../utils/storage';
+import { formatTimeAgo, updateIncidentSituationStatus } from '../../utils/storage';
 import { VoteButtons } from '../VoteButtons';
 import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
@@ -113,6 +113,51 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   );
   const canDelete = Boolean(onDelete && (isAuthor || isSuperFounder));
   const canEdit = Boolean(isAuthor || isSuperFounder);
+  
+  const isSentinelOrFounder = Boolean(
+    isSuperFounder || 
+    currentUser.role === 'SENTINEL' || 
+    currentUser.role === 'FOUNDER' || 
+    currentUser.isOfficialNeighborhoodSentinelle || 
+    (currentUser as any).isSentinel
+  );
+  const canUpdateSituation = isAuthor || isSentinelOrFounder;
+
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  const handleUpdateSituation = async (newStatus: 'en_cours' | 'en_amelioration' | 'termine') => {
+    setIsUpdatingStatus(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const updatedBy = getPublicAuthorName({ authorName: currentUser.name, authorPseudo: (currentUser as any).publicPseudo });
+      
+      const updatedPub: CitizenPublication = {
+        ...pub,
+        currentStatus: newStatus,
+        statusUpdatedAt: nowIso,
+        statusUpdatedBy: updatedBy,
+        expiresAt: newStatus === 'termine' ? nowIso : pub.expiresAt,
+        updatedAt: nowIso
+      };
+      
+      // Update local storage / memory for publication
+      PublicationRepository.update(updatedPub);
+      
+      // Also update linked incident
+      const targetId = pub.incidentId || pub.emergencyEventId || pub.id;
+      if (targetId) {
+        await updateIncidentSituationStatus(targetId, newStatus, updatedBy);
+      }
+      
+      if (onEdit) {
+        onEdit(updatedPub);
+      }
+    } catch (err) {
+      console.error('Erreur mise à jour situation:', err);
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
   const hasReported = Boolean(
     pub.reportedBy && Array.isArray(pub.reportedBy) && (
       pub.reportedBy.includes(currentUid) || 
@@ -419,6 +464,54 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal">
           {pub.caption}
         </p>
+      )}
+
+      {/* Badge Situation Actuelle */}
+      <div className="flex flex-wrap gap-2 items-center text-[11px] pt-1">
+        <span className={`px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5 border text-[10px] ${
+          pub.currentStatus === 'termine' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+          pub.currentStatus === 'en_amelioration' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30' :
+          'bg-red-500/15 text-red-400 border-red-500/30'
+        }`}>
+          {pub.currentStatus === 'termine' ? '🟢 Situation : Terminé / Résolu' :
+           pub.currentStatus === 'en_amelioration' ? '🟡 Situation : En amélioration' :
+           '🔴 Situation : En cours'}
+        </span>
+        
+        {pub.statusUpdatedAt && (
+          <span className="text-gray-400 text-[10px] font-mono">
+            Mis à jour {formatTimeAgo(pub.statusUpdatedAt)} {pub.statusUpdatedBy ? `par ${pub.statusUpdatedBy}` : ''}
+          </span>
+        )}
+      </div>
+
+      {canUpdateSituation && (
+        <div className="p-2.5 rounded-2xl bg-gray-500/5 border border-white/5 space-y-1.5">
+          <span className="text-[10px] text-gray-400 font-bold block uppercase tracking-wider">
+            ⚙️ Mettre à jour la situation (Auteur / Sentinelle) :
+          </span>
+          <div className="flex gap-1 flex-wrap">
+            {[
+              { id: 'en_cours', label: '🔴 En cours' },
+              { id: 'en_amelioration', label: '🟡 En amélioration' },
+              { id: 'termine', label: '🟢 Terminé / Résolu' }
+            ].map((st) => (
+              <button
+                type="button"
+                key={st.id}
+                disabled={isUpdatingStatus || pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')}
+                onClick={() => handleUpdateSituation(st.id as any)}
+                className={`px-3 py-1.5 rounded-xl text-[10px] font-bold transition-all cursor-pointer ${
+                  pub.currentStatus === st.id || (!pub.currentStatus && st.id === 'en_cours')
+                    ? 'bg-[#D4AF37] text-black font-extrabold shadow-sm'
+                    : 'bg-black/40 hover:bg-black/60 text-gray-300 border border-gray-800'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}

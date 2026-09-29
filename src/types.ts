@@ -64,6 +64,9 @@ export interface Incident {
   intelligenceStatus?: SituationStatus;
   situationId?: string;
   expiresAt?: string; // ISO date de péremption garantie
+  currentStatus?: 'en_cours' | 'en_amelioration' | 'termine' | '';
+  statusUpdatedAt?: string; // ISO date de dernière mise à jour de situation
+  statusUpdatedBy?: string; // Nom/ID de l'auteur ou de la Sentinelle
   simulation?: boolean;
   isDemo?: boolean;
 }
@@ -1196,6 +1199,9 @@ export interface CitizenPublication {
   emergencyEventId?: string; // Association facultative à un incident de sécurité
   emergencyTitle?: string;
   incidentId?: string; // Phase 6 - reference to original incident source of truth
+  currentStatus?: 'en_cours' | 'en_amelioration' | 'termine' | '';
+  statusUpdatedAt?: string;
+  statusUpdatedBy?: string;
   expiresAt?: string; // ISO date de fin de visibilité
 }
 

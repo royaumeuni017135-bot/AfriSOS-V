@@ -1,5 +1,6 @@
-import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel } from '../types';
+import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
+import { PublicationRepository } from '../repositories/PublicationRepository';
 import { UserRepository } from '../repositories/UserRepository';
 import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
@@ -558,5 +559,53 @@ export async function resolveIncident(incidentId: string, resolvedByUserId?: str
   }
 
   return updated;
+}
+
+/**
+ * Mettre à jour la situation d'un incident après publication (En cours / En amélioration / Terminé)
+ * Si 'termine', applique l'expiration immédiate (cohérence avec 'Résolu').
+ * Journalise la date et l'auteur de la mise à jour.
+ */
+export async function updateIncidentSituationStatus(
+  incidentId: string, 
+  newStatus: 'en_cours' | 'en_amelioration' | 'termine',
+  updatedBy: string
+): Promise<Incident[]> {
+  const isFinished = newStatus === 'termine';
+  const nowIso = new Date().toISOString();
+  
+  const updates: Partial<Incident> = {
+    currentStatus: newStatus,
+    statusUpdatedAt: nowIso,
+    statusUpdatedBy: updatedBy,
+    updatedAt: nowIso
+  };
+
+  if (isFinished) {
+    updates.confidenceStatus = 'resolu';
+    updates.intelligenceStatus = 'RESOLVED';
+    updates.expiresAt = nowIso;
+  }
+
+  // Également mettre à jour la publication citoyenne associée dans PublicationRepository
+  try {
+    const pubs = PublicationRepository.getAll();
+    const targetPub = pubs.find(p => p.id === incidentId || p.incidentId === incidentId || p.emergencyEventId === incidentId);
+    if (targetPub) {
+      const updatedPub: CitizenPublication = {
+        ...targetPub,
+        currentStatus: newStatus,
+        statusUpdatedAt: nowIso,
+        statusUpdatedBy: updatedBy,
+        expiresAt: isFinished ? nowIso : targetPub.expiresAt,
+        updatedAt: nowIso
+      };
+      PublicationRepository.update(updatedPub);
+    }
+  } catch (e) {
+    console.warn('[Storage] Publication sync warning:', e);
+  }
+
+  return await IncidentRepository.update(incidentId, updates);
 }
 
