@@ -164,12 +164,20 @@ export class CopilotService {
     isOffline: boolean,
     unlockedSkills?: Record<string, boolean>
   ): CopilotMessage {
-    const prompt = rawPrompt.toLowerCase().trim();
+    const normalizeText = (str: string) => {
+      return str
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    };
+
+    const prompt = normalizeText(rawPrompt);
     const timeStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
     // Track conversational context (previous message context)
-    const lastUserMsg = [...history].reverse().find(m => m.sender === 'user')?.text.toLowerCase() || '';
-    const combinedContext = `${lastUserMsg} ${prompt}`;
+    const lastUserMsg = [...history].reverse().find(m => m.sender === 'user')?.text || '';
+    const combinedContext = normalizeText(`${lastUserMsg} ${rawPrompt}`);
 
     let text = '';
     let sourceType: CopilotSourceType = 'SYSTEM_ANALYSIS';
@@ -186,9 +194,20 @@ export class CopilotService {
       prompt.includes('braquage') ||
       prompt.includes('attaque') ||
       prompt.includes('suis en danger') ||
-      prompt.includes('blessé') ||
+      prompt.includes('blesse') ||
       prompt.includes('secours') ||
-      prompt.includes('urgence vitale')
+      prompt.includes('urgence vitale') ||
+      prompt.includes('a l\'aide') ||
+      prompt.includes('a l aide') ||
+      prompt.includes('incendie') ||
+      prompt.includes('accident') ||
+      prompt.includes('on me suit') ||
+      prompt.includes('on me poursuit') ||
+      prompt.includes('inondation') ||
+      prompt.includes('kidnapping') ||
+      prompt.includes('vol a main armee') ||
+      prompt.includes('je saigne') ||
+      prompt.includes('feu')
     ) {
       sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'HIGH';
@@ -230,33 +249,6 @@ export class CopilotService {
       prompt.includes('où suis je') ||
       prompt.includes('ou suis je')
     ) {
-      if (!hasSkill('spatial_intelligence')) {
-        sourceType = 'SYSTEM_ANALYSIS';
-        confidenceLevel = 'UNVERIFIED';
-        text = `🔒 **Compétence verrouillée : Intelligence Spatiale (spatial_intelligence)**\n\nPour que je puisse analyser l'état de votre terrain et cartographier les incidents autour de vous, vous devez débloquer la compétence **Intelligence Spatiale** dans votre arbre d'Évolution d'IA.`;
-        actions = [{ label: '⚡ Voir mon Évolution', actionType: 'NAVIGATE_PROFILE' }];
-        return {
-          id: `copilot_${Date.now()}`,
-          sender: 'copilot',
-          text,
-          timestamp: timeStr,
-          sourceType,
-          confidenceLevel,
-          confidenceScore: generalRisk.score,
-          actions,
-          territorialContext: {
-            city: selectedCity.name,
-            riskScore: generalRisk.score,
-            riskLabel: generalRisk.label,
-            incidentCount: cityIncidents.length,
-            activeAlertsCount: activeAlerts.length,
-            gpsAccuracy: gps?.accuracy || null,
-            isOffline,
-            dataTimestamp: timeStr
-          }
-        };
-      }
-
       if (gps && gps.locationAvailable) {
         // Calculate real distances
         const nearbyIncidents = cityIncidents.filter(inc => {
@@ -267,14 +259,25 @@ export class CopilotService {
         if (nearbyIncidents.length > 0) {
           sourceType = 'REAL_DATA';
           confidenceLevel = 'HIGH';
+
+          const hasSpatial = hasSkill('spatial_intelligence');
+          const hasRisk = hasSkill('risk_anticipation');
+
           text = `📍 **Situation autour de votre position actuelle (Rayon ~3.5 km) :**\n\nNous recensons **${nearbyIncidents.length} incident(s) vérifié(s)** à proximité :\n` +
             nearbyIncidents.map(i => {
-              const dist = calculateDistanceMeters(gps.lat, gps.lng, i.location.lat, i.location.lng);
-              const distKm = (dist / 1000).toFixed(1);
               relatedIncidentIds.push(i.id);
-              return `• **${i.title}** à **${i.location.addressName}** (~${distKm} km) — Sévérité : *${i.severity.toUpperCase()}* (${i.confirmationsCount} confirmation(s))`;
+              if (hasSpatial) {
+                const dist = calculateDistanceMeters(gps.lat, gps.lng, i.location.lat, i.location.lng);
+                const distKm = (dist / 1000).toFixed(1);
+                return `• **${i.title}** à **${i.location.addressName}** (~${distKm} km) — Sévérité : *${i.severity.toUpperCase()}* (${i.confirmationsCount} confirmation(s))`;
+              } else {
+                return `• **${i.title}** à **${i.location.addressName}** — Sévérité : *${i.severity.toUpperCase()}* (${i.confirmationsCount} confirmation(s)) *(Débloquez 'Intelligence Spatiale' pour afficher les distances précises)*`;
+              }
             }).join('\n') +
-            `\n\n🛡️ **Indice de risque local :** ${generalRisk.label} (${generalRisk.score}/100).\n*Conseil :* ${generalRisk.advice}`;
+            (hasRisk
+              ? `\n\n🛡️ **Indice de risque local :** ${generalRisk.label} (${generalRisk.score}/100).\n*Conseil :* ${generalRisk.advice}`
+              : `\n\n💡 *Conseil :* Restez vigilant dans vos déplacements. *(Débloquez 'Anticipation des Menaces' pour afficher l'indice de risque chiffré)*`);
+
           actions = [{ label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP' }];
         } else {
           sourceType = 'REAL_DATA';
@@ -298,48 +301,26 @@ export class CopilotService {
       prompt.includes('état du trajet') ||
       prompt.includes('mon itinéraire')
     ) {
-      if (!hasSkill('predictive_rerouting')) {
-        sourceType = 'SYSTEM_ANALYSIS';
-        confidenceLevel = 'UNVERIFIED';
-        text = `🔒 **Compétence verrouillée : Recalcul Préventif (predictive_rerouting)**\n\nL'analyse proactive des perturbations sur votre tracé et le calcul d'itinéraires alternatifs ultra-sécurisés de contournement nécessitent la compétence **Recalcul Préventif** (Niveau 5).`;
-        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
-        return {
-          id: `copilot_${Date.now()}`,
-          sender: 'copilot',
-          text,
-          timestamp: timeStr,
-          sourceType,
-          confidenceLevel,
-          confidenceScore: generalRisk.score,
-          actions,
-          territorialContext: {
-            city: selectedCity.name,
-            riskScore: generalRisk.score,
-            riskLabel: generalRisk.label,
-            incidentCount: cityIncidents.length,
-            activeAlertsCount: activeAlerts.length,
-            gpsAccuracy: gps?.accuracy || null,
-            isOffline,
-            dataTimestamp: timeStr
-          }
-        };
-      }
-
       const activeTrip = ProtectedTripRepository.getActiveTrip();
       if (activeTrip) {
         sourceType = 'REAL_DATA';
         confidenceLevel = 'HIGH';
-        const impacts = activeTrip.activeImpacts || [];
-        if (impacts.length > 0) {
-          text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🚨 **${impacts.length} perturbation(s) sur le tracé :**\n` +
-            impacts.map(imp => `• [${imp.level.toUpperCase()}] **${imp.title}** (${imp.locationName}) à ~${imp.distanceKmToRoute}km (+${imp.estimatedDelayMinutes} min)`).join('\n') +
-            `\n\n💡 **Recommandation :** Reroutage préventif conseillé.`;
-          actions = [
-            { label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP' },
-            { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
-          ];
+        if (hasSkill('predictive_rerouting')) {
+          const impacts = activeTrip.activeImpacts || [];
+          if (impacts.length > 0) {
+            text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🚨 **${impacts.length} perturbation(s) sur le tracé :**\n` +
+              impacts.map(imp => `• [${imp.level.toUpperCase()}] **${imp.title}** (${imp.locationName}) à ~${imp.distanceKmToRoute}km (+${imp.estimatedDelayMinutes} min)`).join('\n') +
+              `\n\n💡 **Recommandation :** Reroutage préventif conseillé.`;
+            actions = [
+              { label: '🗺️ Voir sur la carte', actionType: 'NAVIGATE_MAP' },
+              { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
+            ];
+          } else {
+            text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🟢 **Corridor dégagé :** Aucun obstacle ni incident critique n'a été identifié sur votre axe de circulation.`;
+            actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP' }];
+          }
         } else {
-          text = `🚗 **État de votre trajet protégé :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n- **Statut :** **${activeTrip.status}**\n\n🟢 **Corridor dégagé :** Aucun obstacle ni incident critique n'a été identifié sur votre axe de circulation.`;
+          text = `🚗 **Suivi de Trajet (${selectedCity.name}) :**\n\n- **Départ :** ${activeTrip.origin.name}\n- **Destination :** ${activeTrip.destination.name}\n\n💡 Débloquez la compétence **Recalcul Préventif** pour que l'IA calcule proactivement les retards et vous propose des déviations routières sécurisées de contournement en direct.`;
           actions = [{ label: '🗺️ Voir le trajet sur la carte', actionType: 'NAVIGATE_MAP' }];
         }
       } else {
@@ -473,36 +454,15 @@ export class CopilotService {
       prompt.includes('sécurité') ||
       prompt.includes('niveau de risque')
     ) {
-      if (!hasSkill('risk_anticipation')) {
-        sourceType = 'SYSTEM_ANALYSIS';
-        confidenceLevel = 'UNVERIFIED';
-        text = `🔒 **Compétence verrouillée : Anticipation des Menaces (risk_anticipation)**\n\nL'évaluation de l'indice de risque territorial et les conseils d'orientation sécuritaire nécessitent de débloquer la compétence **Anticipation des Menaces** (Niveau 3).`;
-        actions = [{ label: '⚡ Débloquer la compétence', actionType: 'NAVIGATE_PROFILE' }];
-        return {
-          id: `copilot_${Date.now()}`,
-          sender: 'copilot',
-          text,
-          timestamp: timeStr,
-          sourceType,
-          confidenceLevel,
-          confidenceScore: generalRisk.score,
-          actions,
-          territorialContext: {
-            city: selectedCity.name,
-            riskScore: generalRisk.score,
-            riskLabel: generalRisk.label,
-            incidentCount: cityIncidents.length,
-            activeAlertsCount: activeAlerts.length,
-            gpsAccuracy: gps?.accuracy || null,
-            isOffline,
-            dataTimestamp: timeStr
-          }
-        };
-      }
-
       sourceType = 'SYSTEM_ANALYSIS';
       confidenceLevel = 'HIGH';
-      text = `🛡️ **Évaluation Territoriale de Sécurité (${selectedCity.name}) :**\n\n- **Niveau de risque global :** **${generalRisk.label}** (Indice : ${generalRisk.score}/100)\n- **Incidents actifs dans la ville :** ${cityIncidents.length}\n- **Routes perturbées :** ${generalRisk.interruptedRoutes}\n- **Alertes officielles en cours :** ${activeAlerts.length}\n\n💡 **Analyse & Conseil :**\n${generalRisk.advice}\n\n*Facteurs pris en compte :* ${generalRisk.mainFactors.slice(0, 3).join(', ') || 'Corroboration des signalements Sentinelles'}.`;
+
+      if (hasSkill('risk_anticipation')) {
+        text = `🛡️ **Évaluation Territoriale de Sécurité (${selectedCity.name}) :**\n\n- **Niveau de risque global :** **${generalRisk.label}** (Indice : ${generalRisk.score}/100)\n- **Incidents actifs dans la ville :** ${cityIncidents.length}\n- **Routes perturbées :** ${generalRisk.interruptedRoutes}\n- **Alertes officielles en cours :** ${activeAlerts.length}\n\n💡 **Analyse & Conseil :**\n${generalRisk.advice}\n\n*Facteurs pris en compte :* ${generalRisk.mainFactors.slice(0, 3).join(', ') || 'Corroboration des signalements Sentinelles'}.`;
+      } else {
+        text = `🛡️ **Situation Générale de Sécurité (${selectedCity.name}) :**\n\n- **Incidents actifs signalés :** ${cityIncidents.length}\n- **Alertes officielles en cours :** ${activeAlerts.length}\n\n💡 **Conseil général de prudence :** Restez attentif aux signalements en direct sur la carte et suivez les consignes de sécurité élémentaires. (Débloquez la compétence *Anticipation des Menaces* pour obtenir l'indice de risque précis calculé par l'algorithme d'AfriSOS).`;
+      }
+
       actions = [
         { label: '📊 Détails Intelligence & Risques', actionType: 'NAVIGATE_INTELLIGENCE' },
         { label: '🗺️ Voir la carte en direct', actionType: 'NAVIGATE_MAP' }

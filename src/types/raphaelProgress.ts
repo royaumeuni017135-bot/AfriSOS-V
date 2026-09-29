@@ -237,7 +237,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 12,
     position: { x: 0, y: 200 },
-    enabled: true,
+    enabled: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -254,7 +254,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 13,
     position: { x: -100, y: 400 },
-    enabled: true,
+    enabled: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -269,7 +269,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 14,
     position: { x: 100, y: 400 },
-    enabled: true,
+    enabled: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -284,7 +284,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 15,
     position: { x: 0, y: 500 },
-    enabled: true,
+    enabled: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }

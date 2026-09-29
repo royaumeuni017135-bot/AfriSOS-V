@@ -190,12 +190,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const speakMessage = (messageId: string, rawText: string) => {
     if (!isSpeechSynthesisSupported) return;
 
-    if (!hasSkill('voice_speak')) {
-      setLastError("🔒 Synthèse Vocale Verrouillée : Débloquez la compétence 'Synthèse Vocale' dans votre arbre de progression pour écouter Raphaël.");
-      setTimeout(() => setLastError(null), 5000);
-      return;
-    }
-
     if (playingMessageId === messageId) {
       stopSpeaking();
       return;
@@ -252,12 +246,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // Déclencher ou arrêter la dictée vocale
   const toggleListening = () => {
     if (!isSpeechRecognitionSupported) return;
-
-    if (!hasSkill('voice_listen')) {
-      setLastError("🔒 Saisie Vocale Verrouillée : Débloquez la compétence 'Reconnaissance Vocale' dans votre arbre de progression pour dicter vos messages.");
-      setTimeout(() => setLastError(null), 5000);
-      return;
-    }
 
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
@@ -538,7 +526,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
       // Lecture vocale automatique si activée
-      if (autoSpeechEnabled && response.message?.text && hasSkill('voice_speak')) {
+      if (autoSpeechEnabled && response.message?.text) {
         speakMessage(response.message.id, response.message.text);
       }
 
@@ -986,6 +974,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         {branchNodes.map((node) => {
                           const status = RaphaelProgressService.evaluateSkillStatus(node, progress);
                           const isUnlocked = status === 'UNLOCKED';
+                          const isDisabled = status === 'DISABLED' || !node.enabled;
                           
                           return (
                             <div 
@@ -1008,6 +997,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                                   {isUnlocked ? (
                                     <span className="text-[9px] font-mono font-bold text-emerald-400 flex items-center gap-1 shrink-0 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
                                       Actif ✅
+                                    </span>
+                                  ) : isDisabled ? (
+                                    <span className="text-[9px] font-mono font-bold text-amber-500 flex items-center gap-1 shrink-0 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
+                                      Bientôt disponible ⏳
                                     </span>
                                   ) : (
                                     <span className="text-[9px] font-mono font-bold text-gray-400 flex items-center gap-1 shrink-0 bg-gray-850 light:bg-gray-200 border border-transparent px-1.5 py-0.5 rounded">
@@ -1118,26 +1111,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                             type="button"
                             onClick={() => speakMessage(msg.id, msg.text)}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold transition-all active:scale-95 shadow-sm ${
-                              !hasSkill('voice_speak')
-                                ? 'bg-gray-800/40 text-gray-500 border border-gray-700/50 cursor-not-allowed'
-                                : playingMessageId === msg.id
+                              playingMessageId === msg.id
                                 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse'
                                 : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30'
                             }`}
-                            title={
-                              !hasSkill('voice_speak')
-                                ? "🔒 Synthèse vocale verrouillée"
-                                : playingMessageId === msg.id
-                                ? "Arrêter la lecture vocale"
-                                : "Écouter la réponse de Raphaël (synthèse vocale en français)"
-                            }
+                            title={playingMessageId === msg.id ? "Arrêter la lecture vocale" : "Écouter la réponse de Raphaël (synthèse vocale en français)"}
                           >
-                            {!hasSkill('voice_speak') ? (
-                              <>
-                                <Lock className="w-3.5 h-3.5" />
-                                <span>Écouter (Verrouillé)</span>
-                              </>
-                            ) : playingMessageId === msg.id ? (
+                            {playingMessageId === msg.id ? (
                               <>
                                 <Square className="w-3.5 h-3.5 fill-current" />
                                 <span>⏸ Arrêter</span>
@@ -1240,27 +1220,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     onClick={toggleListening}
                     disabled={isTyping}
                     className={`p-3.5 rounded-2xl border transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] ${
-                      !hasSkill('voice_listen')
-                        ? 'bg-[#141414]/50 text-gray-600 border-gray-800/80 cursor-not-allowed'
-                        : isListening
+                      isListening
                         ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500 shadow-lg shadow-rose-600/40 animate-pulse'
                         : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] border-[#2A2A2A] light:border-[#E5DFD5]'
                     }`}
-                    title={
-                      !hasSkill('voice_listen')
-                        ? "🔒 Saisie Vocale verrouillée"
-                        : isListening
-                        ? "Arrêter l'écoute vocale"
-                        : "Parler à Raphaël (reconnaissance vocale en français)"
-                    }
+                    title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
                   >
-                    {!hasSkill('voice_listen') ? (
-                      <Lock className="w-5 h-5 text-gray-500" />
-                    ) : isListening ? (
-                      <MicOff className="w-5 h-5 text-white" />
-                    ) : (
-                      <Mic className="w-5 h-5 text-[#D4AF37] light:text-[#8C7322]" />
-                    )}
+                    {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-[#D4AF37] light:text-[#8C7322]" />}
                   </button>
                 )}
 
