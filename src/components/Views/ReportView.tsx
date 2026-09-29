@@ -461,7 +461,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         );
         const uploadResult = await MediaUploadService.uploadFile(
           mediaFile,
-          isVideo ? 'reports/videos' : 'reports/images'
+          isVideo ? 'reports/videos' : 'reports/images',
+          (statusText) => {
+            setUploadStatusText(statusText);
+          }
         );
 
         if (!uploadResult.success) {
@@ -1006,6 +1009,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black flex items-center justify-center w-full transition-all mx-auto"
               style={{
                 aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
+                minHeight: mediaAspectRatio ? undefined : '220px',
                 maxHeight: '80vh',
               }}
             >
@@ -1015,6 +1019,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   src={mediaPreview}
                   controls
                   playsInline
+                  muted
                   preload="auto"
                   controlsList="nodownload"
                   onLoadedMetadata={(e) => {
@@ -1023,8 +1028,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                       setMediaAspectRatio(v.videoWidth / v.videoHeight);
                     }
                   }}
-                  className="w-full h-full max-h-[80vh] object-contain rounded-2xl bg-black"
+                  className="w-full max-h-[80vh] object-contain rounded-2xl bg-black my-auto"
                 >
+                  <source src={mediaPreview} type={mediaFile?.type || 'video/mp4'} />
                   Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
                 </video>
               ) : (

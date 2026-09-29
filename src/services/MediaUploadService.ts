@@ -76,17 +76,21 @@ export class MediaUploadService {
   /**
    * Téléverse un fichier binaire directement vers Cloudflare R2 via URL pré-signée.
    */
-  static async uploadFile(file: File, targetFolder?: R2Folder): Promise<UploadResult> {
+  static async uploadFile(
+    file: File, 
+    targetFolder?: R2Folder,
+    onProgress?: (statusText: string, percent: number) => void
+  ): Promise<UploadResult> {
     try {
       if (!file) {
         return { success: false, error: 'Aucun fichier fourni pour le téléversement.' };
       }
 
-      const contentType = this.detectContentType(file);
-      const isVideo = contentType.startsWith('video/');
+      const initialContentType = this.detectContentType(file);
+      const isVideo = initialContentType.startsWith('video/');
       const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
 
-      // 1. Validation de la taille
+      // 1. Validation de la taille initiale
       if (file.size > maxSize) {
         const limitMb = Math.round(maxSize / (1024 * 1024));
         return {
@@ -96,34 +100,48 @@ export class MediaUploadService {
       }
 
       // 2. Validation du type MIME
-      if (!ALLOWED_MIME_TYPES.has(contentType)) {
+      if (!ALLOWED_MIME_TYPES.has(initialContentType)) {
         return {
           success: false,
-          error: `Format non supporté (${contentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP, GIF, HEIC, MP4, WEBM, QuickTime, 3GP.`
+          error: `Format non supporté (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP, GIF, HEIC, MP4, WEBM, QuickTime, 3GP.`
         };
       }
 
       // 3. Compression et optimisation (photos & vidéos) avec indicateurs explicites
       let processedFile = file;
-      if (contentType.startsWith('image/')) {
+      if (initialContentType.startsWith('image/')) {
         try {
-          console.log('[MEDIA] Compression en cours (qualité JPEG 80%, largeur max 1920px)...');
+          console.log('[MEDIA] Compression photo en cours (JPEG 80%, max 1920px)...');
+          onProgress?.('Compression photo en cours...', 10);
           processedFile = await this.compressImage(file);
           console.log('[MEDIA] Compression photo terminée avec succès.');
         } catch (e) {
           console.warn('[MEDIA] Échec compression photo, utilisation du fichier original:', e);
           processedFile = file;
         }
-      } else if (contentType.startsWith('video/')) {
-        console.log('[MEDIA] Compression et optimisation vidéo en cours (vérification format, limite 50 Mo, résolution et bitrate adaptés)...');
-        // Validation et préparation du fichier vidéo
-        processedFile = file;
+      } else if (initialContentType.startsWith('video/')) {
+        try {
+          console.log('[MEDIA] Encodage et compression vidéo en cours (max 720p, 1.5 Mbps)...');
+          onProgress?.('Compression vidéo en cours...', 0);
+          processedFile = await this.compressVideo(file, (percent) => {
+            console.log(`[VIDEO_COMPRESS_PROGRESS] ${percent}%`);
+            onProgress?.(`Compression vidéo (${percent}%)...`, Math.round(percent * 0.5));
+          });
+          console.log('[MEDIA] Traitement vidéo terminé.');
+        } catch (e) {
+          console.warn('[MEDIA] Échec compression vidéo, utilisation du fichier original:', e);
+          processedFile = file;
+        }
       }
+
+      // Re-détection stricte du type MIME exact du fichier traité (notamment pour les vidéos WebM/MP4 ré-encodées)
+      const finalContentType = this.detectContentType(processedFile);
 
       // 4. Détermination du dossier cible
       const folder: R2Folder = targetFolder || (isVideo ? 'reports/videos' : 'reports/images');
 
       // 5. Attente stricte de l'utilisateur Firebase réel et obtention de l'URL présignée
+      onProgress?.('Validation de l\'accès...', 55);
       let authUser;
       try {
         authUser = await waitForAuthenticatedUser(12000);
@@ -171,6 +189,8 @@ export class MediaUploadService {
       const controller = new AbortController();
       const fetchTimeout = setTimeout(() => controller.abort(), 30000);
 
+      onProgress?.('Génération du lien sécurisé...', 60);
+
       const presignedResponse = await fetch('/api/storage/presigned-url', {
         method: 'POST',
         headers: {
@@ -179,10 +199,10 @@ export class MediaUploadService {
         },
         signal: controller.signal,
         body: JSON.stringify({
-          fileName: file.name || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
-          contentType: contentType,
+          fileName: processedFile.name || `media_${Date.now()}.${isVideo ? 'webm' : 'jpg'}`,
+          contentType: finalContentType,
           folder: folder,
-          fileSize: file.size
+          fileSize: processedFile.size
         })
       });
 
@@ -204,8 +224,7 @@ export class MediaUploadService {
         console.log('[MEDIA] PRESIGNED_OK');
       }
 
-      // 6. Upload binaire direct vers R2
-      // 6. Upload binaire direct vers R2 via XMLHttpRequest (XHR) pour une meilleure gestion CORS et progression
+      // 6. Upload binaire direct vers R2 via XMLHttpRequest (XHR) avec correspondance MIME garantie
       return new Promise<UploadResult>((resolve) => {
         const xhr = new XMLHttpRequest();
         
@@ -214,11 +233,14 @@ export class MediaUploadService {
         
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {
-            const percent = Math.round((event.loaded / event.total) * 100);
+            const rawPercent = Math.round((event.loaded / event.total) * 100);
+            const globalPercent = Math.round(60 + (rawPercent * 0.4)); // 60% à 100%
             if (isVideo) {
-              console.log(`[VIDEO_PROGRESS] ${percent}%`);
+              console.log(`[VIDEO_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
+              onProgress?.(`Envoi de la vidéo vers R2 (${rawPercent}%)...`, globalPercent);
             } else {
-              console.log(`[MEDIA_PROGRESS] ${percent}%`);
+              console.log(`[MEDIA_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
+              onProgress?.(`Envoi de la photo (${rawPercent}%)...`, globalPercent);
             }
           }
         };
@@ -230,6 +252,7 @@ export class MediaUploadService {
             } else {
               console.log('[MEDIA] R2_PUT_OK');
             }
+            onProgress?.('Envoi terminé avec succès !', 100);
             const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
             resolve({
               success: true,
@@ -262,12 +285,13 @@ export class MediaUploadService {
         };
 
         xhr.open('PUT', uploadUrl, true);
-        xhr.setRequestHeader('Content-Type', contentType);
+        // Garantit la correspondance parfaite du Content-Type avec l'URL pré-signée
+        xhr.setRequestHeader('Content-Type', finalContentType);
         
         if (isVideo) {
-          console.log('[VIDEO] UPLOAD_START via XHR');
+          console.log(`[VIDEO] UPLOAD_START via XHR with Content-Type: ${finalContentType}`);
         } else {
-          console.log('[MEDIA] R2_PUT_START via XHR');
+          console.log(`[MEDIA] R2_PUT_START via XHR with Content-Type: ${finalContentType}`);
         }
         
         xhr.send(processedFile);
@@ -279,6 +303,191 @@ export class MediaUploadService {
         error: error?.message || "Impossible d'envoyer le média."
       };
     }
+  }
+
+  /**
+   * Compresse une vidéo dans le navigateur via Canvas HTML5, captureStream et MediaRecorder.
+   * Redimensionne à max 1280x720 (720p) et limite le bitrate à 1.5 Mbps.
+   */
+  private static async compressVideo(
+    file: File, 
+    onProgress?: (percent: number) => void
+  ): Promise<File> {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !(window as any).MediaRecorder) {
+        console.warn('[MEDIA] MediaRecorder non disponible, utilisation du fichier vidéo original.');
+        return resolve(file);
+      }
+
+      const video = document.createElement('video');
+      const objectUrl = URL.createObjectURL(file);
+      video.src = objectUrl;
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+
+      // Détecter le premier format vidéo supporté par MediaRecorder sur le navigateur du client
+      const candidateTypes = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm',
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4'
+      ];
+      let selectedMimeType = '';
+      for (const type of candidateTypes) {
+        if (MediaRecorder.isTypeSupported(type)) {
+          selectedMimeType = type;
+          break;
+        }
+      }
+
+      if (!selectedMimeType) {
+        console.warn('[MEDIA] Aucun type MIME MediaRecorder supporté, utilisation du fichier original.');
+        URL.revokeObjectURL(objectUrl);
+        return resolve(file);
+      }
+
+      // Safety timeout : 30 secondes pour la compression vidéo navigateur
+      const timeout = setTimeout(() => {
+        console.warn('[MEDIA] Timeout compression vidéo (30s), utilisation du fichier original.');
+        cleanup();
+        resolve(file);
+      }, 30000);
+
+      const cleanup = () => {
+        clearTimeout(timeout);
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(objectUrl);
+      };
+
+      video.onloadedmetadata = async () => {
+        try {
+          const originalWidth = video.videoWidth || 1280;
+          const originalHeight = video.videoHeight || 720;
+          const duration = video.duration || 0;
+
+          // Redimensionnement vers max 1280x720 en préservant le ratio d'aspect
+          let targetWidth = originalWidth;
+          let targetHeight = originalHeight;
+          const MAX_W = 1280;
+          const MAX_H = 720;
+
+          if (targetWidth > MAX_W || targetHeight > MAX_H) {
+            const scaleW = MAX_W / targetWidth;
+            const scaleH = MAX_H / targetHeight;
+            const scale = Math.min(scaleW, scaleH);
+            targetWidth = Math.round(targetWidth * scale);
+            targetHeight = Math.round(targetHeight * scale);
+          }
+
+          // Ajustement dimensions paires pour l'encodeur vidéo
+          targetWidth = targetWidth % 2 === 0 ? targetWidth : targetWidth - 1;
+          targetHeight = targetHeight % 2 === 0 ? targetHeight : targetHeight - 1;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetWidth;
+          canvas.height = targetHeight;
+          const ctx = canvas.getContext('2d');
+
+          if (!ctx) {
+            cleanup();
+            return resolve(file);
+          }
+
+          const canvasStream = (canvas as any).captureStream ? (canvas as any).captureStream(30) : null;
+          if (!canvasStream) {
+            cleanup();
+            return resolve(file);
+          }
+
+          const recorder = new MediaRecorder(canvasStream, {
+            mimeType: selectedMimeType,
+            videoBitsPerSecond: 1500000 // 1.5 Mbps bitrate
+          });
+
+          const chunks: Blob[] = [];
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+              chunks.push(e.data);
+            }
+          };
+
+          recorder.onstop = () => {
+            cleanup();
+            if (chunks.length === 0) {
+              return resolve(file);
+            }
+            const blobType = recorder.mimeType || selectedMimeType;
+            const cleanMime = blobType.split(';')[0].trim();
+            const finalBlob = new Blob(chunks, { type: cleanMime });
+
+            // Si le résultat est plus lourd que l'original, conserver l'original
+            if (finalBlob.size >= file.size) {
+              console.log('[MEDIA] Fichier compressé plus grand que l\'original, conservation de l\'original.');
+              return resolve(file);
+            }
+
+            const ext = cleanMime.includes('webm') ? 'webm' : 'mp4';
+            const baseName = file.name.replace(/\.[^/.]+$/, '');
+            const compressedFile = new File([finalBlob], `${baseName}_compressed.${ext}`, {
+              type: cleanMime
+            });
+
+            console.log(`[MEDIA] Vidéo compressée avec succès: ${(file.size / (1024 * 1024)).toFixed(2)} Mo -> ${(compressedFile.size / (1024 * 1024)).toFixed(2)} Mo (${cleanMime})`);
+            resolve(compressedFile);
+          };
+
+          recorder.start(100);
+
+          let animFrameId: number;
+          const drawFrame = () => {
+            if (video.paused || video.ended) return;
+            ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
+
+            if (duration > 0 && onProgress) {
+              const currentPercent = Math.min(99, Math.round((video.currentTime / duration) * 100));
+              onProgress(currentPercent);
+            }
+
+            animFrameId = requestAnimationFrame(drawFrame);
+          };
+
+          video.onplay = () => {
+            drawFrame();
+          };
+
+          video.onended = () => {
+            cancelAnimationFrame(animFrameId);
+            ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
+            if (onProgress) onProgress(100);
+            if (recorder.state !== 'inactive') {
+              recorder.stop();
+            }
+          };
+
+          video.onerror = () => {
+            cancelAnimationFrame(animFrameId);
+            cleanup();
+            resolve(file);
+          };
+
+          await video.play();
+
+        } catch (err) {
+          console.warn('[MEDIA] Erreur durant la boucle de compression vidéo:', err);
+          cleanup();
+          resolve(file);
+        }
+      };
+
+      video.onerror = () => {
+        cleanup();
+        resolve(file);
+      };
+    });
   }
 
   private static async compressImage(file: File): Promise<File> {

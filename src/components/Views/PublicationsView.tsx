@@ -1119,9 +1119,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 </div>
 
                 <div 
-                  className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black flex items-center justify-center w-full transition-all mx-auto"
+                  className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black flex items-center justify-center w-full transition-all mx-auto min-h-[220px]"
                   style={{
                     aspectRatio: composerMediaAspectRatio ? `${composerMediaAspectRatio}` : undefined,
+                    minHeight: composerMediaAspectRatio ? undefined : '220px',
                     maxHeight: '80vh',
                   }}
                 >
@@ -1135,13 +1136,14 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           setComposerMediaAspectRatio(img.naturalWidth / img.naturalHeight);
                         }
                       }}
-                      className="w-full h-full max-h-[80vh] object-contain mx-auto" 
+                      className="w-full max-h-[80vh] object-contain mx-auto" 
                     />
                   ) : (
                     <video 
                       src={mediaPreview} 
                       controls 
                       playsInline
+                      muted
                       preload="auto"
                       controlsList="nodownload"
                       onLoadedMetadata={(e) => {
@@ -1150,8 +1152,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           setComposerMediaAspectRatio(vid.videoWidth / vid.videoHeight);
                         }
                       }}
-                      className="w-full h-full max-h-[80vh] object-contain mx-auto bg-black" 
+                      className="w-full max-h-[80vh] object-contain mx-auto bg-black my-auto" 
                     >
+                      <source src={mediaPreview} type={selectedMediaFile?.type || 'video/mp4'} />
                       Votre navigateur ne supporte pas la lecture de cette vidéo.
                     </video>
                   )}
