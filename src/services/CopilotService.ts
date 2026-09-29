@@ -85,7 +85,7 @@ export class CopilotService {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt,
-            conversationHistory: conversationHistory.slice(-6), // last 6 turns for context
+            conversationHistory, // full conversation history memory
             territorialContext,
             userLocation: context.currentGps?.locationAvailable ? {
               lat: context.currentGps.lat,
@@ -189,25 +189,34 @@ export class CopilotService {
 
     // --- CASE A: CRITICAL EMERGENCY / AGGRESSION / DIRECT THREAT ---
     // (ALWAYS ACCESSIBLE, NEVER GATED FOR CITIZEN SAFETY)
+    // Using whole words/expressions and requiring context for ambiguous terms ('feu', 'accident', 'attaque')
     if (
       prompt.includes('agression') ||
+      prompt.includes('agresse') ||
       prompt.includes('braquage') ||
-      prompt.includes('attaque') ||
+      prompt.includes('braque') ||
+      prompt.includes('on m attaque') ||
+      prompt.includes('il m attaque') ||
       prompt.includes('suis en danger') ||
+      prompt.includes('est en danger') ||
       prompt.includes('blesse') ||
       prompt.includes('secours') ||
       prompt.includes('urgence vitale') ||
-      prompt.includes('a l\'aide') ||
+      prompt.includes('au secours') ||
       prompt.includes('a l aide') ||
-      prompt.includes('incendie') ||
-      prompt.includes('accident') ||
+      prompt.includes('il y a le feu') ||
+      prompt.includes('la maison brule') ||
+      prompt.includes('j ai eu un accident') ||
+      prompt.includes('victime d un accident') ||
       prompt.includes('on me suit') ||
       prompt.includes('on me poursuit') ||
       prompt.includes('inondation') ||
       prompt.includes('kidnapping') ||
+      prompt.includes('enlever') ||
       prompt.includes('vol a main armee') ||
       prompt.includes('je saigne') ||
-      prompt.includes('feu')
+      prompt.includes('va mourir') ||
+      prompt.includes('incendie')
     ) {
       sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'HIGH';

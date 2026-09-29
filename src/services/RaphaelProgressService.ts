@@ -469,4 +469,20 @@ export class RaphaelProgressService {
       }
     }
   }
+
+  static async unlockSkill(skillId: string): Promise<boolean> {
+    const progress = await this.getProgress();
+    const skillTree = await this.getSkillTree();
+    const node = skillTree.find(n => n.id === skillId);
+    if (!node) return false;
+
+    const status = this.evaluateSkillStatus(node, progress);
+    if (status === 'AVAILABLE' || status === 'UNLOCKED') {
+      progress.skills[node.id] = true;
+      const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${progress.userId}`;
+      localStorage.setItem(cacheKey, JSON.stringify(progress));
+      return true;
+    }
+    return false;
+  }
 }

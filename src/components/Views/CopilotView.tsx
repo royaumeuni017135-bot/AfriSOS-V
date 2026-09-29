@@ -42,6 +42,7 @@ import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 
 interface CopilotViewProps {
   incidents: Incident[];
@@ -932,101 +933,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 </div>
               </div>
 
-              {/* SKILLS CHIPS */}
-              <div className="space-y-5">
-                <div className="border-b border-[#2A2A2A] light:border-[#E5DFD5] pb-2">
-                  <h3 className="text-sm font-black uppercase tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                    <span>Réseau de Connexions Actives</span>
-                  </h3>
-                  <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-0.5">
-                    Liaisons cognitives et compétences débloquées pour Raphaël dans {selectedCity.name}.
-                  </p>
-                </div>
-
-                {['core', 'mobility', 'safety', 'community'].map((branchName) => {
-                  const branchNodes = skillNodes.filter(n => n.branch === branchName);
-                  const getBranchLabel = (b: string) => {
-                    if (b === 'core') return 'Noyau de Conscience';
-                    if (b === 'mobility') return 'Escorte & Mobilité';
-                    if (b === 'safety') return 'Secours & Protection';
-                    return 'Engagement & Citoyenneté';
-                  };
-                  const getBranchBadgeStyle = (b: string) => {
-                    if (b === 'core') return 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
-                    if (b === 'mobility') return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
-                    if (b === 'safety') return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
-                    return 'bg-purple-500/10 text-purple-400 border-purple-500/20';
-                  };
-
-                  if (branchNodes.length === 0) return null;
-
-                  return (
-                    <div key={branchName} className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded border uppercase ${getBranchBadgeStyle(branchName)}`}>
-                          {getBranchLabel(branchName)}
-                        </span>
-                        <div className="flex-1 h-[1px] bg-gray-800/80 light:bg-gray-200" />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {branchNodes.map((node) => {
-                          const status = RaphaelProgressService.evaluateSkillStatus(node, progress);
-                          const isUnlocked = status === 'UNLOCKED';
-                          const isDisabled = status === 'DISABLED' || !node.enabled;
-                          
-                          return (
-                            <div 
-                              key={node.id} 
-                              className={`p-4 rounded-xl border transition-all relative overflow-hidden flex flex-col justify-between h-full ${
-                                isUnlocked 
-                                  ? 'bg-[#0A0A0A] light:bg-white border-[#D4AF37]/50 shadow-[0_4px_12px_rgba(212,175,55,0.08)]' 
-                                  : 'bg-[#0A0A0A]/40 light:bg-gray-100/40 border-gray-800/80 light:border-gray-200 opacity-60'
-                              }`}
-                            >
-                              {isUnlocked && (
-                                <div className="absolute top-0 right-0 w-16 h-16 bg-[#D4AF37]/5 rounded-bl-full pointer-events-none" />
-                              )}
-
-                              <div className="space-y-1.5">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h4 className="text-xs font-bold text-[#171513] dark:text-white">
-                                    {node.name}
-                                  </h4>
-                                  {isUnlocked ? (
-                                    <span className="text-[9px] font-mono font-bold text-emerald-400 flex items-center gap-1 shrink-0 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded">
-                                      Actif ✅
-                                    </span>
-                                  ) : isDisabled ? (
-                                    <span className="text-[9px] font-mono font-bold text-amber-500 flex items-center gap-1 shrink-0 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">
-                                      Bientôt disponible ⏳
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-mono font-bold text-gray-400 flex items-center gap-1 shrink-0 bg-gray-850 light:bg-gray-200 border border-transparent px-1.5 py-0.5 rounded">
-                                      <Lock className="w-2.5 h-2.5" /> Bloqué
-                                    </span>
-                                  )}
-                                </div>
-
-                                <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
-                                  {node.description}
-                                </p>
-                              </div>
-
-                              <div className="mt-3 pt-2.5 border-t border-gray-900/50 light:border-gray-100 flex items-center justify-between text-[10px] text-gray-400">
-                                <span className="font-mono">Harmonie : Nv.{node.requiredLevel}</span>
-                                {!isUnlocked && node.prerequisiteSkillIds.length > 0 && (
-                                  <span className="text-[#D4AF37] font-semibold">Prérequis nécessaire</span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+              {/* MANGA STYLE CONSTELLATION SKILL TREE */}
+              <div className="pt-2">
+                <MangaSkillTreeView 
+                  progress={progress} 
+                  skillNodes={skillNodes} 
+                  onProgressUpdated={() => { fetchProgress(); }} 
+                />
               </div>
             </div>
           )}

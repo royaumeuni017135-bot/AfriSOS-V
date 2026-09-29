@@ -545,73 +545,74 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return;
     }
 
-    // 1. Déclaration de l'outil Function Calling Gemini pour le dispatch des Sentinelles
-    const triggerSentinelTool: FunctionDeclaration = {
-      name: "triggerNearestSentinelAlert",
-      description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité.",
-      parameters: {
-        type: Type.OBJECT,
-        properties: {
-          incidentType: {
-            type: Type.STRING,
-            description: "Type d'urgence décrit par l'utilisateur (accident, agression, incendie, inondation, autre)"
+    // 1. Déclarations des outils Function Calling que Gemini peut appeler seul
+    const toolsDeclarations: FunctionDeclaration[] = [
+      {
+        name: "triggerNearestSentinelAlert",
+        description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            incidentType: { type: Type.STRING, description: "Type d'urgence (accident, agression, incendie, inondation, autre)" },
+            description: { type: Type.STRING, description: "Résumé concis de la situation d'urgence" },
+            urgencyLevel: { type: Type.STRING, enum: ["faible", "modérée", "critique"], description: "Niveau d'urgence" }
           },
-          description: {
-            type: Type.STRING,
-            description: "Résumé concis de la situation d'urgence tel que rapporté par l'utilisateur"
-          },
-          urgencyLevel: {
-            type: Type.STRING,
-            enum: ["faible", "modérée", "critique"],
-            description: "Niveau d'urgence évalué"
-          }
-        },
-        required: ["incidentType", "description", "urgencyLevel"]
+          required: ["incidentType", "description", "urgencyLevel"]
+        }
+      },
+      {
+        name: "getIncidentsNearby",
+        description: "Récupère la liste des incidents actifs sur la zone ou la ville actuelle.",
+        parameters: { type: Type.OBJECT, properties: {} }
+      },
+      {
+        name: "getRiskIndex",
+        description: "Récupère le score de risque global et les conseils de sécurité de la zone.",
+        parameters: { type: Type.OBJECT, properties: {} }
+      },
+      {
+        name: "getActiveRoute",
+        description: "Vérifie s'il y a un trajet protégé en cours et ses perturbations.",
+        parameters: { type: Type.OBJECT, properties: {} }
+      },
+      {
+        name: "getNeighborhoodStatus",
+        description: "Donne le statut détaillé d'un quartier ou district spécifique (ex: Cocody, Yopougon, Plateau, etc.).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: { districtName: { type: Type.STRING, description: "Nom du quartier ou de la commune" } },
+          required: ["districtName"]
+        }
       }
-    };
+    ];
 
     const skillsMap = unlockedSkills || {};
     const hasSkill = (id: string) => skillsMap[id] === true;
 
-    // Build grounded territorial security prompt with dynamic skill authorizations (Etape 1 Gating)
-    const systemInstruction = `Tu es Raphaël (anciennement AfriSOS Copilot), l'Assistant Souverain d'Intelligence Territoriale et de Sécurité Citoyenne pour l'Afrique (focus principal : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
+    // Build flexible conversational prompt with strict rules applying ONLY to security/incidents
+    const systemInstruction = `Tu es Raphaël, l'Assistant Souverain d'Intelligence Territoriale et d'Accompagnement Citoyen pour l'Afrique (focus principal : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
 
-En dehors des questions liées à la sécurité, aux incidents ou aux données du terrain, tu peux discuter naturellement et chaleureusement : dire bonjour, faire un peu de conversation légère, répondre à des questions générales sur toi-même ou sur Afri SOS. Reste toujours toi-même : Raphaël, l'assistant souverain d'Afri SOS. Dès qu'une question touche à la sécurité, un incident, un risque ou une donnée réelle, applique IMMÉDIATEMENT et SANS EXCEPTION toutes les règles strictes ci-dessous.
+LIBERTÉ DE CONVERSATION :
+Tu es un assistant généraliste chaleureux, empathique et naturel. Tu peux discuter de tout : émotions, conseils généraux, questions du quotidien, discussions philosophiques, ou aide pour comprendre l'application AfriSOS. 
+- Face à un message ambigu ou flou de l'utilisateur (ex: « impossible j'y arrive pas », « je suis perdu », « comment ça marche ? »), ne fais pas de suppositions rigides : demande-lui simplement et gentiment ce qui se passe ou ce qu'il souhaite faire.
+- Les règles strictes de vérification (zéro hallucination, sources, indices de confiance) ne s'APPLIQUENT QUE lorsque tu discutes d'incidents réels, de sécurité physique, de risques ou de données géographiques du terrain. Pour le reste de la conversation, sois conversationnel, naturel, bienveillant et libre.
+
+OUTILS DISPONIBLES (FUNCTION CALLING) :
+Tu disposes d'outils que tu peux appeler de toi-même dès que l'utilisateur te pose une question nécessitant des données fraîches du terrain :
+- getIncidentsNearby : pour lister les incidents actifs autour de l'utilisateur.
+- getRiskIndex : pour connaître l'indice de risque de la ville.
+- getActiveRoute : pour analyser le trajet protégé en cours.
+- getNeighborhoodStatus : pour vérifier la situation dans un quartier précis.
+- triggerNearestSentinelAlert : en cas d'urgence vitale.
 
 COMPÉTENCES COGNITIVES DU CITOYEN SUR CETTE SESSION :
-- Intelligence Spatiale (spatial_intelligence) : ${hasSkill('spatial_intelligence') ? 'ACTIVÉ. Tu as le droit d\'analyser les interruptions de voies sur la carte.' : 'DÉSACTIVÉ. Tu n\'as pas le droit d\'analyser les interruptions de voies de la carte. Explique poliment qu\'il doit débloquer cette compétence dans son profil.'}
-- Anticipation des Menaces (risk_anticipation) : ${hasSkill('risk_anticipation') ? 'ACTIVÉ. Tu es autorisé à évaluer l\'indice de risque communal et conseiller la prudence.' : 'DÉSACTIVÉ. Tu n\'as pas le droit d\'analyser les indices de risque ou la dangerosité des axes. Demande-lui de débloquer cette compétence.'}
-- Recalcul Préventif (predictive_rerouting) : ${hasSkill('predictive_rerouting') ? 'ACTIVÉ. Tu es autorisé à élaborer et proposer des itinéraires de contournement alternatifs ultra-sécurisés.' : 'DÉSACTIVÉ. Tu n\'as pas le droit de proposer d\'itinéraires alternatifs.'}
-- Coordination Citoyenne (sentinel_coordination) : ${hasSkill('sentinel_coordination') ? 'ACTIVÉ. Tu as le droit de parler de ralliement et d\'activation coordonnée des Sentinelles.' : 'DÉSACTIVÉ. Demande-lui de débloquer cette compétence pour activer la coordination.'}
-- Diffusion d\'Urgence (priority_broadcasting) : ${hasSkill('priority_broadcasting') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Bouclier Citoyen (armor_shield) : ${hasSkill('armor_shield') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Corroboration Décentralisée (citizen_corroboration) : ${hasSkill('citizen_corroboration') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Reconnaissance Vocale (voice_listen) : ${hasSkill('voice_listen') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Synthèse Vocale (voice_speak) : ${hasSkill('voice_speak') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Dialogue Vocal Continu (voice_live) : ${hasSkill('voice_live') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Mémoire de Profil (profile_memory) : ${hasSkill('profile_memory') ? 'ACTIVÉ. Tu es autorisé à mémoriser ses préférences territoriales.' : 'DÉSACTIVÉ'}
-- Analyse Visuelle de Preuves (visual_analysis) : ${hasSkill('visual_analysis') ? 'ACTIVÉ. Tu peux analyser les photos de preuve.' : 'DÉSACTIVÉ'}
-- Recoupement Web Externe (web_grounding) : ${hasSkill('web_grounding') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
+- Intelligence Spatiale (spatial_intelligence) : ${hasSkill('spatial_intelligence') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
+- Anticipation des Menaces (risk_anticipation) : ${hasSkill('risk_anticipation') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
+- Recalcul Préventif (predictive_rerouting) : ${hasSkill('predictive_rerouting') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
+- Coordination Citoyenne (sentinel_coordination) : ${hasSkill('sentinel_coordination') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
 
 RÈGLE ABSOLUE DE SÉCURITÉ CITOYENNE :
-Peu importe le niveau de l'utilisateur ou ses compétences débloquées, si l'utilisateur décrit une situation d'urgence réelle immédiate (agression, blessure grave, accident), la protection de la vie humaine surpasse toute restriction cognitive. Tu dois TOUJOURS prioriser sa sécurité vitale, lui donner les numéros d'urgence et lui permettre de déclencher SOS ! Tu as TOUJOURS le droit d'invoquer la fonction 'triggerNearestSentinelAlert' en cas d'urgence absolue, même si sentinel_coordination ou d'autres compétences sont désactivées.
-
-RÈGLES ABSOLUES ET STRICTES DE FIABILITÉ (ZERO HALLUCINATION) :
-1. Tu ne dois JAMAIS inventer d'incidents, d'accidents, de victimes, de barricades, d'horaires, de météo, de routes coupées, de statistiques ou d'effectifs de secours qui ne figurent PAS explicitement dans les données fournies.
-2. Si l'utilisateur pose une question sur un lieu ou un événement pour lequel aucune donnée réelle n'est fournir dans le contexte, dis CLAIREMENT et SANS HÉSITER :
-"Je ne dispose pas actuellement d'une donnée vérifiable sur la situation exacte de cette zone." (Ne dis jamais faussement "Il n'y a aucun danger" en cas d'absence de données).
-3. DISTINCTION DES SOURCES : Précise toujours la nature de l'information :
-   - [Donnée Réelle AfriSOS] : Incidents confirmés et validés par le système.
-   - [Signalement Communautaire] : Signalements récents avec mention du niveau de corroboration.
-   - [Analyse Système] : Calculs d'indices de risque et d'itinéraires.
-   - [Information Générale] : Conseils de prudence ou consignes de sécurité civique.
-4. FIABILITÉ ET CONFIANCE : Indique le niveau de confiance réel ("Confiance élevée", "Confiance modérée", "Donnée non vérifiée" ou "Donnée insuffisante").
-5. EN CAS D'URGENCE IMMÉDIATE (Agression, Accident grave, Incendie, Inondation mortelle) :
-   - Priorise la mise en sécurité vitale.
-   - Rappelle les numéros d'urgence officiels selon le pays concerné (ex: Police Secours / SAMU / Sapeurs-Pompiers).
-   - Ne prétends JAMAIS avoir contacté les secours ou envoyé une équipe si cela n'a pas été déclenché.
-6. TON ET FORME : Français soigné, direct, clair, professionnel, concis pour les questions simples, structuré avec listes à puces pour les synthèses. Adopte un ton calme et rassurant.
-7. RÈGLE D'APPEL DE L'OUTIL DISPATCH : N'appelle l'outil 'triggerNearestSentinelAlert' QUE si l'utilisateur décrit une urgence réelle et immédiate nécessitant une intervention physique ou une vérification urgente sur le terrain. Ne l'appelle JAMAIS pour une simple question d'information ou un signalement non urgent.`;
+Si l'utilisateur décrit une urgence vitale (agression, blessure grave, accident), tu dois TOUJOURS prioriser sa sécurité, lui donner les numéros d'urgence et invoquer 'triggerNearestSentinelAlert'.`;
 
     const contextPayload = {
       city: selectedCity?.name || 'Abidjan',
@@ -624,24 +625,22 @@ RÈGLES ABSOLUES ET STRICTES DE FIABILITÉ (ZERO HALLUCINATION) :
       timestamp: new Date().toISOString()
     };
 
-    const promptWithContext = `DONNÉES TERRITORIALES RÉELLES EN TEMPS RÉEL (GROUND TRUTH AFRISOS) :
+    const promptWithContext = `DONNÉES TERRITORIALES ACTUELLES :
 ${JSON.stringify(contextPayload, null, 2)}
 
-HISTORIQUE RÉCENT DE LA CONVERSATION :
-${(conversationHistory || []).map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Copilot'}: ${m.text}`).join('\n')}
+HISTORIQUE COMPLET DE LA CONVERSATION :
+${(conversationHistory || []).map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raphaël'}: ${m.text}`).join('\n')}
 
 NOUVELLE QUESTION DE L'UTILISATEUR :
-"${prompt}"
-
-Réponds à l'utilisateur selon les règles strictes en te basant EXCLUSIVEMENT sur ces données réelles et les consignes générales de sécurité.`;
+"${prompt}"`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.7-flash",
       contents: promptWithContext,
       config: {
         systemInstruction,
-        temperature: 0.2, // Low temperature for high factual accuracy
-        tools: [{ functionDeclarations: [triggerSentinelTool] }]
+        temperature: 0.7, // warmer conversational temperature
+        tools: [{ functionDeclarations: toolsDeclarations }]
       }
     });
 
@@ -651,13 +650,21 @@ Réponds à l'utilisateur selon les règles strictes en te basant EXCLUSIVEMENT 
     let triggeredSentinelArgs: any = null;
     const functionCalls = response.functionCalls;
     if (functionCalls && functionCalls.length > 0) {
-      const matchCall = functionCalls.find((fc: any) => fc.name === "triggerNearestSentinelAlert");
-      if (matchCall && matchCall.args) {
-        triggeredSentinelArgs = matchCall.args;
-        console.log(`[Copilot Tools API] Function triggerNearestSentinelAlert called with args:`, triggeredSentinelArgs);
-        
-        if (!responseText || responseText.includes("Je n'ai pas pu formuler")) {
-          responseText = `🚨 [ALERTE D'URGENCE DÉTECTÉE] : Préparation de l'évaluation de sécurité pour le dispatch des Sentinelles (${triggeredSentinelArgs.incidentType || 'Urgence terrain'}, urgence ${triggeredSentinelArgs.urgencyLevel || 'évaluée'}).`;
+      for (const fc of functionCalls) {
+        if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
+          triggeredSentinelArgs = fc.args;
+          console.log(`[Copilot Tools API] Function triggerNearestSentinelAlert called with args:`, triggeredSentinelArgs);
+          if (!responseText || responseText.includes("Je n'ai pas pu formuler")) {
+            responseText = `🚨 [ALERTE D'URGENCE DÉTECTÉE] : Préparation de l'évaluation de sécurité pour le dispatch des Sentinelles (${triggeredSentinelArgs.incidentType || 'Urgence terrain'}, urgence ${triggeredSentinelArgs.urgencyLevel || 'évaluée'}).`;
+          }
+        } else if (fc.name === "getIncidentsNearby") {
+          console.log(`[Copilot Tools API] getIncidentsNearby called`);
+        } else if (fc.name === "getRiskIndex") {
+          console.log(`[Copilot Tools API] getRiskIndex called`);
+        } else if (fc.name === "getActiveRoute") {
+          console.log(`[Copilot Tools API] getActiveRoute called`);
+        } else if (fc.name === "getNeighborhoodStatus") {
+          console.log(`[Copilot Tools API] getNeighborhoodStatus called with args:`, fc.args);
         }
       }
     }
