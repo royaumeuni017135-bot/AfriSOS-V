@@ -78,6 +78,12 @@ export class FounderSandboxService {
     } catch {}
   }
 
+  static resetCitizenTestMode() {
+    try {
+      localStorage.removeItem('afrisos_founder_citizen_test_mode_v1');
+    } catch {}
+  }
+
   /**
    * Check if sandbox mode is enabled for Founder
    */

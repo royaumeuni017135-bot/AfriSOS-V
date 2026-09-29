@@ -54,6 +54,17 @@ const INCIDENT_TYPES: { type: IncidentType; label: string; icon: string; bg: str
   { type: 'autre', label: 'Autre Incident', icon: '📍', bg: 'bg-gray-500/10', border: 'border-gray-500/40' }
 ];
 
+const SUBTYPES_BY_INCIDENT_TYPE: Record<string, string[]> = {
+  accident: ['Voiture', 'Moto', 'Piéton', 'Camion', 'Transport en commun'],
+  inondation: ['Rue inondée', 'Maison touchée', 'Pont coupé', 'Caniveau débordé'],
+  incendie: ['Habitation', 'Marché', 'Végétation / Brousse', 'Véhicule'],
+  route_bloquee: ['Arbre tombé', 'Travaux', 'Véhicule en panne', 'Manifestation'],
+  trafic: ['Ralentissement', 'Embouteillage dense', 'Feux hors service'],
+  coupure: ['Eau coupée', 'Électricité coupée', 'Réseau / Fibre'],
+  danger: ['Agression', 'Vol / Cambriolage', 'Individu suspect', 'Animal dangereux'],
+  autre: ['Voirie', 'Éclairage public', 'Déchets']
+};
+
 const PRESET_TAGS = [
   'Circulation bloquée',
   'Passage dangereux',
@@ -126,6 +137,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     explanation: string;
   } | null>(null);
   const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
+
+  // 5 Enriched Incident Fields State
+  const [subtype, setSubtype] = useState<string>('');
+  const [currentStatus, setCurrentStatus] = useState<'en_cours' | 'en_amelioration' | 'termine' | ''>('');
+  const [hasCasualties, setHasCasualties] = useState<'oui' | 'non' | 'inconnu' | ''>('');
+  const [servicesNeeded, setServicesNeeded] = useState<string[]>([]);
+  const [ongoingDanger, setOngoingDanger] = useState<'oui' | 'non' | ''>('');
 
 
 
@@ -484,10 +502,23 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
       const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
+      // Construct enriched details string
+      const enrichedDetails = [
+        subtype ? `Sous-type: ${subtype}` : null,
+        currentStatus ? `Situation: ${currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : 'Terminé'}` : null,
+        hasCasualties ? `Blessés/Touchés: ${hasCasualties === 'oui' ? 'Oui' : hasCasualties === 'non' ? 'Non' : 'Je ne sais pas'}` : null,
+        servicesNeeded.length > 0 ? `Secours requis: ${servicesNeeded.join(', ')}` : null,
+        ongoingDanger ? `Danger présent: ${ongoingDanger === 'oui' ? 'Oui' : 'Non'}` : null
+      ].filter(Boolean).join(' • ');
+
+      const fullDescription = description.trim() 
+        ? (enrichedDetails ? `${description.trim()}\n\n📋 Précisions : ${enrichedDetails}` : description.trim())
+        : (enrichedDetails ? `📋 Précisions : ${enrichedDetails}` : `Signalement rapide pour ${type} à ${district}.`);
+
       const reportPayload = {
         type,
         title,
-        description: description || `Signalement rapide pour ${type} à ${district}.`,
+        description: fullDescription,
         location: {
           lat,
           lng,
@@ -734,6 +765,149 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/10 light:bg-[#F9F4E8] border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#8C6D1F] text-xs font-bold animate-in fade-in">
             <Clock className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D1F]" />
             <span>Cette alerte restera visible {getExpirationDurationHours(type)}h</span>
+          </div>
+        </div>
+
+        {/* SECTION PRÉCISIONS ENRICHIES */}
+        <div className="space-y-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
+          <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
+            Précisions sur l'événement <span className="text-gray-500 font-normal lowercase">(facultatif)</span>
+          </label>
+
+          {/* 1. Sous-type dynamique */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-[#D4AF37] block">Sous-type selon la catégorie</span>
+            <div className="flex flex-wrap gap-1.5">
+              {(SUBTYPES_BY_INCIDENT_TYPE[type] || ['Autre']).map((sub) => (
+                <button
+                  type="button"
+                  key={sub}
+                  onClick={() => setSubtype(prev => prev === sub ? '' : sub)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    subtype === sub
+                      ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300 hover:border-[#D4AF37]'
+                  }`}
+                >
+                  {subtype === sub ? `✓ ${sub}` : sub}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Situation actuelle */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-gray-400 block">Situation actuelle</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'en_cours', label: '🔴 En cours' },
+                { id: 'en_amelioration', label: '🟡 En amélioration' },
+                { id: 'termine', label: '🟢 Terminé' }
+              ].map((st) => (
+                <button
+                  type="button"
+                  key={st.id}
+                  onClick={() => setCurrentStatus(prev => prev === st.id ? '' : (st.id as any))}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                    currentStatus === st.id
+                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. Blessés ou personnes touchées */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'oui', label: '⚠️ Oui' },
+                { id: 'non', label: '✅ Non' },
+                { id: 'inconnu', label: '❓ Je ne sais pas' }
+              ].map((cas) => (
+                <button
+                  type="button"
+                  key={cas.id}
+                  onClick={() => setHasCasualties(prev => prev === cas.id ? '' : (cas.id as any))}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                    hasCasualties === cas.id
+                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                  }`}
+                >
+                  {cas.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 4. Secours nécessaire (choix multiple) */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-gray-400 block">Secours requis (choix multiple)</span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {[
+                { id: 'Pompiers', label: '🚒 Pompiers' },
+                { id: 'Ambulance', label: '🚑 Ambulance' },
+                { id: 'Police', label: '🚔 Police' },
+                { id: 'Aucun', label: '⚪ Aucun' }
+              ].map((srv) => {
+                const isSelected = servicesNeeded.includes(srv.id);
+                return (
+                  <button
+                    type="button"
+                    key={srv.id}
+                    onClick={() => {
+                      if (srv.id === 'Aucun') {
+                        setServicesNeeded(isSelected ? [] : ['Aucun']);
+                      } else {
+                        setServicesNeeded(prev => {
+                          const filtered = prev.filter(s => s !== 'Aucun');
+                          if (filtered.includes(srv.id)) {
+                            return filtered.filter(s => s !== srv.id);
+                          }
+                          return [...filtered, srv.id];
+                        });
+                      }
+                    }}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                      isSelected
+                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                    }`}
+                  >
+                    {isSelected ? `✓ ${srv.label}` : srv.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 5. Danger toujours présent */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold text-gray-400 block">Danger toujours présent sur place ?</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                { id: 'oui', label: '🚨 Oui, danger en cours' },
+                { id: 'non', label: '🛡️ Non, zone sécurisée' }
+              ].map((dng) => (
+                <button
+                  type="button"
+                  key={dng.id}
+                  onClick={() => setOngoingDanger(prev => prev === dng.id ? '' : (dng.id as any))}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                    ongoingDanger === dng.id
+                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                  }`}
+                >
+                  {dng.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 

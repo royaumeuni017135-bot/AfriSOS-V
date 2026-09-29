@@ -790,21 +790,21 @@ function MainAppContent() {
       )}
 
       {/* Contrôle centralisé de la visibilité du Header principal AfriSOS :
-          Visible UNIQUEMENT sur les 4 destinations principales non-SOS de la BottomNav :
+          Visible UNIQUEMENT sur les 4 destinations principales :
           1. Accueil ('home')
           2. Carte ('map')
-          3. Sentinelles ('sentinel')
+          3. Sentinelles ('sentinel' — les 4 états)
           4. Notifications / Alertes ('alerts')
-          Masqué sur la destination centrale Signaler/SOS ('report'), sur le Profil ('profile'),
-          et sur toutes les vues secondaires (Wallet, Publications, Services, Paramètres, etc.) */}
+          Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
       {/* Main Container - Strict Viewport Height Layout with AndroidPageLayout */}
       <AndroidPageLayout
         header={
-          secondaryView === 'none' && (
+          (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
-            (activeTab === 'sentinel' && isSentinel) ||
-            activeTab === 'alerts'
+            activeTab === 'sentinel' ||
+            activeTab === 'alerts' ||
+            secondaryView === 'sentinel'
           ) ? (
           <Header
             selectedCity={selectedCity}

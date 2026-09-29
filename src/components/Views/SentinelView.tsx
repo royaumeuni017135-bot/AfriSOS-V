@@ -109,6 +109,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
   // Form info popup toggle state for State 2
   const [showFormInfoModal, setShowFormInfoModal] = useState(false);
+  const [showProgramInfoModal, setShowProgramInfoModal] = useState(false);
 
   useEffect(() => {
     FounderSandboxService.saveCitizenTestMode({
@@ -118,6 +119,34 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       approvedSimulated: founderCitizenTestModeApproved
     });
   }, [founderCitizenTestMode, founderCitizenTestModeEligibilitySimulated, founderCitizenTestModeFormSent, founderCitizenTestModeApproved]);
+
+  // Centralized handlers for Founder Citizen Test Mode
+  const handleResetAndExitCitizenTestMode = () => {
+    setFounderCitizenTestMode(false);
+    setFounderCitizenTestModeEligibilitySimulated(false);
+    setFounderCitizenTestModeFormSent(false);
+    setFounderCitizenTestModeApproved(false);
+    setFounderSimulatedEligibility(false);
+    setFounderSimulatedFormSent(false);
+    FounderSandboxService.resetCitizenTestMode();
+    showToast('🧪 Mode test citoyen réinitialisé et quitté.');
+  };
+
+  const handleStartOrRestartCitizenTestMode = () => {
+    setFounderCitizenTestMode(true);
+    setFounderCitizenTestModeEligibilitySimulated(false);
+    setFounderCitizenTestModeFormSent(false);
+    setFounderCitizenTestModeApproved(false);
+    setFounderSimulatedEligibility(false);
+    setFounderSimulatedFormSent(false);
+    FounderSandboxService.saveCitizenTestMode({
+      active: true,
+      eligibilitySimulated: false,
+      formSent: false,
+      approvedSimulated: false
+    });
+    showToast('🧪 Mode test citoyen réinitialisé — Départ à l\'État 1 (Conditions non remplies).');
+  };
 
   // Modal State for Add Info on Incident
   const [selectedIncidentForInfo, setSelectedIncidentForInfo] = useState<Incident | null>(null);
@@ -171,9 +200,9 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
   // STATE 3: Formulaire envoyé, en attente de validation manuelle (PENDING)
   const isPendingApplication = !isSentinel && (
-    myApplication?.status === 'PENDING' ||
-    appSubmittedMsg ||
-    (founderCitizenTestMode && founderCitizenTestModeFormSent && !founderCitizenTestModeApproved)
+    founderCitizenTestMode 
+      ? (founderCitizenTestModeFormSent && !founderCitizenTestModeApproved)
+      : (myApplication?.status === 'PENDING' || appSubmittedMsg || (isFounderUser && founderSimulatedFormSent))
   );
 
   const isSuspended = profile?.status === 'SUSPENDED';
@@ -526,28 +555,48 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && founderCitizenTestMode && (
-          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0 animate-ping" />
-              🧪 ÉTAT 1/4 (MODE TEST CITOYEN) : Conditions d'éligibilité non remplies
-            </span>
-            <button
-              onClick={() => {
-                setFounderCitizenTestMode(false);
-                setFounderCitizenTestModeEligibilitySimulated(false);
-                setFounderCitizenTestModeFormSent(false);
-                setFounderCitizenTestModeApproved(false);
-                showToast('🧪 Mode test citoyen quitté.');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
-            >
-              Quitter le mode test
-            </button>
-          </div>
+        {isFounderUser && (
+          founderCitizenTestMode ? (
+            <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0 animate-ping" />
+                🧪 ÉTAT 1/4 (MODE TEST CITOYEN) : Conditions d'éligibilité non remplies
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleStartOrRestartCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-900 text-amber-100 hover:bg-amber-950 text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer"
+                  title="Réinitialiser et repartir de l'État 1"
+                >
+                  🔄 Resimuler
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetAndExitCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all cursor-pointer"
+                >
+                  Quitter le mode test
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-2xl bg-black/60 border border-[#D4AF37]/40 text-xs flex items-center justify-between gap-3">
+              <span className="text-gray-300 font-medium text-[11px] flex items-center gap-1.5">
+                👑 <strong className="text-[#D4AF37]">Espace Fondateur</strong> — Mode Test Citoyen inactif
+              </span>
+              <button
+                type="button"
+                onClick={handleStartOrRestartCitizenTestMode}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[11px] shadow transition-all shrink-0 cursor-pointer"
+              >
+                🧪 Resimuler le parcours Citoyen (État 1)
+              </button>
+            </div>
+          )
         )}
 
-        <div className="flex items-center gap-3 p-1">
+        <div className="flex items-center justify-between gap-3 p-1">
           <div>
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
               PROGRAMME CIVIQUE AFRISOS
@@ -556,6 +605,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               Devenir Sentinelle de Quartier
             </h1>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowProgramInfoModal(true)}
+            className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2A200A] via-[#1A1A1A] to-[#2A200A] border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-extrabold text-xs flex items-center gap-1.5 shadow-lg transition-all active:scale-95 shrink-0 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+            <span>✨ En savoir plus</span>
+          </button>
         </div>
 
         {myApplication?.status === 'REJECTED' && (
@@ -719,28 +776,48 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && founderCitizenTestMode && (
-          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shrink-0 animate-ping" />
-              🧪 ÉTAT 2/4 (MODE TEST CITOYEN) : Conditions validées — Formulaire actif
-            </span>
-            <button
-              onClick={() => {
-                setFounderCitizenTestMode(false);
-                setFounderCitizenTestModeEligibilitySimulated(false);
-                setFounderCitizenTestModeFormSent(false);
-                setFounderCitizenTestModeApproved(false);
-                showToast('🧪 Mode test citoyen quitté.');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
-            >
-              Quitter le mode test
-            </button>
-          </div>
+        {isFounderUser && (
+          founderCitizenTestMode ? (
+            <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shrink-0 animate-ping" />
+                🧪 ÉTAT 2/4 (MODE TEST CITOYEN) : Conditions validées — Formulaire actif
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleStartOrRestartCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-900 text-amber-100 hover:bg-amber-950 text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer"
+                  title="Réinitialiser et repartir de l'État 1"
+                >
+                  🔄 Resimuler
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetAndExitCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all cursor-pointer"
+                >
+                  Quitter le mode test
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-2xl bg-black/60 border border-[#D4AF37]/40 text-xs flex items-center justify-between gap-3">
+              <span className="text-gray-300 font-medium text-[11px] flex items-center gap-1.5">
+                👑 <strong className="text-[#D4AF37]">Espace Fondateur</strong> — Mode Test Citoyen inactif
+              </span>
+              <button
+                type="button"
+                onClick={handleStartOrRestartCitizenTestMode}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[11px] shadow transition-all shrink-0 cursor-pointer"
+              >
+                🧪 Resimuler le parcours Citoyen (État 1)
+              </button>
+            </div>
+          )
         )}
 
-        <div className="flex items-center gap-3 p-1">
+        <div className="flex items-center justify-between gap-3 p-1">
           <div>
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
               PROGRAMME CIVIQUE AFRISOS
@@ -749,6 +826,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               Devenir Sentinelle de Quartier
             </h1>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowProgramInfoModal(true)}
+            className="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#2A200A] via-[#1A1A1A] to-[#2A200A] border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black font-extrabold text-xs flex items-center gap-1.5 shadow-lg transition-all active:scale-95 shrink-0 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+            <span>✨ En savoir plus</span>
+          </button>
         </div>
 
         {myApplication?.status === 'REJECTED' && (
@@ -1139,25 +1224,45 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && founderCitizenTestMode && (
-          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-800 block shrink-0 animate-ping" />
-              🧪 ÉTAT 3/4 (MODE TEST CITOYEN) : Candidature envoyée — En cours d'examen
-            </span>
-            <button
-              onClick={() => {
-                setFounderCitizenTestMode(false);
-                setFounderCitizenTestModeEligibilitySimulated(false);
-                setFounderCitizenTestModeFormSent(false);
-                setFounderCitizenTestModeApproved(false);
-                showToast('🧪 Mode test citoyen quitté.');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
-            >
-              Quitter le mode test
-            </button>
-          </div>
+        {isFounderUser && (
+          founderCitizenTestMode ? (
+            <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-800 block shrink-0 animate-ping" />
+                🧪 ÉTAT 3/4 (MODE TEST CITOYEN) : Candidature envoyée — En cours d'examen
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleStartOrRestartCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-900 text-amber-100 hover:bg-amber-950 text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer"
+                  title="Réinitialiser et repartir de l'État 1"
+                >
+                  🔄 Resimuler
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetAndExitCitizenTestMode}
+                  className="px-2.5 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all cursor-pointer"
+                >
+                  Quitter le mode test
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-2xl bg-black/60 border border-[#D4AF37]/40 text-xs flex items-center justify-between gap-3">
+              <span className="text-gray-300 font-medium text-[11px] flex items-center gap-1.5">
+                👑 <strong className="text-[#D4AF37]">Espace Fondateur</strong> — Mode Test Citoyen inactif
+              </span>
+              <button
+                type="button"
+                onClick={handleStartOrRestartCitizenTestMode}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[11px] shadow transition-all shrink-0 cursor-pointer"
+              >
+                🧪 Resimuler le parcours Citoyen (État 1)
+              </button>
+            </div>
+          )
         )}
 
         <div className="flex items-center gap-3 p-1">
@@ -1286,24 +1391,45 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
       )}
 
-      {isFounderUser && founderCitizenTestMode && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-black block shrink-0" />
-            🧪 PARCOURS TEST COMPLÉTÉ : Vous visualisez le tableau de bord Sentinelle simulé
-          </span>
-          <button
-            onClick={() => {
-              setFounderCitizenTestMode(false);
-              setFounderCitizenTestModeEligibilitySimulated(false);
-              setFounderCitizenTestModeFormSent(false);
-              showToast('🧪 Mode test citoyen quitté. Retour au tableau de bord réel.');
-            }}
-            className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
-          >
-            Quitter le mode test
-          </button>
-        </div>
+      {isFounderUser && (
+        founderCitizenTestMode ? (
+          <div className="p-3.5 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <span className="w-2.5 h-2.5 rounded-full bg-black block shrink-0" />
+              🧪 PARCOURS TEST COMPLÉTÉ : Vous visualisez le tableau de bord Sentinelle simulé
+            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleStartOrRestartCitizenTestMode}
+                className="px-2.5 py-1.5 rounded-xl bg-black/20 text-black hover:bg-black/30 text-[11px] font-black transition-all flex items-center gap-1 cursor-pointer"
+                title="Réinitialiser et repartir de l'État 1"
+              >
+                🔄 Resimuler
+              </button>
+              <button
+                type="button"
+                onClick={handleResetAndExitCitizenTestMode}
+                className="px-2.5 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all cursor-pointer"
+              >
+                Quitter le mode test
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="p-3 rounded-2xl bg-black/60 border border-[#D4AF37]/40 text-xs flex items-center justify-between gap-3">
+            <span className="text-gray-300 font-medium text-[11px] flex items-center gap-1.5">
+              👑 <strong className="text-[#D4AF37]">Espace Fondateur</strong> — Mode Test Citoyen inactif
+            </span>
+            <button
+              type="button"
+              onClick={handleStartOrRestartCitizenTestMode}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[11px] shadow transition-all shrink-0 cursor-pointer"
+            >
+              🧪 Resimuler le parcours Citoyen (État 1)
+            </button>
+          </div>
+        )
       )}
 
       {/* 1. Header Banner Card — Android First */}
@@ -2133,6 +2259,74 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PROGRAMME SENTINELLE (EN SAVOIR PLUS) */}
+      {showProgramInfoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in">
+          <div className="w-full max-w-lg bg-[#0F0F12] text-white border border-[#D4AF37]/60 rounded-3xl p-6 space-y-4 shadow-2xl relative overflow-hidden max-h-[85vh] overflow-y-auto">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#D4AF37] via-[#F3C649] to-[#D4AF37]" />
+
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
+                <h3 className="font-extrabold text-sm uppercase tracking-wider text-[#D4AF37]">
+                  Programme Sentinelle de Quartier
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProgramInfoModal(false)}
+                className="p-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-extrabold text-xs cursor-pointer"
+              >
+                ✕ Fermer
+              </button>
+            </div>
+
+            <div className="space-y-3.5 text-xs text-gray-300 leading-relaxed">
+              <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1.5">
+                <h4 className="font-extrabold text-[#D4AF37] text-xs flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[#D4AF37]" /> Qu'est-ce qu'une Sentinelle de Quartier ?
+                </h4>
+                <p>
+                  Une Sentinelle est un citoyen d'élite, reconnu par la communauté AfriSOS pour son comportement civique exemplaire. Elle intervient comme référent local de sécurité pour confirmer la véracité des incidents, mener des vérifications de terrain et guider les secours.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1.5">
+                <h4 className="font-extrabold text-amber-300 text-xs flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-amber-300" /> Avantages & Privilèges du Statut
+                </h4>
+                <ul className="space-y-1 list-disc list-inside text-gray-300 text-[11px]">
+                  <li><strong className="text-white">Badge Officiel Doré "Sentinelle" :</strong> Badge d'honneur visible sur tous vos signalements et contributions.</li>
+                  <li><strong className="text-white">Accès aux Missions de Terrain :</strong> Participez aux levées de doute et gagnez +25 XP par mission accomplie.</li>
+                  <li><strong className="text-white">Score de Confiance Boosté :</strong> Priorité de modération et réputation d'honneur reconnue par le Fondateur.</li>
+                  <li><strong className="text-white">Alertes Prioritaires :</strong> Notifications en temps réel dès qu'un péril survient dans votre zone.</li>
+                </ul>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1.5">
+                <h4 className="font-extrabold text-emerald-400 text-xs flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Récapitulatif des 4 Conditions d'accès
+                </h4>
+                <ol className="space-y-1 list-decimal list-inside text-gray-300 text-[11px]">
+                  <li>Publier au moins <strong className="text-white">3 signalements citoyens</strong> d'incidents.</li>
+                  <li>Obtenir au moins <strong className="text-white">3 confirmations</strong> d'autres membres.</li>
+                  <li>Maintenir un <strong className="text-white">Score de Confiance d'au moins 75%</strong>.</li>
+                  <li>Ancienneté du compte depuis au moins <strong className="text-white">1 jour</strong>.</li>
+                </ol>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowProgramInfoModal(false)}
+              className="w-full py-3 rounded-2xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs shadow-lg transition-all cursor-pointer"
+            >
+              J'ai compris — Poursuivre
+            </button>
           </div>
         </div>
       )}
