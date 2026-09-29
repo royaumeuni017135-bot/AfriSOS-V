@@ -64,6 +64,8 @@ export interface Incident {
   intelligenceStatus?: SituationStatus;
   situationId?: string;
   expiresAt?: string; // ISO date de péremption garantie
+  simulation?: boolean;
+  isDemo?: boolean;
 }
 
 export type SituationStatus = 

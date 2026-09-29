@@ -79,8 +79,7 @@ export const INITIAL_MISSIONS: SentinelMission[] = [
     status: 'AVAILABLE',
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 86400000 * 2).toISOString(),
-    xpReward: 25,
-    incidentId: 'inc_latrille_1'
+    xpReward: 25
   },
   {
     id: 'm2',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play, AlertCircle, Sparkles } from 'lucide-react';
+import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play, AlertCircle, Sparkles, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { runFamilyPlansTests, TestResult } from '../../utils/familyPlansTests';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
 
 interface AuditLog {
   id: string;
@@ -18,6 +19,24 @@ interface SystemCenterProps {
 export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditLog, triggerQuickAction }) => {
   const [testResults, setTestResults] = useState<TestResult[] | null>(null);
   const [runningTests, setRunningTests] = useState(false);
+  const [isDemoActive, setIsDemoActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
+
+  const handleToggleDemoMode = () => {
+    const next = !isDemoActive;
+    IncidentRepository.setDemoMode(next);
+    setIsDemoActive(next);
+    addAuditLog(`Mode Démo Fondateur ${next ? 'ACTIVÉ' : 'DÉSACTIVÉ'} (incidents test inc_101..inc_114 ${next ? 'visibles' : 'masqués'})`, 'system');
+    triggerQuickAction(next ? 'Mode Démo activé : incidents de test injectés !' : 'Mode Démo désactivé : incidents de test purgés !');
+  };
+
+  const handlePurgeMockData = async () => {
+    IncidentRepository.purgeMockIncidents();
+    IncidentRepository.setDemoMode(false);
+    setIsDemoActive(false);
+    const count = await IncidentRepository.purgeFirestoreMockData();
+    addAuditLog(`Purge radicale des données de démo effectuée (Local + ${count} mock(s) purgé(s) de Firestore)`, 'system');
+    triggerQuickAction(count > 0 ? `Cache local & Firestore nettoyés (${count} incidents fictifs supprimés) !` : 'Cache local nettoyé : 100% des faux incidents éliminés.');
+  };
 
   const handleRunTests = async () => {
     setRunningTests(true);
@@ -98,6 +117,74 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
           </div>
         </div>
 
+      </div>
+
+      {/* MODE DÉMO FONDATEUR & PURGE DES DONNÉES DE TEST */}
+      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-amber-500/40 dark:border-[#D4AF37]/30 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E0D5] dark:border-gray-800 pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
+                <Database className="w-4 h-4 text-[#D4AF37]" />
+                <span>Contrôle Données Réelles vs Données Démo (inc_101..inc_114)</span>
+              </h3>
+              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+                isDemoActive 
+                  ? 'bg-amber-500/10 text-amber-500 border-amber-500/40' 
+                  : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/40'
+              }`}>
+                {isDemoActive ? 'Mode Démo ACTIF' : 'Production : Données Réelles Uniquement'}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-1">
+              Garantit l'intégrité du fil public. En mode normal (désactivé), les 14 incidents fictifs de test sont strictement invisibles pour les citoyens.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleToggleDemoMode}
+              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                isDemoActive
+                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/40 hover:bg-amber-500/30'
+                  : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400 font-black'
+              }`}
+            >
+              {isDemoActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <span>{isDemoActive ? 'Désactiver le Mode Démo' : 'Activer Mode Démo (Tests)'}</span>
+            </button>
+
+            <button
+              onClick={handlePurgeMockData}
+              title="Purger définitivement tout incident mock du cache local"
+              className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 transition-all cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 space-y-1">
+            <span className="text-[10px] text-[#6B6661] dark:text-gray-400 block font-mono">Fil Réel Citoyens</span>
+            <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              100% Firestore & Réel
+            </span>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 space-y-1">
+            <span className="text-[10px] text-[#6B6661] dark:text-gray-400 block font-mono">Faux Incidents (inc_101..114)</span>
+            <span className={`font-bold flex items-center gap-1.5 ${isDemoActive ? 'text-amber-500' : 'text-gray-400'}`}>
+              {isDemoActive ? 'Injectés pour tests' : 'Bloqués & Exclus'}
+            </span>
+          </div>
+          <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800/80 space-y-1">
+            <span className="text-[10px] text-[#6B6661] dark:text-gray-400 block font-mono">Source de vérité</span>
+            <span className="font-bold text-[#A98720] dark:text-[#D4AF37]">
+              Firestore /incidents
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* DEDICATED SOVEREIGN TESTING & ASSERIONS PLATFORM */}

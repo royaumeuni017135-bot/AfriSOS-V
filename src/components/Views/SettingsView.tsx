@@ -24,7 +24,10 @@ import {
   LogIn,
   ChevronRight,
   LifeBuoy,
-  Info
+  Info,
+  Eye,
+  EyeOff,
+  Database
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { 
@@ -36,6 +39,7 @@ import {
   FontFamily,
   getDisabledFonts
 } from '../../utils/storage';
+import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
@@ -213,6 +217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const currentUser = initialUser || authUser;
   const userEmail = (currentUser?.email || firebaseUser?.email || '').toLowerCase().trim();
   const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
+  const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
@@ -1354,6 +1359,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Terminal className="w-4 h-4 text-[#D4AF37]" />
               <span className="text-gray-900 dark:text-gray-200 font-extrabold">Outils de Diagnostic & Conformité PWA</span>
             </button>
+
+            {/* Contrôle Souverain : Mode Démo Incidents (Faux Incidents vs Données Réelles) */}
+            <div className="p-3 rounded-xl bg-black/60 light:bg-white border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] uppercase font-mono text-gray-400 light:text-[#57524D] flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mode Démo Incidents (inc_101..inc_114)</span>
+                </span>
+                <span className="text-xs font-bold text-[#171513] dark:text-white block mt-0.5">
+                  {isDemoModeActive 
+                    ? 'Activé (14 incidents de test visibles)' 
+                    : 'Désactivé (Données réelles Firestore uniquement)'}
+                </span>
+              </div>
+              <button
+                onClick={() => {
+                  const next = !isDemoModeActive;
+                  IncidentRepository.setDemoMode(next);
+                  setIsDemoModeActive(next);
+                }}
+                className={`py-1.5 px-3 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-colors min-h-[44px] cursor-pointer ${
+                  isDemoModeActive 
+                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-500' 
+                    : 'bg-emerald-500/20 border-emerald-500/40 text-emerald-500'
+                }`}
+              >
+                {isDemoModeActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{isDemoModeActive ? 'Désactiver' : 'Activer'}</span>
+              </button>
+            </div>
 
             {/* Outil technique : Hôte vérifié Firebase réservé au Fondateur */}
             <div className="p-3 rounded-xl bg-black/60 light:bg-white border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between gap-2">

@@ -1,5 +1,5 @@
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel } from '../types';
-import { IncidentRepository } from '../repositories/IncidentRepository';
+import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { UserRepository } from '../repositories/UserRepository';
 import { FavoriteRepository } from '../repositories/FavoriteRepository';
 import { NotificationRepository } from '../repositories/NotificationRepository';
@@ -45,10 +45,12 @@ export function savePersonalVote(userId: string, incidentId: string, vote: 'conf
 
 export function getStoredIncidents(userId?: string): Incident[] {
   const incidents = IncidentRepository.getActive();
+  const demoActive = IncidentRepository.isDemoMode();
+  const filtered = demoActive ? incidents : incidents.filter(i => !isMockIncident(i));
   const effectiveUserId = userId || auth?.currentUser?.uid || getStoredUser()?.id;
-  if (!effectiveUserId) return incidents;
+  if (!effectiveUserId) return filtered;
   const votes = getPersonalVotes(effectiveUserId);
-  return incidents.map(inc => ({
+  return filtered.map(inc => ({
     ...inc,
     userVoted: votes[inc.id] || null
   }));

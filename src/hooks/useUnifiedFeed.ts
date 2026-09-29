@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Alert, Incident, CitizenPublication, CityPreset } from '../types';
 import { filterIncidentsForCity } from '../data/locations';
 import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExpirationService';
+import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 
 export type VigilanceItemType = 'INCIDENT' | 'PUBLICATION' | 'ALERT';
 
@@ -79,7 +80,10 @@ export const useUnifiedFeed = (
   selectedCity: CityPreset
 ): UnifiedFeedResult => {
   return useMemo(() => {
-    const validCityIncidents = filterIncidentsForCity(incidents, selectedCity);
+    const demoMode = IncidentRepository.isDemoMode();
+    const rawCityIncidents = filterIncidentsForCity(incidents, selectedCity);
+    // Filtrage strict : éliminer tout incident mock (inc_101..inc_114) sauf si le mode démo est explicitement activé
+    const validCityIncidents = demoMode ? rawCityIncidents : rawCityIncidents.filter(inc => !isMockIncident(inc));
 
     // 1. EXTRACTION DES INCIDENTS CRITIQUES À PART (Pour les alertes / notifications)
     const criticalIncidents = validCityIncidents.filter((inc) => {

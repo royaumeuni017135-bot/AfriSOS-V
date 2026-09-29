@@ -28,7 +28,8 @@ import {
   getPublicationExpirationDate 
 } from '../../services/IncidentExpirationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
-import { IncidentRepository } from '../../repositories/IncidentRepository';
+import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
+import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 
 interface ExpiredViewProps {
   incidents?: Incident[];
@@ -101,6 +102,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
   const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState<number>(25);
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
 
   const [allIncidents, setAllIncidents] = useState<Incident[]>(() => {
     return propIncidents && propIncidents.length > 0 ? propIncidents : IncidentRepository.getAll();
@@ -133,6 +135,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
 
     // 1. Incidents expirés
     allIncidents.forEach(inc => {
+      if (isMockIncident(inc)) return;
       if (isIncidentExpired(inc)) {
         const expDate = getIncidentExpirationDate(inc);
         const locParts = [inc.location.addressName, inc.location.district, inc.location.city].filter(Boolean);
@@ -199,8 +202,27 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
       );
     }
 
+    if (calendarSelectedDate) {
+      result = result.filter(item => {
+        if (!item.expiredAt || isNaN(item.expiredAt.getTime())) return false;
+        return formatDateToKey(item.expiredAt) === calendarSelectedDate;
+      });
+    }
+
     return result;
-  }, [expiredItems, activeTab, searchQuery]);
+  }, [expiredItems, activeTab, searchQuery, calendarSelectedDate]);
+
+  // Répartition des dates d'expiration pour les pastilles du calendrier
+  const expiredDatesCount = useMemo<Record<string, number>>(() => {
+    const countsMap: Record<string, number> = {};
+    expiredItems.forEach(item => {
+      if (item.expiredAt && !isNaN(item.expiredAt.getTime())) {
+        const key = formatDateToKey(item.expiredAt);
+        countsMap[key] = (countsMap[key] || 0) + 1;
+      }
+    });
+    return countsMap;
+  }, [expiredItems]);
 
   // Regroupement par jour calendaire
   const dayGroups = useMemo<DayGroup[]>(() => {
@@ -406,18 +428,51 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
           </button>
         </div>
 
+        {/* Navigation Calendrier dans les archives */}
+        <DatePickerCalendar
+          selectedDate={calendarSelectedDate}
+          onSelectDate={(d) => {
+            setCalendarSelectedDate(d);
+            setVisibleCount(25);
+          }}
+          highlightedDates={expiredDatesCount}
+          title="Archives par calendrier"
+          subtitle={
+            calendarSelectedDate
+              ? `Archives du ${formatKeyToHuman(calendarSelectedDate)}`
+              : "Sélectionnez un jour pour filtrer les archives"
+          }
+          collapsible={true}
+          defaultExpanded={true}
+        />
+
         {/* Liste des groupes de jours */}
         {dayGroups.length === 0 ? (
           <div className="text-center py-16 px-4 rounded-3xl bg-[#101012] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] space-y-3">
             <span className="text-4xl block">📭</span>
             <h3 className="text-sm font-bold text-gray-200 light:text-[#171513]">
-              Aucun événement expiré
+              {calendarSelectedDate 
+                ? `Aucun événement expiré le ${formatKeyToHuman(calendarSelectedDate)}`
+                : 'Aucun événement expiré'}
             </h3>
             <p className="text-xs text-gray-400 light:text-[#7A746E] max-w-sm mx-auto">
-              {searchQuery
+              {calendarSelectedDate
+                ? "Aucune archive n'a été enregistrée à cette date précise."
+                : searchQuery
                 ? 'Aucun résultat ne correspond à votre recherche dans les archives.'
                 : 'Tous les signalements actuels sont encore actifs dans leur fenêtre de validité.'}
             </p>
+            {calendarSelectedDate && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCalendarSelectedDate(null)}
+                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#C29F30] text-black font-black text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                >
+                  Voir toutes les archives
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-6">

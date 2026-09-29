@@ -58,6 +58,7 @@ import {
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AlertRepository } from '../../repositories/AlertRepository';
+import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard } from '../shared/FeedCard';
@@ -319,7 +320,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // 3. Calcul territorial pour la ville sélectionnée
   const cityIncidents = useMemo(() => {
-    return filterIncidentsForCity(incidents, selectedCity);
+    const raw = filterIncidentsForCity(incidents, selectedCity);
+    return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
   }, [incidents, selectedCity]);
 
   const cityAlerts = useMemo(() => {

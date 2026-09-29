@@ -35,6 +35,7 @@ import {
 } from '../../types';
 import { filterIncidentsForCity } from '../../data/locations';
 import { isIncidentExpired, isPublicationExpired } from '../../services/IncidentExpirationService';
+import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -49,6 +50,7 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
+import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 
 export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE' | 'EXPIRED';
 
@@ -173,10 +175,12 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
   const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
 
   // 1. Filtrage territorial strict des incidents pour la ville sélectionnée
   const cityIncidents = useMemo(() => {
-    return filterIncidentsForCity(incidents, selectedCity);
+    const raw = filterIncidentsForCity(incidents, selectedCity);
+    return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
   }, [incidents, selectedCity]);
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
@@ -784,11 +788,20 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
       case 'SAVED':
         return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
-      case 'MINE':
-        return allFeedItems.filter(i => {
+      case 'MINE': {
+        const mine = allFeedItems.filter(i => {
           const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
           return authorId === firebaseUser?.uid || authorId === user.id;
         });
+        if (calendarSelectedDate) {
+          return mine.filter(i => {
+            const d = new Date(i.timestamp);
+            if (isNaN(d.getTime())) return false;
+            return formatDateToKey(d) === calendarSelectedDate;
+          });
+        }
+        return mine;
+      }
       case 'EMERGENCIES':
         return allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical);
       case 'EXPIRED':
@@ -813,7 +826,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           return true;
         });
     }
-  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id, incidents]);
+  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id, incidents, calendarSelectedDate]);
 
   // Date de référence pour le regroupement par périodes calendaires (Aujourd'hui, Hier, Avant-hier, ...)
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -875,6 +888,22 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       expired: expiredItems.length
     };
   }, [allFeedItems, savedIds, firebaseUser?.uid, user.id, incidents]);
+
+  // Répartition des dates des publications de l'utilisateur pour le calendrier
+  const myPublicationsDates = useMemo<Record<string, number>>(() => {
+    const countsMap: Record<string, number> = {};
+    allFeedItems.forEach(i => {
+      const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
+      if (authorId === firebaseUser?.uid || authorId === user.id) {
+        const d = new Date(i.timestamp);
+        if (!isNaN(d.getTime())) {
+          const key = formatDateToKey(d);
+          countsMap[key] = (countsMap[key] || 0) + 1;
+        }
+      }
+    });
+    return countsMap;
+  }, [allFeedItems, firebaseUser?.uid, user.id]);
 
   return (
     <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="publications-view-root">
@@ -1217,7 +1246,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none min-h-[44px]"
                 >
                   <option value="">Aucune urgence liée (Publication générale)</option>
-                  {incidents.slice(0, 10).map((inc) => (
+                  {incidents.filter(i => IncidentRepository.isDemoMode() || !isMockIncident(i)).slice(0, 10).map((inc) => (
                     <option key={inc.id} value={inc.id}>
                       🚨 {inc.title} ({inc.location.district || inc.location.city})
                     </option>
@@ -1406,12 +1435,30 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               ⚠️ Le fil des publications est actuellement désactivé.
             </div>
           )}
+
+          {/* Navigation Calendrier : affichée en haut quand le filtre "Mes publications" est actif */}
+          {filter === 'MINE' && (
+            <DatePickerCalendar
+              selectedDate={calendarSelectedDate}
+              onSelectDate={setCalendarSelectedDate}
+              highlightedDates={myPublicationsDates}
+              title="Calendrier de mes publications"
+              subtitle={
+                calendarSelectedDate
+                  ? `Filtre actif : ${formatKeyToHuman(calendarSelectedDate)}`
+                  : "Sélectionnez un jour pour filtrer vos publications"
+              }
+            />
+          )}
+
         {filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">
               {filter === 'MINE' 
-                ? 'Vous n\'avez encore partagé aucune publication.' 
+                ? calendarSelectedDate
+                  ? `Aucune publication le ${formatKeyToHuman(calendarSelectedDate)}`
+                  : 'Vous n\'avez encore partagé aucune publication.' 
                 : filter === 'SAVED'
                 ? 'Aucune publication enregistrée dans vos favoris.'
                 : filter === 'EXPIRED'
@@ -1420,11 +1467,24 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </h3>
             <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
               {filter === 'MINE'
-                ? 'Prenez une photo ou vidéo sur le terrain pour alerter et informer votre communauté.'
+                ? calendarSelectedDate
+                  ? 'Aucune de vos publications n\'a été enregistrée à cette date dans les archives.'
+                  : 'Prenez une photo ou vidéo sur le terrain pour alerter et informer votre communauté.'
                 : filter === 'EXPIRED'
                 ? 'Les alertes et incidents résolus ou ayant dépassé leur durée de vie apparaissent ici.'
                 : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
+            {filter === 'MINE' && calendarSelectedDate && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCalendarSelectedDate(null)}
+                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#C29F30] text-black font-black text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+                >
+                  Voir toutes mes publications
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           groupedFeedItems.map((group) => (

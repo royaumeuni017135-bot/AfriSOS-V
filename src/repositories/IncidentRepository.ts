@@ -1,14 +1,80 @@
-import { Incident, ConfidenceStatus } from '../types';
-import { INITIAL_INCIDENTS } from '../data/mockData';
+import { Incident } from '../types';
+import { FOUNDER_TEST_INCIDENTS, INITIAL_INCIDENTS } from '../data/mockData';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
-import { collection, doc, setDoc, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
 
-const INCIDENTS_STORAGE_KEY = 'afrisos_incidents_v1';
-const DEMO_INIT_KEY = 'afrisos_demo_initialized_v1';
+// Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
+const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
+const LEGACY_STORAGE_KEY_V1 = 'afrisos_incidents_v1';
+const FOUNDER_DEMO_MODE_KEY = 'afrisos_founder_demo_mode_v1';
 const lastIncidentCreationTimes = new Map<string, number>();
 const INCIDENT_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam de 30 secondes
+
+/**
+ * Identifiants stricts de l'ensemble des incidents factices de démo / test codés en dur.
+ */
+export const MOCK_INCIDENT_IDS = new Set([
+  'inc_101', 'inc_102', 'inc_103', 'inc_104', 'inc_105', 'inc_106', 'inc_107',
+  'inc_108', 'inc_109', 'inc_110', 'inc_111', 'inc_112', 'inc_113', 'inc_114',
+  'inc_latrille_1'
+]);
+
+/**
+ * Titres connus du jeu de démonstration codé en dur pour éviter tout risque de fuite résiduelle.
+ */
+const KNOWN_MOCK_TITLES = [
+  'carambolage léger',
+  'pont de la riviéra 2',
+  'entrepôt - zone industrielle',
+  'panne de transformateur',
+  'éboulement rocheux partiel',
+  'agression à main armée',
+  'nid de poule géant',
+  'fuite de canalisation',
+  'arbre tombé sur la chaussée',
+  'affaissement de chaussée',
+  'présence de fumée suspecte',
+  'coupure d\'éclairage public',
+  'inondation majeure',
+  'collision motocycliste'
+];
+
+/**
+ * Détermine infailliblement si un incident est une donnée de démonstration / simulation fictive.
+ */
+export function isMockIncident(incident: Incident | string | null | undefined): boolean {
+  if (!incident) return false;
+
+  // Si l'argument est un ID textuel direct
+  if (typeof incident === 'string') {
+    const idClean = incident.trim().toLowerCase();
+    if (MOCK_INCIDENT_IDS.has(idClean)) return true;
+    if (/^inc_1[0-9]{2}$/.test(idClean) || /^inc_test_/.test(idClean) || /^inc_demo_/.test(idClean)) return true;
+    return false;
+  }
+
+  // Si l'argument est un objet Incident
+  const id = (incident.id || '').trim().toLowerCase();
+  if (id) {
+    if (MOCK_INCIDENT_IDS.has(id)) return true;
+    if (/^inc_1[0-9]{2}$/.test(id) || /^inc_test_/.test(id) || /^inc_demo_/.test(id)) return true;
+  }
+
+  // Drapeaux explicites
+  if (incident.isDemo || incident.simulation) return true;
+
+  // Filtrage sémantique par titre (filet de sécurité absolu contre les résidus de test)
+  const titleNorm = (incident.title || '').trim().toLowerCase();
+  if (titleNorm) {
+    for (const mockPattern of KNOWN_MOCK_TITLES) {
+      if (titleNorm.includes(mockPattern)) return true;
+    }
+  }
+
+  return false;
+}
 
 type IncidentListener = (incidents: Incident[]) => void;
 const listeners: Set<IncidentListener> = new Set();
@@ -28,16 +94,125 @@ function notifyListeners(incidents: Incident[]) {
 }
 
 export class IncidentRepository {
+  /**
+   * Vérifie si le mode démo a été explicitement activé par le Fondateur.
+   * Par défaut = FAUX pour tous les utilisateurs (invités et connectés).
+   */
+  static isDemoMode(): boolean {
+    try {
+      if (typeof window === 'undefined') return false;
+      return localStorage.getItem(FOUNDER_DEMO_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Active ou désactive le mode démo (réservé aux tests manuels du Fondateur).
+   * Lorsqu'il est désactivé, tout faux incident est immédiatement purgé du cache local.
+   */
+  static setDemoMode(active: boolean): void {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(FOUNDER_DEMO_MODE_KEY, active ? 'true' : 'false');
+      }
+      if (!active) {
+        this.purgeMockIncidents();
+      } else {
+        // En mode démo explicite activé par le Fondateur : injection temporaire des données de test
+        const current = this.getAll();
+        const map = new Map<string, Incident>();
+        FOUNDER_TEST_INCIDENTS.forEach(i => map.set(i.id, i));
+        current.forEach(i => map.set(i.id, i));
+        const merged = Array.from(map.values());
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(merged));
+        }
+        notifyListeners(merged);
+        return;
+      }
+      notifyListeners(this.getAll());
+    } catch (e) {
+      console.error('Failed to set demo mode', e);
+    }
+  }
+
+  /**
+   * Purge radicalement tout incident de démonstration de tous les caches locaux existants (V1 et V2).
+   */
+  static purgeMockIncidents(): void {
+    try {
+      if (typeof window === 'undefined') return;
+      // Nettoyage immédiat de l'ancien stockage V1
+      localStorage.removeItem(LEGACY_STORAGE_KEY_V1);
+
+      // Nettoyage du stockage V2
+      const raw = localStorage.getItem(INCIDENTS_STORAGE_KEY_V2);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter(i => !isMockIncident(i));
+          localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(cleaned));
+        }
+      }
+    } catch (e) {
+      console.error('Failed to purge mock incidents', e);
+    }
+  }
+
+  /**
+   * Purge dans Firestore les faux incidents de test s'ils y avaient été enregistrés par erreur.
+   */
+  static async purgeFirestoreMockData(): Promise<number> {
+    if (!db) return 0;
+    let deletedCount = 0;
+    try {
+      const col = collection(db, 'incidents');
+      const snap = await getDocs(col);
+      const deletePromises: Promise<void>[] = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data() as Incident;
+        const docId = docSnap.id;
+        if (isMockIncident(data) || isMockIncident(docId)) {
+          deletePromises.push(deleteDoc(doc(db, 'incidents', docId)));
+          deletedCount++;
+        }
+      });
+      await Promise.all(deletePromises);
+    } catch (err) {
+      console.warn('[IncidentRepository] Failed to purge Firestore mock data:', err);
+    }
+    return deletedCount;
+  }
+
+  /**
+   * Récupère tous les incidents.
+   * En conditions réelles d'utilisation (invités & connectés) : AUCUNE fausse donnée n'est JAMAIS renvoyée.
+   * Si aucun incident réel n'existe, retourne un tableau strictement vide [].
+   */
   static getAll(): Incident[] {
     try {
-      const raw = localStorage.getItem(INCIDENTS_STORAGE_KEY);
-      let list: Incident[] = [];
-      if (!raw) {
-        list = INITIAL_INCIDENTS;
-        localStorage.setItem(DEMO_INIT_KEY, 'true');
-      } else {
-        list = JSON.parse(raw);
+      const demoActive = this.isDemoMode();
+
+      // Nettoyage proactif de l'ancien cache V1 s'il traîne encore dans le navigateur
+      if (typeof window !== 'undefined' && localStorage.getItem(LEGACY_STORAGE_KEY_V1)) {
+        localStorage.removeItem(LEGACY_STORAGE_KEY_V1);
       }
+
+      const raw = typeof window !== 'undefined' ? localStorage.getItem(INCIDENTS_STORAGE_KEY_V2) : null;
+      let list: Incident[] = [];
+
+      if (!raw) {
+        // État par défaut pour tout utilisateur invité ou connecté : strictement vide !
+        list = demoActive ? FOUNDER_TEST_INCIDENTS : [];
+      } else {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          // Filtrage impératif : en mode réel, tout incident fictif est éliminé sans concession
+          list = demoActive ? parsed : parsed.filter(i => !isMockIncident(i));
+        }
+      }
+
       return list.map(inc => {
         if (!inc.expiresAt) {
           return {
@@ -48,10 +223,10 @@ export class IncidentRepository {
         return inc;
       });
     } catch {
-      return INITIAL_INCIDENTS.map(inc => ({
+      return this.isDemoMode() ? FOUNDER_TEST_INCIDENTS.map(inc => ({
         ...inc,
         expiresAt: inc.expiresAt || calculateInitialExpiresAt(inc.createdAt, inc.type)
-      }));
+      })) : [];
     }
   }
 
@@ -63,8 +238,13 @@ export class IncidentRepository {
 
   static saveAll(incidents: Incident[]): void {
     try {
-      localStorage.setItem(INCIDENTS_STORAGE_KEY, JSON.stringify(incidents));
-      notifyListeners(incidents);
+      const demoActive = this.isDemoMode();
+      // En mode réel, on ne sauvegarde jamais de faux incidents dans le stockage persistant
+      const cleanList = demoActive ? incidents : incidents.filter(i => !isMockIncident(i));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(cleanList));
+      }
+      notifyListeners(cleanList);
     } catch (e) {
       console.error('Failed to save incidents repository', e);
     }
@@ -87,7 +267,6 @@ export class IncidentRepository {
     };
 
     const all = this.getAll();
-    // Filter out if already exists by id
     const filtered = all.filter(i => i.id !== finalIncident.id);
     const updated = [finalIncident, ...filtered];
     this.saveAll(updated);
@@ -97,7 +276,6 @@ export class IncidentRepository {
       try {
         const incidentRef = doc(db, 'incidents', finalIncident.id);
         const cleanPayload: Record<string, any> = { ...finalIncident };
-        // Remove undefined values for Firestore compatibility
         Object.keys(cleanPayload).forEach(key => {
           if (cleanPayload[key] === undefined) {
             delete cleanPayload[key];
@@ -154,27 +332,57 @@ export class IncidentRepository {
       isFirestoreSubscribed = true;
       const incidentsCol = collection(db, 'incidents');
       onSnapshot(incidentsCol, (snapshot) => {
+        const demoActive = this.isDemoMode();
+
         if (!snapshot.empty) {
           const firestoreIncidents: Incident[] = [];
           snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as Incident;
-            if (data && data.id && data.title && data.location) {
-              firestoreIncidents.push(data);
+            const docId = docSnap.id;
+            const rawData = docSnap.data() as Incident;
+            if (!rawData) return;
+            const data: Incident = { ...rawData, id: rawData.id || docId };
+
+            if (data.title && data.location) {
+              // Filtrage strict : tout incident mock est systématiquement exclu en mode réel
+              if (demoActive || (!isMockIncident(data) && !isMockIncident(docId))) {
+                firestoreIncidents.push(data);
+              }
             }
           });
 
-          if (firestoreIncidents.length > 0) {
-            const localIncidents = this.getAll();
-            const map = new Map<string, Incident>();
-            // Add local first
-            localIncidents.forEach(i => map.set(i.id, i));
-            // Overwrite/merge with Firestore (Firestore being source of truth for synced docs)
-            firestoreIncidents.forEach(i => map.set(i.id, i));
-            const merged = Array.from(map.values()).sort((a, b) => 
-              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-            );
-            localStorage.setItem(INCIDENTS_STORAGE_KEY, JSON.stringify(merged));
-            notifyListeners(merged);
+          // Récupère les incidents locaux légitimes de l'utilisateur
+          const localIncidents = this.getAll();
+          const map = new Map<string, Incident>();
+          
+          localIncidents.forEach(i => {
+            if (demoActive || !isMockIncident(i)) {
+              map.set(i.id, i);
+            }
+          });
+
+          // Source de vérité Firestore
+          firestoreIncidents.forEach(i => {
+            if (demoActive || !isMockIncident(i)) {
+              map.set(i.id, i);
+            }
+          });
+
+          const merged = Array.from(map.values()).sort((a, b) => 
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
+          
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(merged));
+          }
+          notifyListeners(merged);
+        } else {
+          // Si Firestore est vide (aucun signalement réel dans la base)
+          if (!demoActive) {
+            const localClean = this.getAll().filter(i => !isMockIncident(i));
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(INCIDENTS_STORAGE_KEY_V2, JSON.stringify(localClean));
+            }
+            notifyListeners(localClean);
           }
         }
       }, (err) => {
@@ -186,8 +394,26 @@ export class IncidentRepository {
   }
 
   static resetDemoData(): Incident[] {
-    this.saveAll(INITIAL_INCIDENTS);
-    return INITIAL_INCIDENTS;
+    if (this.isDemoMode()) {
+      this.saveAll(FOUNDER_TEST_INCIDENTS);
+      return FOUNDER_TEST_INCIDENTS;
+    } else {
+      this.purgeMockIncidents();
+      const clean = this.getAll();
+      notifyListeners(clean);
+      return clean;
+    }
   }
 }
 
+// Nettoyage immédiat et inconditionnel à l'exécution
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_KEY_V1);
+    if (!IncidentRepository.isDemoMode()) {
+      IncidentRepository.purgeMockIncidents();
+    }
+  } catch (e) {
+    // ignore
+  }
+}

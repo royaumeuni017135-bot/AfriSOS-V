@@ -132,7 +132,7 @@ export const DEMO_SENTINELLE_USER: SentinelleUser = {
   badges: INITIAL_BADGES
 };
 
-export const INITIAL_INCIDENTS: Incident[] = [
+const RAW_INITIAL_INCIDENTS: Incident[] = [
   {
     id: 'inc_101',
     type: 'accident',
@@ -450,7 +450,16 @@ export const INITIAL_INCIDENTS: Incident[] = [
   }
 ];
 
-export const INITIAL_FAVORITES: FavoritePlace[] = [
+export const FOUNDER_TEST_INCIDENTS: Incident[] = RAW_INITIAL_INCIDENTS.map(inc => ({
+  ...inc,
+  isDemo: true,
+  simulation: true
+}));
+
+// Strictement vide en production : AUCUN incident mock ne doit jamais s'afficher aux utilisateurs réels
+export const INITIAL_INCIDENTS: Incident[] = [];
+
+export const SAMPLE_FAVORITES: FavoritePlace[] = [
   {
     id: 'fav_1',
     label: 'Maison',
@@ -497,45 +506,10 @@ export const INITIAL_FAVORITES: FavoritePlace[] = [
   }
 ];
 
-export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'notif_1',
-    title: '⚠️ Incident près de votre Maison',
-    message: 'Bouche d\'égout ouverte signalée à 500m de Résidence Riviera 3.',
-    timeAgo: 'Il y a 10 min',
-    type: 'alert',
-    read: false,
-    incidentId: 'inc_106',
-    iconName: 'AlertTriangle'
-  },
-  {
-    id: 'notif_2',
-    title: '🎉 +50 Points gagnés !',
-    message: 'Votre confirmation d\'accident au Carrefour Palmeraie a été validée par 10 sentinelles.',
-    timeAgo: 'Il y a 25 min',
-    type: 'community',
-    read: false,
-    iconName: 'Award'
-  },
-  {
-    id: 'notif_3',
-    title: '🌧️ Alerte Météo Abidjan',
-    message: 'Risque de fortes averses orageuses d\'ici 1 heure. Vigilance sur les axes bas.',
-    timeAgo: 'Il y a 1h',
-    type: 'alert',
-    read: true,
-    iconName: 'CloudRain'
-  },
-  {
-    id: 'notif_4',
-    title: '🛡️ Nouveau Grade Atteint !',
-    message: 'Félicitations Koffi, vous êtes désormais Éclaireur de Riviera 3.',
-    timeAgo: 'Hier',
-    type: 'system',
-    read: true,
-    iconName: 'ShieldCheck'
-  }
-];
+export const INITIAL_FAVORITES: FavoritePlace[] = [];
+
+// Strictement vide en production : pas de fausse notification liée à un faux incident
+export const INITIAL_NOTIFICATIONS: NotificationItem[] = [];
 
 export const LEADERBOARD_SENTINELLES: SentinelleUser[] = [
   {

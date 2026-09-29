@@ -1,17 +1,27 @@
 import { NotificationItem } from '../types';
 import { INITIAL_NOTIFICATIONS } from '../data/mockData';
+import { isMockIncident } from './IncidentRepository';
 
-const NOTIFS_STORAGE_KEY = 'afrisos_notifs_v1';
+const NOTIFS_STORAGE_KEY_V2 = 'afrisos_notifs_v2';
+const LEGACY_NOTIFS_STORAGE_KEY_V1 = 'afrisos_notifs_v1';
 
 export class NotificationRepository {
   static getAll(): NotificationItem[] {
     try {
-      const raw = localStorage.getItem(NOTIFS_STORAGE_KEY);
+      if (typeof window !== 'undefined' && localStorage.getItem(LEGACY_NOTIFS_STORAGE_KEY_V1)) {
+        localStorage.removeItem(LEGACY_NOTIFS_STORAGE_KEY_V1);
+      }
+
+      const raw = localStorage.getItem(NOTIFS_STORAGE_KEY_V2);
       if (!raw) {
         this.saveAll(INITIAL_NOTIFICATIONS);
         return INITIAL_NOTIFICATIONS;
       }
-      return JSON.parse(raw);
+      const parsed: NotificationItem[] = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(n => !n.incidentId || !isMockIncident(n.incidentId));
+      }
+      return [];
     } catch {
       return INITIAL_NOTIFICATIONS;
     }
@@ -19,7 +29,8 @@ export class NotificationRepository {
 
   static saveAll(notifs: NotificationItem[]): void {
     try {
-      localStorage.setItem(NOTIFS_STORAGE_KEY, JSON.stringify(notifs));
+      const cleanNotifs = (notifs || []).filter(n => !n.incidentId || !isMockIncident(n.incidentId));
+      localStorage.setItem(NOTIFS_STORAGE_KEY_V2, JSON.stringify(cleanNotifs));
     } catch (e) {
       console.error('Failed to save notifications repository', e);
     }

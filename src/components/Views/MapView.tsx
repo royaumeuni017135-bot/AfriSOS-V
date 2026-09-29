@@ -58,6 +58,7 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { PublicationService } from '../../services/PublicationService';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { filterIncidentsForCity } from '../../data/locations';
+import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
@@ -229,7 +230,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Filtrage territorial strict selon la ville sélectionnée
   const cityIncidents = React.useMemo(() => {
-    return filterIncidentsForCity(incidents, selectedCity);
+    const raw = filterIncidentsForCity(incidents, selectedCity);
+    return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
   }, [incidents, selectedCity]);
 
   // Liste unifiée des territoires géolocalisés (Communes et Villes avec coordonnées)

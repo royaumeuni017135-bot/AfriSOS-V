@@ -40,6 +40,7 @@ import {
 import { getStoredUserPlan } from '../../services/businessService';
 import { formatTimeAgo } from '../../utils/storage';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
+import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
@@ -89,7 +90,10 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const [isAsking, setIsAsking] = useState(false);
 
   // Derive situations from real raw incidents
-  const safeIncidents = useMemo(() => incidents || [], [incidents]);
+  const safeIncidents = useMemo(() => {
+    const list = incidents || [];
+    return IncidentRepository.isDemoMode() ? list : list.filter(i => !isMockIncident(i));
+  }, [incidents]);
   const situations = useMemo(() => {
     return correlateIncidentsIntoSituations(safeIncidents);
   }, [safeIncidents]);

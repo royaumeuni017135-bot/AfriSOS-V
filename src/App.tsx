@@ -198,7 +198,7 @@ function MainAppContent() {
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [unreadNotifsCount, setUnreadNotifsCount] = useState(2);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
   const [unreadCommunicationsCount, setUnreadCommunicationsCount] = useState(0);
 
   // PWA states

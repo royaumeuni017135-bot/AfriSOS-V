@@ -33,6 +33,7 @@ import { CopilotService } from '../../services/CopilotService';
 import { LocationService, PositionResult } from '../../services/LocationService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
+import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -161,7 +162,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
 
     // Default welcome message based on actual incidents
-    const cityIncs = incidents.filter(i => i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
+    const cityIncs = incidents.filter(i => !isMockIncident(i) && i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
     const risk = calculateGeneralRisk(cityIncs);
 
     setMessages([
@@ -324,7 +325,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // Reset conversation
   const handleResetConversation = () => {
-    const cityIncs = incidents.filter(i => i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
+    const cityIncs = incidents.filter(i => !isMockIncident(i) && i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
     const risk = calculateGeneralRisk(cityIncs);
 
     const freshWelcome: CopilotMessage = {
