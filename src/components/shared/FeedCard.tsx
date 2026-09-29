@@ -292,9 +292,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     >
       {/* 1. Statut d'envoi Firestore / Réseau */}
       {pub.deliveryStatus === 'sending' && (
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-semibold">
-          <Clock className="w-3.5 h-3.5 animate-spin text-[#D4AF37]" />
-          <span>Envoi en cours…</span>
+        <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-300 text-xs font-bold shadow-xs">
+          <Clock className="w-4 h-4 animate-spin text-amber-600 dark:text-[#D4AF37] shrink-0" />
+          <span>📶 En attente d'envoi (Hors-ligne) — Sera expédié automatiquement à la reconnexion</span>
         </div>
       )}
 

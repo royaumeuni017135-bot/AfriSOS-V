@@ -501,12 +501,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       // CHECK NETWORK CONNECTIVITY
       if (!navigator.onLine) {
-        // ENQUEUE FOR OFFLINE SYNC
-        OfflineReportQueue.enqueueReport({
+        // ENQUEUE FOR OFFLINE SYNC WITH BINARY MEDIA STORED IN INDEXEDDB
+        await OfflineReportQueue.enqueueReport({
           reportKey,
+          itemType: 'INCIDENT',
           ...reportPayload,
+          mediaType: mediaType || 'PHOTO',
           queuedAt: new Date().toISOString()
-        });
+        }, mediaFile);
 
         setIsSubmitting(false);
         setSubmissionState('QUEUED_OFFLINE');

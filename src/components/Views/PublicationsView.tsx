@@ -45,6 +45,7 @@ import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard } from '../shared/FeedCard';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { OfflineReportQueue } from '../../services/OfflineReportQueue';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -248,6 +249,45 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     const loadPublications = () => {
       const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
 
+      // Récupération des publications locales en attente d'envoi hors-ligne pour l'utilisateur actuel
+      const currentUid = firebaseUser?.uid || user.id;
+      const offlineQueued = OfflineReportQueue.getQueuedReports();
+      const pendingOfflinePubs: CitizenPublication[] = offlineQueued
+        .filter(q => q.itemType === 'PUBLICATION' && (q.authorId === user.id || (firebaseUser?.uid && q.authorId === firebaseUser.uid)))
+        .map(q => ({
+          id: q.reportKey,
+          authorId: q.authorId || user.id,
+          authorName: q.authorName || user.name,
+          authorAvatar: q.authorAvatar || user.avatar,
+          authorLevel: q.authorLevel || user.level,
+          caption: q.description,
+          mediaType: q.mediaType || 'PHOTO',
+          mediaUrl: q.mediaUrl || '',
+          createdAt: q.queuedAt,
+          location: {
+            city: q.location.city,
+            district: q.location.district || q.location.city,
+            zone: q.location.city,
+            addressName: q.location.addressName,
+            lat: q.location.lat,
+            lng: q.location.lng,
+            latitude: q.location.lat,
+            longitude: q.location.lng,
+            isGpsConfirmed: true
+          },
+          status: 'PUBLISHED',
+          deliveryStatus: 'sending',
+          visibility: 'PUBLIC',
+          reportCount: 0,
+          reportedBy: [],
+          likesCount: 0,
+          likedBy: [],
+          commentsCount: 0,
+          comments: [],
+          emergencyEventId: q.emergencyEventId,
+          emergencyTitle: q.emergencyTitle
+        }));
+
       // Intégrer également les signalements terrain avec photo/vidéo (ex: route bloquée) pour un fil 100% complet
       const incidentPubs: CitizenPublication[] = (incidents || [])
         .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
@@ -285,7 +325,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           emergencyTitle: inc.title
         }));
 
-      const merged = [...allowed, ...incidentPubs].sort((a, b) => {
+      const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs].sort((a, b) => {
         const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return timeB - timeA;
@@ -295,7 +335,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
       // Audit logs requested by the user
-      const currentUid = firebaseUser?.uid || user.id;
       console.log(`[PUB_AUDIT] MY_PUBS_START uid=${currentUid}`);
       const myCount = merged.filter(p => p.authorId === currentUid || (firebaseUser && p.authorId === firebaseUser.uid)).length;
       console.log(`[PUB_AUDIT] MY_PUBS_SNAPSHOT_COUNT=${myCount}`);
@@ -315,7 +354,15 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       loadPublications();
     });
 
-    return () => unsubscribe();
+    const handleQueueUpdate = () => {
+      loadPublications();
+    };
+    window.addEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
+    };
   }, [user.id, user.email, commentModalPub?.id]);
 
   // Mise à jour de la localisation par défaut lors d'un changement de métropole
@@ -498,6 +545,40 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
     const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
 
+    // GESTION MODE HORS-LIGNE
+    if (!navigator.onLine) {
+      const pubReportKey = `pub_off_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      await OfflineReportQueue.enqueueReport({
+        reportKey: pubReportKey,
+        itemType: 'PUBLICATION',
+        type: 'autre',
+        title: `Témoignage ${composerMediaType}`,
+        description: caption.trim() || `Témoignage citoyen ${composerMediaType} à ${selectedLocation.district || selectedCity.name}`,
+        location: {
+          lat: selectedLocation.lat,
+          lng: selectedLocation.lng,
+          addressName: selectedLocation.addressName || selectedCity.name,
+          city: selectedLocation.city || selectedCity.name,
+          district: selectedLocation.district || selectedCity.name
+        },
+        severity: 'faible',
+        mediaType: composerMediaType,
+        authorId: firebaseUser?.uid || user.id,
+        authorName: user.name,
+        authorAvatar: user.avatar,
+        authorLevel: user.level,
+        emergencyEventId: linkedIncident?.id,
+        emergencyTitle: linkedIncident?.title,
+        queuedAt: new Date().toISOString()
+      }, selectedMediaFile);
+
+      setSubmitSuccess(true);
+      showToast('📶 Publication enregistrée hors-ligne ! Elle sera envoyée dès le retour du réseau.');
+      setTimeout(() => handleCancelComposer(), 1200);
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const authUser = await waitForAuthenticatedUser(12000);
       await authUser.getIdToken(true);
@@ -508,7 +589,16 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
       console.log(`[PUBLICATIONS_VIEW] UPLOAD_START: ${selectedMediaFile.name} (${selectedMediaFile.size} bytes)`);
       const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
-      const uploadResult = await MediaUploadService.uploadFile(selectedMediaFile, folder);
+      
+      const uploadResult = await MediaUploadService.uploadFile(
+        selectedMediaFile, 
+        folder,
+        (statusText) => {
+          setSubmitError(null);
+          // Réutilisation de l'affichage de statut utilisateur
+          console.log('[PUBLICATIONS_UPLOAD_PROGRESS]', statusText);
+        }
+      );
 
       if (!uploadResult.success || !uploadResult.mediaUrl) {
         throw new Error(uploadResult.error || "Échec du transfert média vers R2.");
