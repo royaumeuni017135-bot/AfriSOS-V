@@ -62,7 +62,7 @@ import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
 import { FeedCard } from '../shared/FeedCard';
 import { MediaUploadService } from '../../services/MediaUploadService';
-import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
@@ -138,6 +138,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const { isModuleCitizenVisible } = useModuleRegistry();
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const quickReportSub = useSubFeature('home_quick_report');
+  const riskBannerSub = useSubFeature('home_risk_banner');
+  const activeAlertsSub = useSubFeature('home_active_alerts');
+  const vigilanceFeedSub = useSubFeature('home_vigilance_feed');
   const showMap = isModuleCitizenVisible('map');
 
   // États du fil et des données réelles
@@ -663,8 +667,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 1. CARTE COMPACTE DE SITUATION ACTUELLE            */}
       {/* -------------------------------------------------- */}
-      <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3">
-        {/* Entête & Statut de Risque */}
+      {riskBannerSub.visible && (
+        <div className={`p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 ${!riskBannerSub.active ? 'opacity-60' : ''}`}>
+          {!riskBannerSub.active && (
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-bold text-center">
+              ⚠️ Synthèse de situation désactivée par le Fondateur.
+            </div>
+          )}
+          {/* Entête & Statut de Risque */}
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
             SITUATION VIGILANCE • {selectedCity.name.toUpperCase()}
@@ -754,12 +764,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
           }
         </p>
       </div>
+      )}
 
       {/* -------------------------------------------------- */}
       {/* 2. FIL COMMUNAUTAIRE EN DIRECT (APERÇU 6 ITEMS)     */}
       {/* -------------------------------------------------- */}
-      <div className="space-y-3 pt-1" id="community-feed-section">
-        {/* Titre du flux et bouton Voir tout */}
+      {vigilanceFeedSub.visible && (
+        <div className={`space-y-3 pt-1 ${!vigilanceFeedSub.active ? 'opacity-80' : ''}`} id="community-feed-section">
+          {!vigilanceFeedSub.active && (
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-bold text-center">
+              ⚠️ Fil de vigilance communautaire désactivé par le Fondateur.
+            </div>
+          )}
+          {/* Titre du flux et bouton Voir tout */}
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
             <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
@@ -796,12 +813,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
             // ITEM TYPE A : ALERTE IMPORTANTE / CRITIQUE
             // ==========================================
             if (item.itemType === 'ALERT' && item.alertData) {
+              if (!activeAlertsSub.visible) return null;
               const alt = item.alertData;
               const isResolved = item.status === 'RESOLVED';
               return (
                 <div
                   key={item.id}
                   className={`p-4 rounded-3xl border shadow-md space-y-3 transition-all ${
+                    !activeAlertsSub.active ? 'opacity-60' : ''
+                  } ${
                     item.isCritical && !isResolved
                       ? 'bg-red-950/20 light:bg-red-50/90 border-red-500/60 light:border-red-400'
                       : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800/85 light:border-[#E5E0D5]'
@@ -1072,6 +1092,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* -------------------------------------------------- */}
       {/* 6. RACCOURCIS COMPACTS AUX MODULES TERRITORIAUX    */}
@@ -1319,8 +1340,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <button
                   type="submit"
-                  disabled={!quickMediaPreview || isSubmittingQuick}
+                  disabled={!quickReportSub.active || !quickMediaPreview || isSubmittingQuick}
                   className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px]"
+                  title={!quickReportSub.active ? 'Publication rapide désactivée par le Fondateur' : undefined}
                 >
                   {isSubmittingQuick ? (
                     <span className="flex items-center gap-2">
@@ -1330,7 +1352,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   ) : (
                     <>
                       <Send className="w-4 h-4" />
-                      <span>Publier</span>
+                      <span>{!quickReportSub.active ? 'Désactivé' : 'Publier'}</span>
                     </>
                   )}
                 </button>

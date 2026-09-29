@@ -42,6 +42,7 @@ import { getOrCreateWallet } from '../../services/walletService';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface FamilyDashboardViewProps {
@@ -64,6 +65,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     updateRole,
     leaveCircle
   } = useFamilyCircle(currentUser);
+
+  // Sub-feature hooks
+  const membersSub = useSubFeature('family_members');
+  const liveTrackingSub = useSubFeature('family_live_tracking');
 
   // Expanded panel state: 'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'
   const [activePanel, setActivePanel] = useState<'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'>('none');
@@ -689,27 +694,29 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               </button>
 
               {/* Localisation */}
-              <button
-                onClick={() => setActivePanel(activePanel === 'localisation' ? 'none' : 'localisation')}
-                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
-                  activePanel === 'localisation'
-                    ? 'bg-amber-500/10 light:bg-amber-50 border-[#D4AF37]/50 shadow-md'
-                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-[#D4AF37]/30'
-                }`}
-              >
-                <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
-                  <MapPin className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-black text-[#171513] dark:text-white block">Localisation</span>
-                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Position des membres en direct</span>
-                </div>
-              </button>
+              {liveTrackingSub.visible && (
+                <button
+                  onClick={() => setActivePanel(activePanel === 'localisation' ? 'none' : 'localisation')}
+                  className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] min-h-[44px] ${
+                    activePanel === 'localisation'
+                      ? 'bg-amber-500/10 light:bg-amber-50 border-[#D4AF37]/50 shadow-md'
+                      : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-[#D4AF37]/30'
+                  }`}
+                >
+                  <div className="p-1.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 w-fit">
+                    <MapPin className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-black text-[#171513] dark:text-white block">Localisation</span>
+                    <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Position des membres en direct</span>
+                  </div>
+                </button>
+              )}
 
               {/* Protection des trajets */}
               <button
                 onClick={() => setActivePanel(activePanel === 'trips' ? 'none' : 'trips')}
-                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] min-h-[44px] ${
                   activePanel === 'trips'
                     ? 'bg-sky-950/40 light:bg-sky-50 border-sky-500/50 shadow-md'
                     : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-sky-500/30'
@@ -727,7 +734,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               {/* Alertes */}
               <button
                 onClick={() => setActivePanel(activePanel === 'alerts' ? 'none' : 'alerts')}
-                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
+                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] min-h-[44px] ${
                   activePanel === 'alerts'
                     ? 'bg-purple-950/20 light:bg-purple-50 border-purple-500/50 shadow-md'
                     : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-purple-500/30'
@@ -743,22 +750,24 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               </button>
 
               {/* Membres */}
-              <button
-                onClick={() => setActivePanel(activePanel === 'members' ? 'none' : 'members')}
-                className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] ${
-                  activePanel === 'members'
-                    ? 'bg-emerald-950/20 light:bg-emerald-50 border-emerald-500/50 shadow-md'
-                    : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-emerald-500/30'
-                }`}
-              >
-                <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 w-fit">
-                  <Users className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-black text-[#171513] dark:text-white block">Membres & Rôles</span>
-                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Permissions, Invitations & Rôles</span>
-                </div>
-              </button>
+              {membersSub.visible && (
+                <button
+                  onClick={() => setActivePanel(activePanel === 'members' ? 'none' : 'members')}
+                  className={`p-3.5 rounded-2xl border text-left transition-all active:scale-98 flex flex-col justify-between h-[105px] min-h-[44px] ${
+                    activePanel === 'members'
+                      ? 'bg-emerald-950/20 light:bg-emerald-50 border-emerald-500/50 shadow-md'
+                      : 'bg-[#121215] light:bg-[#FFFFFF] border-gray-900 light:border-[#E5E0D5] hover:border-emerald-500/30'
+                  }`}
+                >
+                  <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 w-fit">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-black text-[#171513] dark:text-white block">Membres & Rôles</span>
+                    <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Permissions, Invitations & Rôles</span>
+                  </div>
+                </button>
+              )}
 
               {/* Abonnements */}
               <button
@@ -839,7 +848,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* ========================================================= */}
             {/* PANEL 2: LOCALISATION EN DIRECT */}
             {/* ========================================================= */}
-            {activePanel === 'localisation' && (
+            {activePanel === 'localisation' && liveTrackingSub.visible && (
               <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-[#D4AF37]/20 light:border-[#D4AF37]/40 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -849,7 +858,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
-                <div className="space-y-2.5">
+                {!liveTrackingSub.active ? (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>Le partage de position GPS familial en temps réel est temporairement désactivé par l'administration municipale.</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
                   {circle.members.map((member) => {
                     const isSelf = member.userId === userId;
                     // Mock live location based on Abidjan neighborhoods
@@ -897,6 +912,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 
@@ -985,7 +1001,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             {/* ========================================================= */}
             {/* PANEL 5: MEMBRES & INVITATIONS */}
             {/* ========================================================= */}
-            {activePanel === 'members' && (
+            {activePanel === 'members' && membersSub.visible && (
               <div className="p-4 rounded-3xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-emerald-500/20 light:border-emerald-300 animate-in slide-in-from-top-4 duration-200 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -995,7 +1011,14 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <button onClick={() => setActivePanel('none')} className="p-1 text-gray-500 hover:text-white light:hover:text-black"><X className="w-4 h-4" /></button>
                 </div>
 
-                {/* Invite Member form (only if owner/admin and limits are respected) */}
+                {!membersSub.active ? (
+                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5">
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>La gestion des membres et les invitations familiales sont temporairement indisponibles.</span>
+                  </div>
+                ) : (
+                  <>
+                    {/* Invite Member form (only if owner/admin and limits are respected) */}
                 {isOwner && (
                   <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-3">
                     <span className="text-[10px] uppercase font-bold text-gray-400 light:text-[#6B6661] block">Inviter un nouveau membre</span>
@@ -1136,6 +1159,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                     <X className="w-4 h-4" />
                     <span>Quitter le cercle familial</span>
                   </button>
+                )}
+                </>
                 )}
               </div>
             )}

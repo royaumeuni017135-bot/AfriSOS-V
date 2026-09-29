@@ -34,6 +34,7 @@ import { LocationService, PositionResult } from '../../services/LocationService'
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface CopilotViewProps {
@@ -76,7 +77,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onOpenSecondaryView
 }) => {
   const { user } = useAuth();
+
+  // Sub-feature hooks
+  const chatSub = useSubFeature('copilot_chat');
+  const skillsSub = useSubFeature('copilot_skills');
+  const analysisSub = useSubFeature('copilot_analysis');
+  const tripSub = useSubFeature('copilot_trip');
+  const intelSub = useSubFeature('copilot_intel');
+
   const [activeSubTab, setActiveSubTab] = useState<'chat' | 'progression'>('chat');
+
+  // Sync active sub-tab based on sub-feature visibility
+  useEffect(() => {
+    if (!chatSub.visible && activeSubTab === 'chat' && skillsSub.visible) {
+      setActiveSubTab('progression');
+    } else if (!skillsSub.visible && activeSubTab === 'progression' && chatSub.visible) {
+      setActiveSubTab('chat');
+    }
+  }, [chatSub.visible, skillsSub.visible, activeSubTab]);
+
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
@@ -155,10 +174,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         confidenceLevel: 'HIGH',
         confidenceScore: risk.score,
         suggestions: [
-          'Que se passe-t-il autour de moi ?',
-          `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`,
-          'Quelles sont les routes bloquées ?',
-          'Est-ce prudent de sortir maintenant ?'
+          ...(analysisSub.visible ? [
+            'Que se passe-t-il autour de moi ?',
+            `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`
+          ] : []),
+          ...(tripSub.visible ? [
+            'Quelles sont les routes bloquées ?',
+            'Est-ce prudent de sortir maintenant ?'
+          ] : [])
         ],
         actions: [
           { label: '🗺️ Explorer la Carte', actionType: 'NAVIGATE_MAP' },
@@ -166,7 +189,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         ]
       }
     ]);
-  }, [selectedCity.id, user?.id]);
+  }, [selectedCity.id, user?.id, analysisSub.visible, tripSub.visible]);
 
   // Save conversation state
   useEffect(() => {
@@ -313,10 +336,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       confidenceLevel: 'HIGH',
       confidenceScore: risk.score,
       suggestions: [
-        'Que se passe-t-il autour de moi ?',
-        `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`,
-        'Quelles sont les routes bloquées ?',
-        'Est-ce prudent de sortir maintenant ?'
+        ...(analysisSub.visible ? [
+          'Que se passe-t-il autour de moi ?',
+          `Situation vers ${selectedCity.districts[0] || 'Cocody'} ?`
+        ] : []),
+        ...(tripSub.visible ? [
+          'Quelles sont les routes bloquées ?',
+          'Est-ce prudent de sortir maintenant ?'
+        ] : [])
       ],
       actions: [
         { label: '🗺️ Voir la Carte', actionType: 'NAVIGATE_MAP' },
@@ -528,35 +555,49 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       </header>
 
       {/* 2. SUB-TABS NAVIGATION (CHAT VS PROGRESSION) */}
-      <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex items-center gap-2">
-        <button
-          onClick={() => setActiveSubTab('chat')}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-            activeSubTab === 'chat'
-              ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
-              : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
-          }`}
-        >
-          <Bot className="w-3.5 h-3.5" />
-          <span>Dialogue Interactif</span>
-        </button>
-        <button
-          onClick={() => {
-            setActiveSubTab('progression');
-            fetchProgress();
-          }}
-          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-            activeSubTab === 'progression'
-              ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
-              : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-          <span>Compétences & Évolution</span>
-        </button>
-      </div>
+      {(chatSub.visible || skillsSub.visible) && (
+        <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex items-center gap-2">
+          {chatSub.visible && (
+            <button
+              onClick={() => setActiveSubTab('chat')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+                activeSubTab === 'chat'
+                  ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>Dialogue Interactif</span>
+            </button>
+          )}
+          {skillsSub.visible && (
+            <button
+              onClick={() => {
+                setActiveSubTab('progression');
+                fetchProgress();
+              }}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+                activeSubTab === 'progression'
+                  ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Compétences & Évolution</span>
+            </button>
+          )}
+        </div>
+      )}
 
-      {activeSubTab === 'progression' ? (
+      {!chatSub.visible && !skillsSub.visible ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
+          <Lock className="w-12 h-12 text-[#D4AF37] opacity-60" />
+          <h2 className="text-base font-bold text-[#171513] dark:text-white">Service Raphaël AI indisponible</h2>
+          <p className="text-xs text-gray-400 light:text-[#6B6661] max-w-sm">
+            Toutes les fonctionnalités de l'assistant intelligent ont été momentanément suspendues par la municipalité.
+          </p>
+        </div>
+      ) : activeSubTab === 'progression' ? (
         /* ==================== TAB 2: PROGRESSION & SKILL TREE ==================== */
         <div className="flex-1 overflow-y-auto p-4 space-y-6 animate-in fade-in duration-200">
           {isLoadingProgress || !progress ? (
@@ -565,7 +606,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               <p className="text-xs text-gray-400">Analyse du graphe de compétences de Raphaël...</p>
             </div>
           ) : (
-            <>
+            <div className={!skillsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
+              {!skillsSub.active && (
+                <div className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 pointer-events-auto select-text">
+                  <Lock className="w-4 h-4 shrink-0" />
+                  <span>L'arbre de compétences et l'évolution de Raphaël sont temporairement suspendus.</span>
+                </div>
+              )}
               {/* STATE CARD */}
               <div className="p-5 rounded-2xl bg-[#0A0A0A] light:bg-white border border-[#2A2A2A] light:border-[#E5DFD5] space-y-4 shadow-xl">
                 <div className="flex items-center justify-between gap-4">
@@ -709,7 +756,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   );
                 })}
               </div>
-            </>
+            </div>
           )}
         </div>
       ) : (
@@ -824,43 +871,50 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}
-          <footer className="shrink-0 p-3 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSend();
-              }}
-              className="flex items-center gap-2 max-w-4xl mx-auto"
-            >
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  placeholder="Posez une question sur la sécurité..."
-                  value={inputQuery}
-                  onChange={(e) => setInputQuery(e.target.value)}
-                  disabled={isTyping}
-                  className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
-                />
-                {inputQuery.trim().length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setInputQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
-                  >
-                    ✕
-                  </button>
-                )}
+          <footer className="shrink-0 p-3 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border-t border-[#2A2A2A] light:border-[#E5DFD5] backdrop-blur-md z-20 font-sans">
+            {!chatSub.active ? (
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-center text-xs text-amber-400 max-w-4xl mx-auto flex items-center justify-center gap-2 min-h-[48px] select-text">
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Le dialogue avec Raphaël AI est temporairement désactivé par l'administrateur communal.</span>
               </div>
-
-              <button
-                type="submit"
-                disabled={!inputQuery.trim() || isTyping}
-                className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
-                title="Envoyer le message"
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSend();
+                }}
+                className="flex items-center gap-2 max-w-4xl mx-auto"
               >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    placeholder="Posez une question sur la sécurité..."
+                    value={inputQuery}
+                    onChange={(e) => setInputQuery(e.target.value)}
+                    disabled={isTyping}
+                    className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
+                  />
+                  {inputQuery.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setInputQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!inputQuery.trim() || isTyping}
+                  className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
+                  title="Envoyer le message"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            )}
           </footer>
         </>
       )}

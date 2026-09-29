@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, Crown, Check, ShieldCheck, Sparkles, CheckCircle2, Zap } from 'lucide-react';
+import { X, Crown, Check, ShieldCheck, Sparkles, CheckCircle2, Zap, Lock } from 'lucide-react';
 import { SubscriptionPlanId, UserPlan } from '../types';
 import { BUSINESS_PLANS, formatXof } from '../config/businessPlans';
 import { getStoredUserPlan, upgradePlan, logAnalyticsEvent } from '../services/businessService';
+import { useSubFeature } from '../context/ModuleRegistryContext';
 
 interface SubscriptionPlansModalProps {
   isOpen: boolean;
@@ -15,6 +16,9 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   onClose,
   onPlanChanged
 }) => {
+  const plansSub = useSubFeature('monetization_plans');
+  const sentinelPassSub = useSubFeature('monetization_sentinel_pass');
+
   const [userPlan, setUserPlan] = useState<UserPlan>(getStoredUserPlan());
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlanId | null>(null);
@@ -29,6 +33,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   if (!isOpen) return null;
 
   const handleSelectPlan = (planId: SubscriptionPlanId) => {
+    if (!plansSub.active) {
+      alert("⚠️ Les souscriptions aux forfaits sont momentanément suspendues par la municipalité.");
+      return;
+    }
     if (planId === userPlan.planId) return;
     if (planId === 'FREE') {
       const updated: UserPlan = { ...userPlan, planId: 'FREE', status: 'active' as const };
@@ -41,6 +49,16 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     }
     logAnalyticsEvent('premium_checkout_started', { planId, billingPeriod });
     setSelectedPlanForCheckout(planId);
+  };
+
+  const handleSentinelPassCheckout = () => {
+    if (!sentinelPassSub.active) {
+      alert("⚠️ L'achat du Pass Sentinelle est momentanément suspendu par la municipalité.");
+      return;
+    }
+    setSuccessMessage("Félicitations ! Votre Pass Sentinelle & Privilèges est actif.");
+    if (onPlanChanged) onPlanChanged();
+    setTimeout(() => setSuccessMessage(null), 4000);
   };
 
   const handleCancelCheckout = () => {
@@ -189,8 +207,49 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
             </div>
           ) : (
             /* Plans List */
-            <div className="space-y-3">
-              {(['FREE', 'PREMIUM_CHAUFFEUR', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[]).map((planKey) => {
+            <div>
+              {!plansSub.visible ? (
+                <div className="p-6 text-center text-xs text-gray-400 bg-black/40 rounded-2xl border border-white/10">
+                  ⚠️ Les forfaits d'abonnement sont temporairement masqués.
+                </div>
+              ) : (
+                <div className={`space-y-3 ${!plansSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                  {!plansSub.active && (
+                    <div className="p-3.5 mb-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                      <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                      <span>Les souscriptions aux forfaits sont temporairement suspendues.</span>
+                    </div>
+                  )}
+
+                  {sentinelPassSub.visible && (
+                    <div className={`p-4 rounded-2xl bg-gradient-to-r from-[#1A160A] to-[#0A0A0A] border border-[#D4AF37]/50 shadow-sm space-y-2 mb-3 ${!sentinelPassSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                      {!sentinelPassSub.active && (
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2 mb-2">
+                          <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>Le Pass Sentinelle est suspendu.</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-serif font-black text-[#D4AF37] flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4" /> Pass Sentinelle & Privilèges
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
+                          5 000 FCFA
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-300">
+                        Accès prioritaire aux missions de vérification, insignes dorés et privilèges sentinelles.
+                      </p>
+                      <button
+                        onClick={handleSentinelPassCheckout}
+                        className="w-full min-h-[44px] py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Activer le Pass Sentinelle
+                      </button>
+                    </div>
+                  )}
+
+                  {(['FREE', 'PREMIUM_CHAUFFEUR', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[]).map((planKey) => {
                 const plan = BUSINESS_PLANS[planKey];
                 const isCurrent = userPlan.planId === planKey;
                 const price = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
@@ -252,6 +311,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                   </div>
                 );
               })}
+                </div>
+              )}
             </div>
           )}
 

@@ -45,6 +45,7 @@ import { CommentButton } from '../publications/CommentButton';
 import { FeedCard } from '../shared/FeedCard';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
@@ -164,6 +165,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   onOpenMap
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const feedSub = useSubFeature('publications_feed');
+  const photoSub = useSubFeature('publications_photo');
+  const videoSub = useSubFeature('publications_video');
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
@@ -983,35 +987,49 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         />
 
         {/* Deux boutons d'action d'ouverture : Photo et Vidéo */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            id="composer-photo-btn"
-            onClick={() => handleOpenComposer('PHOTO', 'GALLERY')}
-            className={`py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95 min-h-[48px] ${
-              composerMediaType === 'PHOTO' && isComposerOpen
-                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm'
-                : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200'
-            }`}
-          >
-            <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>📷 Ajouter Photo</span>
-          </button>
+        {(photoSub.visible || videoSub.visible) && (
+          <div className="flex gap-2">
+            {photoSub.visible && (
+              <button
+                type="button"
+                id="composer-photo-btn"
+                disabled={!photoSub.active}
+                onClick={() => photoSub.active && handleOpenComposer('PHOTO', 'GALLERY')}
+                className={`flex-1 py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all min-h-[48px] ${
+                  !photoSub.active
+                    ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-400 opacity-50 cursor-not-allowed'
+                    : composerMediaType === 'PHOTO' && isComposerOpen
+                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm active:scale-95'
+                    : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200 active:scale-95'
+                }`}
+                title={!photoSub.active ? 'Publication de photo désactivée par le Fondateur' : undefined}
+              >
+                <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="truncate">{!photoSub.active ? '📷 Photo Désactivée' : '📷 Ajouter Photo'}</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            id="composer-video-btn"
-            onClick={() => handleOpenComposer('VIDEO', 'GALLERY')}
-            className={`py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95 min-h-[48px] ${
-              composerMediaType === 'VIDEO' && isComposerOpen
-                ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm'
-                : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200'
-            }`}
-          >
-            <Video className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-            <span>🎥 Ajouter Vidéo</span>
-          </button>
-        </div>
+            {videoSub.visible && (
+              <button
+                type="button"
+                id="composer-video-btn"
+                disabled={!videoSub.active}
+                onClick={() => videoSub.active && handleOpenComposer('VIDEO', 'GALLERY')}
+                className={`flex-1 py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all min-h-[48px] ${
+                  !videoSub.active
+                    ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-400 opacity-50 cursor-not-allowed'
+                    : composerMediaType === 'VIDEO' && isComposerOpen
+                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm active:scale-95'
+                    : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200 active:scale-95'
+                }`}
+                title={!videoSub.active ? 'Publication de vidéo désactivée par le Fondateur' : undefined}
+              >
+                <Video className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                <span className="truncate">{!videoSub.active ? '🎥 Vidéo Désactivée' : '🎥 Ajouter Vidéo'}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Formulaire complet développé si un média est sélectionné ou en cours d'édition */}
         {isComposerOpen && (
@@ -1375,7 +1393,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 5. FLUX PRINCIPAL DES PUBLICATIONS                 */}
       {/* -------------------------------------------------- */}
-      <div className="space-y-4" id="publications-list">
+      {!feedSub.visible ? (
+        <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-2">
+          <span className="text-3xl block">🚫</span>
+          <h3 className="text-sm font-bold text-gray-900 dark:text-white">Fil de publications désactivé</h3>
+          <p className="text-xs text-gray-500">Cette fonctionnalité est masquée par le Fondateur.</p>
+        </div>
+      ) : (
+        <div className={`space-y-4 ${!feedSub.active ? 'opacity-85' : ''}`} id="publications-list">
+          {!feedSub.active && (
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-bold text-center">
+              ⚠️ Le fil des publications est actuellement désactivé.
+            </div>
+          )}
         {filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
@@ -1518,6 +1548,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           ))
         )}
       </div>
+      )}
 
       {/* -------------------------------------------------- */}
       {/* 6. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL (Android & Web) */}

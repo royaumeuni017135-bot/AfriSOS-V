@@ -13,6 +13,7 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { BusinessAccount, Vehicle, BusinessMember, SectorType, VehicleType } from '../../types';
 import { PaywallModal } from '../PaywallModal';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface ProDashboardViewProps {
   onOpenPlans: () => void;
@@ -20,6 +21,9 @@ interface ProDashboardViewProps {
 }
 
 export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans, onBack }) => {
+  const fleetSub = useSubFeature('pro_fleet_monitoring');
+  const zoneAlertsSub = useSubFeature('pro_zone_alerts');
+
   const userPlan = getStoredUserPlan();
   const isEligible = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
 
@@ -228,7 +232,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
           </div>
 
           {/* Vehicles Section */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+          {fleetSub.visible && (
+            <div className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3 ${!fleetSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+              {!fleetSub.active && (
+                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>La surveillance de flotte est temporairement suspendue.</span>
+                </div>
+              )}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Car className="w-4 h-4 text-[#D4AF37]" />
@@ -238,7 +249,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
               </div>
               <button
                 onClick={() => setShowAddVehicleModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center gap-1 hover:bg-[#D4AF37]/30 transition-all"
+                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center gap-1 hover:bg-[#D4AF37]/30 transition-all min-h-[40px]"
               >
                 <Plus className="w-3.5 h-3.5" /> Ajouter
               </button>
@@ -267,7 +278,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
                         updateVehicleStatus(veh.id, newStatus);
                         setVehicles(getStoredVehicles(businessAccount.id));
                       }}
-                      className={`px-2 py-1 rounded-lg text-[9px] font-mono font-bold ${
+                      className={`px-2 py-1 rounded-lg text-[9px] font-mono font-bold min-h-[36px] flex items-center ${
                         veh.status === 'ACTIF' 
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
                           : 'bg-gray-800 text-gray-400 border border-gray-700'
@@ -280,7 +291,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
                         deleteVehicle(veh.id);
                         setVehicles(getStoredVehicles(businessAccount.id));
                       }}
-                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
+                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25 transition-colors min-h-[36px] flex items-center justify-center"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -289,6 +300,33 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
               ))}
             </div>
           </div>
+          )}
+
+          {/* Zone Alerts Section */}
+          {zoneAlertsSub.visible && (
+            <div className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3 ${!zoneAlertsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+              {!zoneAlertsSub.active && (
+                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>Les alertes de zones industrielles sont temporairement suspendues.</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[#D4AF37]" />
+                  <h3 className="font-serif font-black text-xs uppercase tracking-wider text-white light:text-gray-900">
+                    Alertes de Zones & Géofencing Pro
+                  </h3>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Actif
+                </span>
+              </div>
+              <p className="text-xs text-gray-400 light:text-gray-600 leading-relaxed">
+                Surveillance active des périmètres sensibles et zones industrielles (Abidjan Port, Zone 4, Yopougon ZI) pour votre flotte.
+              </p>
+            </div>
+          )}
 
           {/* Members & Roles Section */}
           <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">

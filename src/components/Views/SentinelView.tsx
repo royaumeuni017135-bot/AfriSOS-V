@@ -37,6 +37,7 @@ import {
   SentinelStatus
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { 
   SentinelService, 
   SENTINEL_RANK_THRESHOLDS, 
@@ -59,6 +60,11 @@ interface SentinelViewProps {
 
 export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboard, onBack }) => {
   const { user, firebaseUser, isGuest, signInWithGoogle, triggerAuthRequiredModal } = useAuth();
+
+  // Sub-feature hooks
+  const leaderboardSub = useSubFeature('sentinel_leaderboard');
+  const verificationSub = useSubFeature('sentinel_verification');
+  const applicationSub = useSubFeature('sentinel_application');
   
   // Tabs State
   const [activeTab, setActiveTab] = useState<'overview' | 'incidents' | 'missions' | 'apply' | 'badges' | 'charter'>('overview');
@@ -162,9 +168,13 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   // For non-Sentinels, default to the candidature & eligibility conditions tab
   useEffect(() => {
     if (!isSentinel) {
-      setActiveTab('apply');
+      if (applicationSub.visible) {
+        setActiveTab('apply');
+      } else {
+        setActiveTab('overview');
+      }
     }
-  }, [isSentinel]);
+  }, [isSentinel, applicationSub.visible]);
 
   useEffect(() => {
     if (user?.name) {
@@ -184,6 +194,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   // Submit Sentinel Application
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!applicationSub.active) {
+      showToast("⚠️ Les candidatures sont temporairement indisponibles.");
+      return;
+    }
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous avec Google pour déposer votre candidature de Sentinelle.');
       return;
@@ -223,6 +237,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
   // Confirm / Dispute Incident
   const handleIncidentAction = async (incident: Incident, type: 'confirm' | 'contest') => {
+    if (!verificationSub.active) {
+      showToast("⚠️ Les validations d'incidents sont temporairement indisponibles.");
+      return;
+    }
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous pour valider des incidents en tant que Sentinelle.');
       return;
@@ -633,7 +651,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         {/* SECTION 2: FORM (WITH LOCK VISUAL AND ENRICHED FIELDS) */}
         <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm relative overflow-hidden transition-all duration-300">
           
-          {/* Padlock overlay when not eligible - strictly confined inside relative card with z-10 */}
+           {/* Padlock overlay when not eligible - strictly confined inside relative card with z-10 */}
           {!isEligible && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
               <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
@@ -646,7 +664,20 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           )}
 
-          <div className={`${!isEligible ? 'opacity-30 pointer-events-none select-none' : 'opacity-100'} space-y-4 transition-all duration-300`}>
+          {/* Padlock overlay when applicationSub is inactive but eligible */}
+          {isEligible && !applicationSub.active && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-500 mb-3 shadow-xl">
+                <Lock className="w-6 h-6 animate-pulse" />
+              </div>
+              <p className="font-extrabold text-amber-500 text-xs uppercase tracking-wider">Candidatures Suspendues 🔒</p>
+              <p className="text-[11px] text-gray-300 light:text-gray-600 mt-1 max-w-[240px] leading-relaxed">
+                Le dépôt de candidatures est temporairement suspendu par l'administration municipale.
+              </p>
+            </div>
+          )}
+
+          <div className={`${(!isEligible || !applicationSub.active) ? 'opacity-30 pointer-events-none select-none' : 'opacity-100'} space-y-4 transition-all duration-300`}>
             <div>
               <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
                 OFFICIEL AFRISOS
@@ -1126,10 +1157,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
       {/* 2. Navigation Tabs — Android First Horizontal Slider */}
       <div className="flex p-1 rounded-2xl bg-white dark:bg-[#0D0D0D] border border-gray-200 dark:border-gray-800 text-xs overflow-x-auto no-scrollbar gap-1 shadow-xs">
-        {!isSentinel && (
+        {!isSentinel && applicationSub.visible && (
           <button
             onClick={() => setActiveTab('apply')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+            className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
               activeTab === 'apply'
                 ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
                 : 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 font-black'
@@ -1142,7 +1173,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
         <button
           onClick={() => setActiveTab('overview')}
-          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
             activeTab === 'overview'
               ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
               : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
@@ -1152,21 +1183,23 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           <span>Tableau de bord</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('incidents')}
-          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-            activeTab === 'incidents'
-              ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
-              : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
-          }`}
-        >
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Incidents Proches</span>
-        </button>
+        {verificationSub.visible && (
+          <button
+            onClick={() => setActiveTab('incidents')}
+            className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
+              activeTab === 'incidents'
+                ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
+                : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Incidents Proches</span>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('missions')}
-          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
             activeTab === 'missions'
               ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
               : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
@@ -1178,7 +1211,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
         <button
           onClick={() => setActiveTab('badges')}
-          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
             activeTab === 'badges'
               ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
               : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
@@ -1190,7 +1223,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
         <button
           onClick={() => setActiveTab('charter')}
-          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-2.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[44px] ${
             activeTab === 'charter'
               ? 'bg-[#D4AF37] text-black shadow-md font-extrabold'
               : 'text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white'
@@ -1350,61 +1383,69 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
 
           {/* Mini-Classement des 5 Meilleures Sentinelles de la Zone */}
-          <div className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-[#D4AF37]" />
-                <span>Top 5 Sentinelles du Secteur</span>
-              </h3>
-              <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
-                📍 {profile?.primaryZone || zone || 'Abidjan - Cocody'}
-              </span>
-            </div>
+          {leaderboardSub.visible && (
+            <div className={`p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs ${!leaderboardSub.active ? 'opacity-50 pointer-events-none' : ''}`}>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Top 5 Sentinelles du Secteur</span>
+                </h3>
+                <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
+                  📍 {profile?.primaryZone || zone || 'Abidjan - Cocody'}
+                </span>
+              </div>
 
-            <div className="space-y-2">
-              {topSentinels.map((sentinel, idx) => {
-                const isMe = sentinel.userId === user.id;
-                const medals = ['🥇', '🥈', '🥉', '#4', '#5'];
-                return (
-                  <div
-                    key={sentinel.userId || idx}
-                    className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs transition-all ${
-                      isMe 
-                        ? 'bg-[#D4AF37]/15 light:bg-[#F3E6BA] border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
-                        : 'bg-gray-900/60 light:bg-[#F7F4EC] border-gray-800/80 light:border-[#E5E0D5]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="font-extrabold text-sm w-5 text-center shrink-0">
-                        {medals[idx] || `#${idx + 1}`}
-                      </span>
-
-                      <img
-                        src={sentinel.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
-                        alt={sentinel.userName}
-                        className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]/40 shrink-0"
-                      />
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-extrabold text-gray-200 light:text-[#171513] truncate">
-                            {sentinel.userName} {isMe && <span className="text-[10px] text-[#D4AF37] font-black">(Vous)</span>}
+              {!leaderboardSub.active ? (
+                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs text-center font-bold">
+                  ⚠️ Classement des Sentinelles temporairement suspendu par la municipalité.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {topSentinels.map((sentinel, idx) => {
+                    const isMe = sentinel.userId === user.id;
+                    const medals = ['🥇', '🥈', '🥉', '#4', '#5'];
+                    return (
+                      <div
+                        key={sentinel.userId || idx}
+                        className={`p-2.5 rounded-2xl border flex items-center justify-between text-xs transition-all ${
+                          isMe 
+                            ? 'bg-[#D4AF37]/15 light:bg-[#F3E6BA] border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
+                            : 'bg-gray-900/60 light:bg-[#F7F4EC] border-gray-800/80 light:border-[#E5E0D5]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-extrabold text-sm w-5 text-center shrink-0">
+                            {medals[idx] || `#${idx + 1}`}
                           </span>
+
+                          <img
+                            src={sentinel.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                            alt={sentinel.userName}
+                            className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]/40 shrink-0"
+                          />
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-extrabold text-gray-200 light:text-[#171513] truncate">
+                                {sentinel.userName} {isMe && <span className="text-[10px] text-[#D4AF37] font-black">(Vous)</span>}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                              {sentinel.rankTitle || 'Sentinelle Officielle'}
+                            </span>
+                          </div>
                         </div>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          {sentinel.rankTitle || 'Sentinelle Officielle'}
+
+                        <span className="font-mono font-black text-[#D4AF37] light:text-[#A98720] text-xs shrink-0 pl-2">
+                          {sentinel.xp || 0} XP
                         </span>
                       </div>
-                    </div>
-
-                    <span className="font-mono font-black text-[#D4AF37] light:text-[#A98720] text-xs shrink-0 pl-2">
-                      {sentinel.xp || 0} XP
-                    </span>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
         </div>
       )}
@@ -1412,7 +1453,13 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {/* TAB B: INCIDENTS PROCHES */}
       {activeTab === 'incidents' && (
         <div className="space-y-3">
-          <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
+          {!verificationSub.active && (
+            <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>Les validations et signalements de terrain sont temporairement suspendus par la municipalité.</span>
+            </div>
+          )}
+          <div className={`p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs ${!verificationSub.active ? 'opacity-50 pointer-events-none' : ''}`}>
             <h3 className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4" />
               <span>Incidents de Terrain Actifs & Non Expirés</span>
@@ -1437,7 +1484,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               return (
                 <div 
                   key={inc.id}
-                  className="p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 transition-all space-y-3 shadow-xs"
+                  className={`p-4 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 transition-all space-y-3 shadow-xs ${!verificationSub.active ? 'opacity-50 pointer-events-none' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>

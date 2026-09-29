@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { CitizenPublication, CitizenPublicationComment } from '../../types';
 import { PublicationService } from '../../services/PublicationService';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
@@ -22,6 +23,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   onLikeToggle
 }) => {
   const { user, firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
+  const commentsSub = useSubFeature('publications_comments');
   const [comments, setComments] = useState<CitizenPublicationComment[]>([]);
   const [newCommentText, setNewCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,7 +96,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen || !publication) return null;
+  if (!isOpen || !publication || !commentsSub.visible) return null;
 
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,15 +283,16 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           <input
             ref={inputRef}
             type="text"
+            disabled={!commentsSub.active}
             value={newCommentText}
             onChange={(e) => setNewCommentText(e.target.value)}
-            placeholder="Ajouter une observation citoyenne..."
+            placeholder={commentsSub.active ? "Ajouter une observation citoyenne..." : "Commentaires désactivés par le Fondateur."}
             maxLength={300}
-            className="flex-1 p-3 rounded-2xl bg-gray-100 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs text-gray-950 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] outline-none min-h-[46px] font-medium"
+            className="flex-1 p-3 rounded-2xl bg-gray-100 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs text-gray-950 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] outline-none min-h-[46px] font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <button
             type="submit"
-            disabled={isSubmitting || !newCommentText.trim()}
+            disabled={!commentsSub.active || isSubmitting || !newCommentText.trim()}
             className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[46px] min-w-[46px]"
             title="Publier le commentaire"
           >

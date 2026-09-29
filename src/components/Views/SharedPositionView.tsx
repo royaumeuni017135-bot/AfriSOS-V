@@ -18,6 +18,8 @@ import {
 import { SharedLocation } from '../../types';
 import { ShareLocationRepository } from '../../repositories/ShareLocationRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { Lock } from 'lucide-react';
 
 /**
  * Extraction stricte et sécurisée du shareId depuis l'URL.
@@ -62,6 +64,7 @@ const CertifiedLocationMap: React.FC<{
   accuracy?: number;
   userName?: string;
 }> = ({ lat, lng, accuracy, userName }) => {
+  const radarSub = useSubFeature('shared_position_radar');
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
 
@@ -152,8 +155,22 @@ const CertifiedLocationMap: React.FC<{
     };
   }, [lat, lng, accuracy, userName]);
 
+  if (!radarSub.visible) {
+    return (
+      <div className="p-6 text-center text-xs text-gray-400 bg-black/40 rounded-2xl border border-gray-800">
+        ⚠️ Le radar de position partagée est temporairement masqué.
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full relative rounded-2xl overflow-hidden border border-[#E5E0D5] dark:border-gray-800 shadow-sm bg-[#F7F4EC] dark:bg-[#121215]">
+    <div className={`w-full relative rounded-2xl overflow-hidden border border-[#E5E0D5] dark:border-gray-800 shadow-sm bg-[#F7F4EC] dark:bg-[#121215] ${!radarSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+      {!radarSub.active && (
+        <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+          <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+          <span>Le radar de position partagée est suspendu.</span>
+        </div>
+      )}
       <div 
         ref={mapContainerRef} 
         id="shared-position-leaflet-map"

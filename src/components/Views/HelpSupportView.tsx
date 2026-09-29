@@ -22,6 +22,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import { SentinelleUser } from '../../types';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -48,6 +49,10 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   user,
   onOpenSupportChat
 }) => {
+  const faqSub = useSubFeature('support_faq');
+  const ticketSub = useSubFeature('support_ticket');
+  const chatLinkSub = useSubFeature('support_chat_link');
+
   const [searchQuery, setSearchQuery] = useState('');
   const [openItemKey, setOpenItemKey] = useState<string | null>('signalement_sos-0');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -456,36 +461,51 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       </div>
 
       {/* 2. Primary CTA Banner for Human Support Chat */}
-      <div className="p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-[#D4AF37] text-black font-bold shadow-xs shrink-0">
-              <MessageSquare className="w-6 h-6" />
+      {chatLinkSub.visible && (
+        <div className={`p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3 ${!chatLinkSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {!chatLinkSub.active && (
+            <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>Le chat en direct est temporairement suspendu. Contactez-nous par email (support@afrisos.org) ou au +225 07 00 00 00.</span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
-                  Conseiller AfriSOS en Direct
-                </h3>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-mono font-bold border border-emerald-500/30 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Disponible 24h/24
-                </span>
+          )}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-2xl bg-[#D4AF37] text-black font-bold shadow-xs shrink-0">
+                <MessageSquare className="w-6 h-6" />
               </div>
-              <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5 leading-snug">
-                Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec notre équipe d'assistance humaine.
-              </p>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
+                    Conseiller AfriSOS en Direct
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-mono font-bold border border-emerald-500/30 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Disponible 24h/24
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5 leading-snug">
+                  Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec notre équipe d'assistance humaine (support@afrisos.org • +225 07 00 00 00).
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <button
-          onClick={onOpenSupportChat}
-          className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.99] cursor-pointer"
-        >
-          <MessageSquare className="w-4 h-4" />
-          <span>Démarrer une conversation avec un conseiller</span>
-        </button>
+          <button
+            onClick={onOpenSupportChat}
+            disabled={!chatLinkSub.active}
+            className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.99] cursor-pointer"
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Démarrer une conversation avec un conseiller</span>
+          </button>
+        </div>
+      )}
+
+      {/* Guaranteed Support Contact Info (Minimal Access) */}
+      <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 text-[11px] text-gray-400 flex items-center justify-between">
+        <span>Support direct : <strong className="text-[#D4AF37]">support@afrisos.org</strong></span>
+        <span className="font-mono">+225 07 00 00 00</span>
       </div>
 
       {/* 3. Search Bar */}
@@ -538,7 +558,14 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       </div>
 
       {/* 5. FAQ Accordion Sections */}
-      <div className="space-y-4">
+      {faqSub.visible && (
+        <div className={`space-y-4 ${!faqSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {!faqSub.active && (
+            <div className="p-3 mb-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>La FAQ interactive est temporairement suspendue.</span>
+            </div>
+          )}
         {filteredCategories.length === 0 ? (
           <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] rounded-3xl border border-[#E5E0D5] dark:border-gray-800 text-gray-400 space-y-2">
             <HelpCircle className="w-8 h-8 text-[#D4AF37] mx-auto opacity-60" />
@@ -604,6 +631,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           ))
         )}
       </div>
+      )}
 
     </div>
   );

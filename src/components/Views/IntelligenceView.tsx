@@ -25,7 +25,8 @@ import {
   XCircle,
   TrendingDown,
   Navigation,
-  Activity
+  Activity,
+  Lock
 } from 'lucide-react';
 import { Incident, Situation, IncidentType, CityPreset } from '../../types';
 import { 
@@ -40,6 +41,7 @@ import { getStoredUserPlan } from '../../services/businessService';
 import { formatTimeAgo } from '../../utils/storage';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface IntelligenceViewProps {
   incidents: Incident[];
@@ -58,6 +60,9 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 }) => {
   const [activeFilter, setActiveFilter] = useState<'all' | 'critical' | 'accident' | 'trafic' | 'inondation' | 'route_bloquee'>('all');
   const [expandedSituationId, setExpandedSituationId] = useState<string | null>(null);
+
+  const situationsSub = useSubFeature('intelligence_situations');
+  const riskMatrixSub = useSubFeature('intelligence_risk_matrix');
   
   // User Plan Check
   const userPlan = useMemo(() => {
@@ -467,7 +472,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       )}
 
       {/* NEW: Risk by Type & Hour Breakdown (Step 13 & 14) */}
-      <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-3">
+      {riskMatrixSub.visible && (
+        <div className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 space-y-3 ${!riskMatrixSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {!riskMatrixSub.active && (
+            <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>La matrice de risque est temporairement suspendue.</span>
+            </div>
+          )}
         <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
           <span className="text-xs font-black uppercase text-white light:text-black">
             Niveaux de Risque Actuels par Secteur
@@ -502,6 +514,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           <span>{riskByTimeExplanation}</span>
         </div>
       </div>
+      )}
 
       {/* Assistant Query Box */}
       <div className="p-4 rounded-2xl bg-[#1A1A1A] light:bg-[#FFFDF7] border border-[#D4AF37]/30 space-y-3">
@@ -571,7 +584,14 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       </div>
 
       {/* Situations List */}
-      <div className="space-y-3">
+      {situationsSub.visible && (
+        <div className={`space-y-3 ${!situationsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {!situationsSub.active && (
+            <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>Le flux des situations tactiques est temporairement suspendu.</span>
+            </div>
+          )}
         {filteredSituations.length === 0 ? (
           <div className="p-8 rounded-3xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center space-y-3">
             <Info className="w-8 h-8 text-gray-500 mx-auto" />
@@ -687,6 +707,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           })
         )}
       </div>
+      )}
 
     </div>
   );

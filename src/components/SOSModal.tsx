@@ -34,6 +34,7 @@ import { auth } from '../config/firebase';
 import { ShareLocationService } from '../services/ShareLocationService';
 import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services/TerritoryEmergencyResolver';
 import { NotificationService } from '../services/NotificationService';
+import { useSubFeature } from '../context/ModuleRegistryContext';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -48,6 +49,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   selectedCity,
   onViewOnMap
 }) => {
+  // Sub-feature state hooks
+  const triggerSub = useSubFeature('sos_trigger');
+  const broadcastSub = useSubFeature('sos_broadcast');
+
   // SOS State
   const [activeSOS, setActiveSOS] = useState<SOSAlertData | null>(null);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
@@ -169,6 +174,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   const startTriggerCountdown = () => {
     if (isTriggering || isCountingDown || activeSOS) return;
 
+    if (!triggerSub.active) {
+      setNoticeMessage("Le déclenchement SOS numérique est temporairement désactivé par la plateforme. Utilisez directement les numéros d'urgence ci-dessous.");
+      setTimeout(() => setNoticeMessage(null), 5000);
+      return;
+    }
+
     setIsCountingDown(true);
     setCountdown(3);
 
@@ -196,7 +207,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
   // Execute SOS Triggering with anti-double-tap protection
   const executeTriggerSOS = async () => {
-    if (isTriggering) return;
+    if (isTriggering || !triggerSub.active) return;
     setIsTriggering(true);
     setIsLoadingStatus(true);
     try {
@@ -556,6 +567,16 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 <span className="text-[10px] text-gray-400 light:text-[#57524D]">Type d'urgence réel</span>
               </div>
 
+              {!triggerSub.active && (
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block text-amber-200">SOS Numérique Désactivé</span>
+                    Le déclenchement d'alerte réseau est temporairement désactivé par l'administration. Utilisez directement les numéros de secours officiels ci-dessous.
+                  </div>
+                </div>
+              )}
+
               {/* Sélection du Type d'Urgence Officiel */}
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                 {[
@@ -570,10 +591,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                     <button
                       key={t.id}
                       onClick={() => setSelectedEmergencyType(t.id as SOSEmergencyType)}
-                      className={`urgency-card emergency-type-item ${isSel ? 'selected active' : ''} min-h-[40px] p-1.5 rounded-xl text-xs transition-all border cursor-pointer ${
-                        isSel
-                          ? 'border-[#D4AF37] bg-[#D4AF37] text-black light:text-[#050505] font-black shadow-sm'
-                          : 'border-white/10 light:border-[#D5CEBF] bg-black/30 light:bg-[#F5F5F0] text-gray-300 light:text-[#1A1A1A] font-semibold hover:text-white light:hover:bg-[#EAE6DD]'
+                      disabled={!triggerSub.active}
+                      className={`urgency-card emergency-type-item ${isSel ? 'selected active' : ''} min-h-[44px] p-1.5 rounded-xl text-xs transition-all border ${
+                        !triggerSub.active
+                          ? 'opacity-50 cursor-not-allowed border-white/5 bg-black/20 text-gray-500'
+                          : isSel
+                            ? 'border-[#D4AF37] bg-[#D4AF37] text-black light:text-[#050505] font-black shadow-sm cursor-pointer'
+                            : 'border-white/10 light:border-[#D5CEBF] bg-black/30 light:bg-[#F5F5F0] text-gray-300 light:text-[#1A1A1A] font-semibold hover:text-white light:hover:bg-[#EAE6DD] cursor-pointer'
                       }`}
                     >
                       <span className="label text-gray-300 light:text-[#1A1A1A] font-semibold">{t.label}</span>
@@ -584,11 +608,21 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
               <button
                 onClick={startTriggerCountdown}
-                disabled={isTriggering || isCountingDown || isLoadingStatus}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white font-black text-base shadow-xl shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98] group uppercase tracking-wider min-h-[52px] cursor-pointer disabled:opacity-50"
+                disabled={isTriggering || isCountingDown || isLoadingStatus || !triggerSub.active}
+                className={`w-full py-4 rounded-2xl font-black text-xs sm:text-sm shadow-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] group uppercase tracking-wider min-h-[52px] ${
+                  !triggerSub.active
+                    ? 'bg-gray-800/80 text-gray-400 border border-gray-700/60 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-red-500 text-white shadow-red-600/30 cursor-pointer'
+                }`}
               >
-                <AlertOctagon className="w-6 h-6 animate-pulse group-hover:scale-110 transition-transform" />
-                <span>{isTriggering ? 'DÉCLENCHEMENT EN COURS...' : 'DÉCLENCHER LE SOS RÉEL'}</span>
+                <AlertOctagon className="w-6 h-6 animate-pulse group-hover:scale-110 transition-transform shrink-0" />
+                <span>
+                  {!triggerSub.active
+                    ? 'DÉCLENCHEMENT INDISPONIBLE (VOIR SECOURS CI-DESSOUS)'
+                    : isTriggering
+                      ? 'DÉCLENCHEMENT EN COURS...'
+                      : 'DÉCLENCHER LE SOS RÉEL'}
+                </span>
               </button>
               <p className="text-[10px] text-gray-400 light:text-[#57524D] text-center italic">
                 {hasRealGps ? `GPS réel actif (±${positionResult?.accuracy}m).` : `⚠️ GPS indisponible. Activez la géolocalisation pour inclure vos coordonnées.`}
@@ -623,7 +657,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </div>
                 <button
                   onClick={() => triggerEmergencyCall('Sapeurs-Pompiers', resolvedServices.pompiers.primaryNumber)}
-                  className="px-3.5 py-2 rounded-xl bg-orange-600 text-white font-extrabold text-xs hover:bg-orange-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                  className="px-4 py-3 rounded-xl bg-orange-600 text-white font-extrabold text-xs hover:bg-orange-500 transition-all active:scale-95 min-h-[48px] flex items-center justify-center shadow shrink-0 cursor-pointer"
                 >
                   APPELER
                 </button>
@@ -642,7 +676,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </div>
                 <button
                   onClick={() => triggerEmergencyCall('SAMU', resolvedServices.samu.primaryNumber)}
-                  className="px-3.5 py-2 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                  className="px-4 py-3 rounded-xl bg-red-600 text-white font-extrabold text-xs hover:bg-red-500 transition-all active:scale-95 min-h-[48px] flex items-center justify-center shadow shrink-0 cursor-pointer"
                 >
                   APPELER
                 </button>
@@ -661,7 +695,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </div>
                 <button
                   onClick={() => triggerEmergencyCall('Police Secours', resolvedServices.police.primaryNumber)}
-                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow-sm shrink-0 cursor-pointer"
+                  className="px-4 py-3 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all active:scale-95 min-h-[48px] flex items-center justify-center shadow-sm shrink-0 cursor-pointer"
                 >
                   APPELER
                 </button>
@@ -680,7 +714,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </div>
                 <button
                   onClick={() => triggerEmergencyCall('Gendarmerie', resolvedServices.gendarmerie.primaryNumber)}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-extrabold text-xs hover:bg-blue-500 transition-all active:scale-95 min-h-[44px] flex items-center justify-center shadow shrink-0 cursor-pointer"
+                  className="px-4 py-3 rounded-xl bg-blue-600 text-white font-extrabold text-xs hover:bg-blue-500 transition-all active:scale-95 min-h-[48px] flex items-center justify-center shadow shrink-0 cursor-pointer"
                 >
                   APPELER
                 </button>
@@ -834,11 +868,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+          <div className={`grid gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5] ${broadcastSub.visible ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
               onClick={handleShareGps}
               disabled={isSharingLocation}
-              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#1A1A1A] hover:bg-[#D4AF37] hover:text-black font-black text-xs transition-all active:scale-95 min-h-[42px] disabled:opacity-50 cursor-pointer"
+              className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-[#D4AF37]/15 light:bg-[#F5EAC4] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 text-[#D4AF37] light:text-[#1A1A1A] hover:bg-[#D4AF37] hover:text-black font-black text-xs transition-all active:scale-95 min-h-[44px] disabled:opacity-50 cursor-pointer"
             >
               {isSharingLocation ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#D4AF37] light:text-[#1A1A1A]" />
@@ -849,15 +883,28 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               )}
               <span>{isSharingLocation ? 'Création...' : copiedGps ? 'Lien copié !' : 'Partager Position'}</span>
             </button>
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-whatsapp-broadcast btn-diffusion-whatsapp flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-[#D1F2EB] border border-emerald-500/40 light:border-[#A3E4D7] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95 min-h-[42px]"
-            >
-              <Share2 className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
-              <span>Diffusion WhatsApp</span>
-            </a>
+            {broadcastSub.visible && (
+              broadcastSub.active ? (
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(structuredMessage)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-whatsapp-broadcast btn-diffusion-whatsapp flex items-center justify-center gap-1.5 p-2 rounded-xl bg-emerald-600/20 light:bg-[#D1F2EB] border border-emerald-500/40 light:border-[#A3E4D7] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white font-bold text-xs transition-all active:scale-95 min-h-[44px]"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
+                  <span>Diffusion WhatsApp</span>
+                </a>
+              ) : (
+                <button
+                  disabled
+                  title="Diffusion WhatsApp temporairement désactivée par le fondateur"
+                  className="flex items-center justify-center gap-1.5 p-2 rounded-xl bg-gray-800/50 border border-gray-700/50 text-gray-500 font-bold text-xs min-h-[44px] cursor-not-allowed opacity-60"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-gray-500" />
+                  <span>Diffusion Indisponible</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 

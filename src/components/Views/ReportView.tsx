@@ -24,6 +24,7 @@ import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint }
 import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { LocationService } from '../../services/LocationService';
 import { NotificationService } from '../../services/NotificationService';
@@ -64,6 +65,10 @@ const PRESET_TAGS = [
 
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const descSub = useSubFeature('report_desc');
+  const photoSub = useSubFeature('report_photo');
+  const videoSub = useSubFeature('report_video');
+  const audioSub = useSubFeature('report_audio');
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState('');
   const [addressName, setAddressName] = useState('');
@@ -580,43 +585,80 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       <form onSubmit={handlePreSubmitCheck} className="space-y-4">
         
         {/* Step 1: Voice, Photo or Video Quick Action Bar */}
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={startSpeechRecognition}
-            disabled={isListening}
-            className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all shadow-md active:scale-95 min-h-[48px] ${
-              isListening 
-                ? 'bg-red-600 text-white border-red-400 animate-pulse' 
-                : 'bg-red-500/15 light:bg-red-100 text-red-300 light:text-red-950 border-red-500/40 light:border-red-300 hover:bg-red-500/25'
-            }`}
-          >
-            <Mic className="w-4 h-4 text-red-400 light:text-red-800" />
-            <span className="text-red-300 light:text-red-950">{isListening ? 'Écoute...' : '🎙️ Voix'}</span>
-          </button>
+        {(audioSub.visible || photoSub.visible || videoSub.visible) && (
+          <div className="flex gap-2">
+            {audioSub.visible && (
+              <button
+                type="button"
+                onClick={startSpeechRecognition}
+                disabled={isListening || !audioSub.active}
+                className={`flex-1 p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all shadow-md min-h-[48px] ${
+                  !audioSub.active
+                    ? 'bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed'
+                    : isListening 
+                    ? 'bg-red-600 text-white border-red-400 animate-pulse active:scale-95' 
+                    : 'bg-red-500/15 light:bg-red-100 text-red-300 light:text-red-950 border-red-500/40 light:border-red-300 hover:bg-red-500/25 active:scale-95'
+                }`}
+                title={!audioSub.active ? 'Saisie vocale désactivée par le Fondateur' : undefined}
+              >
+                <Mic className="w-4 h-4 text-red-400 light:text-red-800" />
+                <span className="text-red-300 light:text-red-950 truncate">
+                  {!audioSub.active ? '🎙️ Désactivé' : isListening ? 'Écoute...' : '🎙️ Voix'}
+                </span>
+              </button>
+            )}
 
-          <label className="p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-            <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
-            <span className="text-[#D4AF37] light:text-[#52400A]">📷 Photo</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handlePhotoUpload}
-              className="hidden"
-            />
-          </label>
+            {photoSub.visible && (
+              photoSub.active ? (
+                <label className="flex-1 p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+                  <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
+                  <span className="text-[#D4AF37] light:text-[#52400A] truncate">📷 Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
+                  title="Photo désactivée par le Fondateur"
+                >
+                  <Camera className="w-4 h-4 text-gray-500" />
+                  <span className="truncate">📷 Désactivé</span>
+                </button>
+              )
+            )}
 
-          <label className="p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
-            <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
-            <span className="text-purple-300 light:text-purple-950">🎥 Vidéo</span>
-            <input
-              type="file"
-              accept="video/*"
-              onChange={handleVideoUpload}
-              className="hidden"
-            />
-          </label>
-        </div>
+            {videoSub.visible && (
+              videoSub.active ? (
+                <label className="flex-1 p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
+                  <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
+                  <span className="text-purple-300 light:text-purple-950 truncate">🎥 Vidéo</span>
+                  <input
+                    type="file"
+                    accept="video/*"
+                    onChange={handleVideoUpload}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="flex-1 p-2.5 rounded-2xl border bg-gray-800/40 text-gray-500 border-gray-700 opacity-50 cursor-not-allowed flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black min-h-[48px]"
+                  title="Vidéo désactivée par le Fondateur"
+                >
+                  <Video className="w-4 h-4 text-gray-500" />
+                  <span className="truncate">🎥 Désactivé</span>
+                </button>
+              )
+            )}
+          </div>
+        )}
 
         {/* TRANSCRIPTION REVIEW MODAL */}
         {showTranscriptReview && (
@@ -867,43 +909,46 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         </div>
 
         {/* Step 5: Description & AfriSOS Intelligence Assistant */}
-        <div className="space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
-              4. Description & Analyse IA
-            </label>
+        {descSub.visible && (
+          <div className={`space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs ${!descSub.active ? 'opacity-60' : ''}`}>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
+                4. Description & Analyse IA {!descSub.active && '(Désactivée)'}
+              </label>
 
-            <button
-              type="button"
-              onClick={handleRunAiAnalysis}
-              disabled={isAnalyzingAi || !description.trim()}
-              className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50"
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {PRESET_TAGS.map((tag) => (
               <button
                 type="button"
-                key={tag}
-                onClick={() => handleAddTag(tag)}
-                className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px]"
+                onClick={handleRunAiAnalysis}
+                disabled={!descSub.active || isAnalyzingAi || !description.trim()}
+                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50 min-h-[36px]"
               >
-                + {tag}
+                <Sparkles className="w-3 h-3" />
+                <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
               </button>
-            ))}
-          </div>
+            </div>
 
-          <textarea
-            rows={3}
-            placeholder="Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
-          />
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {PRESET_TAGS.map((tag) => (
+                <button
+                  type="button"
+                  key={tag}
+                  disabled={!descSub.active}
+                  onClick={() => handleAddTag(tag)}
+                  className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  + {tag}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={3}
+              disabled={!descSub.active}
+              placeholder={descSub.active ? "Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')" : "Saisie de texte désactivée par le Fondateur."}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37] disabled:bg-gray-800/50 disabled:cursor-not-allowed"
+            />
 
           {aiAnalysis && (
             <div className="p-3 rounded-xl bg-sky-950/30 light:bg-sky-50 border border-sky-500/40 light:border-sky-300 text-xs space-y-1">
@@ -930,6 +975,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             </div>
           )}
         </div>
+        )}
 
         {/* Step 6: Photo / Video Preview */}
         {mediaPreview && (

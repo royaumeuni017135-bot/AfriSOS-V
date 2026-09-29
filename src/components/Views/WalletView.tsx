@@ -32,6 +32,7 @@ import {
 } from '../../services/businessService';
 import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface WalletViewProps {
   userId: string;
@@ -48,6 +49,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onOpenSupport, 
   onBack 
 }) => {
+  // Wallet Sub-Feature Hooks
+  const balanceSub = useSubFeature('wallet_balance');
+  const rechargeSub = useSubFeature('wallet_recharge');
+  const historySub = useSubFeature('wallet_history');
+
   const [creditAccount, setCreditAccount] = useState<AfriSOSCreditAccount>(() => getCreditAccount(userId));
   const [ledgerEntries, setLedgerEntries] = useState<CreditLedgerEntry[]>(() => getCreditLedger(userId));
   const [depositRequests, setDepositRequests] = useState<DepositRequest[]>(() => getDepositRequests(userId));
@@ -136,6 +142,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const handleRechargeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRechargeFeedback(null);
+
+    if (!rechargeSub.active) {
+      setRechargeFeedback({
+        type: 'error',
+        message: 'Recharges temporairement indisponibles.'
+      });
+      return;
+    }
 
     const finalAmount = customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount;
     if (!finalAmount || finalAmount <= 0) {
@@ -274,12 +288,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </span>
           <div className="flex items-baseline gap-2">
             <h1 className="text-3xl sm:text-4xl font-serif font-black text-[#D4AF37] light:text-[#A98720] tracking-tight">
-              {creditAccount.availableCredits.toLocaleString('fr-FR')}
+              {balanceSub.active ? creditAccount.availableCredits.toLocaleString('fr-FR') : '••••••'}
             </h1>
             <span className="text-sm font-black text-[#171513] dark:text-white font-mono">XOF</span>
           </div>
           <p className="text-[11px] text-gray-400 light:text-gray-600">
-            Crédit prépayé immédiatement utilisable pour régler vos services AfriSOS
+            {balanceSub.active
+              ? "Crédit prépayé immédiatement utilisable pour régler vos services AfriSOS"
+              : "L'affichage détaillé du solde est temporairement indisponible."}
           </p>
         </div>
 
@@ -308,16 +324,23 @@ export const WalletView: React.FC<WalletViewProps> = ({
         )}
 
         {/* Hero Action Buttons : Recharger & Boutique (Zero dead slot) */}
-        <div className="grid grid-cols-2 gap-2.5 pt-1">
-          <button
-            onClick={() => setActiveTab('recharge')}
-            className="py-3 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
-          >
-            <Plus className="w-4 h-4" /> <span>Recharger mon Crédit</span>
-          </button>
+        <div className={`grid gap-2.5 pt-1 ${rechargeSub.visible ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {rechargeSub.visible && (
+            <button
+              onClick={() => setActiveTab('recharge')}
+              disabled={!rechargeSub.active}
+              className={`py-3 px-3.5 rounded-2xl font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all min-h-[44px] ${
+                !rechargeSub.active
+                  ? 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700/50'
+                  : 'bg-[#D4AF37] hover:bg-[#E6C65A] text-black active:scale-95 cursor-pointer'
+              }`}
+            >
+              <Plus className="w-4 h-4" /> <span>{rechargeSub.active ? 'Recharger mon Crédit' : 'Recharge Indisponible'}</span>
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('catalog')}
-            className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-[#171513] dark:text-white hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px]"
+            className="py-3 px-3.5 rounded-2xl bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#E5E0D5] text-[#171513] dark:text-white hover:text-[#D4AF37] font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all min-h-[44px] cursor-pointer"
           >
             <ShoppingCart className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> <span>Boutique Services</span>
           </button>
@@ -325,10 +348,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
       </div>
 
       {/* 2. SUB-TABS NAVIGATION (4 ONGLETS CONFORMES : ZERO RETRAIT) */}
-      <div className="grid grid-cols-4 p-1 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-xs gap-1 shadow-sm">
+      <div className="flex p-1 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] text-xs gap-1 shadow-sm overflow-x-auto">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+          className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
             activeTab === 'overview' 
               ? 'bg-[#D4AF37] text-black shadow-sm' 
               : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
@@ -336,19 +359,21 @@ export const WalletView: React.FC<WalletViewProps> = ({
         >
           Aperçu
         </button>
-        <button
-          onClick={() => setActiveTab('recharge')}
-          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
-            activeTab === 'recharge' 
-              ? 'bg-[#D4AF37] text-black shadow-sm' 
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
-          }`}
-        >
-          Recharger
-        </button>
+        {rechargeSub.visible && (
+          <button
+            onClick={() => setActiveTab('recharge')}
+            className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
+              activeTab === 'recharge' 
+                ? 'bg-[#D4AF37] text-black shadow-sm' 
+                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            Recharger
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('catalog')}
-          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
+          className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
             activeTab === 'catalog' 
               ? 'bg-[#D4AF37] text-black shadow-sm' 
               : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
@@ -356,16 +381,18 @@ export const WalletView: React.FC<WalletViewProps> = ({
         >
           Boutique
         </button>
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`py-2.5 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center ${
-            activeTab === 'history' 
-              ? 'bg-[#D4AF37] text-black shadow-sm' 
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
-          }`}
-        >
-          Historique
-        </button>
+        {historySub.visible && (
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
+              activeTab === 'history' 
+                ? 'bg-[#D4AF37] text-black shadow-sm' 
+                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            Historique
+          </button>
+        )}
       </div>
 
       {/* 3. TAB CONTENT: OVERVIEW (APERÇU) */}
@@ -429,93 +456,103 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
 
           {/* Recent Activity from Ledger */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Derniers Mouvements</span>
-              </span>
-              <button 
-                onClick={() => setActiveTab('history')}
-                className="text-[11px] text-[#D4AF37] font-bold hover:underline"
-              >
-                Voir tout ({ledgerEntries.length > 0 ? ledgerEntries.length : legacyTransactions.length})
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {ledgerEntries.length > 0 ? (
-                ledgerEntries.slice(0, 4).map((entry) => {
-                  const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
-                  return (
-                    <div 
-                      key={entry.id}
-                      className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className={`p-2 rounded-xl ${
-                          entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
-                          entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
-                          entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
-                          'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-xs text-white light:text-gray-900">
-                            {entry.type === 'TOPUP' ? 'Recharge de Crédit' :
-                             entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation' :
-                             entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre' :
-                             entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve' :
-                             'Remboursement de Crédit'}
-                          </h4>
-                          <p className="text-[10px] text-gray-400">
-                            {new Date(entry.createdAt).toLocaleDateString('fr-FR')} • {entry.operatorReference || entry.relatedEntityId || 'Grand Livre'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <span className={`text-xs font-mono font-bold block ${
-                          isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
-                        }`}>
-                          {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
-                        </span>
-                        <span className="text-[9px] font-mono text-gray-400 uppercase">
-                          {entry.status}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : legacyTransactions.length > 0 ? (
-                legacyTransactions.slice(0, 4).map((tx) => (
-                  <div 
-                    key={tx.id}
-                    className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+          {historySub.visible && (
+            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-serif font-black uppercase tracking-wider text-white light:text-gray-900 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Derniers Mouvements</span>
+                </span>
+                {historySub.active && (
+                  <button 
+                    onClick={() => setActiveTab('history')}
+                    className="text-[11px] text-[#D4AF37] font-bold hover:underline cursor-pointer"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                        {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
-                        <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleDateString('fr-FR')} • {tx.method}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
-                        {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
-                      </span>
-                      <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
-                    </div>
-                  </div>
-                ))
+                    Voir tout ({ledgerEntries.length > 0 ? ledgerEntries.length : legacyTransactions.length})
+                  </button>
+                )}
+              </div>
+
+              {!historySub.active ? (
+                <p className="text-xs text-amber-300/80 italic text-center py-3 bg-amber-500/10 rounded-xl border border-amber-500/20">
+                  L'historique des mouvements est temporairement indisponible.
+                </p>
               ) : (
-                <p className="text-xs text-gray-400 text-center py-4">Aucun mouvement comptable enregistré.</p>
+                <div className="space-y-2">
+                  {ledgerEntries.length > 0 ? (
+                    ledgerEntries.slice(0, 4).map((entry) => {
+                      const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
+                      return (
+                        <div 
+                          key={entry.id}
+                          className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className={`p-2 rounded-xl ${
+                              entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
+                              entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
+                              entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
+                              'bg-amber-500/20 text-amber-300'
+                            }`}>
+                              {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                            </div>
+                            <div>
+                              <h4 className="font-bold text-xs text-white light:text-gray-900">
+                                {entry.type === 'TOPUP' ? 'Recharge de Crédit' :
+                                 entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation' :
+                                 entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre' :
+                                 entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve' :
+                                 'Remboursement de Crédit'}
+                              </h4>
+                              <p className="text-[10px] text-gray-400">
+                                {new Date(entry.createdAt).toLocaleDateString('fr-FR')} • {entry.operatorReference || entry.relatedEntityId || 'Grand Livre'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="text-right">
+                            <span className={`text-xs font-mono font-bold block ${
+                              isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
+                            }`}>
+                              {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
+                            </span>
+                            <span className="text-[9px] font-mono text-gray-400 uppercase">
+                              {entry.status}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : legacyTransactions.length > 0 ? (
+                    legacyTransactions.slice(0, 4).map((tx) => (
+                      <div 
+                        key={tx.id}
+                        className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                            {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
+                            <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleDateString('fr-FR')} • {tx.method}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
+                            {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
+                          </span>
+                          <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-gray-400 text-center py-4">Aucun mouvement comptable enregistré.</p>
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -533,6 +570,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
               Mobile Money
             </span>
           </div>
+
+          {!rechargeSub.active && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Recharges temporairement indisponibles</span>
+            </div>
+          )}
 
           {rechargeFeedback && (
             <div className={`p-3.5 rounded-2xl text-xs space-y-1 ${
@@ -567,11 +611,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   <button
                     key={amt}
                     type="button"
+                    disabled={!rechargeSub.active}
                     onClick={() => { setRechargeAmount(amt); setCustomRechargeAmount(''); }}
                     className={`py-2.5 rounded-xl font-mono font-bold text-xs transition-all min-h-[44px] ${
-                      rechargeAmount === amt && !customRechargeAmount 
-                        ? 'bg-[#D4AF37] text-black shadow' 
-                        : 'bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900'
+                      !rechargeSub.active
+                        ? 'opacity-50 cursor-not-allowed bg-black/20 text-gray-500'
+                        : rechargeAmount === amt && !customRechargeAmount 
+                          ? 'bg-[#D4AF37] text-black shadow cursor-pointer' 
+                          : 'bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 cursor-pointer'
                     }`}
                   >
                     {amt.toLocaleString('fr-FR')}
@@ -580,10 +627,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </div>
               <input
                 type="number"
+                disabled={!rechargeSub.active}
                 placeholder="Autre montant libre (ex: 25000)"
                 value={customRechargeAmount}
                 onChange={(e) => setCustomRechargeAmount(e.target.value)}
-                className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
+                className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -600,7 +648,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   { id: 'MOOV_MONEY', name: 'Moov Money' },
                 ].map((m) => {
                   const cfg = operatorConfigs[m.id as PaymentMethodType];
-                  const isActive = cfg?.status === 'ACTIVE';
+                  const isActive = cfg?.status === 'ACTIVE' && rechargeSub.active;
                   let statusBadge = null;
                   if (cfg?.status === 'INACTIVE') {
                     statusBadge = <span className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-red-500/20 text-red-400 light:bg-red-100 light:text-red-700">Inactif</span>;
@@ -673,10 +721,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 <input
                   type="text"
                   required
+                  disabled={!rechargeSub.active}
                   value={rechargePhone}
                   onChange={(e) => setRechargePhone(e.target.value)}
                   placeholder="+225 0700000000"
-                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
+                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -687,10 +736,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 <input
                   type="text"
                   required
+                  disabled={!rechargeSub.active}
                   placeholder="Ex: CI240907.1234.A01234 ou TID..."
                   value={rechargeReference}
                   onChange={(e) => setRechargeReference(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px]"
+                  className="w-full p-3 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37] font-mono min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <span className="text-[10px] text-gray-500 mt-1 block">
                   Permet de certifier l'unicité de la recharge et d'éviter tout double crédit.
@@ -701,10 +751,16 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
           <button
             type="submit"
-            disabled={isSubmittingTopup || !isSelectedMethodUsable}
-            className="w-full py-3.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+            disabled={isSubmittingTopup || !isSelectedMethodUsable || !rechargeSub.active}
+            className={`w-full py-3.5 rounded-2xl font-extrabold text-xs shadow transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+              !rechargeSub.active
+                ? 'bg-gray-800/80 text-gray-400 cursor-not-allowed border border-gray-700/60'
+                : 'bg-[#D4AF37] text-black hover:bg-[#E6C75A] cursor-pointer'
+            }`}
           >
-            {isSubmittingTopup ? (
+            {!rechargeSub.active ? (
+              <span>Recharges temporairement indisponibles</span>
+            ) : isSubmittingTopup ? (
               <>
                 <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
                 <span>Enregistrement dans Firestore...</span>
@@ -716,7 +772,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </>
             )}
           </button>
-          {!isSelectedMethodUsable && (
+          {!isSelectedMethodUsable && rechargeSub.active && (
             <p className="text-[10px] text-amber-400 light:text-amber-700 text-center font-semibold">
               {!selectedOperatorConfig?.phoneNumber 
                 ? '⚠️ Aucun numéro officiel configuré pour cet opérateur. Veuillez sélectionner un autre opérateur avec numéro actif.'
@@ -1046,7 +1102,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       )}
 
       {/* 6. TAB CONTENT: HISTORY (GRAND LIVRE DU CRÉDIT) */}
-      {activeTab === 'history' && (
+      {activeTab === 'history' && historySub.visible && (
         <div className="p-4 sm:p-5 rounded-3xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
           <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
             <div>
@@ -1060,87 +1116,93 @@ export const WalletView: React.FC<WalletViewProps> = ({
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            {ledgerEntries.length > 0 ? (
-              ledgerEntries.map((entry) => {
-                const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
-                return (
+          {!historySub.active ? (
+            <p className="text-xs text-amber-300/80 italic text-center py-6 bg-amber-500/10 rounded-2xl border border-amber-500/20">
+              L'historique des mouvements est temporairement indisponible.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {ledgerEntries.length > 0 ? (
+                ledgerEntries.map((entry) => {
+                  const isPositive = entry.type === 'TOPUP' || entry.type === 'REFUND';
+                  return (
+                    <div 
+                      key={entry.id}
+                      className="p-3.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className={`p-2 rounded-xl ${
+                          entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
+                          entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
+                          entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
+                          'bg-amber-500/20 text-amber-300'
+                        }`}>
+                          {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-xs text-white light:text-gray-900">
+                            {entry.type === 'TOPUP' ? 'Recharge de Crédit Prépayé' :
+                             entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation Interne' :
+                             entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre Mission' :
+                             entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve Séquestre' :
+                             'Remboursement de Crédit'}
+                          </h4>
+                          <p className="text-[10px] text-gray-400">
+                            {new Date(entry.createdAt).toLocaleString('fr-FR')} • Réf: {entry.operatorReference || entry.relatedEntityId || entry.id}
+                          </p>
+                          {entry.validatedBy && (
+                            <p className="text-[9px] text-gray-500">
+                              Validé par : {entry.validatedBy}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className={`text-xs font-mono font-bold block ${
+                          isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
+                        }`}>
+                          {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
+                        </span>
+                        <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                          entry.status === 'VALIDATED' ? 'bg-emerald-500/10 text-emerald-400' :
+                          entry.status === 'REJECTED' ? 'bg-red-500/10 text-red-400' :
+                          'bg-amber-500/10 text-amber-300'
+                        }`}>
+                          {entry.status === 'VALIDATED' ? 'Validée' : entry.status === 'REJECTED' ? 'Rejetée' : 'En attente'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : legacyTransactions.length > 0 ? (
+                legacyTransactions.map((tx) => (
                   <div 
-                    key={entry.id}
+                    key={tx.id}
                     className="p-3.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className={`p-2 rounded-xl ${
-                        entry.type === 'TOPUP' ? 'bg-emerald-500/20 text-emerald-300' :
-                        entry.type === 'REFUND' ? 'bg-blue-500/20 text-blue-300' :
-                        entry.type === 'SERVICE_HOLD' ? 'bg-purple-500/20 text-purple-300' :
-                        'bg-amber-500/20 text-amber-300'
-                      }`}>
-                        {isPositive ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                      <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                        {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
                       </div>
                       <div>
-                        <h4 className="font-bold text-xs text-white light:text-gray-900">
-                          {entry.type === 'TOPUP' ? 'Recharge de Crédit Prépayé' :
-                           entry.type === 'SERVICE_PAYMENT' ? 'Paiement de Prestation Interne' :
-                           entry.type === 'SERVICE_HOLD' ? 'Réservation Séquestre Mission' :
-                           entry.type === 'HOLD_RELEASED' ? 'Libération de Réserve Séquestre' :
-                           'Remboursement de Crédit'}
-                        </h4>
-                        <p className="text-[10px] text-gray-400">
-                          {new Date(entry.createdAt).toLocaleString('fr-FR')} • Réf: {entry.operatorReference || entry.relatedEntityId || entry.id}
-                        </p>
-                        {entry.validatedBy && (
-                          <p className="text-[9px] text-gray-500">
-                            Validé par : {entry.validatedBy}
-                          </p>
-                        )}
+                        <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
+                        <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleString('fr-FR')} • {tx.method} • Réf: {tx.reference || 'N/A'}</p>
                       </div>
                     </div>
-
                     <div className="text-right">
-                      <span className={`text-xs font-mono font-bold block ${
-                        isPositive ? 'text-emerald-400' : 'text-[#D4AF37]'
-                      }`}>
-                        {isPositive ? '+' : '-'}{entry.amount.toLocaleString('fr-FR')} XOF
+                      <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
+                        {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
                       </span>
-                      <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
-                        entry.status === 'VALIDATED' ? 'bg-emerald-500/10 text-emerald-400' :
-                        entry.status === 'REJECTED' ? 'bg-red-500/10 text-red-400' :
-                        'bg-amber-500/10 text-amber-300'
-                      }`}>
-                        {entry.status === 'VALIDATED' ? 'Validée' : entry.status === 'REJECTED' ? 'Rejetée' : 'En attente'}
-                      </span>
+                      <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
                     </div>
                   </div>
-                );
-              })
-            ) : legacyTransactions.length > 0 ? (
-              legacyTransactions.map((tx) => (
-                <div 
-                  key={tx.id}
-                  className="p-3.5 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={`p-2 rounded-xl ${tx.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                      {tx.type === 'DEPOSIT' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-white light:text-gray-900">{tx.description}</h4>
-                      <p className="text-[10px] text-gray-400">{new Date(tx.createdAt).toLocaleString('fr-FR')} • {tx.method} • Réf: {tx.reference || 'N/A'}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className={`text-xs font-mono font-bold block ${tx.type === 'DEPOSIT' ? 'text-emerald-400' : 'text-[#D4AF37]'}`}>
-                      {tx.type === 'DEPOSIT' ? '+' : '-'}{tx.amount.toLocaleString('fr-FR')} XOF
-                    </span>
-                    <span className="text-[9px] font-mono text-gray-400 uppercase">{tx.status}</span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-gray-400 text-center py-6">Aucune écriture comptable dans le Grand Livre.</p>
-            )}
-          </div>
+                ))
+              ) : (
+                <p className="text-xs text-gray-400 text-center py-6">Aucune écriture comptable dans le Grand Livre.</p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

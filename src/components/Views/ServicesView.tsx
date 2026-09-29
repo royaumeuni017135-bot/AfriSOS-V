@@ -11,6 +11,7 @@ import {
   AlertTriangle, 
   Clock, 
   Compass, 
+  Lock,
   Zap, 
   Info, 
   RefreshCw, 
@@ -48,6 +49,7 @@ import {
 import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { getOrCreateWallet, purchaseWithWallet } from '../../services/walletService';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface ServicesViewProps {
@@ -86,6 +88,11 @@ const ESTIMATED_PRICES: Record<string, number> = {
 };
 
 export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpenWallet }) => {
+  // Sub-feature hooks
+  const catalogSub = useSubFeature('services_catalog');
+  const matchingSub = useSubFeature('services_matching');
+  const quoteSub = useSubFeature('services_quote');
+
   const [viewState, setViewState] = useState<ViewState>('CATEGORIES');
   const [services, setServices] = useState<ServiceModel[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -199,6 +206,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
   // Step 4: Confirm Request & Debit / Hold Wallet
   const handleConfirmRequest = async () => {
+    if (!quoteSub.active) {
+      alert("⚠️ Les demandes d'intervention et de devis sont momentanément suspendues par la municipalité.");
+      return;
+    }
     if (!selectedService || !selectedMatch) return;
 
     const estimatedPrice = ESTIMATED_PRICES[selectedService.category] || 3000;
@@ -481,39 +492,65 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 Catalogue de Services Disponibles
               </h2>
 
-              {isLoading ? (
-                <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
-              ) : filteredServices.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
-                  Aucun service ne correspond à votre recherche.
+              {!catalogSub.visible ? (
+                <div className="p-6 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
+                  ⚠️ Le catalogue des services de dépannage est temporairement masqué.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-2.5">
-                  {filteredServices.map((service) => {
-                    const priceEst = ESTIMATED_PRICES[service.category] || 3000;
-                    return (
-                      <button
-                        key={service.serviceId}
-                        onClick={() => handleCategorySelect(service)}
-                        className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
-                      >
-                        <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
-                          {getServiceIcon(service.icon)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
-                            <span className="text-[10px] font-bold text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0 font-mono">
-                              dès {priceEst.toLocaleString()} XOF
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
-                      </button>
-                    );
-                  })}
-                </div>
+                <>
+                  {!catalogSub.active && (
+                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                      <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                      <span>Le catalogue des prestataires est temporairement suspendu par la municipalité.</span>
+                    </div>
+                  )}
+
+                  {isLoading ? (
+                    <div className="p-8 text-center"><Activity className="w-6 h-6 animate-spin text-[#D4AF37] mx-auto" /></div>
+                  ) : filteredServices.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#B8B3A5] light:text-[#756F66] bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-[#181818] light:border-[#D8D0C2]">
+                      Aucun service ne correspond à votre recherche.
+                    </div>
+                  ) : (
+                    <div className={`grid grid-cols-1 gap-2.5 ${!catalogSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                      {filteredServices.map((service) => {
+                        const priceEst = ESTIMATED_PRICES[service.category] || 3000;
+                        return (
+                          <button
+                            key={service.serviceId}
+                            disabled={!catalogSub.active}
+                            onClick={() => {
+                              if (!quoteSub.visible) {
+                                alert("⚠️ Le service de demande de devis est désactivé.");
+                                return;
+                              }
+                              handleCategorySelect(service);
+                            }}
+                            className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
+                          >
+                            <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                              {getServiceIcon(service.icon)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
+                                <span className="text-[10px] font-bold text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0 font-mono">
+                                  dès {priceEst.toLocaleString()} XOF
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
+                            </div>
+                            {!quoteSub.visible ? (
+                              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -534,92 +571,115 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </div>
             </div>
 
-            {/* Description Form */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
-              <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#D4AF37]" />
-                Description de votre besoin (Facultatif)
-              </label>
-              <textarea
-                value={descriptionText}
-                onChange={(e) => setDescriptionText(e.target.value)}
-                placeholder="Ex: Pneu avant droit crevé sur l'autoroute du Nord, véhicule arrêté en bande d'arrêt..."
-                rows={3}
-                className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37] placeholder-[#B8B3A5]/50 light:placeholder-[#756F66]/50"
-              />
-            </div>
-
-            {/* Urgency Selector */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
-              <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
-                <Zap className="w-4 h-4 text-[#D4AF37]" />
-                Niveau d'Urgence
-              </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(['LOW', 'NORMAL', 'HIGH', 'CRITICAL'] as RequestUrgency[]).map((level) => {
-                  const isActive = urgency === level;
-                  const labelMap = { LOW: 'Faible', NORMAL: 'Normale', HIGH: 'Élevée', CRITICAL: '🚨 CRITIQUE' };
-                  return (
-                    <button
-                      key={level}
-                      onClick={() => setUrgency(level)}
-                      className={`py-2 px-1 rounded-xl text-[10px] font-extrabold border transition-all ${
-                        isActive 
-                          ? level === 'CRITICAL'
-                            ? 'bg-rose-950 text-rose-300 border-rose-600 shadow-sm'
-                            : 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
-                          : 'bg-[#000000] light:bg-[#EDE7DA] text-[#B8B3A5] light:text-[#756F66] border-[#181818] light:border-[#D8D0C2]'
-                      }`}
-                    >
-                      {labelMap[level]}
-                    </button>
-                  );
-                })}
+            {!quoteSub.active && (
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                <span>Le service de demande de devis et d'intervention d'urgence est temporairement indisponible.</span>
               </div>
-            </div>
+            )}
 
-            {/* Location Config */}
-            <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
-              <div className="flex items-center justify-between">
+            <div className={!quoteSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
+              {/* Description Form */}
+              <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
                 <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#D4AF37]" />
-                  Localisation d'Intervention
+                  <FileText className="w-4 h-4 text-[#D4AF37]" />
+                  Description de votre besoin (Facultatif)
                 </label>
-                <button
-                  onClick={() => setUseGpsLocation(!useGpsLocation)}
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                    useGpsLocation 
-                      ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800' 
-                      : 'bg-amber-950/60 text-amber-400 border-amber-800'
-                  }`}
-                >
-                  {useGpsLocation ? 'GPS Actif' : 'GPS Masqué'}
-                </button>
+                <textarea
+                  value={descriptionText}
+                  onChange={(e) => setDescriptionText(e.target.value)}
+                  disabled={!quoteSub.active}
+                  placeholder="Ex: Pneu avant droit crevé sur l'autoroute du Nord, véhicule arrêté en bande d'arrêt..."
+                  rows={3}
+                  className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37] placeholder-[#B8B3A5]/50 light:placeholder-[#756F66]/50"
+                />
               </div>
 
-              <input
-                type="text"
-                value={customAddress}
-                onChange={(e) => setCustomAddress(e.target.value)}
-                placeholder="Adresse ou repère géographique (Ex: Abidjan, Cocody Riviera 3...)"
-                className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
-              />
-            </div>
+              {/* Urgency Selector */}
+              <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3 mt-4">
+                <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-[#D4AF37]" />
+                  Niveau d'Urgence
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(['LOW', 'NORMAL', 'HIGH', 'CRITICAL'] as RequestUrgency[]).map((level) => {
+                    const isActive = urgency === level;
+                    const labelMap = { LOW: 'Faible', NORMAL: 'Normale', HIGH: 'Élevée', CRITICAL: '🚨 CRITIQUE' };
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        disabled={!quoteSub.active}
+                        onClick={() => setUrgency(level)}
+                        className={`py-2 px-1 rounded-xl text-[10px] font-extrabold border transition-all min-h-[44px] ${
+                          isActive 
+                            ? level === 'CRITICAL'
+                              ? 'bg-rose-950 text-rose-300 border-rose-600 shadow-sm'
+                              : 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
+                            : 'bg-[#000000] light:bg-[#EDE7DA] text-[#B8B3A5] light:text-[#756F66] border-[#181818] light:border-[#D8D0C2]'
+                        }`}
+                      >
+                        {labelMap[level]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-            {/* Submit to Matching Engine Button */}
-            <button
-              onClick={executeMatchingEngine}
-              className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-md flex items-center justify-center gap-2 min-h-[48px]"
-            >
-              <span>Lancer l'analyse AfriSOS Intelligence</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
+              {/* Location Config */}
+              <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3 mt-4">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821] flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#D4AF37]" />
+                    Localisation d'Intervention
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!quoteSub.active}
+                    onClick={() => setUseGpsLocation(!useGpsLocation)}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                      useGpsLocation 
+                        ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800' 
+                        : 'bg-amber-950/60 text-amber-400 border-amber-800'
+                    }`}
+                  >
+                    {useGpsLocation ? 'GPS Actif' : 'GPS Masqué'}
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={customAddress}
+                  disabled={!quoteSub.active}
+                  onChange={(e) => setCustomAddress(e.target.value)}
+                  placeholder="Adresse ou repère géographique (Ex: Abidjan, Cocody Riviera 3...)"
+                  className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
+                />
+              </div>
+
+              {/* Submit to Matching Engine Button */}
+              <button
+                type="button"
+                disabled={!quoteSub.active}
+                onClick={executeMatchingEngine}
+                className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] shadow-md flex items-center justify-center gap-2 min-h-[48px] mt-4"
+              >
+                <span>Lancer l'analyse AfriSOS Intelligence</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
         {/* ------------------- STATE 3: MATCHES (C7.2 CANDIDATES) ------------------- */}
         {viewState === 'MATCHES' && (
           <div className="space-y-4 animate-in fade-in duration-200">
+            {!matchingSub.active && (
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                <span>Le calcul de proximité en temps réel des dépanneurs AfriSOS est momentanément suspendu par l'administration.</span>
+              </div>
+            )}
             
             {/* Overview Header */}
             {matchingResult && !isLoading && (
@@ -723,33 +783,37 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                       </div>
 
                       {/* Explanations Accordion */}
-                      <div className="mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2]">
-                        <button
-                          onClick={() => setExpandedPartnerId(isExpanded ? null : partner.partnerId)}
-                          className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline"
-                        >
-                          <span className="flex items-center gap-1">
-                            <Info className="w-3.5 h-3.5" />
-                            Pourquoi cette recommandation ? ({match.explanations.length} critères)
-                          </span>
-                          <span className="font-mono text-[9px]">{isExpanded ? 'Masquer' : 'Afficher'}</span>
-                        </button>
+                      {matchingSub.visible && (
+                        <div className={`mt-3 pt-3 border-t border-[#181818] light:border-[#D8D0C2] ${!matchingSub.active ? 'opacity-50 pointer-events-none' : ''}`}>
+                          <button
+                            type="button"
+                            disabled={!matchingSub.active}
+                            onClick={() => setExpandedPartnerId(isExpanded ? null : partner.partnerId)}
+                            className="w-full flex items-center justify-between text-[11px] font-bold text-[#D4AF37] hover:underline"
+                          >
+                            <span className="flex items-center gap-1">
+                              <Info className="w-3.5 h-3.5" />
+                              Pourquoi cette recommandation ? ({match.explanations.length} critères)
+                            </span>
+                            <span className="font-mono text-[9px]">{isExpanded ? 'Masquer' : 'Afficher'}</span>
+                          </button>
 
-                        {isExpanded && (
-                          <div className="mt-2.5 p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] space-y-1.5 text-xs text-[#F5F1E6] light:text-[#2D2821]">
-                            {match.explanations.map((exp, idx) => (
-                              <p key={idx} className="leading-snug text-[11px] flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0"></span>
-                                {exp}
-                              </p>
-                            ))}
-                            <div className="pt-2 text-[9px] text-[#B8B3A5] light:text-[#756F66] font-mono flex justify-between border-t border-[#181818] light:border-[#D8D0C2]">
-                              <span>Trust Score : {partner.trustScore}/100</span>
-                              <span>Acceptation : {partner.acceptanceRate}%</span>
+                          {isExpanded && matchingSub.active && (
+                            <div className="mt-2.5 p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] space-y-1.5 text-xs text-[#F5F1E6] light:text-[#2D2821]">
+                              {match.explanations.map((exp, idx) => (
+                                <p key={idx} className="leading-snug text-[11px] flex items-center gap-1.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0"></span>
+                                  {exp}
+                                </p>
+                              ))}
+                              <div className="pt-2 text-[9px] text-[#B8B3A5] light:text-[#756F66] font-mono flex justify-between border-t border-[#181818] light:border-[#D8D0C2]">
+                                <span>Trust Score : {partner.trustScore}/100</span>
+                                <span>Acceptation : {partner.acceptanceRate}%</span>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Select Button */}
                       <button 

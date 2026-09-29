@@ -12,6 +12,7 @@ import {
   Ambulance,
   PhoneCall,
   Navigation,
+  Lock,
   X,
   Shield,
   Info,
@@ -23,7 +24,7 @@ import {
 import { CityPreset } from '../../types';
 import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
-import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface ExploreViewProps {
   selectedCity: CityPreset;
@@ -41,6 +42,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const showServices = isModuleCitizenVisible('services');
   const showPro = isModuleCitizenVisible('pro_dashboard');
   const showMonetization = isModuleCitizenVisible('monetization');
+
+  // Sub-feature hooks
+  const districtsSub = useSubFeature('explore_districts');
+  const sentinelsSub = useSubFeature('explore_sentinels');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<'all' | 'districts' | 'services' | 'hubs'>('all');
@@ -158,7 +163,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       </div>
 
       {/* 1. Quartiers Populaires & Surveillance */}
-      {(selectedFilter === 'all' || selectedFilter === 'districts') && (
+      {districtsSub.visible && (selectedFilter === 'all' || selectedFilter === 'districts') && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-xs font-black text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-2">
@@ -170,7 +175,14 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          {!districtsSub.active && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>La consultation des quartiers est temporairement suspendue.</span>
+            </div>
+          )}
+
+          <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 ${!districtsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
             {filteredDistricts.slice(0, 8).map((district) => (
               <div
                 key={district}
@@ -205,7 +217,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       )}
 
       {/* 2. Sentinelles Actives du Secteur */}
-      {showSentinel && (selectedFilter === 'all' || selectedFilter === 'districts') && (
+      {showSentinel && sentinelsSub.visible && (selectedFilter === 'all' || selectedFilter === 'districts') && (
         <div className="p-4 sm:p-6 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white uppercase tracking-wider flex items-center gap-2">
@@ -217,7 +229,14 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             </span>
           </div>
 
-          <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar py-1 touch-pan-x scroll-smooth">
+          {!sentinelsSub.active && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>La liste des sentinelles est temporairement suspendue.</span>
+            </div>
+          )}
+
+          <div className={`flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar py-1 touch-pan-x scroll-smooth ${!sentinelsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
             {LEADERBOARD_SENTINELLES.map((sent) => (
               <div
                 key={sent.id}

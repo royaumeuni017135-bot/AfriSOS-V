@@ -10,6 +10,7 @@ import {
   AlertTriangle, 
   Check, 
   Trash2,
+  Lock,
   ShieldAlert,
   Search,
   Activity,
@@ -41,6 +42,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { filterAlertsForCity } from '../../data/locations';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 
@@ -58,6 +60,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   onClearFocusedAlert
 }) => {
   const { user, isAuthenticated, signInWithGoogle } = useAuth();
+
+  // Sub-feature hooks
+  const filterSeveritySub = useSubFeature('alerts_filter_severity');
+  const officialStreamSub = useSubFeature('alerts_official_stream');
+  const localBroadcastSub = useSubFeature('alerts_local_broadcast');
 
   const [favorites, setFavorites] = useState<FavoritePlace[]>(getStoredFavorites());
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -309,6 +316,11 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       ? alerts 
       : filterAlertsForCity(alerts, selectedCity);
 
+    const isAlertOfficial = (alert: Alert) => {
+      const creator = (alert.createdBy || '').toLowerCase();
+      return creator.includes('official') || creator.includes('municipal') || creator.includes('admin') || creator.includes('pref') || creator.includes('government');
+    };
+
     return candidateAlerts
       .filter(alert => {
         const matchesSearch = 
@@ -331,6 +343,14 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
         // Category filter from user preferences
         const matchesCategory = categoryPreferences[alert.type] !== false;
 
+        // Stream visibility rules
+        if (!officialStreamSub.visible && isAlertOfficial(alert)) {
+          return false;
+        }
+        if (!localBroadcastSub.visible && !isAlertOfficial(alert)) {
+          return false;
+        }
+
         // Nearby filter if in nearby tab
         if (activeTab === 'nearby') {
           const { distanceMeters } = getDistanceToAlert(alert);
@@ -348,7 +368,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
         if (b.severity === 'critique' && a.severity !== 'critique') return 1;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [alerts, searchQuery, severityFilter, statusFilter, activeTab, alertRadiusKm, categoryPreferences, userLocation, selectedCity]);
+  }, [alerts, searchQuery, severityFilter, statusFilter, activeTab, alertRadiusKm, categoryPreferences, userLocation, selectedCity, officialStreamSub.visible, localBroadcastSub.visible]);
 
   const getSeverityBadge = (severity: string) => {
     switch (severity) {
@@ -717,27 +737,37 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             </div>
 
             {/* Severity Quick Filters */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {[
-                { id: 'all', label: 'Toutes' },
-                { id: 'critique', label: '🔥 Critiques' },
-                { id: 'eleve', label: '⚠️ Urgentes' },
-                { id: 'modere', label: '⚡ Attention' },
-                { id: 'faible', label: 'ℹ️ Infos' }
-              ].map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => setSeverityFilter(s.id as any)}
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap border transition-all ${
-                    severityFilter === s.id
-                      ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-xs'
-                      : 'bg-gray-900 light:bg-[#FAF7F0] text-gray-400 light:text-[#171513] border-gray-800 light:border-[#D5CEBF] hover:text-white light:hover:text-black font-bold'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            {filterSeveritySub.visible && (
+              <div className="space-y-1">
+                {!filterSeveritySub.active && (
+                  <span className="text-[9px] text-amber-500 font-black block mb-1 uppercase tracking-wider font-mono">
+                    ⚠️ Filtrage par sévérité temporairement suspendu
+                  </span>
+                )}
+                <div className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 ${!filterSeveritySub.active ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {[
+                    { id: 'all', label: 'Toutes' },
+                    { id: 'critique', label: '🔥 Critiques' },
+                    { id: 'eleve', label: '⚠️ Urgentes' },
+                    { id: 'modere', label: '⚡ Attention' },
+                    { id: 'faible', label: 'ℹ️ Infos' }
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      disabled={!filterSeveritySub.active}
+                      onClick={() => setSeverityFilter(s.id as any)}
+                      className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap border transition-all min-h-[44px] ${
+                        severityFilter === s.id
+                          ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-extrabold shadow-xs'
+                          : 'bg-gray-900 light:bg-[#FAF7F0] text-gray-400 light:text-[#171513] border-gray-800 light:border-[#D5CEBF] hover:text-white light:hover:text-black font-bold'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Status Quick Filters */}
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-gray-800/80 light:border-[#E5E0D5] pt-2 text-[10px] text-gray-400 light:text-[#7A746E] font-mono">
@@ -791,6 +821,23 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           )}
 
           {/* Alerts List */}
+          {(!officialStreamSub.active || !localBroadcastSub.active) && (
+            <div className="space-y-2">
+              {!officialStreamSub.active && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>Le flux officiel des alertes municipales est momentanément suspendu par la municipalité.</span>
+                </div>
+              )}
+              {!localBroadcastSub.active && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>Les diffusions et signalements de proximité communautaires sont temporairement suspendus.</span>
+                </div>
+              )}
+            </div>
+          )}
+
           {processedAlerts.length === 0 ? (
             <div className="p-10 text-center bg-[#111114] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] text-gray-500 light:text-[#7A746E] space-y-2 shadow-xs">
               <ShieldAlert className="w-8 h-8 text-[#D4AF37] mx-auto opacity-40 animate-pulse" />
@@ -804,13 +851,24 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               {processedAlerts.map((alert) => {
                 const distInfo = getDistanceToAlert(alert);
                 const isCritical = alert.severity === 'critique' && alert.status === 'ACTIVE';
+                const isOfficial = (alert.createdBy || '').toLowerCase().includes('official') || 
+                                   (alert.createdBy || '').toLowerCase().includes('municipal') || 
+                                   (alert.createdBy || '').toLowerCase().includes('admin') || 
+                                   (alert.createdBy || '').toLowerCase().includes('pref') || 
+                                   (alert.createdBy || '').toLowerCase().includes('government');
+                const isInactive = (isOfficial && !officialStreamSub.active) || (!isOfficial && !localBroadcastSub.active);
 
                 return (
                   <div
                     key={alert.alertId}
-                    onClick={() => openAlertDetail(alert)}
+                    onClick={() => {
+                      if (isInactive) return;
+                      openAlertDetail(alert);
+                    }}
                     className={`p-4 rounded-2xl bg-[#111114] light:bg-[#FFFFFF] border cursor-pointer transition-all space-y-2.5 text-left active:scale-[0.99] shadow-xs ${
-                      isCritical
+                      isInactive 
+                        ? 'opacity-40 pointer-events-none select-none border-gray-800 light:border-gray-200' 
+                        : isCritical
                         ? 'border-red-500/50 shadow-md shadow-red-950/30 ring-1 ring-red-500/30'
                         : 'border-gray-800/90 light:border-[#E5E0D5] hover:border-[#D4AF37]/50'
                     }`}

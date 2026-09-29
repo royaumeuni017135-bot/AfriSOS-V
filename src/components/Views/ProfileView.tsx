@@ -53,7 +53,7 @@ import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { getOrCreateWallet } from '../../services/walletService';
 import { SentinelService } from '../../services/SentinelService';
-import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
@@ -107,6 +107,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 }) => {
   const { isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, triggerAuthRequiredModal, updateUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
+
+  const progressionSub = useSubFeature('profile_progression');
+  const pubsSub = useSubFeature('profile_my_publications');
+  const favoritesSub = useSubFeature('profile_favorites');
+  const accountSub = useSubFeature('profile_account_settings');
   
   const [isInitializing, setIsInitializing] = useState(true);
   useEffect(() => {
@@ -1060,7 +1065,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Private Info Box */}
-          <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2">
+          {accountSub.visible && (
+            <div className={`p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/80 space-y-2 ${!accountSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+              {!accountSub.active && (
+                <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>Les paramètres de compte avancés sont suspendus.</span>
+                </div>
+              )}
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono font-bold text-emerald-500 uppercase flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-emerald-500" />
@@ -1093,6 +1105,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
+          )}
 
         </div>
 
@@ -1157,11 +1170,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Point d'accès direct vers Mes Publications */}
-          {onOpenMyPublications && (
+          {pubsSub.visible && onOpenMyPublications && (
             <button
               type="button"
               onClick={onOpenMyPublications}
-              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98"
+              disabled={!pubsSub.active}
+              className={`w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/30 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-98 min-h-[48px] ${!pubsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">
@@ -1186,7 +1200,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {/* Level Progression */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-4 shadow-sm">
+          {progressionSub.visible && (
+            <div className={`p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-4 shadow-sm ${!progressionSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+              {!progressionSub.active && (
+                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>La progression des niveaux est temporairement suspendue.</span>
+                </div>
+              )}
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-[#D4AF37]" />
               <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
@@ -1227,6 +1248,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               })}
             </div>
           </div>
+          )}
 
 
 
@@ -1270,8 +1292,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* TAB 3: Favorites Management */}
-      {activeTab === 'favorites' && (
-        <div className="space-y-4 animate-in fade-in duration-150">
+      {activeTab === 'favorites' && favoritesSub.visible && (
+        <div className={`space-y-4 animate-in fade-in duration-150 ${!favoritesSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+          {!favoritesSub.active && (
+            <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>La gestion des favoris est temporairement suspendue.</span>
+            </div>
+          )}
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Lieux Favoris & Alertes</h2>
             <button

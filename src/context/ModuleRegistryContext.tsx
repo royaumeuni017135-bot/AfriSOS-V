@@ -487,3 +487,30 @@ export const useModuleRegistry = (): ModuleRegistryContextType => {
   }
   return context;
 };
+
+export interface SubFeatureStatus {
+  active: boolean;
+  visible: boolean;
+  module?: SystemModuleConfig;
+}
+
+export const useSubFeature = (id: string): SubFeatureStatus => {
+  try {
+    const { getModule, isModuleActive, isModuleCitizenVisible, loading } = useModuleRegistry();
+    if (loading || !id) {
+      return { active: true, visible: true, module: undefined };
+    }
+    const mod = getModule(id);
+    if (!mod) {
+      return { active: true, visible: true, module: undefined };
+    }
+    const visible = isModuleCitizenVisible(id);
+    const active = visible && isModuleActive(id);
+
+    return { active, visible, module: mod };
+  } catch (err) {
+    console.warn(`[useSubFeature] Exception while evaluating '${id}', fallback to active:`, err);
+    return { active: true, visible: true, module: undefined };
+  }
+};
+

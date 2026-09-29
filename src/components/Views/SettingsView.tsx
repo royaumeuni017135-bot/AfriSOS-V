@@ -491,7 +491,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className={`w-full max-w-2xl mx-auto space-y-5 animate-in fade-in duration-200 ${isModal ? 'p-3 sm:p-5' : 'px-3 sm:px-0 pb-28'}`}>
-      
+
       {/* Entête Paramètres */}
       <div className="flex items-center justify-between pb-3 border-b border-gray-800/80 light:border-[#E5E0D5]">
         <div className="flex items-center gap-3">

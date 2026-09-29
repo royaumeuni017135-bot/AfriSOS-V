@@ -49,6 +49,7 @@ import { TripProtectionService } from '../../services/TripProtectionService';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { useAuth } from '../../context/AuthContext';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { LocationService } from '../../services/LocationService';
 import { formatTimeAgo } from '../../utils/storage';
 import { NotificationService } from '../../services/NotificationService';
@@ -73,7 +74,18 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 }) => {
   const { user, firebaseUser, isAuthenticated, signInWithGoogle } = useAuth();
 
+  // Sub-feature hooks
+  const routingSub = useSubFeature('trip_routing');
+  const avoidanceSub = useSubFeature('trip_avoidance');
+
   const [activeTab, setActiveTab] = useState<'plan' | 'favorites' | 'history'>('plan');
+
+  // Sync active tab based on routing visibility
+  useEffect(() => {
+    if (!routingSub.visible && activeTab === 'plan') {
+      setActiveTab('favorites');
+    }
+  }, [routingSub.visible, activeTab]);
   const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
   const [historyTrips, setHistoryTrips] = useState<ProtectedTrip[]>(() => ProtectedTripRepository.getTripHistory());
   const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>(() => ProtectedTripRepository.getSavedRoutes());
@@ -179,6 +191,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     dest: GeographicPoint,
     radius: number
   ) => {
+    if (!routingSub.active) {
+      return;
+    }
     // Vérification territoire
     const origTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(orig.lat, orig.lng);
     const destTerritory = TerritoryRegistryRepository.getTerritoryForCoordinates(dest.lat, dest.lng);
@@ -244,6 +259,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
   // Start "Suivre mon trajet" (Active live protection session)
   const handleStartLiveTracking = async () => {
+    if (!routingSub.active) return;
     if (!selectedOrigin || !selectedDest) return;
 
     const trip = await TripProtectionService.startProtectedTrip(
@@ -433,21 +449,23 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* 2. NAVIGATION TABS (Android Touch Segment Control) */}
       <div className="px-4 pt-3 pb-1">
-        <div className="grid grid-cols-3 gap-1 p-1 bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-gray-800/80 light:border-[#E5E0D5]">
-          <button
-            onClick={() => setActiveTab('plan')}
-            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
-              activeTab === 'plan'
-                ? 'bg-[#D4AF37] text-black shadow-md font-black'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
-            }`}
-          >
-            <Compass className="w-4 h-4" />
-            <span>Planifier</span>
-          </button>
+        <div className={`grid gap-1 p-1 bg-[#0A0A0A] light:bg-[#FFFFFF] rounded-2xl border border-gray-800/80 light:border-[#E5E0D5] ${routingSub.visible ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {routingSub.visible && (
+            <button
+              onClick={() => setActiveTab('plan')}
+              className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
+                activeTab === 'plan'
+                  ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                  : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
+              }`}
+            >
+              <Compass className="w-4 h-4" />
+              <span>Planifier</span>
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('favorites')}
-            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
               activeTab === 'favorites'
                 ? 'bg-[#D4AF37] text-black shadow-md font-black'
                 : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
@@ -458,7 +476,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           </button>
           <button
             onClick={() => setActiveTab('history')}
-            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
               activeTab === 'history'
                 ? 'bg-[#D4AF37] text-black shadow-md font-black'
                 : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
@@ -473,7 +491,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       {/* TAB 1: PLANIFIER UN TRAJET */}
       {activeTab === 'plan' && (
         <div className="px-4 py-3 space-y-4">
+          {!routingSub.active && (
+            <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans">
+              <X className="w-5 h-5 shrink-0" />
+              <span>Le calcul d'itinéraires et l'aide au déplacement sont temporairement suspendus par l'administration locale.</span>
+            </div>
+          )}
           
+          <div className={!routingSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
           {/* Active Live Tracking Banner if trip in progress */}
           {activeTrip && isLiveTracking && (
             <div className="p-4 rounded-3xl bg-gradient-to-r from-[#D4AF37]/20 via-[#0A0A0A] to-[#0A0A0A] border-2 border-[#D4AF37] shadow-xl space-y-3 animate-in fade-in">
@@ -674,39 +699,47 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           </div>
 
           {/* 3. CORRIDOR DE SÉCURITÉ (PARAMÉTRABLE) */}
-          <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
-                  Corridor de sécurité virtuel
+          {avoidanceSub.visible && (
+            <div className={`p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5 relative overflow-hidden`}>
+              {!avoidanceSub.active && (
+                <div className="absolute inset-0 bg-black/60 light:bg-white/60 z-10 flex flex-col items-center justify-center p-4 text-center">
+                  <span className="text-amber-500 font-bold text-[11px] mb-1">⚠️ Analyse de corridor désactivée</span>
+                  <span className="text-[10px] text-gray-400 light:text-gray-600">Reconfiguration temporairement indisponible.</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
+                    Corridor de sécurité virtuel
+                  </span>
+                </div>
+                <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] bg-[#D4AF37]/10 px-2 py-0.5 rounded-md border border-[#D4AF37]/20">
+                  ± {corridorRadiusKm} km
                 </span>
               </div>
-              <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] bg-[#D4AF37]/10 px-2 py-0.5 rounded-md border border-[#D4AF37]/20">
-                ± {corridorRadiusKm} km
-              </span>
-            </div>
-            
-            <div className="grid grid-cols-4 gap-1.5 pt-1">
-              {[0.5, 1.0, 1.5, 3.0].map(r => (
-                <button
-                  key={r}
-                  onClick={() => setCorridorRadiusKm(r)}
-                  className={`py-1.5 rounded-xl text-[11px] font-bold transition-all ${
-                    corridorRadiusKm === r
-                      ? 'bg-[#D4AF37] text-black font-black shadow-sm'
-                      : 'bg-black/30 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] border border-gray-800/80 light:border-[#D5CEBF] font-bold hover:bg-black/50 light:hover:bg-[#E5E0D5]'
-                  }`}
-                >
-                  {r} km {r === 1.5 && '(Conseillé)'}
-                </button>
-              ))}
-            </div>
+              
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                {[0.5, 1.0, 1.5, 3.0].map(r => (
+                  <button
+                    key={r}
+                    onClick={() => setCorridorRadiusKm(r)}
+                    className={`py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                      corridorRadiusKm === r
+                        ? 'bg-[#D4AF37] text-black font-black shadow-sm'
+                        : 'bg-black/30 light:bg-[#EFECE3] text-gray-400 light:text-[#171513] border border-gray-800/80 light:border-[#D5CEBF] font-bold hover:bg-black/50 light:hover:bg-[#E5E0D5]'
+                    }`}
+                  >
+                    {r} km {r === 1.5 && '(Conseillé)'}
+                  </button>
+                ))}
+              </div>
 
-            <p className="text-[10px] text-gray-400 light:text-[#6B6661] leading-relaxed">
-              Rayon virtuel calculé autour du tracé. Tous les incidents et situations dans cette zone sont analysés pour votre décision.
-            </p>
-          </div>
+              <p className="text-[10px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+                Rayon virtuel calculé autour du tracé. Tous les incidents et situations dans cette zone sont analysés pour votre décision.
+              </p>
+            </div>
+          )}
 
           {/* 4. RÉSULTATS DE L'ANALYSE DÉCISIONNELLE */}
           {isAnalyzing ? (
@@ -825,165 +858,176 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </div>
 
               {/* 5. SITUATIONS SUR LE TRAJET (Détails B4 / B5) */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Situations détectées ({analysisResult.situationsOnRoute.length + analysisResult.situationsInCorridor.length})</span>
-                  </span>
-                </div>
+              {avoidanceSub.visible && (
+                <div className={`space-y-4 ${!avoidanceSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                  {!avoidanceSub.active && (
+                    <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans pointer-events-auto select-text">
+                      <X className="w-5 h-5 shrink-0" />
+                      <span>L'analyse d'évitement des risques et les alternatives de trajet sont temporairement indisponibles.</span>
+                    </div>
+                  )}
 
-                {analysisResult.situationsOnRoute.length === 0 && analysisResult.situationsInCorridor.length === 0 ? (
-                  <div className="p-4 rounded-3xl bg-black/30 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto" />
-                    <h5 className="text-xs font-bold text-gray-200 light:text-[#171513]">Aucune perturbation majeure signalée</h5>
-                    <p className="text-[10px] text-gray-400">Le corridor ne présente aucun incident actif répertorié.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {[...analysisResult.situationsOnRoute, ...analysisResult.situationsInCorridor].map((sit) => (
-                      <div
-                        key={sit.id}
-                        className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
-                                sit.severity === 'critique' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
-                                sit.severity === 'eleve' ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' :
-                                'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                              }`}>
-                                {sit.type.toUpperCase()} • {sit.severity.toUpperCase()}
-                              </span>
-                              <span className="text-[10px] font-mono text-gray-400">
-                                {formatTimeAgo(sit.detectedAt)}
-                              </span>
-                            </div>
-                            <h4 className="text-xs font-black text-[#171513] dark:text-white mt-1 truncate">
-                              {sit.title}
-                            </h4>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <span className="text-[10px] font-mono font-bold text-[#D4AF37] block">
-                              Confiance {sit.confidenceScore}%
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-gray-300 light:text-[#6B6661]">
-                          <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                          <span>{sit.distanceFormatted}</span>
-                        </div>
-
-                        <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
-                          {sit.recommendation}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 6. ZONES À SURVEILLER */}
-              {analysisResult.watchZones.length > 0 && (
-                <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <AlertOctagon className="w-3.5 h-3.5 text-orange-400" />
-                    <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
-                      Zones & Carrefours à surveiller
-                    </span>
-                  </div>
-
-                  <div className="space-y-2 pt-1">
-                    {analysisResult.watchZones.map((zone, idx) => (
-                      <div key={idx} className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs">
-                        <div>
-                          <span className="font-bold text-[#171513] dark:text-white block">{zone.name}</span>
-                          <span className="text-[10px] text-gray-400">{zone.issue}</span>
-                        </div>
-                        <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                          ~{zone.distanceKmFromOrigin} km
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 7. COMPARAISON D'ALTERNATIVES SI DISPONIBLES */}
-              {analysisResult.alternatives.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
-                      <Route className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      <span>Alternatives de trajet</span>
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {/* Primary Route Card */}
-                    <div className={`p-4 rounded-3xl border transition-all ${
-                      selectedAlternativeId === null 
-                        ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md' 
-                        : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5]'
-                    }`}>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-xs font-black text-[#171513] dark:text-white">
-                            Trajet A (Itinéraire Initial)
-                          </span>
-                          <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
-                            {analysisResult.distanceKm} km • {analysisResult.estimatedMinutes} min
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-sm font-serif font-black text-[#D4AF37]">
-                            {analysisResult.routeIndex}/100
-                          </span>
-                          <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
-                        </div>
-                      </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Situations détectées ({analysisResult.situationsOnRoute.length + analysisResult.situationsInCorridor.length})</span>
+                      </span>
                     </div>
 
-                    {/* Secondary Alternatives */}
-                    {analysisResult.alternatives.map(alt => (
-                      <div
-                        key={alt.id}
-                        onClick={() => setSelectedAlternativeId(alt.id)}
-                        className={`p-4 rounded-3xl border cursor-pointer transition-all ${
-                          selectedAlternativeId === alt.id
-                            ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md'
-                            : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <span className="text-xs font-black text-[#171513] dark:text-white">
-                              {alt.name}
-                            </span>
-                            <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
-                              {alt.distanceKm} km • {alt.estimatedMinutes} min (+{alt.delayDifferenceMinutes} min)
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-sm font-serif font-black text-emerald-400">
-                              {alt.routeIndex}/100
-                            </span>
-                            <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
-                          </div>
-                        </div>
-                        <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">
-                          {alt.description}
-                        </p>
+                    {analysisResult.situationsOnRoute.length === 0 && analysisResult.situationsInCorridor.length === 0 ? (
+                      <div className="p-4 rounded-3xl bg-black/30 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-1">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto" />
+                        <h5 className="text-xs font-bold text-gray-200 light:text-[#171513]">Aucune perturbation majeure signalée</h5>
+                        <p className="text-[10px] text-gray-400">Le corridor ne présente aucun incident actif répertorié.</p>
                       </div>
-                    ))}
+                    ) : (
+                      <div className="space-y-2.5">
+                        {[...analysisResult.situationsOnRoute, ...analysisResult.situationsInCorridor].map((sit) => (
+                          <div
+                            key={sit.id}
+                            className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${
+                                    sit.severity === 'critique' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
+                                    sit.severity === 'eleve' ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' :
+                                    'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                  }`}>
+                                    {sit.type.toUpperCase()} • {sit.severity.toUpperCase()}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-gray-400">
+                                    {formatTimeAgo(sit.detectedAt)}
+                                  </span>
+                                </div>
+                                <h4 className="text-xs font-black text-[#171513] dark:text-white mt-1 truncate">
+                                  {sit.title}
+                                </h4>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <span className="text-[10px] font-mono font-bold text-[#D4AF37] block">
+                                  Confiance {sit.confidenceScore}%
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 text-[11px] font-bold text-gray-300 light:text-[#6B6661]">
+                              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                              <span>{sit.distanceFormatted}</span>
+                            </div>
+
+                            <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed">
+                              {sit.recommendation}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic px-1">
-                    💡 AfriSOS présente les options avec leur indice calculé. Le choix de l'itinéraire vous appartient toujours.
-                  </p>
+                  {/* 6. ZONES À SURVEILLER */}
+                  {analysisResult.watchZones.length > 0 && (
+                    <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] space-y-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <AlertOctagon className="w-3.5 h-3.5 text-orange-400" />
+                        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider">
+                          Zones & Carrefours à surveiller
+                        </span>
+                      </div>
+
+                      <div className="space-y-2 pt-1">
+                        {analysisResult.watchZones.map((zone, idx) => (
+                          <div key={idx} className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between text-xs">
+                            <div>
+                              <span className="font-bold text-[#171513] dark:text-white block">{zone.name}</span>
+                              <span className="text-[10px] text-gray-400">{zone.issue}</span>
+                            </div>
+                            <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                              ~{zone.distanceKmFromOrigin} km
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 7. COMPARAISON D'ALTERNATIVES SI DISPONIBLES */}
+                  {analysisResult.alternatives.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black uppercase text-gray-300 light:text-[#171513] tracking-wider flex items-center gap-1.5">
+                          <Route className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          <span>Alternatives de trajet</span>
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {/* Primary Route Card */}
+                        <div className={`p-4 rounded-3xl border transition-all ${
+                          selectedAlternativeId === null 
+                            ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md' 
+                            : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5]'
+                        }`}>
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <span className="text-xs font-black text-[#171513] dark:text-white">
+                                Trajet A (Itinéraire Initial)
+                              </span>
+                              <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
+                                {analysisResult.distanceKm} km • {analysisResult.estimatedMinutes} min
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-sm font-serif font-black text-[#D4AF37]">
+                                {analysisResult.routeIndex}/100
+                              </span>
+                              <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Secondary Alternatives */}
+                        {analysisResult.alternatives.map(alt => (
+                          <div
+                            key={alt.id}
+                            onClick={() => setSelectedAlternativeId(alt.id)}
+                            className={`p-4 rounded-3xl border cursor-pointer transition-all ${
+                              selectedAlternativeId === alt.id
+                                ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md'
+                                : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <span className="text-xs font-black text-[#171513] dark:text-white">
+                                  {alt.name}
+                                </span>
+                                <span className="text-[10px] text-gray-500 light:text-[#57524D] block mt-0.5">
+                                  {alt.distanceKm} km • {alt.estimatedMinutes} min (+{alt.delayDifferenceMinutes} min)
+                                </span>
+                              </div>
+                              <div className="text-right">
+                                <span className="text-sm font-serif font-black text-emerald-400">
+                                  {alt.routeIndex}/100
+                                </span>
+                                <span className="text-[9px] text-gray-400 block">Indice AfriSOS</span>
+                              </div>
+                            </div>
+                            <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">
+                              {alt.description}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic px-1">
+                        💡 AfriSOS présente les options avec leur indice calculé. Le choix de l'itinéraire vous appartient toujours.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1020,6 +1064,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
           )}
 
+          </div>
         </div>
       )}
 

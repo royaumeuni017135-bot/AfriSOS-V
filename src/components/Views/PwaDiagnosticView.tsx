@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal, Globe, FileText, Cpu, Image } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal, Globe, FileText, Cpu, Image, Lock } from 'lucide-react';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface PwaDiagnosticViewProps {
   onBack?: () => void;
 }
 
 export const PwaDiagnosticView: React.FC<PwaDiagnosticViewProps> = ({ onBack }) => {
+  const swSub = useSubFeature('pwa_sw_status');
+  const cacheSub = useSubFeature('pwa_cache_storage');
+
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [deferredPromptState, setDeferredPromptState] = useState<any>(null);
@@ -408,7 +412,14 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
             </div>
 
             {/* 3. SERVICE WORKER DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
+            {swSub.visible && (
+              <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${isSwValid ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'} ${!swSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                {!swSub.active && (
+                  <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                    <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                    <span>Le diagnostic Service Worker est suspendu.</span>
+                  </div>
+                )}
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Cpu className="w-4 h-4 text-[#D4AF37]" />
@@ -428,9 +439,17 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 <p>• Controller : <strong className={swControllerUrl ? 'text-emerald-400 light:text-emerald-700' : 'text-red-400 light:text-red-700'}>{swControllerUrl ? swControllerUrl : '🔴 AUCUN (Page non contrôlée)'}</strong></p>
               </div>
             </div>
+            )}
 
             {/* 4. ICONS DIAGNOSTIC */}
-            <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'}`}>
+            {cacheSub.visible && (
+              <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${(icon192.ok && icon512.ok && iconMask192.ok && iconMask512.ok) ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-red-500/60 bg-red-950/20 light:bg-red-50'} ${!cacheSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                {!cacheSub.active && (
+                  <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                    <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                    <span>Le diagnostic de cache et icônes est suspendu.</span>
+                  </div>
+                )}
               <div className="flex items-center justify-between font-bold">
                 <span className="flex items-center gap-2 text-[#171513] dark:text-white font-serif uppercase tracking-wider text-xs">
                   <Image className="w-4 h-4 text-[#D4AF37]" />
@@ -459,6 +478,7 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
                 </div>
               </div>
             </div>
+            )}
 
             {/* 5. TWA DIGITAL ASSET LINKS DIAGNOSTIC */}
             <div className={`p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border space-y-2 ${assetLinksStatus === 200 ? 'border-emerald-500/40 bg-emerald-950/10 light:bg-emerald-50' : 'border-amber-500/40 bg-amber-950/10 light:bg-amber-50'}`}>

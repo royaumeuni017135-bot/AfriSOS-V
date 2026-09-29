@@ -19,6 +19,7 @@ import { NotificationRepository } from '../../repositories/NotificationRepositor
 import { NotificationService } from '../../services/NotificationService';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { CITY_PRESETS } from '../../data/locations';
+import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface InboxViewProps {
@@ -28,6 +29,10 @@ interface InboxViewProps {
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
+  // Sub-feature hooks
+  const broadcastsSub = useSubFeature('inbox_broadcasts');
+  const activitySub = useSubFeature('inbox_activity');
+
   // Notification states
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
   const [activeFilter, setActiveFilter] = useState<'all' | 'places' | 'security'>('all');
@@ -85,6 +90,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Filter logic
   const filteredNotifs = notifications.filter(n => {
+    // Check sub-feature visibility
+    const isBroadcast = ['alert', 'alert_update', 'alert_resolved', 'security'].includes(n.type);
+    const isActivity = ['mission', 'sentinel', 'wallet', 'system'].includes(n.type);
+
+    if (isBroadcast && !broadcastsSub.visible) return false;
+    if (isActivity && !activitySub.visible) return false;
+
     if (activeFilter === 'all') return true;
     if (activeFilter === 'security') {
       return (
@@ -323,6 +335,19 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
         {/* 3. FIL DE NOTIFICATIONS DE SÉCURITÉ */}
         <div className="space-y-2.5 text-left">
+          {!broadcastsSub.active && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>Les diffusions d'urgence sont temporairement suspendues.</span>
+            </div>
+          )}
+          {!activitySub.active && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+              <span>Le flux d'activité du réseau est temporairement suspendu.</span>
+            </div>
+          )}
+
           {filteredNotifs.length === 0 ? (
             <div className="py-12 text-center space-y-3 bg-[#10141D] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E5E0D5] p-6 shadow-xs">
               <div className="w-12 h-12 rounded-full bg-[#1A2234] light:bg-[#FAF7F0] flex items-center justify-center mx-auto text-gray-500">
@@ -336,16 +361,26 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               </div>
             </div>
           ) : (
-            filteredNotifs.map((notif) => (
-              <div
-                key={notif.id}
-                onClick={() => handleOpenDetail(notif)}
-                className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer group flex items-start gap-3.5 relative overflow-hidden ${
-                  notif.read
-                    ? 'bg-[#10141D]/50 light:bg-[#FFFFFF]/70 border-gray-900 light:border-[#E5E0D5] text-gray-400 hover:bg-[#10141D]'
-                    : 'bg-[#10141D] light:bg-[#FFFFFF] border-[#D4AF37]/35 light:border-[#D4AF37]/50 shadow-md hover:border-[#D4AF37] ring-1 ring-[#D4AF37]/10'
-                }`}
-              >
+            filteredNotifs.map((notif) => {
+              const isBroadcast = ['alert', 'alert_update', 'alert_resolved', 'security'].includes(notif.type);
+              const isActivity = ['mission', 'sentinel', 'wallet', 'system'].includes(notif.type);
+              const isNotifDisabled = (isBroadcast && !broadcastsSub.active) || (isActivity && !activitySub.active);
+
+              return (
+                <div
+                  key={notif.id}
+                  onClick={() => {
+                    if (isNotifDisabled) return;
+                    handleOpenDetail(notif);
+                  }}
+                  className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden ${
+                    isNotifDisabled ? 'opacity-40 pointer-events-none select-none' : 'cursor-pointer group'
+                  } ${
+                    notif.read
+                      ? 'bg-[#10141D]/50 light:bg-[#FFFFFF]/70 border-gray-900 light:border-[#E5E0D5] text-gray-400 hover:bg-[#10141D]'
+                      : 'bg-[#10141D] light:bg-[#FFFFFF] border-[#D4AF37]/35 light:border-[#D4AF37]/50 shadow-md hover:border-[#D4AF37] ring-1 ring-[#D4AF37]/10'
+                  }`}
+                >
                 {/* Unread indicator bar */}
                 {!notif.read && (
                   <div className="absolute top-0 bottom-0 left-0 w-1 bg-[#D4AF37]" />
@@ -386,7 +421,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   <ChevronRight className="w-4 h-4" />
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 
