@@ -105,14 +105,19 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const [founderCitizenTestMode, setFounderCitizenTestMode] = useState(() => FounderSandboxService.getCitizenTestMode().active);
   const [founderCitizenTestModeEligibilitySimulated, setFounderCitizenTestModeEligibilitySimulated] = useState(() => FounderSandboxService.getCitizenTestMode().eligibilitySimulated);
   const [founderCitizenTestModeFormSent, setFounderCitizenTestModeFormSent] = useState(() => FounderSandboxService.getCitizenTestMode().formSent);
+  const [founderCitizenTestModeApproved, setFounderCitizenTestModeApproved] = useState(() => FounderSandboxService.getCitizenTestMode().approvedSimulated);
+
+  // Form info popup toggle state for State 2
+  const [showFormInfoModal, setShowFormInfoModal] = useState(false);
 
   useEffect(() => {
     FounderSandboxService.saveCitizenTestMode({
       active: founderCitizenTestMode,
       eligibilitySimulated: founderCitizenTestModeEligibilitySimulated,
-      formSent: founderCitizenTestModeFormSent
+      formSent: founderCitizenTestModeFormSent,
+      approvedSimulated: founderCitizenTestModeApproved
     });
-  }, [founderCitizenTestMode, founderCitizenTestModeEligibilitySimulated, founderCitizenTestModeFormSent]);
+  }, [founderCitizenTestMode, founderCitizenTestModeEligibilitySimulated, founderCitizenTestModeFormSent, founderCitizenTestModeApproved]);
 
   // Modal State for Add Info on Incident
   const [selectedIncidentForInfo, setSelectedIncidentForInfo] = useState<Incident | null>(null);
@@ -156,12 +161,21 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
   const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
   
-  // If Founder is in Citizen Test Mode, restrict active Sentinel access until they simulate completing the form
+  // STATE 4: Candidature validée / Sentinelle active
   const isSentinel = founderCitizenTestMode
-    ? founderCitizenTestModeFormSent
+    ? founderCitizenTestModeApproved
     : (Boolean(profile && profile.status !== 'SUSPENDED') || 
        (isFounderUser && founderSimulatedFormSent) || 
-       user.isOfficialNeighborhoodSentinelle);
+       user.isOfficialNeighborhoodSentinelle ||
+       myApplication?.status === 'APPROVED');
+
+  // STATE 3: Formulaire envoyé, en attente de validation manuelle (PENDING)
+  const isPendingApplication = !isSentinel && (
+    myApplication?.status === 'PENDING' ||
+    appSubmittedMsg ||
+    (founderCitizenTestMode && founderCitizenTestModeFormSent && !founderCitizenTestModeApproved)
+  );
+
   const isSuspended = profile?.status === 'SUSPENDED';
   const isPaused = profile?.status === 'PAUSED';
 
@@ -496,500 +510,13 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     });
   }, [publishedReportsCount, confirmedReportsCount, completedMissionsCount, trustScore, profile]);
 
-  // Render function for Candidature & Conditions screen
-  const renderCandidatureAndEligibility = () => {
+  // --------------------------------------------------------------------------
+  // ÉTAT 1 : Conditions non remplies (4 barres + formulaire verrouillé)
+  // --------------------------------------------------------------------------
+  const renderState1ConditionsNotMetScreen = () => {
     const isFounder = isFounderUser || FounderSandboxService.isFounder(user, firebaseUser);
     const eligibility = checkSentinelEligibility(user);
 
-    const simulatedEligibility = founderCitizenTestMode 
-      ? founderCitizenTestModeEligibilitySimulated 
-      : founderSimulatedEligibility;
-
-    const isEligible = eligibility.isEligible || simulatedEligibility;
-
-    return (
-      <div className="space-y-4">
-        {/* SECTION 1: CONDITIONS / PROGRESS BARS */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 space-y-4 shadow-sm animate-in fade-in duration-200">
-          {isFounder && (
-            <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-2">
-              <span className="font-bold">
-                {founderCitizenTestMode 
-                  ? "🧪 MODE TEST CITOYEN ACTIF : Conditions d'éligibilité"
-                  : "👑 CONTRÔLE FONDATEUR : Conditions d'éligibilité"}
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/60 border border-amber-500/30">
-                {founderCitizenTestMode ? "Mode Test" : "Bac à sable"}
-              </span>
-            </div>
-          )}
-
-          {isEligible ? (
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-3">
-              <span className="text-xl animate-bounce">🎉</span>
-              <div>
-                <h4 className="font-black text-[11px] uppercase tracking-wider">Éligibilité Confirmée — Formulaire Débloqué</h4>
-                <p className="text-[10px] text-gray-300 light:text-[#57524D] mt-0.5">
-                  Félicitations ! Vos conditions d'éligibilité sont entièrement validées. Vous pouvez dès à présent soumettre votre candidature ci-dessous.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
-                CONDITIONS D'ÉLIGIBILITÉ SENTINELLE
-              </span>
-              <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
-                Progression de la Candidature
-              </h2>
-              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
-                Pour garantir la sérénité du réseau, l'accès au statut de Sentinelle exige d'avoir fait preuve d'un engagement civique exemplaire.
-              </p>
-            </div>
-          )}
-
-          {/* 4 Eligibility Progress Bars */}
-          <div className="space-y-3 pt-1 text-xs">
-            {/* Condition 1: Total Reports */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.totalReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  1. Signalements publiés ({eligibility.totalReports.current} / {eligibility.totalReports.required})
-                </span>
-                <span className={`font-mono font-bold text-[10px] ${eligibility.totalReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.totalReports.met ? 'Rempli ✓' : `${eligibility.totalReports.required - eligibility.totalReports.current} restants`}
-                </span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (eligibility.totalReports.current / eligibility.totalReports.required) * 100)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Condition 2: Confirmed Reports */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.confirmedReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  2. Signalements confirmés ({eligibility.confirmedReports.current} / {eligibility.confirmedReports.required})
-                </span>
-                <span className={`font-mono font-bold text-[10px] ${eligibility.confirmedReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.confirmedReports.met ? 'Rempli ✓' : `${eligibility.confirmedReports.required - eligibility.confirmedReports.current} restants`}
-                </span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (eligibility.confirmedReports.current / eligibility.confirmedReports.required) * 100)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Condition 3: Trust Score */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.trustScore.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  3. Score de Confiance global ({eligibility.trustScore.current}% / {eligibility.trustScore.required}%)
-                </span>
-                <span className={`font-mono font-bold text-[10px] ${eligibility.trustScore.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.trustScore.met ? 'Rempli ✓' : 'Insuffisant'}
-                </span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (eligibility.trustScore.current / eligibility.trustScore.required) * 100)}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Condition 4: Account Age */}
-            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
-                  {eligibility.accountAgeDays.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
-                  4. Ancienneté du compte ({eligibility.accountAgeDays.current} jours / {eligibility.accountAgeDays.required} jours)
-                </span>
-                <span className={`font-mono font-bold text-[10px] ${eligibility.accountAgeDays.met ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {eligibility.accountAgeDays.met ? 'Rempli ✓' : 'En attente'}
-                </span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (eligibility.accountAgeDays.current / eligibility.accountAgeDays.required) * 100)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {isFounder && !isEligible && (
-            <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (founderCitizenTestMode) {
-                    setFounderCitizenTestModeEligibilitySimulated(true);
-                  } else {
-                    setFounderSimulatedEligibility(true);
-                  }
-                  showToast('⚡ [BAC À SABLE] Éligibilité simulée avec succès ! Formulaire débloqué.');
-                }}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
-              >
-                <Zap className="w-4 h-4 fill-current animate-bounce" />
-                <span>⚡ Simuler validation des 4 conditions</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* SECTION 2: FORM (WITH LOCK VISUAL AND ENRICHED FIELDS) */}
-        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/30 space-y-4 shadow-sm relative overflow-hidden transition-all duration-300">
-          
-           {/* Padlock overlay when not eligible - strictly confined inside relative card with z-10 */}
-          {!isEligible && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
-                <Lock className="w-6 h-6 animate-pulse" />
-              </div>
-              <p className="font-extrabold text-[#D4AF37] text-xs uppercase tracking-wider">Formulaire Verrouillé 🔒</p>
-              <p className="text-[11px] text-gray-300 light:text-gray-600 mt-1 max-w-[240px] leading-relaxed">
-                Complétez vos conditions d'éligibilité pour débloquer ce formulaire.
-              </p>
-            </div>
-          )}
-
-          {/* Padlock overlay when applicationSub is inactive but eligible */}
-          {isEligible && !applicationSub.active && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/90 light:bg-white/95 backdrop-blur-[1.5px] rounded-3xl p-6 text-center animate-in fade-in duration-300">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-500 mb-3 shadow-xl">
-                <Lock className="w-6 h-6 animate-pulse" />
-              </div>
-              <p className="font-extrabold text-amber-500 text-xs uppercase tracking-wider">Candidatures Suspendues 🔒</p>
-              <p className="text-[11px] text-gray-300 light:text-gray-600 mt-1 max-w-[240px] leading-relaxed">
-                Le dépôt de candidatures est temporairement suspendu par l'administration municipale.
-              </p>
-            </div>
-          )}
-
-          <div className={`${(!isEligible || !applicationSub.active) ? 'opacity-30 pointer-events-none select-none' : 'opacity-100'} space-y-4 transition-all duration-300`}>
-            <div>
-              <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#A98720] uppercase tracking-wider block">
-                OFFICIEL AFRISOS
-              </span>
-              <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">DEVENIR SENTINELLE</h2>
-              <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
-                "Contribuez à rendre les déplacements et les informations plus fiables dans votre communauté."
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2 text-xs text-gray-300 light:text-[#57524D]">
-              <h4 className="font-extrabold text-[#D4AF37] light:text-[#A98720]">Conditions & Engagements :</h4>
-              <ul className="space-y-1 list-disc list-inside text-[11px] text-gray-400 light:text-[#6B6661]">
-                <li>Posséder un compte Google authentifié actif</li>
-                <li>S'engager à ne transmettre que des informations vérifiées</li>
-                <li>Fournir une pièce d'identité officielle valide pour approbation</li>
-                <li>Respecter la charte éthique anti-spam et anti-diffamation</li>
-              </ul>
-            </div>
-
-            <form onSubmit={handleSubmitApplication} className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Nom Complet *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isEligible}
-                    value={appFullName}
-                    onChange={(e) => setAppFullName(e.target.value)}
-                    placeholder="Votre nom d'identité complet..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Téléphone de contact *</label>
-                  <input
-                    type="tel"
-                    required
-                    disabled={!isEligible}
-                    value={appPhone}
-                    onChange={(e) => setAppPhone(e.target.value)}
-                    placeholder="Ex: +225 07 00 00 00 00..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Date de naissance *</label>
-                  <input
-                    type="date"
-                    required
-                    disabled={!isEligible}
-                    value={birthDate}
-                    onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Profession ou activité *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isEligible}
-                    value={profession}
-                    onChange={(e) => setProfession(e.target.value)}
-                    placeholder="Ex: Enseignant, Commerçant, Ingénieur..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Adresse complète de résidence (Quartier, Ville) *</label>
-                <input
-                  type="text"
-                  required
-                  disabled={!isEligible}
-                  value={residentialAddress}
-                  onChange={(e) => setResidentialAddress(e.target.value)}
-                  placeholder="Ex: Cocody Riviera 2, Abidjan"
-                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Zone d'action principale *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isEligible}
-                    value={zone}
-                    onChange={(e) => setZone(e.target.value)}
-                    placeholder="Ex: Abidjan - Cocody, Plateau..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Langues parlées *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isEligible}
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                    placeholder="Ex: Français, Dioula, Anglais..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Contact d'urgence (Nom) *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={!isEligible}
-                    value={emergencyContactName}
-                    onChange={(e) => setEmergencyContactName(e.target.value)}
-                    placeholder="Nom d'un proche..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Contact d'urgence (Téléphone) *</label>
-                  <input
-                    type="tel"
-                    required
-                    disabled={!isEligible}
-                    value={emergencyContactPhone}
-                    onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                    placeholder="Tél du proche..."
-                    className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Disponibilité hebdomadaire estimée *</label>
-                <select
-                  disabled={!isEligible}
-                  value={weeklyAvailability}
-                  onChange={(e) => setWeeklyAvailability(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none"
-                >
-                  <option value="2-5 heures / semaine">2-5 heures / semaine</option>
-                  <option value="5-10 heures / semaine">5-10 heures / semaine</option>
-                  <option value="10-20 heures / semaine">10-20 heures / semaine</option>
-                  <option value="Temps partiel (> 20h)">Temps partiel (&gt; 20h)</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* ID Card Front */}
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité (RECTO) *</label>
-                  <input
-                    type="file"
-                    id="id-card-front-upload"
-                    accept="image/*"
-                    disabled={!isEligible}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                          setIdCardFrontUrl(reader.result as string);
-                          showToast('📷 Pièce d\'identité RECTO chargée.');
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                    }}
-                    className="hidden"
-                  />
-                  <label
-                    htmlFor="id-card-front-upload"
-                    className={`w-full p-3 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all ${!isEligible ? 'pointer-events-none' : ''}`}
-                  >
-                    {idCardFrontUrl ? (
-                      <div className="text-center">
-                        <span className="text-emerald-400 font-bold text-xs">✓ RECTO chargé</span>
-                        <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
-                      </div>
-                    ) : (
-                      <div className="text-center">
-                        <span className="text-gray-400 text-xs">📷 Uploader Recto</span>
-                      </div>
-                    )}
-                  </label>
-                </div>
-
-                {/* ID Card Back */}
-                <div>
-                  <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Pièce d'identité (VERSO) *</label>
-                  <input
-                    type="file"
-                    id="id-card-back-upload"
-                    accept="image/*"
-                    disabled={!isEligible}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                          setIdCardBackUrl(reader.result as string);
-                          showToast('📷 Pièce d\'identité VERSO chargée.');
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                    }}
-                    className="hidden"
-                  />
-                  <label
-                    htmlFor="id-card-back-upload"
-                    className={`w-full p-3 rounded-xl border border-dashed border-gray-800 light:border-[#E5E0D5] bg-gray-900/60 light:bg-[#F7F4EC]/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all ${!isEligible ? 'pointer-events-none' : ''}`}
-                  >
-                    {idCardBackUrl ? (
-                      <div className="text-center">
-                        <span className="text-emerald-400 font-bold text-xs">✓ VERSO chargé</span>
-                        <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
-                      </div>
-                    ) : (
-                      <div className="text-center">
-                        <span className="text-gray-400 text-xs">📷 Uploader Verso</span>
-                      </div>
-                    )}
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-gray-400 light:text-[#6B6661] uppercase block mb-1">Expériences & Motivations *</label>
-                <textarea
-                  required
-                  rows={2}
-                  disabled={!isEligible}
-                  value={motivation}
-                  onChange={(e) => setMotivation(e.target.value)}
-                  placeholder="Expliquez pourquoi vous souhaitez devenir une Sentinelle officielle dans votre quartier..."
-                  className="w-full p-3 rounded-xl bg-gray-900 light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] focus:outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex items-start gap-2.5 pt-1">
-                <input
-                  type="checkbox"
-                  id="consent-checkbox"
-                  required
-                  disabled={!isEligible}
-                  checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  className="mt-1 w-4 h-4 rounded bg-gray-900 border-gray-800 text-[#D4AF37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
-                />
-                <label htmlFor="consent-checkbox" className="text-[10px] text-gray-400 light:text-[#6B6661] leading-relaxed cursor-pointer select-none">
-                  Je certifie que les informations fournies sont exactes et j'accepte que mon identité soit vérifiable en cas de signalement frauduleux avéré. *
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!isEligible || !idCardFrontUrl || !idCardBackUrl || !birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone}
-                className={`w-full py-3 rounded-2xl font-extrabold text-xs shadow-lg transition-all ${
-                  isEligible && idCardFrontUrl && idCardBackUrl && birthDate && residentialAddress && profession && emergencyContactName && emergencyContactPhone
-                    ? 'bg-[#D4AF37] hover:bg-[#F5D061] text-black active:scale-98'
-                    : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
-                }`}
-              >
-                {!isEligible 
-                  ? "🔒 CONDITIONS REQUISES NON ATTEINTES" 
-                  : (!idCardFrontUrl || !idCardBackUrl)
-                    ? "⚠️ VEUILLEZ UPLOADER RECTO ET VERSO DE VOTRE PIÈC D'IDENTITÉ"
-                    : (!birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone)
-                      ? "⚠️ VEUILLEZ REMPLIR TOUS LES CHAMPS OBLIGATOIRES"
-                      : "POSTULER COMME SENTINELLE"}
-              </button>
-            </form>
-
-            {isFounder && (
-              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (founderCitizenTestMode) {
-                      setFounderCitizenTestModeFormSent(true);
-                    } else {
-                      setFounderSimulatedFormSent(true);
-                    }
-                    showToast('⚡ [BAC À SABLE] Candidature envoyée et approuvée ! Accès au Tableau de Bord débloqué.');
-                  }}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
-                >
-                  <Zap className="w-4 h-4 fill-current animate-bounce" />
-                  <span>⚡ Simuler l'envoi de la candidature</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // DEDICATED VIEW FOR NON-SENTINELS: ONLY CONDITIONS & FORM ON THE SAME SCREEN, NOTHING ELSE!
-  if (!isSentinel) {
     return (
       <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
         {actionSuccessToast && (
@@ -1000,17 +527,18 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         )}
 
         {isFounderUser && founderCitizenTestMode && (
-          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg animate-bounce">
+          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0" />
-              🧪 MODE TEST CITOYEN ACTIF : Vous simulez le parcours citoyen
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0 animate-ping" />
+              🧪 ÉTAT 1/4 (MODE TEST CITOYEN) : Conditions d'éligibilité non remplies
             </span>
             <button
               onClick={() => {
                 setFounderCitizenTestMode(false);
                 setFounderCitizenTestModeEligibilitySimulated(false);
                 setFounderCitizenTestModeFormSent(false);
-                showToast('🧪 Mode test citoyen quitté. Retour au tableau de bord réel.');
+                setFounderCitizenTestModeApproved(false);
+                showToast('🧪 Mode test citoyen quitté.');
               }}
               className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
             >
@@ -1030,10 +558,722 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         </div>
 
-        {renderCandidatureAndEligibility()}
+        {myApplication?.status === 'REJECTED' && (
+          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs space-y-1">
+            <div className="flex items-center gap-2 font-bold text-red-400">
+              <XCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <span>CANDIDATURE PRÉCÉDENTE NON RETENUE</span>
+            </div>
+            <p className="text-[11px] text-gray-300">
+              Votre précédente demande n'a pas été retenue par le Comité des Sentinelles. Réunissez les 4 conditions ci-dessous pour pouvoir déposer un nouveau dossier.
+            </p>
+          </div>
+        )}
+
+        {/* 4 Eligibility Progress Bars */}
+        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 space-y-4 shadow-sm">
+          <div>
+            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
+              ÉTAPE 1 / 4 — CONDITIONS D'ÉLIGIBILITÉ
+            </span>
+            <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white">
+              Progression de la Candidature
+            </h2>
+            <p className="text-xs text-gray-300 light:text-[#57524D] mt-1 leading-relaxed">
+              Pour garantir la sérénité du réseau, l'accès au statut de Sentinelle exige d'avoir fait preuve d'un engagement civique exemplaire.
+            </p>
+          </div>
+
+          <div className="space-y-3 pt-1 text-xs">
+            {/* Condition 1 */}
+            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
+                  {eligibility.totalReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                  1. Signalements publiés ({eligibility.totalReports.current} / {eligibility.totalReports.required})
+                </span>
+                <span className={`font-mono font-bold text-[10px] ${eligibility.totalReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {eligibility.totalReports.met ? 'Rempli ✓' : `${eligibility.totalReports.required - eligibility.totalReports.current} restants`}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.min(100, (eligibility.totalReports.current / eligibility.totalReports.required) * 100)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Condition 2 */}
+            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
+                  {eligibility.confirmedReports.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                  2. Signalements confirmés ({eligibility.confirmedReports.current} / {eligibility.confirmedReports.required})
+                </span>
+                <span className={`font-mono font-bold text-[10px] ${eligibility.confirmedReports.met ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {eligibility.confirmedReports.met ? 'Rempli ✓' : `${eligibility.confirmedReports.required - eligibility.confirmedReports.current} restants`}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.min(100, (eligibility.confirmedReports.current / eligibility.confirmedReports.required) * 100)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Condition 3 */}
+            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
+                  {eligibility.trustScore.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                  3. Score de Confiance global ({eligibility.trustScore.current}% / {eligibility.trustScore.required}%)
+                </span>
+                <span className={`font-mono font-bold text-[10px] ${eligibility.trustScore.met ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {eligibility.trustScore.met ? 'Rempli ✓' : 'Insuffisant'}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.min(100, (eligibility.trustScore.current / eligibility.trustScore.required) * 100)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Condition 4 */}
+            <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold flex items-center gap-1.5 text-gray-200 light:text-gray-900">
+                  {eligibility.accountAgeDays.met ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Clock className="w-3.5 h-3.5 text-amber-400" />}
+                  4. Ancienneté du compte ({eligibility.accountAgeDays.current} jours / {eligibility.accountAgeDays.required} jours)
+                </span>
+                <span className={`font-mono font-bold text-[10px] ${eligibility.accountAgeDays.met ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {eligibility.accountAgeDays.met ? 'Rempli ✓' : 'En attente'}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-[#D4AF37] to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.min(100, (eligibility.accountAgeDays.current / eligibility.accountAgeDays.required) * 100)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {isFounder && (
+            <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (founderCitizenTestMode) {
+                    setFounderCitizenTestModeEligibilitySimulated(true);
+                  } else {
+                    setFounderSimulatedEligibility(true);
+                  }
+                  showToast('⚡ [MODE TEST] Conditions d\'éligibilité validées ! Passage à l\'État 2.');
+                }}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
+              >
+                <Zap className="w-4 h-4 fill-current animate-bounce" />
+                <span>⚡ Simuler validation des 4 conditions (Passer à l'État 2)</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Locked Form below */}
+        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 opacity-40 select-none relative overflow-hidden">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/85 backdrop-blur-[2px] rounded-3xl p-6 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 flex items-center justify-center text-[#D4AF37] mb-3 shadow-xl">
+              <Lock className="w-6 h-6 animate-pulse" />
+            </div>
+            <p className="font-extrabold text-[#D4AF37] text-xs uppercase tracking-wider">Formulaire Verrouillé 🔒</p>
+            <p className="text-[11px] text-gray-300 mt-1 max-w-[260px] leading-relaxed">
+              Remplissez les 4 conditions ci-dessus pour débloquer le formulaire de candidature active.
+            </p>
+          </div>
+
+          <div>
+            <h2 className="text-lg font-black font-serif text-white">DEVENIR SENTINELLE</h2>
+            <p className="text-xs text-gray-400">Formulaire réservé aux citoyens ayant validé leurs conditions.</p>
+          </div>
+        </div>
       </div>
     );
+  };
+
+  // --------------------------------------------------------------------------
+  // ÉTAT 2 : Conditions remplies (Bannière compacte + Formulaire actif avec (i))
+  // --------------------------------------------------------------------------
+  const renderState2ConditionsMetScreen = () => {
+    const isFounder = isFounderUser || FounderSandboxService.isFounder(user, firebaseUser);
+
+    return (
+      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+        {actionSuccessToast && (
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
+            <Zap className="w-4 h-4 fill-current" />
+            <span>{actionSuccessToast}</span>
+          </div>
+        )}
+
+        {isFounderUser && founderCitizenTestMode && (
+          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 block shrink-0 animate-ping" />
+              🧪 ÉTAT 2/4 (MODE TEST CITOYEN) : Conditions validées — Formulaire actif
+            </span>
+            <button
+              onClick={() => {
+                setFounderCitizenTestMode(false);
+                setFounderCitizenTestModeEligibilitySimulated(false);
+                setFounderCitizenTestModeFormSent(false);
+                setFounderCitizenTestModeApproved(false);
+                showToast('🧪 Mode test citoyen quitté.');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
+            >
+              Quitter le mode test
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 p-1">
+          <div>
+            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
+              PROGRAMME CIVIQUE AFRISOS
+            </span>
+            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white">
+              Devenir Sentinelle de Quartier
+            </h1>
+          </div>
+        </div>
+
+        {myApplication?.status === 'REJECTED' && (
+          <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs space-y-1">
+            <div className="flex items-center gap-2 font-bold text-amber-300">
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+              <span>CANDIDATURE PRÉCÉDENTE NON RETENUE</span>
+            </div>
+            <p className="text-[11px] text-gray-300">
+              Votre précédente demande n'a pas été retenue par le Comité. Vos conditions d'éligibilité étant toujours validées, vous pouvez soumettre un nouveau dossier révisé ci-dessous.
+            </p>
+          </div>
+        )}
+
+        {/* SINGLE COMPACT BANNER (REPLACES THE 4 PROGRESS BARS COMPLETELY) */}
+        <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div>
+              <h4 className="font-extrabold text-xs text-emerald-400 uppercase tracking-wider">
+                ✅ Conditions validées — Vous pouvez maintenant postuler
+              </h4>
+              <p className="text-[11px] text-gray-300 mt-0.5">
+                Toutes les exigences d'engagement civique sont remplies. Remplissez le formulaire ci-dessous.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* INFO MODAL POPUP IF TOGGLED */}
+        {showFormInfoModal && (
+          <div className="p-4 rounded-2xl bg-[#141414] border border-[#D4AF37]/50 space-y-3 shadow-xl animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+              <span className="text-xs font-black text-[#D4AF37] uppercase flex items-center gap-1.5">
+                <Info className="w-4 h-4 text-[#D4AF37]" />
+                <span>À propos du Statut Sentinelle & du Formulaire</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFormInfoModal(false)}
+                className="text-gray-400 hover:text-white p-1 rounded-lg text-xs font-bold"
+              >
+                ✕ Fermer
+              </button>
+            </div>
+            <div className="space-y-2.5 text-xs text-gray-300 leading-relaxed">
+              <p>
+                <strong className="text-white">1. Qu'est-ce que le statut Sentinelle ?</strong><br />
+                Un citoyen de confiance certifié qui agit comme relais d'urgence local, valide la véracité des événements et contribue à la sécurité civique de sa commune.
+              </p>
+              <p>
+                <strong className="text-white">2. Informations demandées dans ce formulaire :</strong><br />
+                Identité officielle, numéro de téléphone direct, justificatif d'identité recto/verso, adresse de résidence, zone d'action, langues parlées, contacts d'urgence et motivations.
+              </p>
+              <p>
+                <strong className="text-white">3. Délai de traitement :</strong><br />
+                Toute candidature est examinée sous <strong className="text-[#D4AF37]">12 à 48 heures</strong> après envoi par le Comité des Sentinelles et le Fondateur d'Afri SOS.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ACTIVE FORM */}
+        <div className="p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/40 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-gray-800/80 pb-3">
+            <div>
+              <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
+                ÉTAPE 2 / 4 — FORMULAIRE OFFICIEL
+              </span>
+              <h2 className="text-lg font-black font-serif text-[#171513] dark:text-white flex items-center gap-2">
+                <span>DEVENIR SENTINELLE</span>
+                <button
+                  type="button"
+                  onClick={() => setShowFormInfoModal(!showFormInfoModal)}
+                  className="w-5 h-5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] hover:bg-[#D4AF37] hover:text-black flex items-center justify-center text-[10px] font-bold transition-all"
+                  title="Cliquer pour afficher l'explication"
+                >
+                  ?
+                </button>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowFormInfoModal(!showFormInfoModal)}
+              className="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-[10px] font-bold flex items-center gap-1.5 border border-gray-700 shrink-0"
+            >
+              <Info className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>En savoir plus</span>
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmitApplication} className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Nom Complet *</label>
+                <input
+                  type="text"
+                  required
+                  value={appFullName}
+                  onChange={(e) => setAppFullName(e.target.value)}
+                  placeholder="Votre nom d'identité complet..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Téléphone de contact *</label>
+                <input
+                  type="tel"
+                  required
+                  value={appPhone}
+                  onChange={(e) => setAppPhone(e.target.value)}
+                  placeholder="Ex: +225 07 00 00 00 00..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Date de naissance *</label>
+                <input
+                  type="date"
+                  required
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Profession ou activité *</label>
+                <input
+                  type="text"
+                  required
+                  value={profession}
+                  onChange={(e) => setProfession(e.target.value)}
+                  placeholder="Ex: Enseignant, Commerçant, Ingénieur..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Adresse complète de résidence (Quartier, Ville) *</label>
+              <input
+                type="text"
+                required
+                value={residentialAddress}
+                onChange={(e) => setResidentialAddress(e.target.value)}
+                placeholder="Ex: Cocody Riviera 2, Abidjan"
+                className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Zone d'action principale *</label>
+                <input
+                  type="text"
+                  required
+                  value={zone}
+                  onChange={(e) => setZone(e.target.value)}
+                  placeholder="Ex: Abidjan - Cocody, Plateau..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Langues parlées *</label>
+                <input
+                  type="text"
+                  required
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  placeholder="Ex: Français, Dioula, Anglais..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Contact d'urgence (Nom) *</label>
+                <input
+                  type="text"
+                  required
+                  value={emergencyContactName}
+                  onChange={(e) => setEmergencyContactName(e.target.value)}
+                  placeholder="Nom d'un proche..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Contact d'urgence (Téléphone) *</label>
+                <input
+                  type="tel"
+                  required
+                  value={emergencyContactPhone}
+                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                  placeholder="Tél du proche..."
+                  className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Disponibilité hebdomadaire estimée *</label>
+              <select
+                value={weeklyAvailability}
+                onChange={(e) => setWeeklyAvailability(e.target.value)}
+                className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white focus:border-[#D4AF37] focus:outline-none"
+              >
+                <option value="2-5 heures / semaine">2-5 heures / semaine</option>
+                <option value="5-10 heures / semaine">5-10 heures / semaine</option>
+                <option value="10-20 heures / semaine">10-20 heures / semaine</option>
+                <option value="Temps partiel (> 20h)">Temps partiel (&gt; 20h)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* ID Card Front */}
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Pièce d'identité (RECTO) *</label>
+                <input
+                  type="file"
+                  id="id-card-front-upload"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      const reader = new FileReader();
+                      reader.onloadend = () => {
+                        setIdCardFrontUrl(reader.result as string);
+                        showToast('📷 Pièce d\'identité RECTO chargée.');
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                  }}
+                  className="hidden"
+                />
+                <label
+                  htmlFor="id-card-front-upload"
+                  className="w-full p-3 rounded-xl border border-dashed border-gray-800 bg-gray-900/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all"
+                >
+                  {idCardFrontUrl ? (
+                    <div className="text-center">
+                      <span className="text-emerald-400 font-bold text-xs">✓ RECTO chargé</span>
+                      <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <span className="text-gray-400 text-xs">📷 Uploader Recto</span>
+                    </div>
+                  )}
+                </label>
+              </div>
+
+              {/* ID Card Back */}
+              <div>
+                <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Pièce d'identité (VERSO) *</label>
+                <input
+                  type="file"
+                  id="id-card-back-upload"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      const reader = new FileReader();
+                      reader.onloadend = () => {
+                        setIdCardBackUrl(reader.result as string);
+                        showToast('📷 Pièce d\'identité VERSO chargée.');
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                  }}
+                  className="hidden"
+                />
+                <label
+                  htmlFor="id-card-back-upload"
+                  className="w-full p-3 rounded-xl border border-dashed border-gray-800 bg-gray-900/60 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-[#D4AF37] transition-all"
+                >
+                  {idCardBackUrl ? (
+                    <div className="text-center">
+                      <span className="text-emerald-400 font-bold text-xs">✓ VERSO chargé</span>
+                      <p className="text-[9px] text-gray-500">Cliquer pour changer</p>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <span className="text-gray-400 text-xs">📷 Uploader Verso</span>
+                    </div>
+                  )}
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] font-bold text-gray-400 uppercase block mb-1">Expériences & Motivations *</label>
+              <textarea
+                required
+                rows={2}
+                value={motivation}
+                onChange={(e) => setMotivation(e.target.value)}
+                placeholder="Expliquez pourquoi vous souhaitez devenir une Sentinelle officielle dans votre quartier..."
+                className="w-full p-3 rounded-xl bg-gray-900 border border-gray-800 text-white placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none resize-none"
+              />
+            </div>
+
+            <div className="flex items-start gap-2.5 pt-1">
+              <input
+                type="checkbox"
+                id="consent-checkbox"
+                required
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-1 w-4 h-4 rounded bg-gray-900 border-gray-800 text-[#D4AF37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+              />
+              <label htmlFor="consent-checkbox" className="text-[10px] text-gray-400 leading-relaxed cursor-pointer select-none">
+                Je certifie que les informations fournies sont exactes et j'accepte que mon identité soit vérifiable en cas de signalement frauduleux avéré. *
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!idCardFrontUrl || !idCardBackUrl || !birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone}
+              className={`w-full py-3.5 rounded-2xl font-extrabold text-xs shadow-lg transition-all ${
+                idCardFrontUrl && idCardBackUrl && birthDate && residentialAddress && profession && emergencyContactName && emergencyContactPhone
+                  ? 'bg-[#D4AF37] hover:bg-[#F5D061] text-black active:scale-98'
+                  : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+              }`}
+            >
+              {!idCardFrontUrl || !idCardBackUrl
+                ? "⚠️ VEUILLEZ UPLOADER RECTO ET VERSO DE VOTRE PIÈCE D'IDENTITÉ"
+                : (!birthDate || !residentialAddress || !profession || !emergencyContactName || !emergencyContactPhone)
+                  ? "⚠️ VEUILLEZ REMPLIR TOUS LES CHAMPS OBLIGATOIRES"
+                  : "POSTULER COMME SENTINELLE"}
+            </button>
+          </form>
+
+          {isFounder && (
+            <div className="pt-2 border-t border-gray-800 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (founderCitizenTestMode) {
+                    setFounderCitizenTestModeFormSent(true);
+                  } else {
+                    setFounderSimulatedFormSent(true);
+                  }
+                  showToast('⚡ [MODE TEST] Candidature envoyée ! Passage à l\'État 3 (En attente).');
+                }}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
+              >
+                <Zap className="w-4 h-4 fill-current animate-bounce" />
+                <span>⚡ Simuler l'envoi de la candidature (Passer à l'État 3)</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // --------------------------------------------------------------------------
+  // ÉTAT 3 : Formulaire envoyé, en attente de validation manuelle (PENDING)
+  // --------------------------------------------------------------------------
+  const renderState3PendingScreen = () => {
+    const isFounder = isFounderUser || FounderSandboxService.isFounder(user, firebaseUser);
+    const submissionTimestamp = myApplication?.createdAt || new Date().toISOString();
+    
+    const formattedDate = new Date(submissionTimestamp).toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    return (
+      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
+        {actionSuccessToast && (
+          <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-[#D4AF37] text-black font-extrabold text-xs px-4 py-2.5 rounded-2xl shadow-2xl border border-black flex items-center gap-2 animate-bounce">
+            <Zap className="w-4 h-4 fill-current" />
+            <span>{actionSuccessToast}</span>
+          </div>
+        )}
+
+        {isFounderUser && founderCitizenTestMode && (
+          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-800 block shrink-0 animate-ping" />
+              🧪 ÉTAT 3/4 (MODE TEST CITOYEN) : Candidature envoyée — En cours d'examen
+            </span>
+            <button
+              onClick={() => {
+                setFounderCitizenTestMode(false);
+                setFounderCitizenTestModeEligibilitySimulated(false);
+                setFounderCitizenTestModeFormSent(false);
+                setFounderCitizenTestModeApproved(false);
+                showToast('🧪 Mode test citoyen quitté.');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[11px] font-black transition-all shrink-0"
+            >
+              Quitter le mode test
+            </button>
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 p-1">
+          <div>
+            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
+              PROGRAMME CIVIQUE AFRISOS
+            </span>
+            <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white">
+              Candidature Sentinelle
+            </h1>
+          </div>
+        </div>
+
+        {/* SINGLE PENDING SCREEN */}
+        <div className="p-6 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-[#D4AF37]/50 space-y-5 shadow-xl text-center relative overflow-hidden">
+          <div className="w-16 h-16 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center mx-auto text-amber-400 shadow-inner">
+            <Clock className="w-8 h-8 animate-pulse" />
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-[10px] font-mono font-bold text-amber-400 uppercase tracking-widest block">
+              ÉTAPE 3 / 4 — VALIDATION MANUELLE EN COURS
+            </span>
+            <h2 className="text-xl font-black font-serif text-white">
+              ⏳ Candidature envoyée — En cours d'examen
+            </h2>
+            <p className="text-xs text-gray-300 max-w-md mx-auto leading-relaxed mt-2">
+              Votre dossier a été transmis avec succès au Comité des Sentinelles et au Fondateur d'Afri SOS. Il est actuellement en cours d'analyse individuelle.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-left">
+            <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1">
+              <span className="text-[10px] font-mono text-gray-400 uppercase block">Délai indicatif de traitement</span>
+              <span className="text-xs font-extrabold text-[#D4AF37] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>12 à 48 heures d'attente</span>
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1">
+              <span className="text-[10px] font-mono text-gray-400 uppercase block">Horodatage d'envoi</span>
+              <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Envoyée le {formattedDate}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-black/40 border border-gray-800 text-left space-y-2 text-xs">
+            <h4 className="font-extrabold text-[#D4AF37] text-[11px] uppercase tracking-wider">
+              Récapitulatif du dossier transmis :
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-300">
+              <div>• Nom : <strong className="text-white">{myApplication?.fullName || appFullName || user.name}</strong></div>
+              <div>• Téléphone : <strong className="text-white">{myApplication?.phone || appPhone || 'Non renseigné'}</strong></div>
+              <div>• Zone demandée : <strong className="text-white">{myApplication?.zone || zone}</strong></div>
+              <div>• Pièces jointes : <strong className="text-emerald-400">Recto & Verso transmis ✓</strong></div>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 text-center font-medium">
+            ℹ️ Aucune action supplémentaire requise de votre part. Votre statut sera automatiquement mis à jour sur cet écran dès décision.
+          </div>
+
+          {isFounder && (
+            <div className="pt-2 border-t border-gray-800 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (founderCitizenTestMode) {
+                    setFounderCitizenTestModeApproved(true);
+                  } else {
+                    setFounderSimulatedFormSent(true);
+                    if (myApplication) {
+                      setMyApplication({ ...myApplication, status: 'APPROVED' });
+                    }
+                  }
+                  showToast('⚡ [MODE TEST] Candidature approuvée par le Fondateur ! Passage à l\'État 4 (Tableau de bord).');
+                }}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98"
+              >
+                <Zap className="w-4 h-4 fill-current animate-bounce" />
+                <span>⚡ Simuler l'approbation du Fondateur (Passer à l'État 4)</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  // --------------------------------------------------------------------------
+  // PARCOURS RÉSERVÉ AUX CITOYENS (ÉTATS 1, 2, ET 3 S'EXCLUENT MUTUELLEMENT)
+  // --------------------------------------------------------------------------
+  if (!isSentinel) {
+    if (isPendingApplication) {
+      return renderState3PendingScreen();
+    }
+
+    const eligibility = checkSentinelEligibility(user);
+    const simulatedEligibility = founderCitizenTestMode 
+      ? founderCitizenTestModeEligibilitySimulated 
+      : founderSimulatedEligibility;
+    const isEligible = eligibility.isEligible || simulatedEligibility;
+
+    if (isEligible) {
+      return renderState2ConditionsMetScreen();
+    }
+
+    return renderState1ConditionsNotMetScreen();
   }
+
+  // --------------------------------------------------------------------------
+  // ÉTAT 4 : Candidature validée — Tableau de bord Sentinelle actif
+  // --------------------------------------------------------------------------
 
   return (
     <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 text-gray-950 dark:text-white animate-in fade-in duration-200">
@@ -1665,7 +1905,15 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       )}
 
       {/* TAB D: CANDIDATURE (/sentinel/apply) */}
-      {activeTab === 'apply' && renderCandidatureAndEligibility()}
+      {activeTab === 'apply' && (
+        <div className="p-5 rounded-3xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs text-center space-y-2">
+          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+          <h3 className="font-extrabold text-sm text-emerald-400">Candidature Approuvée</h3>
+          <p className="text-gray-300 text-[11px]">
+            Félicitations ! Votre candidature est validée et vous disposez déjà du statut de Sentinelle active.
+          </p>
+        </div>
+      )}
 
       {/* TAB E: BADGES & RÉCOMPENSES */}
       {activeTab === 'badges' && (

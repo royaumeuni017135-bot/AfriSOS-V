@@ -56,17 +56,23 @@ export class FounderSandboxService {
     return false;
   }
 
-  static getCitizenTestMode(): { active: boolean; eligibilitySimulated: boolean; formSent: boolean } {
+  static getCitizenTestMode(): { active: boolean; eligibilitySimulated: boolean; formSent: boolean; approvedSimulated: boolean } {
     try {
       const raw = localStorage.getItem('afrisos_founder_citizen_test_mode_v1');
       if (raw) {
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        return {
+          active: Boolean(parsed.active),
+          eligibilitySimulated: Boolean(parsed.eligibilitySimulated),
+          formSent: Boolean(parsed.formSent),
+          approvedSimulated: Boolean(parsed.approvedSimulated)
+        };
       }
     } catch {}
-    return { active: false, eligibilitySimulated: false, formSent: false };
+    return { active: false, eligibilitySimulated: false, formSent: false, approvedSimulated: false };
   }
 
-  static saveCitizenTestMode(state: { active: boolean; eligibilitySimulated: boolean; formSent: boolean }) {
+  static saveCitizenTestMode(state: { active: boolean; eligibilitySimulated: boolean; formSent: boolean; approvedSimulated: boolean }) {
     try {
       localStorage.setItem('afrisos_founder_citizen_test_mode_v1', JSON.stringify(state));
     } catch {}
