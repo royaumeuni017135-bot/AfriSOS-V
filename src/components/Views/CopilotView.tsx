@@ -17,7 +17,12 @@ import {
   PhoneCall,
   CheckCircle2,
   Lock,
-  Award
+  Award,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Square
 } from 'lucide-react';
 import { 
   Incident, 
@@ -123,6 +128,182 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [lastSyncTime, setLastSyncTime] = useState<string>(
     new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   );
+
+  // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const recognitionRef = useRef<any>(null);
+  const isSpeechRecognitionSupported = typeof window !== 'undefined' && Boolean(
+    (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+  );
+
+  // --- SYNTHÈSE VOCALE (Web Speech API - SpeechSynthesis) ---
+  const isSpeechSynthesisSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
+  const [autoSpeechEnabled, setAutoSpeechEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('afrisos_copilot_auto_speech') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleAutoSpeech = () => {
+    setAutoSpeechEnabled(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('afrisos_copilot_auto_speech', String(next));
+      } catch {}
+      if (!next) {
+        stopSpeaking();
+      }
+      return next;
+    });
+  };
+
+  // Helper pour nettoyer le texte avant lecture vocale fluide
+  const cleanTextForSpeech = (rawText: string): string => {
+    return rawText
+      .replace(/(\*\*|\*|_|~~)/g, '')
+      .replace(/#+\s*/g, '')
+      .replace(/^[•\-\*]\s+/gm, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/[🗺️🚨📞➕🛡️⭐📢🤖🌤️🌧️🚦📍💡📊🌟🧙‍♂️👑💎✅⚠️ℹ️🔄]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const stopSpeaking = () => {
+    if (!isSpeechSynthesisSupported) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+    setPlayingMessageId(null);
+  };
+
+  const speakMessage = (messageId: string, rawText: string) => {
+    if (!isSpeechSynthesisSupported) return;
+
+    if (playingMessageId === messageId) {
+      stopSpeaking();
+      return;
+    }
+
+    stopSpeaking();
+
+    const cleanText = cleanTextForSpeech(rawText);
+    if (!cleanText) return;
+
+    try {
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.lang = 'fr-FR';
+      utterance.rate = 1.0;
+      utterance.pitch = 1.0;
+
+      const voices = window.speechSynthesis.getVoices();
+      const frVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
+        v.name.includes('Google') || 
+        v.name.includes('Natural') || 
+        v.name.includes('Henri') || 
+        v.name.includes('Thomas') || 
+        v.name.includes('Amelie') || 
+        v.name.includes('Audrey') ||
+        v.name.includes('French')
+      ));
+      if (frVoice) {
+        utterance.voice = frVoice;
+      } else {
+        const anyFr = voices.find(v => v.lang && v.lang.startsWith('fr'));
+        if (anyFr) utterance.voice = anyFr;
+      }
+
+      utterance.onstart = () => {
+        setPlayingMessageId(messageId);
+      };
+
+      utterance.onend = () => {
+        setPlayingMessageId(null);
+      };
+
+      utterance.onerror = (err) => {
+        console.warn('[Copilot SpeechSynthesis] Erreur de lecture vocale:', err);
+        setPlayingMessageId(null);
+      };
+
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      console.warn('[Copilot SpeechSynthesis] Échec de la synthèse vocale:', e);
+      setPlayingMessageId(null);
+    }
+  };
+
+  // Déclencher ou arrêter la dictée vocale
+  const toggleListening = () => {
+    if (!isSpeechRecognitionSupported) return;
+
+    if (isListening) {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'fr-FR';
+      recognition.continuous = false;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        if (transcript) {
+          setInputQuery(prev => {
+            const trimmed = prev.trim();
+            return trimmed ? `${trimmed} ${transcript.trim()}` : transcript.trim();
+          });
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        console.warn('[Copilot SpeechRecognition] Erreur de reconnaissance:', event.error);
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      console.warn('[Copilot SpeechRecognition] Impossible de démarrer la reconnaissance:', err);
+      setIsListening(false);
+    }
+  };
+
+  // Arrêter l'audio et le micro au démontage du composant
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+    };
+  }, []);
 
   // Scroll management
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -287,6 +468,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       setMessages(prev => [...prev, response.message]);
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
+      // Lecture vocale automatique si activée
+      if (autoSpeechEnabled && response.message?.text) {
+        speakMessage(response.message.id, response.message.text);
+      }
+
       // Award XP via RaphaelProgressService
       try {
         const isSafetyQuery = query.toLowerCase().includes('danger') || 
@@ -325,6 +511,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // Reset conversation
   const handleResetConversation = () => {
+    stopSpeaking();
+    if (isListening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      setIsListening(false);
+    }
     const cityIncs = incidents.filter(i => !isMockIncident(i) && i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
     const risk = calculateGeneralRisk(cityIncs);
 
@@ -528,8 +719,26 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           </div>
         </div>
 
-        {/* Right Status Badges & Reset Button */}
+        {/* Right Status Badges & Action Buttons */}
         <div className="flex items-center gap-2">
+          {/* Audio Auto-Speech Toggle */}
+          {isSpeechSynthesisSupported && (
+            <button
+              onClick={toggleAutoSpeech}
+              title={autoSpeechEnabled ? "Lecture vocale automatique activée (cliquez pour désactiver)" : "Activer la lecture vocale automatique des réponses de Raphaël"}
+              className={`p-2 rounded-xl transition-all border flex items-center gap-1.5 active:scale-95 ${
+                autoSpeechEnabled
+                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/50 shadow-sm'
+                  : 'text-gray-400 hover:text-gray-200 bg-[#141414] light:bg-[#F0EBE1] border-transparent hover:border-gray-700'
+              }`}
+            >
+              {autoSpeechEnabled ? <Volume2 className="w-4 h-4 text-[#D4AF37]" /> : <VolumeX className="w-4 h-4" />}
+              <span className="text-[10px] hidden md:inline font-medium">
+                {autoSpeechEnabled ? 'Voix Auto' : 'Muet'}
+              </span>
+            </button>
+          )}
+
           {/* Connection status badge */}
           <div className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-medium border ${
             isOnline 
@@ -829,13 +1038,41 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between text-[10px] font-mono opacity-60 pt-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono opacity-90 pt-1 border-t border-white/5 light:border-black/5 mt-1">
                       {!isUser && msg.territorialContext?.dataTimestamp ? (
-                        <span>Synchro : {msg.territorialContext.dataTimestamp}</span>
+                        <span className="text-gray-400 light:text-gray-500">Synchro : {msg.territorialContext.dataTimestamp}</span>
                       ) : <span />}
-                      <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
-                        {msg.timestamp}
-                      </span>
+
+                      <div className="flex items-center gap-2">
+                        {!isUser && isSpeechSynthesisSupported && (
+                          <button
+                            type="button"
+                            onClick={() => speakMessage(msg.id, msg.text)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold transition-all active:scale-95 shadow-sm ${
+                              playingMessageId === msg.id
+                                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse'
+                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30'
+                            }`}
+                            title={playingMessageId === msg.id ? "Arrêter la lecture vocale" : "Écouter la réponse de Raphaël (synthèse vocale en français)"}
+                          >
+                            {playingMessageId === msg.id ? (
+                              <>
+                                <Square className="w-3.5 h-3.5 fill-current" />
+                                <span>⏸ Arrêter</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
+                                <span>🔊 Écouter</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
+                          {msg.timestamp}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -882,6 +1119,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (isListening && recognitionRef.current) {
+                    try { recognitionRef.current.stop(); } catch {}
+                    setIsListening(false);
+                  }
                   handleSend();
                 }}
                 className="flex items-center gap-2 max-w-4xl mx-auto"
@@ -889,11 +1130,15 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 <div className="relative flex-1">
                   <input
                     type="text"
-                    placeholder="Posez une question sur la sécurité..."
+                    placeholder={isListening ? "🎙️ Écoute en direct... Parlez en français" : "Posez une question ou discutez avec Raphaël..."}
                     value={inputQuery}
                     onChange={(e) => setInputQuery(e.target.value)}
                     disabled={isTyping}
-                    className="w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border border-[#2A2A2A] light:border-[#E5DFD5] text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] transition-all"
+                    className={`w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none ${
+                      isListening
+                        ? 'border-rose-500 ring-2 ring-rose-500/30'
+                        : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'
+                    }`}
                   />
                   {inputQuery.trim().length > 0 && (
                     <button
@@ -906,10 +1151,27 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   )}
                 </div>
 
+                {/* Bouton Microphone (Reconnaissance Vocale Web Speech API) */}
+                {isSpeechRecognitionSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleListening}
+                    disabled={isTyping}
+                    className={`p-3.5 rounded-2xl border transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] ${
+                      isListening
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500 shadow-lg shadow-rose-600/40 animate-pulse'
+                        : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] border-[#2A2A2A] light:border-[#E5DFD5]'
+                    }`}
+                    title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
+                  >
+                    {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-[#D4AF37] light:text-[#8C7322]" />}
+                  </button>
+                )}
+
                 <button
                   type="submit"
                   disabled={!inputQuery.trim() || isTyping}
-                  className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0"
+                  className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px]"
                   title="Envoyer le message"
                 >
                   <Send className="w-4 h-4" />

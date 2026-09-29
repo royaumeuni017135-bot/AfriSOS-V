@@ -439,7 +439,42 @@ export class CopilotService {
       actions = [{ label: '🚨 Consulter les alertes actives', actionType: 'NAVIGATE_ALERTS' }];
     }
 
-    // --- CASE J: GENERAL CITY SUMMARY (DEFAULT) ---
+    // --- CASE J: CHITCHAT / GREETINGS / WHO ARE YOU ---
+    else if (
+      prompt === 'bonjour' ||
+      prompt === 'bonsoir' ||
+      prompt === 'salut' ||
+      prompt === 'coucou' ||
+      prompt === 'hello' ||
+      prompt.startsWith('bonjour ') ||
+      prompt.startsWith('bonsoir ') ||
+      prompt.startsWith('salut ') ||
+      prompt.includes('comment vas-tu') ||
+      prompt.includes('comment tu vas') ||
+      prompt.includes('ça va') ||
+      prompt.includes('ca va') ||
+      prompt.includes('qui es-tu') ||
+      prompt.includes('qui est tu') ||
+      prompt.includes('t\'es qui') ||
+      prompt.includes('présente-toi') ||
+      prompt.includes('merci')
+    ) {
+      sourceType = 'GENERAL_ADVICE';
+      confidenceLevel = 'HIGH';
+      if (prompt.includes('merci')) {
+        text = `Je vous en prie ! C'est un réel plaisir de vous assister. N'hésitez pas si vous avez la moindre question sur la sécurité ou vos déplacements à **${selectedCity.name}**. Prenez bien soin de vous !`;
+      } else if (prompt.includes('qui es-tu') || prompt.includes('qui est tu') || prompt.includes('t\'es qui') || prompt.includes('présente-toi')) {
+        text = `Je suis **Raphaël**, l'Assistant Souverain d'Intelligence Territoriale et de Sécurité Citoyenne d'Afri SOS.\n\nJe suis conçu pour vous protéger, analyser les risques sur vos itinéraires, centraliser les alertes en temps réel et coordonner la solidarité entre citoyens à **${selectedCity.name}** et à travers le continent. Comment puis-je vous être utile aujourd'hui ?`;
+      } else {
+        text = `Bonjour ! Je vais très bien, merci de demander. Je suis toujours ravi d'échanger avec vous et de veiller sur votre sécurité à **${selectedCity.name}**.\n\nQue puis-je faire pour vous aujourd'hui ? Vous pouvez me demander l'état des routes, la météo, la situation dans un quartier ou me poser toute autre question !`;
+      }
+      actions = [
+        { label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' },
+        { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
+      ];
+    }
+
+    // --- CASE K: GENERAL CITY SUMMARY (DEFAULT) ---
     else {
       sourceType = cityIncidents.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS';
       confidenceLevel = 'MODERATE';

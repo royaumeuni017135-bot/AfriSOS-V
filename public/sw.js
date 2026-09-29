@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-v2.4.0-gold-logo-fixed';
+const CACHE_NAME = 'afrisos-v2.4.1-dark-symbol-refresh';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
