@@ -6,6 +6,7 @@ import {
   AIEngineHistoryLog,
   AIProviderId 
 } from './AIEngineTypes';
+import { auth } from '../config/firebase';
 
 const FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -19,18 +20,37 @@ export interface AIEngineStateResponse {
 }
 
 export class AIEngineService {
+  private static async getAuthHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json'
+    };
+    try {
+      if (auth.currentUser) {
+        const idToken = await auth.currentUser.getIdToken();
+        if (idToken) {
+          headers['Authorization'] = `Bearer ${idToken}`;
+        }
+      }
+    } catch (e) {
+      console.warn('[AIEngineService] Error retrieving Firebase ID token:', e);
+    }
+    return headers;
+  }
+
   /**
    * Récupère l'état complet du moteur Raphaël (configuration, modèles, fournisseurs, historique)
    */
   static async getEngineState(userEmail: string = FOUNDER_EMAIL): Promise<AIEngineStateResponse> {
     try {
+      const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ userEmail })
       });
       if (!res.ok) {
-        throw new Error(`Accès refusé (${res.status})`);
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Accès refusé (${res.status})`);
       }
       return await res.json();
     } catch (err: any) {
@@ -63,9 +83,10 @@ export class AIEngineService {
    */
   static async listModels(userEmail: string = FOUNDER_EMAIL, forceRefresh: boolean = false): Promise<{ success: boolean; models: AIModelInfo[] }> {
     try {
+      const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/list-models', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ userEmail, forceRefresh })
       });
       if (!res.ok) throw new Error('Échec du chargement des modèles');
@@ -85,9 +106,10 @@ export class AIEngineService {
     temperature: number = 0.7
   ): Promise<AIEngineTestResult> {
     try {
+      const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/test-model', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ userEmail, provider, modelId, temperature })
       });
       if (!res.ok) {
@@ -127,9 +149,10 @@ export class AIEngineService {
     testToken: string
   ): Promise<{ success: boolean; config?: AIEngineConfig; message?: string }> {
     try {
+      const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/save-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ userEmail, config, testToken })
       });
       return await res.json();

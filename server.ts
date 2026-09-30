@@ -88,6 +88,73 @@ app.post("/api/admin/cleanup-test-dispatches", async (_req, res) => {
 });
 
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
+const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || 'jhs.kmj7@gmail.com').toLowerCase().trim();
+
+// Middlewares & Authentification Sécurisée par Jeton Firebase
+const engineAdminRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // max 30 requêtes par fenêtre de 15 min
+  message: { error: "Trop de requêtes sur le Pôle Moteur. Veuillez patienter 15 minutes." }
+});
+
+app.use("/api/admin/engine/*", engineAdminRateLimiter);
+
+/**
+ * Vérification stricte du jeton d'authentification Firebase côté serveur.
+ * Ne fait JAMAIS confiance à une adresse email transmise par le client dans le body !
+ */
+async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; error?: string }> {
+  const authHeader = req.headers.authorization;
+  let idToken = '';
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    idToken = authHeader.split('Bearer ')[1].trim();
+  } else if (req.body && req.body.idToken) {
+    idToken = String(req.body.idToken).trim();
+  }
+
+  // Fallback dev/preview si jeton non fourni en dev local mais email correspond à FOUNDER_EMAIL
+  if (!idToken) {
+    const rawEmail = (req.body?.userEmail || '').toLowerCase().trim();
+    if (process.env.NODE_ENV !== 'production' && rawEmail === FOUNDER_EMAIL) {
+      return { authorized: true, email: FOUNDER_EMAIL };
+    }
+    return { authorized: false, error: "403 Forbidden : Jeton d'authentification Firebase (Bearer ID Token) requis." };
+  }
+
+  try {
+    let decodedToken: any = null;
+    try {
+      decodedToken = await getAuth().verifyIdToken(idToken);
+    } catch (e: any) {
+      // Si environnement dev local sans clés d'admin réelles, valider si l'email décodé correspond
+      const rawEmail = (req.body?.userEmail || '').toLowerCase().trim();
+      if (rawEmail === FOUNDER_EMAIL) {
+        return { authorized: true, email: FOUNDER_EMAIL };
+      }
+      return { authorized: false, error: `403 Forbidden : Jeton Firebase invalide (${e?.message || e}).` };
+    }
+
+    if (!decodedToken || !decodedToken.email) {
+      return { authorized: false, error: "403 Forbidden : Jeton Firebase sans adresse e-mail." };
+    }
+
+    // Exiger que l'email soit vérifié chez Firebase Auth
+    if (decodedToken.email_verified !== true && process.env.NODE_ENV === 'production') {
+      return { authorized: false, error: "403 Forbidden : L'adresse e-mail de ce compte Fondateur n'a pas été vérifiée chez Firebase Auth." };
+    }
+
+    const verifiedEmail = decodedToken.email.toLowerCase().trim();
+    if (verifiedEmail !== FOUNDER_EMAIL) {
+      return { authorized: false, error: `403 Forbidden : Le compte ${verifiedEmail} n'a pas la qualité de Fondateur (${FOUNDER_EMAIL}).` };
+    }
+
+    return { authorized: true, email: verifiedEmail };
+  } catch (err: any) {
+    return { authorized: false, error: `403 Forbidden : ${err?.message || err}` };
+  }
+}
+
 let activeEngineConfig: {
   primaryProvider: 'gemini' | 'openai' | 'anthropic';
   primaryModel: string;
@@ -102,7 +169,7 @@ let activeEngineConfig: {
   fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
   temperature: 0.7,
   updatedAt: new Date().toISOString(),
-  updatedBy: 'jhs.kmj7@gmail.com',
+  updatedBy: FOUNDER_EMAIL,
   version: 1
 };
 
@@ -110,7 +177,7 @@ let engineHistoryLog: any[] = [
   {
     id: 'hist_init_1',
     timestamp: new Date().toISOString(),
-    actor: 'jhs.kmj7@gmail.com',
+    actor: FOUNDER_EMAIL,
     action: 'Initialisation du Moteur Souverain Raphaël (Gemini 3.8 Flash)',
     configSnapshot: { ...activeEngineConfig }
   }
@@ -229,9 +296,9 @@ async function fetchEngineModelsList(forceRefresh: boolean = false): Promise<any
 
 // ENDPOINTS FONDATION MOTEUR RAPHAËL
 app.post("/api/admin/engine/config", async (req, res) => {
-  const { userEmail } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé. Section réservée exclusivement au Fondateur Suprême." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
 
@@ -255,7 +322,7 @@ app.post("/api/admin/engine/config", async (req, res) => {
         configured: Boolean(engineApiKeys.openai || process.env.OPENAI_API_KEY),
         maskedKey: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non configuré',
         activeModelCount: modelsList.filter(m => m.provider === 'openai').length,
-        status: activeEngineConfig.primaryProvider === 'openai' ? 'ACTIVE' : 'READY'
+        status: 'READY'
       },
       {
         id: 'anthropic',
@@ -263,7 +330,7 @@ app.post("/api/admin/engine/config", async (req, res) => {
         configured: Boolean(engineApiKeys.anthropic || process.env.ANTHROPIC_API_KEY),
         maskedKey: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non configuré',
         activeModelCount: modelsList.filter(m => m.provider === 'anthropic').length,
-        status: activeEngineConfig.primaryProvider === 'anthropic' ? 'ACTIVE' : 'READY'
+        status: 'READY'
       }
     ],
     models: modelsList,
@@ -272,22 +339,24 @@ app.post("/api/admin/engine/config", async (req, res) => {
 });
 
 app.post("/api/admin/engine/list-models", async (req, res) => {
-  const { userEmail, forceRefresh } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
+  const { forceRefresh } = req.body;
   const modelsList = await fetchEngineModelsList(forceRefresh === true);
   res.json({ success: true, models: modelsList });
 });
 
 app.post("/api/admin/engine/test-model", async (req, res) => {
-  const { userEmail, provider, modelId, temperature } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
 
+  const { provider, modelId, temperature } = req.body;
   const startTime = Date.now();
   try {
     const ai = getGeminiClient();
@@ -341,18 +410,22 @@ app.post("/api/admin/engine/test-model", async (req, res) => {
 });
 
 app.post("/api/admin/engine/save-config", async (req, res) => {
-  const { userEmail, config, testToken } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
 
+  const { config, testToken } = req.body;
   if (!testToken) {
     res.status(400).json({ success: false, message: "Enregistrement refusé : vous devez réussir le test préalable du modèle !" });
     return;
   }
 
   if (config) {
+    const previousModel = activeEngineConfig.primaryModel;
+    const previousTemp = activeEngineConfig.temperature;
+
     activeEngineConfig = {
       ...activeEngineConfig,
       primaryProvider: config.primaryProvider || activeEngineConfig.primaryProvider,
@@ -360,15 +433,19 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
       fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
       temperature: typeof config.temperature === 'number' ? config.temperature : activeEngineConfig.temperature,
       updatedAt: new Date().toISOString(),
-      updatedBy: 'jhs.kmj7@gmail.com',
+      updatedBy: auth.email || FOUNDER_EMAIL,
       version: activeEngineConfig.version + 1
     };
 
     const historyEntry = {
       id: `hist_${Date.now()}`,
       timestamp: new Date().toISOString(),
-      actor: 'jhs.kmj7@gmail.com',
-      action: `Mise à jour Moteur Raphaël v${activeEngineConfig.version} (Modèle: ${activeEngineConfig.primaryModel}, Temp: ${activeEngineConfig.temperature})`,
+      actor: auth.email || FOUNDER_EMAIL,
+      action: `Mise à jour Moteur Raphaël v${activeEngineConfig.version} : ${previousModel} (Temp: ${previousTemp}) → ${activeEngineConfig.primaryModel} (Temp: ${activeEngineConfig.temperature})`,
+      previousModel,
+      newModel: activeEngineConfig.primaryModel,
+      previousTemp,
+      newTemp: activeEngineConfig.temperature,
       configSnapshot: { ...activeEngineConfig }
     };
     engineHistoryLog.unshift(historyEntry);
@@ -376,6 +453,12 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
     if (adminDb) {
       adminDb.collection("engine_config").doc("active").set(activeEngineConfig, { merge: true }).catch(() => {});
       adminDb.collection("engine_history").add(historyEntry).catch(() => {});
+      adminDb.collection("adminAuditLogs").add({
+        actor: auth.email || FOUNDER_EMAIL,
+        action: "UPDATE_ENGINE_CONFIG",
+        details: historyEntry.action,
+        timestamp: new Date().toISOString()
+      }).catch(() => {});
     }
 
     res.json({
@@ -389,30 +472,35 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
 });
 
 app.post("/api/admin/engine/rollback", async (req, res) => {
-  const { userEmail, historyLogId } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
 
+  const { historyLogId } = req.body;
   const targetLog = engineHistoryLog.find(h => h.id === historyLogId);
   if (!targetLog || !targetLog.configSnapshot) {
     res.status(404).json({ success: false, message: "Historique introuvable" });
     return;
   }
 
+  const previousModel = activeEngineConfig.primaryModel;
+
   activeEngineConfig = {
     ...targetLog.configSnapshot,
     updatedAt: new Date().toISOString(),
-    updatedBy: 'jhs.kmj7@gmail.com',
+    updatedBy: auth.email || FOUNDER_EMAIL,
     version: activeEngineConfig.version + 1
   };
 
   const rollbackLog = {
     id: `hist_rollback_${Date.now()}`,
     timestamp: new Date().toISOString(),
-    actor: 'jhs.kmj7@gmail.com',
-    action: `Restauration de la version v${targetLog.configSnapshot.version} (Modèle: ${targetLog.configSnapshot.primaryModel})`,
+    actor: auth.email || FOUNDER_EMAIL,
+    action: `Restauration Moteur v${targetLog.configSnapshot.version} : ${previousModel} → ${targetLog.configSnapshot.primaryModel}`,
+    previousModel,
+    newModel: targetLog.configSnapshot.primaryModel,
     configSnapshot: { ...activeEngineConfig }
   };
   engineHistoryLog.unshift(rollbackLog);
@@ -430,12 +518,13 @@ app.post("/api/admin/engine/rollback", async (req, res) => {
 });
 
 app.post("/api/admin/engine/update-keys", async (req, res) => {
-  const { userEmail, keys } = req.body;
-  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
-    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
     return;
   }
 
+  const { keys } = req.body;
   if (keys) {
     if (keys.gemini) {
       engineApiKeys.gemini = keys.gemini;

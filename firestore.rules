@@ -391,5 +391,16 @@ service cloud.firestore {
       allow create: if isFounder();
       allow update, delete: if false;
     }
+
+    // Moteur AI Configuration & Secrets (CRITICAL SECURITY: Server Admin SDK Only, Deny Client Access!)
+    match /engine_config/{docId} {
+      allow read, write: if false;
+    }
+    match /engine_secrets/{docId} {
+      allow read, write: if false;
+    }
+    match /engine_history/{docId} {
+      allow read, write: if false;
+    }
   }
 }
