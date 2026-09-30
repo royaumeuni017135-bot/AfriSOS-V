@@ -27,6 +27,71 @@ import {
 } from 'lucide-react';
 import { SentinelApplication, SentinelStatus, SentinelProfile, SentinelRole } from '../../types';
 import { SentinelService, SentinelEligibilityConfig } from '../../services/SentinelService';
+import { auth } from '../../config/firebase';
+
+const IdentityImage: React.FC<{ objectKey: string; alt: string }> = ({ objectKey, alt }) => {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!objectKey) return;
+    
+    // If it's already a full URL or base64, use it directly (Legacy support)
+    if (objectKey.startsWith('http') || objectKey.startsWith('data:')) {
+      setSignedUrl(objectKey);
+      return;
+    }
+
+    const fetchSignedUrl = async () => {
+      setLoading(true);
+      try {
+        const idToken = await auth?.currentUser?.getIdToken();
+        const response = await fetch(`/api/admin/identity/signed-url?key=${encodeURIComponent(objectKey)}`, {
+          headers: {
+            'Authorization': `Bearer ${idToken}`
+          }
+        });
+        const data = await response.json();
+        if (data.success && data.signedUrl) {
+          setSignedUrl(data.signedUrl);
+        } else {
+          setError(data.error || 'Erreur de chargement');
+        }
+      } catch (err) {
+        setError('Erreur réseau');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSignedUrl();
+  }, [objectKey]);
+
+  if (loading) return <div className="h-36 flex items-center justify-center bg-gray-900 rounded-lg"><Activity className="animate-spin w-5 h-5 text-[#D4AF37]" /></div>;
+  if (error) return <div className="h-36 flex items-center justify-center bg-gray-900 rounded-lg text-red-400 text-[10px] p-2 text-center font-mono uppercase">{error}</div>;
+  if (!signedUrl) return <div className="h-36 flex items-center justify-center bg-gray-900 rounded-lg text-gray-600 text-[10px]">Indisponible</div>;
+
+  return (
+    <img 
+      src={signedUrl} 
+      alt={alt} 
+      className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
+      onClick={() => {
+        const w = window.open();
+        if (w) {
+          w.document.write(`
+            <html>
+              <body style="margin:0; background:#050505; display:flex; align-items:center; justify-content:center; min-height:100vh;">
+                <img src="${signedUrl}" style="max-width:100%; max-height:100vh; object-fit:contain;" />
+              </body>
+            </html>
+          `);
+        }
+      }}
+    />
+  );
+};
 
 interface SentinelCenterProps {
   sentinelsList: any[];
@@ -554,42 +619,27 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                         {app.idCardFrontUrl && (
                           <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2">
                             <span className="text-[9px] font-mono text-gray-400 block mb-1">RECTO :</span>
-                            <img 
-                              src={app.idCardFrontUrl} 
+                            <IdentityImage 
+                              objectKey={app.idCardFrontUrl} 
                               alt="Pièce d'identité Recto" 
-                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
-                              onClick={() => {
-                                const w = window.open();
-                                w?.document.write(`<img src="${app.idCardFrontUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
-                              }}
                             />
                           </div>
                         )}
                         {app.idCardBackUrl && (
                           <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2">
                             <span className="text-[9px] font-mono text-gray-400 block mb-1">VERSO :</span>
-                            <img 
-                              src={app.idCardBackUrl} 
+                            <IdentityImage 
+                              objectKey={app.idCardBackUrl} 
                               alt="Pièce d'identité Verso" 
-                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
-                              onClick={() => {
-                                const w = window.open();
-                                w?.document.write(`<img src="${app.idCardBackUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
-                              }}
                             />
                           </div>
                         )}
                         {app.idCardUrl && !app.idCardFrontUrl && !app.idCardBackUrl && (
                           <div className="relative rounded-xl overflow-hidden border border-gray-800/80 bg-black/40 p-2 sm:col-span-2">
                             <span className="text-[9px] font-mono text-gray-400 block mb-1">DOCUMENT :</span>
-                            <img 
-                              src={app.idCardUrl} 
+                            <IdentityImage 
+                              objectKey={app.idCardUrl} 
                               alt="Pièce d'identité" 
-                              className="max-h-36 rounded-lg object-contain mx-auto hover:scale-105 transition-all cursor-zoom-in"
-                              onClick={() => {
-                                const w = window.open();
-                                w?.document.write(`<img src="${app.idCardUrl}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
-                              }}
                             />
                           </div>
                         )}

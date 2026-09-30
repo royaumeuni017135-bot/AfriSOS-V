@@ -172,7 +172,7 @@ function MainAppContent() {
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
-    window.location.pathname === '/The-Throne-Of-TheFounder'
+    window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
   );
   const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
     window.location.pathname.startsWith('/position-partagee')
@@ -328,7 +328,7 @@ function MainAppContent() {
       return;
     }
 
-    if (window.location.pathname === '/The-Throne-Of-TheFounder') {
+    if (window.location.pathname === '/The_Throne_Of_Sylvester_Founder') {
       window.history.pushState({}, '', '/');
       setIsFounderRoute(false);
     }
@@ -423,7 +423,7 @@ function MainAppContent() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setIsFounderRoute(window.location.pathname === '/The-Throne-Of-TheFounder');
+      setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsSharedPositionRoute(window.location.pathname.startsWith('/position-partagee'));
       navigateBack();
     };
@@ -500,7 +500,7 @@ function MainAppContent() {
     setFounderAppOnlyMode(false);
     setFounderInitialTab(initialTab);
     setFounderInitialDeploymentTab('preview');
-    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    window.history.pushState({}, '', '/The_Throne_Of_Sylvester_Founder');
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', false);
   };
@@ -510,7 +510,7 @@ function MainAppContent() {
     setFounderAppOnlyMode(true);
     setFounderInitialTab('deployment');
     setFounderInitialDeploymentTab('preview');
-    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    window.history.pushState({}, '', '/The_Throne_Of_Sylvester_Founder');
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', false);
   };
@@ -521,7 +521,7 @@ function MainAppContent() {
     setFounderAppOnlyMode(false);
     setFounderInitialTab('overview');
     setFounderInitialDeploymentTab('preview');
-    window.history.pushState({}, '', '/The-Throne-Of-TheFounder');
+    window.history.pushState({}, '', '/The_Throne_Of_Sylvester_Founder');
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', true);
   };
@@ -645,6 +645,11 @@ function MainAppContent() {
     };
   }, [firebaseUser?.uid]);
 
+  // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE
+  if (isFounderRoute) {
+    return <FounderStandalonePage />;
+  }
+
   // Handle Voting (Require Auth for guest)
   const handleVoteIncident = async (incidentId: string, voteType: 'confirm' | 'contest') => {
     if (isGuest || !firebaseUser) {
@@ -733,11 +738,6 @@ function MainAppContent() {
   return (
     <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
       
-      {/* THE THRONE - STANDALONE FOUNDER ROUTE (STRICT ACCESS) */}
-      {window.location.pathname === '/The_Throne_Of_Sylvester_Founder' && (
-        <FounderStandalonePage />
-      )}
-
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
       {window.location.pathname === '/pwa-diagnostic' && (
         <PwaDiagnosticView onBack={() => {

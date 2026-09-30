@@ -830,6 +830,7 @@ const copilotRateLimiter = rateLimit({
   max: 10, // Maximum 10 requêtes par minute
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { ip: false },
   keyGenerator: (req) => {
     const userId = req.body?.userId && typeof req.body.userId === "string" ? req.body.userId.trim() : null;
     if (userId) return `copilot_${userId}`;
@@ -850,6 +851,7 @@ const uploadRateLimiter = rateLimit({
   max: 5, // Maximum 5 uploads par minute
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { ip: false },
   keyGenerator: (req) => {
     const authHeader = req.headers.authorization;
     if (authHeader) return `upload_${authHeader}`;
