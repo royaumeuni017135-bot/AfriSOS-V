@@ -90,8 +90,12 @@ app.post("/api/admin/cleanup-test-dispatches", async (_req, res) => {
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
 const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || '').toLowerCase().trim();
 
-// Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
-const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(process.env.ENGINE_ENCRYPTION_SECRET || process.env.VITE_FIREBASE_PROJECT_ID || 'afriSOS-sovereign-engine-secret-key-2026').digest();
+// Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur (Strict Security: No fallback)
+const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET;
+if (!engineSecretEnv) {
+  throw new Error("CRITICAL SECURITY ERROR: ENGINE_ENCRYPTION_SECRET environment variable is missing. Server startup aborted.");
+}
+const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(engineSecretEnv).digest();
 
 function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
   if (!text) return null;
@@ -681,6 +685,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "reports/videos",
   "publications/images",
   "publications/videos",
+  "identity/sentinel-applications",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -974,6 +979,38 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
+  }
+});
+
+// Secure signed download URL endpoint for private identity documents (Founder only)
+app.get("/api/admin/identity/signed-url", async (req, res) => {
+  try {
+    const authCheck = await verifyFounderAuth(req);
+    if (!authCheck.authorized) {
+      return res.status(403).json({ error: authCheck.error || "Accès non autorisé" });
+    }
+
+    const objectKey = (req.query.key as string) || "";
+    if (!objectKey || !objectKey.startsWith("identity/sentinel-applications/")) {
+      return res.status(400).json({ error: "Clé de document d'identité invalide" });
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      return res.status(503).json({ error: "Stockage R2 indisponible" });
+    }
+
+    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const command = new GetObjectCommand({
+      Bucket: bucketName,
+      Key: objectKey,
+    });
+
+    const signedUrl = await getSignedUrl(s3, command, { expiresIn: 300 }); // 5 minutes expiration
+    res.json({ success: true, signedUrl });
+  } catch (err: any) {
+    console.error("[Identity Signed URL Error]:", err);
+    res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL signée" });
   }
 });
 

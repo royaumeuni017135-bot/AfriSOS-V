@@ -39,6 +39,7 @@ import {
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { MediaUploadService } from '../../services/MediaUploadService';
 import { 
   SentinelService, 
   SENTINEL_RANK_THRESHOLDS, 
@@ -1127,15 +1128,17 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                   type="file"
                   id="id-card-front-upload"
                   accept="image/*"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        setIdCardFrontUrl(reader.result as string);
-                        showToast('📷 Pièce d\'identité RECTO chargée.');
-                      };
-                      reader.readAsDataURL(file);
+                      showToast('⏳ Téléversement sécurisé (RECTO) vers le stockage privé...');
+                      const res = await MediaUploadService.uploadFile(file, 'identity/sentinel-applications');
+                      if (res.success && res.objectKey) {
+                        setIdCardFrontUrl(res.objectKey);
+                        showToast('✓ Pièce d\'identité RECTO sécurisée.');
+                      } else {
+                        showToast(`❌ Erreur: ${res.error || 'Échec du téléversement'}`);
+                      }
                     }
                   }}
                   className="hidden"
@@ -1146,7 +1149,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 >
                   {idCardFrontUrl ? (
                     <div className="text-center">
-                      <span className="text-emerald-400 light:text-emerald-700 font-bold text-xs">✓ RECTO chargé</span>
+                      <span className="text-emerald-400 light:text-emerald-700 font-bold text-xs">✓ RECTO sécurisé</span>
                       <p className="text-[9px] text-gray-500 light:text-gray-600">Cliquer pour changer</p>
                     </div>
                   ) : (
@@ -1164,15 +1167,17 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                   type="file"
                   id="id-card-back-upload"
                   accept="image/*"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        setIdCardBackUrl(reader.result as string);
-                        showToast('📷 Pièce d\'identité VERSO chargée.');
-                      };
-                      reader.readAsDataURL(file);
+                      showToast('⏳ Téléversement sécurisé (VERSO) vers le stockage privé...');
+                      const res = await MediaUploadService.uploadFile(file, 'identity/sentinel-applications');
+                      if (res.success && res.objectKey) {
+                        setIdCardBackUrl(res.objectKey);
+                        showToast('✓ Pièce d\'identité VERSO sécurisée.');
+                      } else {
+                        showToast(`❌ Erreur: ${res.error || 'Échec du téléversement'}`);
+                      }
                     }
                   }}
                   className="hidden"
@@ -1183,7 +1188,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 >
                   {idCardBackUrl ? (
                     <div className="text-center">
-                      <span className="text-emerald-400 light:text-emerald-700 font-bold text-xs">✓ VERSO chargé</span>
+                      <span className="text-emerald-400 light:text-emerald-700 font-bold text-xs">✓ VERSO sécurisé</span>
                       <p className="text-[9px] text-gray-500 light:text-gray-600">Cliquer pour changer</p>
                     </div>
                   ) : (

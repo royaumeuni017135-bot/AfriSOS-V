@@ -14,13 +14,17 @@ import { getFirestore, initializeFirestore, Firestore, memoryLocalCache } from '
 const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (process.env || {});
 
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0",
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "afri-3e790.firebaseapp.com",
-  projectId: env.VITE_FIREBASE_PROJECT_ID || "afri-3e790",
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "afri-3e790.firebasestorage.app",
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "693925706167",
-  appId: env.VITE_FIREBASE_APP_ID || "1:693925706167:web:4eef3da8e38e76a6931032"
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID
 };
+
+if (!firebaseConfig.apiKey) {
+  console.warn('[Firebase] CRITICAL SECURITY WARNING: VITE_FIREBASE_API_KEY is missing from environment.');
+}
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 

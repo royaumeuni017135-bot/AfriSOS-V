@@ -30,6 +30,7 @@ import { MobilityCenter } from './MobilityCenter';
 import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
+import { FounderMaintenanceCenter } from './FounderMaintenanceCenter';
 import { AppPreviewControl } from './preview/AppPreviewControl';
 import { LiveCommandCenter } from './LiveCommandCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
@@ -81,6 +82,19 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
   // Global Crisis Mode
   const [globalCrisisMode, setGlobalCrisisMode] = useState(false);
+
+  // Founder Theme State (Light by default, official) with localStorage persistence
+  const [founderTheme, setFounderTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('afrisos_founder_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    return 'light';
+  });
+
+  const toggleFounderTheme = () => {
+    const next = founderTheme === 'light' ? 'dark' : 'light';
+    setFounderTheme(next);
+    localStorage.setItem('afrisos_founder_theme', next);
+  };
 
   // Territoire ciblé pour synchronisation cartographique
   const [focusedTerritoryNode, setFocusedTerritoryNode] = useState<TerritoryNode | null>(null);
@@ -259,7 +273,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   }
 
   return (
-    <div className="w-full max-w-full h-full max-h-full bg-[#FAF7F0] dark:bg-[#050505] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300">
+    <div className={`w-full max-w-full h-full max-h-full ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
@@ -271,6 +285,8 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         criticalIncidentsCount={criticalIncidentsCount}
         globalCrisisMode={globalCrisisMode}
         toggleGlobalCrisis={toggleGlobalCrisis}
+        founderTheme={founderTheme}
+        toggleFounderTheme={toggleFounderTheme}
         onSignOut={() => {
           signOutUser(onBack);
         }}
@@ -322,6 +338,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         {activeTab === 'deployment' && (
           <FounderDeploymentCenter initialCenterTab={initialDeploymentTab} />
+        )}
+
+        {activeTab === 'maintenance' && (
+          <FounderMaintenanceCenter />
         )}
 
         {activeTab === 'territory' && (

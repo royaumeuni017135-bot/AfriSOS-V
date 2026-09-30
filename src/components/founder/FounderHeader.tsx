@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, AlertOctagon, ArrowLeft } from 'lucide-react';
+import { Bell, AlertOctagon, ArrowLeft, Sun, Moon } from 'lucide-react';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 
@@ -9,6 +9,8 @@ interface FounderHeaderProps {
   criticalIncidentsCount: number;
   globalCrisisMode: boolean;
   toggleGlobalCrisis: () => void;
+  founderTheme: 'light' | 'dark';
+  toggleFounderTheme: () => void;
   onSignOut?: () => void;
   onBack: () => void;
 }
@@ -19,6 +21,8 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   criticalIncidentsCount,
   globalCrisisMode,
   toggleGlobalCrisis,
+  founderTheme,
+  toggleFounderTheme,
   onBack
 }) => {
   return (
@@ -59,6 +63,24 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         >
           <AlertOctagon className="w-4 h-4" />
           <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
+        </button>
+
+        {/* Theme Toggle Button */}
+        <button
+          type="button"
+          onClick={toggleFounderTheme}
+          className="p-2 rounded-xl bg-gray-100 light:bg-[#FAF7F0] dark:bg-gray-800 border border-gray-300 light:border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-1.5 min-h-[44px] min-w-[44px] justify-center cursor-pointer shadow-2xs"
+          title={founderTheme === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair (officiel)'}
+          aria-label="Basculer le thème"
+        >
+          {founderTheme === 'light' ? (
+            <Moon className="w-4 h-4 text-[#A98720]" />
+          ) : (
+            <Sun className="w-4 h-4 text-[#D4AF37]" />
+          )}
+          <span className="hidden xl:inline text-[10px] font-mono font-bold">
+            {founderTheme === 'light' ? 'Sombre' : 'Clair'}
+          </span>
         </button>
 
         {/* Notifications / Alerts Button (Compact, positioned to the right) */}

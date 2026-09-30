@@ -1,0 +1,351 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  Wrench, 
+  ShieldCheck, 
+  AlertTriangle, 
+  CheckCircle2, 
+  Power, 
+  ChevronDown, 
+  ChevronUp, 
+  Search, 
+  RefreshCw,
+  Lock,
+  Unlock,
+  Sliders,
+  Info,
+  Clock,
+  Check
+} from 'lucide-react';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { SystemModuleConfig, ModuleStatus } from '../../types/moduleRegistry';
+
+export const FounderMaintenanceCenter: React.FC = () => {
+  const { 
+    modulesList, 
+    updateModule, 
+    setModuleStatus, 
+    resetModule, 
+    resetAllModules, 
+    getChildModules,
+    stats 
+  } = useModuleRegistry();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [expandedModuleIds, setExpandedModuleIds] = useState<Record<string, boolean>>({});
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Filter root parent modules
+  const parentModules = useMemo(() => {
+    return modulesList.filter(m => {
+      const isParent = !m.parentId && !m.isSubFeature;
+      const matchesSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                            m.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            (m.description && m.description.toLowerCase().includes(searchQuery.toLowerCase()));
+      
+      const children = getChildModules(m.id);
+      const hasMatchingChild = children.some(c => 
+        c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.id.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+
+      const matchesStatus = statusFilter === 'ALL' || m.status === statusFilter || children.some(c => c.status === statusFilter);
+
+      return (isParent && (matchesSearch || hasMatchingChild) && matchesStatus);
+    });
+  }, [modulesList, searchQuery, statusFilter, getChildModules]);
+
+  const toggleExpand = (id: string) => {
+    setExpandedModuleIds(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleToggleMaintenance = async (mod: SystemModuleConfig) => {
+    try {
+      setUpdatingId(mod.id);
+      const newStatus: ModuleStatus = mod.status === 'MAINTENANCE' ? 'ACTIVE' : 'MAINTENANCE';
+      await setModuleStatus(mod.id, newStatus);
+      setSuccessMsg(`Module "${mod.name}" basculé en statut : ${newStatus}`);
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err) {
+      console.error('Failed to toggle maintenance status:', err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleStatusChange = async (modId: string, newStatus: ModuleStatus) => {
+    try {
+      setUpdatingId(modId);
+      await setModuleStatus(modId, newStatus);
+      setSuccessMsg(`Statut mis à jour avec succès pour ${modId} -> ${newStatus}`);
+      setTimeout(() => setSuccessMsg(null), 3000);
+    } catch (err) {
+      console.error('Failed to change status:', err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  return (
+    <div className="w-full min-h-screen bg-[#050508] light:bg-[#FAF7F2] text-white light:text-[#171513] p-4 sm:p-6 lg:p-8 space-y-6 pb-24 transition-colors">
+      
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#0A0D14] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E2DCD2] p-5 rounded-3xl shadow-xl">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-lg">
+            <Wrench className="w-7 h-7 animate-pulse" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                Source Unique de Vérité
+              </span>
+              <span className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">
+                Synchronisé avec le Déploiement
+              </span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black font-serif tracking-tight text-white light:text-[#171513]">
+              Centre de Maintenance des Modules
+            </h1>
+            <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5">
+              Basculez instantanément les modules et sous-modules en mode maintenance (inaccessibles aux citoyens, accessibles au Fondateur).
+            </p>
+          </div>
+        </div>
+
+        {/* STATS QUICK BADGES */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
+            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Actifs</div>
+            <div className="text-sm font-black font-mono text-green-400">{stats.active}</div>
+          </div>
+          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
+            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Maintenance</div>
+            <div className="text-sm font-black font-mono text-amber-400">{stats.maintenance}</div>
+          </div>
+          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
+            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Total</div>
+            <div className="text-sm font-black font-mono text-white light:text-[#171513]">{stats.total}</div>
+          </div>
+        </div>
+      </div>
+
+      {/* SUCCESS NOTIFICATION */}
+      {successMsg && (
+        <div className="p-4 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs font-mono font-bold flex items-center gap-2 animate-in fade-in duration-200">
+          <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* SEARCH & FILTERS BAR */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] p-3 rounded-2xl">
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Rechercher un module ou sous-module..."
+            className="w-full bg-black/40 light:bg-[#FAF7F2] border border-gray-800 light:border-[#E2DCD2] rounded-xl pl-9 pr-3 py-2 text-xs text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+          {['ALL', 'ACTIVE', 'MAINTENANCE', 'COMING_SOON', 'INACTIVE', 'HIDDEN'].map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-xl font-mono text-[11px] font-bold transition-all whitespace-nowrap cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-[#D4AF37] text-black shadow-md'
+                  : 'bg-black/40 light:bg-[#F5F2EB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E2DCD2]'
+              }`}
+            >
+              {st === 'ALL' ? 'Tous' : st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ACCORDION MODULES LIST */}
+      <div className="space-y-3">
+        {parentModules.length === 0 ? (
+          <div className="p-12 text-center bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] rounded-3xl">
+            <Wrench className="w-10 h-10 text-gray-600 mx-auto mb-3" />
+            <h3 className="text-sm font-bold text-gray-300 light:text-[#171513]">Aucun module trouvé</h3>
+            <p className="text-xs text-gray-500 mt-1">Essayez de modifier vos filtres ou votre recherche.</p>
+          </div>
+        ) : (
+          parentModules.map((mod) => {
+            const isExpanded = Boolean(expandedModuleIds[mod.id]);
+            const children = getChildModules(mod.id);
+            const isMaintenance = mod.status === 'MAINTENANCE';
+            const isUpdating = updatingId === mod.id;
+
+            let badgeStyle = 'bg-green-500/15 text-green-400 border-green-500/30';
+            if (mod.status === 'MAINTENANCE') badgeStyle = 'bg-amber-500/20 text-amber-400 border-amber-500/40 animate-pulse';
+            if (mod.status === 'INACTIVE') badgeStyle = 'bg-red-500/15 text-red-400 border-red-500/30';
+            if (mod.status === 'COMING_SOON') badgeStyle = 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/40';
+            if (mod.status === 'HIDDEN') badgeStyle = 'bg-gray-700/40 text-gray-300 border-gray-600';
+
+            return (
+              <div 
+                key={mod.id}
+                className={`bg-[#080B12] light:bg-[#FFFFFF] border rounded-2xl transition-all shadow-md overflow-hidden ${
+                  isMaintenance 
+                    ? 'border-amber-500/50 bg-amber-950/10 light:bg-amber-50/50' 
+                    : 'border-gray-800 light:border-[#E2DCD2]'
+                }`}
+              >
+                {/* Accordion Header */}
+                <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                      isMaintenance 
+                        ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' 
+                        : 'bg-gray-900 light:bg-[#F5F2EB] border-gray-800 light:border-[#E2DCD2] text-[#D4AF37]'
+                    }`}>
+                      <Wrench className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] truncate">
+                          {mod.name}
+                        </h3>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase border ${badgeStyle}`}>
+                          {mod.status}
+                        </span>
+                        {children.length > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-gray-800 light:bg-[#EAE5DC] text-gray-300 light:text-[#57524D]">
+                            {children.length} sous-module{children.length > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-400 light:text-[#57524D] truncate mt-0.5">
+                        {mod.description || `ID technique : ${mod.id}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Actions & Toggle */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isUpdating}
+                      onClick={() => handleToggleMaintenance(mod)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-mono font-black flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                        isMaintenance
+                          ? 'bg-green-600 hover:bg-green-500 text-white shadow-[0_0_12px_rgba(22,163,74,0.4)]'
+                          : 'bg-amber-500 hover:bg-amber-400 text-black shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+                      }`}
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                      <span>{isMaintenance ? 'Remettre Actif' : 'Mettre en Maintenance'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(mod.id)}
+                      className="p-2 rounded-xl bg-gray-900 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-gray-300 light:text-[#171513] hover:text-white transition-all cursor-pointer"
+                    >
+                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Accordion Body (Expanded details & submodules) */}
+                {isExpanded && (
+                  <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-gray-800/80 light:border-[#E2DCD2] bg-black/30 light:bg-[#FAF7F2] space-y-4 animate-in fade-in duration-200">
+                    
+                    {/* Detailed status control & message */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-mono text-gray-400 light:text-[#78716C] font-bold">
+                          Statut Opérationnel Précis
+                        </label>
+                        <select
+                          value={mod.status}
+                          disabled={isUpdating}
+                          onChange={(e) => handleStatusChange(mod.id, e.target.value as ModuleStatus)}
+                          className="w-full bg-black/60 light:bg-white border border-gray-700 light:border-[#E2DCD2] text-white light:text-[#171513] font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
+                        >
+                          <option value="ACTIVE">🟢 ACTIF (Opérationnel)</option>
+                          <option value="MAINTENANCE">🔧 EN MAINTENANCE (Bloqué citoyens)</option>
+                          <option value="COMING_SOON">⏳ BIENTÔT DISPONIBLE</option>
+                          <option value="INACTIVE">🔴 DÉSACTIVÉ</option>
+                          <option value="HIDDEN">🕶️ MASQUÉ</option>
+                          <option value="ERROR">⚠️ ERREUR TECHNIQUE</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-mono text-gray-400 light:text-[#78716C] font-bold">
+                          Message de Maintenance affiché aux Citoyens
+                        </label>
+                        <input
+                          type="text"
+                          defaultValue={mod.maintenanceMessage || 'Nos équipes effectuent une mise à niveau pour améliorer la fiabilité.'}
+                          onBlur={(e) => updateModule(mod.id, { maintenanceMessage: e.target.value })}
+                          className="w-full bg-black/60 light:bg-white border border-gray-700 light:border-[#E2DCD2] text-white light:text-[#171513] font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
+                          placeholder="Message personnalisé..."
+                        />
+                      </div>
+                    </div>
+
+                    {/* Submodules list if any */}
+                    {children.length > 0 && (
+                      <div className="space-y-2 pt-3 border-t border-gray-800/60 light:border-[#E2DCD2]">
+                        <h4 className="text-xs font-mono text-[#D4AF37] font-bold uppercase tracking-wider">
+                          Sous-modules associés ({children.length})
+                        </h4>
+                        <div className="grid grid-cols-1 gap-2">
+                          {children.map((sub) => {
+                            const subIsMaintenance = sub.status === 'MAINTENANCE';
+                            return (
+                              <div 
+                                key={sub.id}
+                                className="flex items-center justify-between p-3 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E2DCD2]"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className={`w-2 h-2 rounded-full ${subIsMaintenance ? 'bg-amber-400' : sub.status === 'ACTIVE' ? 'bg-green-400' : 'bg-red-400'}`} />
+                                  <div className="min-w-0">
+                                    <span className="text-xs font-bold text-white light:text-[#171513] truncate block">
+                                      {sub.name}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">
+                                      {sub.id} • {sub.status}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleMaintenance(sub)}
+                                  className={`px-3 py-1.5 rounded-lg text-[10px] font-mono font-black flex items-center gap-1 transition-all cursor-pointer ${
+                                    subIsMaintenance
+                                      ? 'bg-green-600 text-white'
+                                      : 'bg-amber-500 text-black'
+                                  }`}
+                                >
+                                  <Wrench className="w-3 h-3" />
+                                  <span>{subIsMaintenance ? 'Activer' : 'Maintenance'}</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+    </div>
+  );
+};
