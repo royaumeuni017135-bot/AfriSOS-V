@@ -36,6 +36,7 @@ import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
 import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
 import { RaphaelLogsCenter } from './RaphaelLogsCenter';
+import { RaphaelEngineCenter } from './RaphaelEngineCenter';
 
 const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 
@@ -313,6 +314,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             incidents={incidents}
             globalCrisisMode={globalCrisisMode}
           />
+        )}
+
+        {activeTab === 'engine' && (
+          <RaphaelEngineCenter />
         )}
 
         {activeTab === 'deployment' && (

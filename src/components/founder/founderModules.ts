@@ -1,6 +1,7 @@
 import { 
   BarChart3, 
   Activity,
+  Cpu,
   AlertOctagon, 
   ShieldCheck, 
   Users, 
@@ -72,6 +73,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Système / Superviseur',
     colorHex: '#D4AF37',
     badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
+  },
+  { 
+    id: 'engine', 
+    label: '🧠 Moteur AI Raphaël', 
+    icon: Cpu, 
+    desc: 'Pilotage du cerveau IA, modèles & fournisseurs',
+    category: 'system',
+    categoryLabel: 'Moteur IA',
+    colorHex: '#38BDF8',
+    badgeClass: 'text-sky-400 border-sky-500/30 bg-sky-500/10'
   },
   { 
     id: 'deployment', 

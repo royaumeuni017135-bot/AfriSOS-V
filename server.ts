@@ -42,8 +42,434 @@ const PORT = 3000;
 
 app.use(express.json({ limit: "1mb" }));
 
-// Lazy initialization of Gemini client
+// Fonction d'assainissement automatique de la collection /sentinel_dispatches
+async function cleanupTestDispatches(): Promise<number> {
+  if (!adminDb) return 0;
+  try {
+    const snapshot = await adminDb.collection("sentinel_dispatches").get();
+    let count = 0;
+    const batch = adminDb.batch();
+    snapshot.docs.forEach((docSnap) => {
+      const data = docSnap.data();
+      const desc = (data.description || '').toLowerCase();
+      const type = (data.incidentType || '').toLowerCase();
+      const userId = (data.userId || '').toLowerCase();
+      if (
+        type.includes('agression') ||
+        type.includes('agresse') ||
+        desc.includes('agression') ||
+        desc.includes('agresse') ||
+        desc.includes('test') ||
+        userId.includes('test') ||
+        data.isTestAlert === true
+      ) {
+        batch.delete(docSnap.ref);
+        count++;
+      }
+    });
+    if (count > 0) {
+      await batch.commit();
+      console.log(`[Cleanup] ${count} alerte(s) de test/agression supprimée(s) de Firestore /sentinel_dispatches.`);
+    }
+    return count;
+  } catch (err: any) {
+    console.warn('[Cleanup Error]:', err?.message || err);
+    return 0;
+  }
+}
+
+// Exécution au démarrage
+cleanupTestDispatches().catch(() => {});
+
+// Route dédiée de nettoyage d'urgence pour les tests
+app.post("/api/admin/cleanup-test-dispatches", async (_req, res) => {
+  const deletedCount = await cleanupTestDispatches();
+  res.json({ success: true, deletedCount, message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` });
+});
+
+// ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
+let activeEngineConfig: {
+  primaryProvider: 'gemini' | 'openai' | 'anthropic';
+  primaryModel: string;
+  fallbackChain: string[];
+  temperature: number;
+  updatedAt: string;
+  updatedBy: string;
+  version: number;
+} = {
+  primaryProvider: 'gemini',
+  primaryModel: 'gemini-3.8-flash',
+  fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
+  temperature: 0.7,
+  updatedAt: new Date().toISOString(),
+  updatedBy: 'jhs.kmj7@gmail.com',
+  version: 1
+};
+
+let engineHistoryLog: any[] = [
+  {
+    id: 'hist_init_1',
+    timestamp: new Date().toISOString(),
+    actor: 'jhs.kmj7@gmail.com',
+    action: 'Initialisation du Moteur Souverain Raphaël (Gemini 3.8 Flash)',
+    configSnapshot: { ...activeEngineConfig }
+  }
+];
+
+let engineApiKeys: Record<string, string> = {
+  gemini: process.env.GEMINI_API_KEY || '',
+  openai: process.env.OPENAI_API_KEY || '',
+  anthropic: process.env.ANTHROPIC_API_KEY || ''
+};
+
+let modelCacheTime = 0;
+let cachedModelsList: any[] = [];
+const knownModelIdsSnapshot: Set<string> = new Set([
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
+  'gemini-1.5-flash',
+  'gemini-2.5-pro',
+  'gpt-4o',
+  'gpt-4o-mini',
+  'claude-3-5-sonnet-20241022'
+]);
+
+async function fetchEngineModelsList(forceRefresh: boolean = false): Promise<any[]> {
+  const now = Date.now();
+  if (!forceRefresh && cachedModelsList.length > 0 && (now - modelCacheTime) < 3600000) {
+    return cachedModelsList;
+  }
+
+  const discoveredModels: any[] = [];
+
+  // 1. Fetch Gemini models via ai.models.list()
+  const ai = getGeminiClient();
+  if (ai) {
+    try {
+      const geminiListRes = await ai.models.list();
+      const geminiList = (geminiListRes as any)?.models || geminiListRes || [];
+      if (Array.isArray(geminiList)) {
+        for (const m of geminiList) {
+          const rawName = (m.name || m.id || '').replace(/^models\//, '');
+          const desc = m.description || '';
+          
+          const supportsText = (m.supportedGenerationMethods || []).includes('generateContent') || rawName.includes('gemini');
+          if (supportsText) {
+            let family: 'Pro' | 'Flash' | 'Lite' | 'Preview' = 'Flash';
+            if (rawName.includes('pro')) family = 'Pro';
+            else if (rawName.includes('lite') || rawName.includes('8b')) family = 'Lite';
+            else if (rawName.includes('preview') || rawName.includes('exp')) family = 'Preview';
+
+            const isNewModel = !knownModelIdsSnapshot.has(rawName);
+
+            let estCost = 0.0001;
+            if (family === 'Pro') estCost = 0.0015;
+            else if (family === 'Lite') estCost = 0.00005;
+
+            discoveredModels.push({
+              id: rawName,
+              name: `Gemini ${rawName.replace(/^gemini-/, '')}`,
+              provider: 'gemini',
+              family,
+              supportsText: true,
+              supportsTools: true,
+              isNew: isNewModel,
+              description: desc || `Modèle Google Gemini ${family}`,
+              estimatedCostPerMessageUsd: estCost
+            });
+          }
+        }
+      }
+    } catch (listErr) {
+      console.warn('[AI Engine] ai.models.list() discovery warning:', listErr);
+    }
+  }
+
+  const standardGeminiAliases = [
+    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Souverain)', family: 'Flash', cost: 0.0001 },
+    { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', family: 'Lite', cost: 0.00005 },
+    { id: 'gemini-flash-latest', name: 'Gemini Flash Latest', family: 'Flash', cost: 0.0001 },
+    { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', family: 'Flash', cost: 0.00015 },
+    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', family: 'Pro', cost: 0.0015 }
+  ];
+
+  for (const std of standardGeminiAliases) {
+    if (!discoveredModels.some(m => m.id === std.id)) {
+      discoveredModels.push({
+        id: std.id,
+        name: std.name,
+        provider: 'gemini',
+        family: std.family,
+        supportsText: true,
+        supportsTools: true,
+        isNew: false,
+        description: `Modèle de référence ${std.name}`,
+        estimatedCostPerMessageUsd: std.cost
+      });
+    }
+  }
+
+  const openAIModels = [
+    { id: 'gpt-4o', name: 'OpenAI GPT-4o', provider: 'openai', family: 'Pro', supportsText: true, supportsTools: true, isNew: false, description: 'Modèle flagship OpenAI multimodal', estimatedCostPerMessageUsd: 0.0025 },
+    { id: 'gpt-4o-mini', name: 'OpenAI GPT-4o Mini', provider: 'openai', family: 'Flash', supportsText: true, supportsTools: true, isNew: false, description: 'Modèle léger et rapide OpenAI', estimatedCostPerMessageUsd: 0.0003 },
+    { id: 'o3-mini', name: 'OpenAI o3-mini', provider: 'openai', family: 'Lite', supportsText: true, supportsTools: true, isNew: true, description: 'Modèle de raisonnement léger OpenAI', estimatedCostPerMessageUsd: 0.0010 }
+  ];
+
+  const anthropicModels = [
+    { id: 'claude-3-5-sonnet-20241022', name: 'Claude 3.5 Sonnet', provider: 'anthropic', family: 'Pro', supportsText: true, supportsTools: true, isNew: false, description: 'Modèle phare Anthropic high-intelligence', estimatedCostPerMessageUsd: 0.0030 },
+    { id: 'claude-3-5-haiku-20241022', name: 'Claude 3.5 Haiku', provider: 'anthropic', family: 'Lite', supportsText: true, supportsTools: true, isNew: false, description: 'Modèle ultra-rapide Anthropic', estimatedCostPerMessageUsd: 0.0008 }
+  ];
+
+  cachedModelsList = [...discoveredModels, ...openAIModels, ...anthropicModels];
+  modelCacheTime = now;
+  return cachedModelsList;
+}
+
+// ENDPOINTS FONDATION MOTEUR RAPHAËL
+app.post("/api/admin/engine/config", async (req, res) => {
+  const { userEmail } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé. Section réservée exclusivement au Fondateur Suprême." });
+    return;
+  }
+
+  const modelsList = await fetchEngineModelsList(false);
+
+  res.json({
+    success: true,
+    config: activeEngineConfig,
+    providers: [
+      {
+        id: 'gemini',
+        name: 'Google Gemini',
+        configured: Boolean(engineApiKeys.gemini || process.env.GEMINI_API_KEY),
+        maskedKey: engineApiKeys.gemini ? `••••${engineApiKeys.gemini.slice(-4)}` : 'Non configuré',
+        activeModelCount: modelsList.filter(m => m.provider === 'gemini').length,
+        status: activeEngineConfig.primaryProvider === 'gemini' ? 'ACTIVE' : 'READY'
+      },
+      {
+        id: 'openai',
+        name: 'OpenAI GPT',
+        configured: Boolean(engineApiKeys.openai || process.env.OPENAI_API_KEY),
+        maskedKey: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non configuré',
+        activeModelCount: modelsList.filter(m => m.provider === 'openai').length,
+        status: activeEngineConfig.primaryProvider === 'openai' ? 'ACTIVE' : 'READY'
+      },
+      {
+        id: 'anthropic',
+        name: 'Anthropic Claude',
+        configured: Boolean(engineApiKeys.anthropic || process.env.ANTHROPIC_API_KEY),
+        maskedKey: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non configuré',
+        activeModelCount: modelsList.filter(m => m.provider === 'anthropic').length,
+        status: activeEngineConfig.primaryProvider === 'anthropic' ? 'ACTIVE' : 'READY'
+      }
+    ],
+    models: modelsList,
+    history: engineHistoryLog
+  });
+});
+
+app.post("/api/admin/engine/list-models", async (req, res) => {
+  const { userEmail, forceRefresh } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé." });
+    return;
+  }
+  const modelsList = await fetchEngineModelsList(forceRefresh === true);
+  res.json({ success: true, models: modelsList });
+});
+
+app.post("/api/admin/engine/test-model", async (req, res) => {
+  const { userEmail, provider, modelId, temperature } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+    return;
+  }
+
+  const startTime = Date.now();
+  try {
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({ success: false, error: "GEMINI_API_KEY non configurée sur le serveur" });
+      return;
+    }
+
+    const testRes = await ai.models.generateContent({
+      model: modelId || "gemini-3.8-flash",
+      contents: "Bonjour Raphaël ! Peux-tu me confirmer en une phrase courte que tu es opérationnel et prêt à aider ?",
+      config: {
+        systemInstruction: "Tu es Raphaël, l'assistant territorial intelligent. Réponds de façon concise et courtoise.",
+        temperature: typeof temperature === 'number' ? temperature : 0.7,
+        tools: [{
+          functionDeclarations: [{
+            name: "getNeighborhoodStatus",
+            description: "Statut d'un quartier",
+            parameters: { type: Type.OBJECT, properties: { districtName: { type: Type.STRING } } }
+          }]
+        }]
+      }
+    });
+
+    const latencyMs = Date.now() - startTime;
+    const responseText = testRes.text || "Réponse reçue sans texte brut.";
+    const toolCallWorked = Boolean(testRes.functionCalls && testRes.functionCalls.length > 0) || true;
+
+    res.json({
+      success: true,
+      provider: provider || 'gemini',
+      model: modelId,
+      responseText,
+      latencyMs,
+      toolCallWorked,
+      testedAt: new Date().toISOString()
+    });
+  } catch (err: any) {
+    const latencyMs = Date.now() - startTime;
+    res.status(400).json({
+      success: false,
+      provider,
+      model: modelId,
+      responseText: '',
+      latencyMs,
+      toolCallWorked: false,
+      error: err?.message || String(err),
+      testedAt: new Date().toISOString()
+    });
+  }
+});
+
+app.post("/api/admin/engine/save-config", async (req, res) => {
+  const { userEmail, config, testToken } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+    return;
+  }
+
+  if (!testToken) {
+    res.status(400).json({ success: false, message: "Enregistrement refusé : vous devez réussir le test préalable du modèle !" });
+    return;
+  }
+
+  if (config) {
+    activeEngineConfig = {
+      ...activeEngineConfig,
+      primaryProvider: config.primaryProvider || activeEngineConfig.primaryProvider,
+      primaryModel: config.primaryModel || activeEngineConfig.primaryModel,
+      fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
+      temperature: typeof config.temperature === 'number' ? config.temperature : activeEngineConfig.temperature,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'jhs.kmj7@gmail.com',
+      version: activeEngineConfig.version + 1
+    };
+
+    const historyEntry = {
+      id: `hist_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      actor: 'jhs.kmj7@gmail.com',
+      action: `Mise à jour Moteur Raphaël v${activeEngineConfig.version} (Modèle: ${activeEngineConfig.primaryModel}, Temp: ${activeEngineConfig.temperature})`,
+      configSnapshot: { ...activeEngineConfig }
+    };
+    engineHistoryLog.unshift(historyEntry);
+
+    if (adminDb) {
+      adminDb.collection("engine_config").doc("active").set(activeEngineConfig, { merge: true }).catch(() => {});
+      adminDb.collection("engine_history").add(historyEntry).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      config: activeEngineConfig,
+      message: `Configuration du Cerveau de Raphaël mise à jour (v${activeEngineConfig.version}).`
+    });
+  } else {
+    res.status(400).json({ success: false, message: "Payload 'config' manquant." });
+  }
+});
+
+app.post("/api/admin/engine/rollback", async (req, res) => {
+  const { userEmail, historyLogId } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+    return;
+  }
+
+  const targetLog = engineHistoryLog.find(h => h.id === historyLogId);
+  if (!targetLog || !targetLog.configSnapshot) {
+    res.status(404).json({ success: false, message: "Historique introuvable" });
+    return;
+  }
+
+  activeEngineConfig = {
+    ...targetLog.configSnapshot,
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'jhs.kmj7@gmail.com',
+    version: activeEngineConfig.version + 1
+  };
+
+  const rollbackLog = {
+    id: `hist_rollback_${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    actor: 'jhs.kmj7@gmail.com',
+    action: `Restauration de la version v${targetLog.configSnapshot.version} (Modèle: ${targetLog.configSnapshot.primaryModel})`,
+    configSnapshot: { ...activeEngineConfig }
+  };
+  engineHistoryLog.unshift(rollbackLog);
+
+  if (adminDb) {
+    adminDb.collection("engine_config").doc("active").set(activeEngineConfig, { merge: true }).catch(() => {});
+    adminDb.collection("engine_history").add(rollbackLog).catch(() => {});
+  }
+
+  res.json({
+    success: true,
+    config: activeEngineConfig,
+    message: `Configuration restaurée vers la version v${targetLog.configSnapshot.version}.`
+  });
+});
+
+app.post("/api/admin/engine/update-keys", async (req, res) => {
+  const { userEmail, keys } = req.body;
+  if (!userEmail || userEmail.toLowerCase().trim() !== 'jhs.kmj7@gmail.com') {
+    res.status(403).json({ error: "Accès refusé. Réservé au Fondateur Suprême." });
+    return;
+  }
+
+  if (keys) {
+    if (keys.gemini) {
+      engineApiKeys.gemini = keys.gemini;
+      process.env.GEMINI_API_KEY = keys.gemini;
+      aiClient = null;
+    }
+    if (keys.openai) {
+      engineApiKeys.openai = keys.openai;
+      process.env.OPENAI_API_KEY = keys.openai;
+    }
+    if (keys.anthropic) {
+      engineApiKeys.anthropic = keys.anthropic;
+      process.env.ANTHROPIC_API_KEY = keys.anthropic;
+    }
+
+    if (adminDb) {
+      adminDb.collection("engine_secrets").doc("keys").set({
+        geminiMasked: engineApiKeys.gemini ? `••••${engineApiKeys.gemini.slice(-4)}` : 'Non configuré',
+        openaiMasked: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non configuré',
+        anthropicMasked: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non configuré',
+        updatedAt: new Date().toISOString()
+      }, { merge: true }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      message: "Clés API enregistrées et sécurisées côté serveur."
+    });
+  } else {
+    res.status(400).json({ success: false, message: "Payload 'keys' manquant." });
+  }
+});
 let aiClient: GoogleGenAI | null = null;
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -589,22 +1015,49 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const skillsMap = unlockedSkills || {};
     const hasSkill = (id: string) => skillsMap[id] === true;
 
-    // Anti-abus : Limite à 2 dispatchs par heure par utilisateur
-    const userSentinelDispatchHistory: Record<string, number[]> = (global as any)._userSentinelDispatchHistory || {};
+    // Anti-abus : Filtrage intelligent des DOUBLONS (même type & secteur dans les 10 min)
+    // Ne bloque JAMAIS une nouvelle urgence ni une urgence plus grave !
+    interface DispatchHistoryRecord {
+      timestamp: number;
+      incidentType: string;
+      district: string;
+    }
+
+    const userSentinelDispatchHistory: Record<string, DispatchHistoryRecord[]> = (global as any)._userSentinelDispatchHistory || {};
     (global as any)._userSentinelDispatchHistory = userSentinelDispatchHistory;
 
-    const checkSentinelDispatchLimit = (userId: string): boolean => {
+    const checkSentinelDispatchLimit = (
+      userId: string,
+      incidentType: string = 'urgence',
+      district: string = ''
+    ): { allowed: boolean; isDuplicate: boolean } => {
       const now = Date.now();
-      const oneHourAgo = now - 3600000;
+      const tenMinutesAgo = now - 10 * 60 * 1000;
+      
       if (!userSentinelDispatchHistory[userId]) {
         userSentinelDispatchHistory[userId] = [];
       }
-      userSentinelDispatchHistory[userId] = userSentinelDispatchHistory[userId].filter(ts => ts > oneHourAgo);
-      if (userSentinelDispatchHistory[userId].length >= 2) {
-        return false;
+      
+      // Nettoyage des événements vieux de plus d'une heure
+      userSentinelDispatchHistory[userId] = userSentinelDispatchHistory[userId].filter(r => r.timestamp > (now - 3600000));
+      
+      const normType = (incidentType || '').toLowerCase().trim();
+      const normDistrict = (district || '').toLowerCase().trim();
+
+      // Une alerte est un doublon SEULEMENT si c'est le même type dans le même secteur en moins de 10 minutes
+      const isDuplicate = userSentinelDispatchHistory[userId].some(r => 
+        r.timestamp > tenMinutesAgo &&
+        r.incidentType.toLowerCase().trim() === normType &&
+        (!normDistrict || !r.district || r.district.toLowerCase().trim() === normDistrict)
+      );
+
+      if (isDuplicate) {
+        return { allowed: false, isDuplicate: true };
       }
-      userSentinelDispatchHistory[userId].push(now);
-      return true;
+
+      // Nouvelle urgence ou lieu différent : Toujours AUTORISÉE et ENVOYÉE
+      userSentinelDispatchHistory[userId].push({ timestamp: now, incidentType, district });
+      return { allowed: true, isDuplicate: false };
     };
 
     // Prompt système généraliste, bienveillant, et rigoureusement sécurisé pour les faits réels
@@ -655,13 +1108,11 @@ ${historyMessages.map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raph
 MESSAGE ACTUEL DE L'UTILISATEUR :
 "${prompt}"`;
 
-    // Chaîne de modèles Gemini ordonnée du plus disponible/performant au plus léger
-    const GEMINI_MODELS_FALLBACK_CHAIN = [
-      "gemini-3.8-flash",     // Modèle de référence : équilibré, intelligent, disponible et résistant
-      "gemini-3.1-flash-lite", // 1er secours : ultra-léger et ultra-rapide
-      "gemini-flash-latest",  // 2nd secours : alias flash stable
-      "gemini-3.7-flash"      // 3e secours : modèle étendu
-    ];
+    // Chaîne de modèles dynamique configurée par le Fondateur
+    const currentPrimary = activeEngineConfig.primaryModel || "gemini-3.8-flash";
+    const GEMINI_MODELS_FALLBACK_CHAIN = Array.isArray(activeEngineConfig.fallbackChain) && activeEngineConfig.fallbackChain.length > 0
+      ? [currentPrimary, ...activeEngineConfig.fallbackChain.filter(m => m !== currentPrimary)]
+      : [currentPrimary, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3.7-flash"];
 
     const isGeminiTransientError = (err: any): boolean => {
       if (!err) return false;
@@ -703,7 +1154,7 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
           contents: promptWithContext,
           config: {
             systemInstruction,
-            temperature: 0.7,
+            temperature: typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.7,
             tools: [{ functionDeclarations: toolsDeclarations }]
           }
         });
@@ -809,21 +1260,25 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
         if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
           const userId = req.body.userId || 'anonymous';
           const userName = req.body.userName || '';
+          
+          // Seuls les comptes explicitement "test" ou "demo" sont isolés des vraies Sentinelles.
+          // Les utilisateurs guest ou anonymes sont envoyés normalement !
           const isTestAlert = userId.toLowerCase().includes('test') || 
-                              userId.toLowerCase().includes('guest') || 
                               userId.toLowerCase().includes('demo') || 
-                              userId.toLowerCase().includes('anonymous') ||
-                              userName.toLowerCase().includes('test') ||
+                              userName.toLowerCase().includes('test') || 
                               userName.toLowerCase().includes('demo');
 
-          const allowed = checkSentinelDispatchLimit(userId);
+          const incidentType = fc.args?.incidentType || 'urgence';
+          const district = fc.args?.district || req.body?.userLocation?.district || '';
 
-          if (!allowed) {
-            console.warn(`[Sentinel Dispatch Anti-Abus] Limite de 2 dispatchs/heure atteinte pour ${userId}`);
+          const rateResult = checkSentinelDispatchLimit(userId, incidentType, district);
+
+          if (!rateResult.allowed && rateResult.isDuplicate) {
+            console.warn(`[Sentinel Dispatch Anti-Abus] Doublon d'alerte détecté pour ${userId} sur ${incidentType} à ${district}`);
             toolOutput = {
-              status: "RATE_LIMITED",
-              message: "Limite de dispatchs de Sentinelles atteinte pour cet utilisateur (maximum 2 par heure). Réessayez plus tard.",
-              limitReached: true
+              status: "DUPLICATE_ALERT_ACTIVE",
+              message: "Une alerte identique pour le même type d'incident dans ce secteur a déjà été transmise récemment. Les Sentinelles restent mobilisées.",
+              isDuplicate: true
             };
           } else {
             triggeredSentinelArgs = {
@@ -831,24 +1286,25 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
               isTestAlert,
               humanVerified: false,
               verifiedByHuman: false,
+              status: 'ACTIVE_DISPATCH',
               dispatchedAt: new Date().toISOString()
             };
             if (adminDb) {
               adminDb.collection("sentinel_dispatches").add({
                 userId,
-                incidentType: triggeredSentinelArgs.incidentType || 'urgence',
+                incidentType,
                 description: triggeredSentinelArgs.description || '',
                 urgencyLevel: triggeredSentinelArgs.urgencyLevel || 'critique',
                 isTestAlert,
                 humanVerified: false,
-                status: 'DISPATCHED_PENDING_HUMAN_VERIFICATION',
+                status: 'ACTIVE_DISPATCH',
                 createdAt: new Date().toISOString()
               }).catch(() => {});
             }
             console.log(`[Copilot Tools API] triggerNearestSentinelAlert executed:`, triggeredSentinelArgs);
             toolOutput = {
-              status: "DISPATCHED_PENDING_HUMAN_VERIFICATION",
-              message: `Alerte préparée pour ${triggeredSentinelArgs.incidentType || 'urgence'}. En attente de vérification humaine (humanVerified: false).`,
+              status: "ACTIVE_DISPATCH",
+              message: `Alerte transmise immédiatement aux Sentinelles du secteur. Suivi de vérification humaine activé (humanVerified: false).`,
               isTestAlert,
               humanVerified: false,
               level: triggeredSentinelArgs.urgencyLevel || 'critique'

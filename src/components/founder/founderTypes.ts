@@ -3,6 +3,7 @@ import { Incident } from '../../types';
 export type FounderTab = 
   | 'overview' 
   | 'command'
+  | 'engine'
   | 'emergency' 
   | 'sentinels' 
   | 'users' 

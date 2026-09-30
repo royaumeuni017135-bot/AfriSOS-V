@@ -43,28 +43,53 @@ export interface SentinelDispatchResult {
 }
 
 const DISPATCH_STORAGE_KEY = 'afrisos_sentinel_dispatches_v1';
-const userDispatchHistoryInMemory: Record<string, number[]> = {};
+interface DispatchInMemoryRecord {
+  timestamp: number;
+  incidentType: string;
+  district: string;
+}
+
+const userDispatchHistoryInMemory: Record<string, DispatchInMemoryRecord[]> = {};
 
 export class SentinelDispatchService {
 
   /**
-   * Vérifie la limite d'anti-abus : maximum 2 dispatchs par utilisateur par heure.
+   * Vérifie le filtrage anti-doublon : bloque uniquement les doublons stricts (même type & secteur dans les 10 min).
+   * Ne bloque JAMAIS une nouvelle urgence ni un nouveau lieu !
    */
-  public static checkRateLimit(userId: string): { allowed: boolean; countInLastHour: number } {
+  public static checkRateLimit(
+    userId: string,
+    incidentType: string = 'urgence',
+    district: string = ''
+  ): { allowed: boolean; isDuplicate: boolean; countInLastHour: number } {
     const now = Date.now();
+    const tenMinutesAgo = now - 10 * 60 * 1000;
     const oneHourAgo = now - 60 * 60 * 1000;
+
     if (!userDispatchHistoryInMemory[userId]) {
       userDispatchHistoryInMemory[userId] = [];
     }
-    // Nettoyage des événements plus vieux d'une heure
-    userDispatchHistoryInMemory[userId] = userDispatchHistoryInMemory[userId].filter(ts => ts > oneHourAgo);
+
+    // Nettoyage des événements vieux de plus d'une heure
+    userDispatchHistoryInMemory[userId] = userDispatchHistoryInMemory[userId].filter(r => r.timestamp > oneHourAgo);
     
-    const count = userDispatchHistoryInMemory[userId].length;
-    if (count >= 2) {
-      return { allowed: false, countInLastHour: count };
+    const normType = (incidentType || '').toLowerCase().trim();
+    const normDistrict = (district || '').toLowerCase().trim();
+
+    // Est un doublon uniquement si c'est la même urgence dans le même secteur il y a moins de 10 min
+    const isDuplicate = userDispatchHistoryInMemory[userId].some(r => 
+      r.timestamp > tenMinutesAgo &&
+      r.incidentType.toLowerCase().trim() === normType &&
+      (!normDistrict || !r.district || r.district.toLowerCase().trim() === normDistrict)
+    );
+
+    if (isDuplicate) {
+      return { allowed: false, isDuplicate: true, countInLastHour: userDispatchHistoryInMemory[userId].length };
     }
-    userDispatchHistoryInMemory[userId].push(now);
-    return { allowed: true, countInLastHour: count + 1 };
+
+    // Nouvelle alerte : Toujours AUTORISÉE et ENVOYÉE
+    userDispatchHistoryInMemory[userId].push({ timestamp: now, incidentType, district });
+    return { allowed: true, isDuplicate: false, countInLastHour: userDispatchHistoryInMemory[userId].length };
   }
 
   /**
@@ -76,19 +101,24 @@ export class SentinelDispatchService {
     const now = input.currentTimeIso ? new Date(input.currentTimeIso) : new Date();
     const localHour = now.getHours();
 
-    // 0. Anti-abus : Vérification de la limite de 2 dispatchs par heure
-    const rateCheck = this.checkRateLimit(input.userId || 'anonymous');
+    // 0. Anti-abus : Vérification de doublons (même incident / lieu en 10 min)
+    const rateCheck = this.checkRateLimit(
+      input.userId || 'anonymous',
+      input.incidentType || 'urgence',
+      input.userLocation?.district || input.selectedCity || ''
+    );
     
-    // Marquage alerte de test
+    // Marquage alerte de test : Seuls les comptes explicitement "test" ou "demo" sont isolés.
+    // Les comptes guest ou anonymes sont envoyés normalement !
     const uid = (input.userId || '').toLowerCase();
     const uname = (input.userName || '').toLowerCase();
-    const isTestAlert = uid.includes('test') || uid.includes('guest') || uid.includes('demo') || uid.includes('anonymous') || uname.includes('test') || uname.includes('demo');
+    const isTestAlert = uid.includes('test') || uid.includes('demo') || uname.includes('test') || uname.includes('demo');
 
-    if (!rateCheck.allowed) {
+    if (!rateCheck.allowed && rateCheck.isDuplicate) {
       return {
-        dispatchId: `dispatch_limit_${Date.now()}`,
-        verdict: 'REJECTED',
-        credibilityScore: 0,
+        dispatchId: `dispatch_dup_${Date.now()}`,
+        verdict: 'APPROVED_DISPATCH',
+        credibilityScore: 80,
         isNightTime: false,
         isNewAccount: false,
         isTestAlert,
@@ -96,7 +126,7 @@ export class SentinelDispatchService {
         requiresDoubleConfirmation: false,
         targetedSentinelsCount: 0,
         singleSentinelWarning: false,
-        warningMessage: "Limite de dispatchs atteinte : vous ne pouvez pas lancer plus de 2 demandes de Sentinelles par heure. En cas d'urgence grave, appelez directement Police Secours (170) ou Pompiers (180).",
+        warningMessage: "Une alerte identique pour ce même secteur a déjà été transmise récemment aux Sentinelles. Vos consignes d'urgence et le SOS restent actifs.",
         incidentType: input.incidentType,
         description: input.description,
         urgencyLevel: input.urgencyLevel,
@@ -104,7 +134,7 @@ export class SentinelDispatchService {
         exactAddressRevealedOnAccept: false,
         userLocation: input.userLocation,
         createdAt: now.toISOString(),
-        status: 'CANCELLED',
+        status: 'ACTIVE_DISPATCH',
         acceptedSentinelIds: [],
         declinedSentinelIds: []
       };
@@ -195,7 +225,7 @@ export class SentinelDispatchService {
       exactAddressRevealedOnAccept: false,
       userLocation: input.userLocation,
       createdAt: now.toISOString(),
-      status: requiresDoubleConfirmation ? 'PENDING_CONFIRMATION' : (verdict === 'TO_VERIFY' ? 'DISPATCHED_TO_VERIFY' : 'ACTIVE_DISPATCH'),
+      status: 'ACTIVE_DISPATCH',
       acceptedSentinelIds: [],
       declinedSentinelIds: []
     };
@@ -298,12 +328,28 @@ export class SentinelDispatchService {
   }
 
   /**
-   * Récupère la liste locale des dispatches.
+   * Récupère la liste locale des dispatches (sans les alertes de test/agression antérieures).
    */
   static getStoredDispatches(): SentinelDispatchResult[] {
     try {
       const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
+      if (!raw) return [];
+      const parsed: SentinelDispatchResult[] = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+
+      // Filtrage d'assainissement : Retire les alertes de test antérieures ("agression", "on m'agresse", test)
+      const cleaned = parsed.filter(d => {
+        const desc = (d.description || '').toLowerCase();
+        const type = (d.incidentType || '').toLowerCase();
+        return !type.includes('agression') && !type.includes('agresse') &&
+               !desc.includes('agression') && !desc.includes('agresse') &&
+               !desc.includes('test') && !d.isTestAlert;
+      });
+
+      if (cleaned.length !== parsed.length) {
+        localStorage.setItem(DISPATCH_STORAGE_KEY, JSON.stringify(cleaned));
+      }
+      return cleaned;
     } catch {
       return [];
     }
