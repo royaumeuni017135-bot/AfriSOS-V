@@ -38,8 +38,9 @@ import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
 import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 import { RaphaelEngineCenter } from './RaphaelEngineCenter';
+import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
-const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 
 interface FounderCenterProps {
   onBack: () => void;

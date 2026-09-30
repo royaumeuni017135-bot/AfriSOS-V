@@ -36,7 +36,12 @@ export function registerServiceWorker(): void {
   if ('serviceWorker' in navigator) {
     const doRegister = async () => {
       try {
-        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        const isFounderRoute = window.location.pathname === '/The_Throne_Of_Sylvester_Founder';
+        const swUrl = isFounderRoute ? '/founder-sw.js' : '/sw.js';
+        const scope = isFounderRoute ? '/The_Throne_Of_Sylvester_Founder' : '/';
+
+        console.log(`[PWA] Attempting to register ${isFounderRoute ? 'FOUNDER' : 'CITIZEN'} Service Worker`);
+        const reg = await navigator.serviceWorker.register(swUrl, { scope });
         console.log('[PWA] Service Worker registered successfully with scope:', reg.scope);
 
         if (navigator.serviceWorker.controller) {

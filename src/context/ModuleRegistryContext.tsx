@@ -9,6 +9,7 @@ import {
 import { ModuleRegistryRepository } from '../repositories/ModuleRegistryRepository';
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { useAuth } from './AuthContext';
+import { FOUNDER_EMAIL } from '../services/SentinelService';
 
 interface ModuleRegistryContextType {
   modules: Record<string, SystemModuleConfig>;
@@ -40,7 +41,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    return email === 'jhs.kmj7@gmail.com';
+    return email === FOUNDER_EMAIL.toLowerCase().trim();
   }, [firebaseUser?.email, user?.email]);
 
   // Initial state from cache

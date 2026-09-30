@@ -1,0 +1,27 @@
+{
+  "name": "AfriSOS — The Throne",
+  "short_name": "The Throne",
+  "description": "Accès Souverain Sylvester Founder — AfriSOS Deployment Center.",
+  "id": "/The_Throne_Of_Sylvester_Founder",
+  "start_url": "/The_Throne_Of_Sylvester_Founder",
+  "scope": "/The_Throne_Of_Sylvester_Founder",
+  "display": "standalone",
+  "background_color": "#050505",
+  "theme_color": "#D4AF37",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["utilities", "news"]
+}

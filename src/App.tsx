@@ -33,6 +33,7 @@ import { ExpiredView } from './components/Views/ExpiredView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
+import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
 import { ShareIncidentModal } from './components/ShareIncidentModal';
@@ -61,6 +62,7 @@ import { IncidentRepository } from './repositories/IncidentRepository';
 import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
+import { FOUNDER_EMAIL } from './services/SentinelService';
 import { 
   getStoredIncidents, 
   getStoredNotifications, 
@@ -97,6 +99,21 @@ function MainAppContent() {
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
+    // Dynamic Manifest & Title for Founder Standalone PWA
+    if (window.location.pathname === '/The_Throne_Of_Sylvester_Founder') {
+      const manifestLink = document.querySelector('link[rel="manifest"]');
+      if (manifestLink) {
+        manifestLink.setAttribute('href', '/founder-manifest.json');
+      }
+      document.title = "The Throne — Sylvester Founder";
+    } else {
+      const manifestLink = document.querySelector('link[rel="manifest"]');
+      if (manifestLink) {
+        manifestLink.setAttribute('href', '/manifest.json');
+      }
+      // Note: Full title may be updated by other logic, but this ensures manifest restoration
+    }
+
     try {
       const cacheKey = 'afrisos_publications_v1';
       const raw = localStorage.getItem(cacheKey);
@@ -140,7 +157,7 @@ function MainAppContent() {
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isSuperFounder = Boolean(
     (firebaseUser || (user && user.email)) &&
-    currentUserEmail === 'jhs.kmj7@gmail.com'
+    currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim()
   );
 
   // Theme & Layout state
@@ -716,6 +733,11 @@ function MainAppContent() {
   return (
     <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
       
+      {/* THE THRONE - STANDALONE FOUNDER ROUTE (STRICT ACCESS) */}
+      {window.location.pathname === '/The_Throne_Of_Sylvester_Founder' && (
+        <FounderStandalonePage />
+      )}
+
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
       {window.location.pathname === '/pwa-diagnostic' && (
         <PwaDiagnosticView onBack={() => {

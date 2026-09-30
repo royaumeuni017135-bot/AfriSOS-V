@@ -5,6 +5,11 @@ import fs from "fs";
 import webpush from "web-push";
 import rateLimit from "express-rate-limit";
 import cron from "node-cron";
+import dotenv from "dotenv";
+
+// Load environment variables
+dotenv.config();
+
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
@@ -2302,7 +2307,7 @@ app.post("/api/notifications/test", async (req, res) => {
       return;
     }
 
-    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
     const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
     if (!isFounder) {
       res.status(403).json({
