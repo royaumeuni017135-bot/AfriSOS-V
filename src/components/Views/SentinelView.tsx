@@ -500,6 +500,24 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const confirmedReportsCount = Math.max(user.usefulIncidentsCount || 0, user.totalConfirmations || 0, profile?.confirmedReports || 0);
   const completedMissionsCount = user.completedMissions || profile?.completedMissions || missions.filter(m => m.status === 'COMPLETED').length;
 
+  const confirmationsGivenCount = React.useMemo(() => {
+    return incidents.filter(i => i.confirmerIds?.includes(user.id) && i.authorId !== user.id).length;
+  }, [incidents, user.id]);
+
+  const sentinelVotesCountThisMonth = React.useMemo(() => {
+    const currentMonth = new Date().getMonth();
+    const currentYear = new Date().getFullYear();
+    return incidents.filter(i => {
+      if (!i.sentinelConfirmerIds?.includes(user.id)) return false;
+      const d = new Date(i.createdAt);
+      return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+    }).length;
+  }, [incidents, user.id]);
+
+  const sentinelSinceDate = profile?.verifiedAt || profile?.createdAt || new Date().toISOString();
+  const sentinelDays = Math.max(1, Math.floor((Date.now() - new Date(sentinelSinceDate).getTime()) / (1000 * 60 * 60 * 24)));
+  const seniorityText = sentinelDays > 30 ? `${Math.floor(sentinelDays / 30)} mois (${sentinelDays} jours)` : `${sentinelDays} jours`;
+
   // Real Badges with thresholds
   const badgesWithProgress = React.useMemo(() => {
     return OFFICIAL_SENTINEL_BADGES.map(badge => {
@@ -1662,6 +1680,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               <span className="text-amber-300 light:text-amber-700 font-bold">RANG MAXIMUM ATTEINT 👑</span>
             )}
           </div>
+
+          <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#6B6661] pt-1 border-t border-gray-800/40 light:border-[#E5E0D5]">
+            <span>Ancienneté active : <strong className="text-[#D4AF37] light:text-[#A98720] font-bold">{seniorityText}</strong> (depuis validation)</span>
+          </div>
         </div>
 
       </div>
@@ -1751,8 +1773,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {activeTab === 'overview' && (
         <div className="space-y-4">
           
-          {/* 4 Statistiques reliées aux vrais compteurs (mêmes champs que l'écran d'éligibilité) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* 6 Statistiques réelles et indicateurs de contribution */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Publiés</span>
               <span className="text-base font-black text-[#171513] dark:text-white font-mono block">{publishedReportsCount}</span>
@@ -1771,6 +1793,16 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
               <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Missions Réussies</span>
               <span className="text-base font-black text-purple-400 light:text-purple-700 font-mono block">{completedMissionsCount}</span>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Conf. Données</span>
+              <span className="text-base font-black text-blue-400 light:text-blue-700 font-mono block">{confirmationsGivenCount}</span>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661] uppercase font-mono block">Règle 50% (Mois)</span>
+              <span className="text-base font-black text-amber-400 light:text-amber-800 font-mono block">{sentinelVotesCountThisMonth}</span>
             </div>
           </div>
 
@@ -2016,9 +2048,16 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5 leading-relaxed">{inc.description}</p>
                     </div>
 
-                    <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-2 py-1 rounded-xl border border-emerald-800/60 light:border-emerald-300 shrink-0">
-                      {inc.confirmationsCount} confirmations
-                    </span>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-800 bg-emerald-950/60 light:bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-800/60 light:border-emerald-300">
+                        🛡️ {inc.sentinelConfirmerIds?.length || 0} Sent. · 👤 {Math.max(0, (inc.confirmationsCount || inc.confirmerIds?.length || 0) - (inc.sentinelConfirmerIds?.length || 0))} Cit.
+                      </span>
+                      {inc.severity === 'critique' && (
+                        <span className="text-[9px] font-mono font-extrabold text-red-400 light:text-red-700 bg-red-950/50 light:bg-red-50 px-2 py-0.5 rounded-md border border-red-500/30">
+                          🚨 Secours Requis / Blessés
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {(() => {

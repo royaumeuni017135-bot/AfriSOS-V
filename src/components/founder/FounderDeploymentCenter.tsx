@@ -42,7 +42,8 @@ import {
   Flame,
   Radio,
   Sliders,
-  Power
+  Power,
+  ArrowLeft
 } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
@@ -256,7 +257,9 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
     updateModule, 
     resetModule, 
     resetAllModules,
-    isSuperFounder 
+    isSuperFounder,
+    getParentModule,
+    getChildModules
   } = useModuleRegistry();
 
   const {
@@ -304,6 +307,31 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   // Accordion open states
   const [openModuleId, setOpenModuleId] = useState<string | null>(null);
   const [openCountryCode, setOpenCountryCode] = useState<string | null>(null);
+
+  // Pop-up modal selected states
+  const [selectedModuleForModal, setSelectedModuleForModal] = useState<SystemModuleConfig | null>(null);
+  const [selectedCountryForModal, setSelectedCountryForModal] = useState<CountryConfig | null>(null);
+
+  // Navigation history stack for nested module view (sub-modules)
+  const [moduleNavStack, setModuleNavStack] = useState<SystemModuleConfig[]>([]);
+
+  // Sync moduleNavStack when selectedModuleForModal opens or closes
+  useEffect(() => {
+    if (selectedModuleForModal) {
+      setModuleNavStack([selectedModuleForModal]);
+    } else {
+      setModuleNavStack([]);
+    }
+  }, [selectedModuleForModal]);
+
+  // Compute active module being displayed inside the modal
+  const activeModalModule = useMemo(() => {
+    if (moduleNavStack.length > 0) {
+      const currentStackItem = moduleNavStack[moduleNavStack.length - 1];
+      return modulesList.find(m => m.id === currentStackItem.id) || currentStackItem;
+    }
+    return selectedModuleForModal;
+  }, [moduleNavStack, selectedModuleForModal, modulesList]);
 
   // Local draft configs
   const [moduleDrafts, setModuleDrafts] = useState<Record<string, SystemModuleConfig>>({});
@@ -758,7 +786,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       else if (selectedStatusFilter === 'visible') matchesStatus = m.status !== 'HIDDEN' && m.isCitizenVisible !== false;
       else if (selectedStatusFilter === 'error') matchesStatus = m.status === 'ERROR';
 
-      return matchesSearch && matchesCat && matchesStatus;
+      // Only include parent/root modules in the main list to keep it short and visible without excessive scrolling
+      const isParent = !m.parentId && !m.isSubFeature;
+
+      return matchesSearch && matchesCat && matchesStatus && isParent;
     });
   }, [modulesList, moduleSearch, selectedCategory, selectedStatusFilter]);
 
@@ -1260,31 +1291,24 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               </div>
             ) : (
               filteredModules.map((mod) => {
-                const isOpen = openModuleId === mod.id;
-                const draft = moduleDrafts[mod.id] || mod;
                 const ModIcon = getModuleIcon(mod.id, mod.category);
-                const isSaving = savingId === mod.id;
 
                 return (
                   <div
                     key={mod.id}
-                    className={`rounded-3xl border transition-all overflow-hidden ${
-                      isOpen
-                        ? 'bg-[#0A0D18] light:bg-[#FAF7F0] border-[#D4AF37] shadow-xl ring-1 ring-[#D4AF37]/30'
-                        : 'bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm'
-                    }`}
+                    className="rounded-3xl border bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
                   >
-                    {/* ACCORDION HEADER */}
                     <button
                       type="button"
-                      onClick={() => toggleModuleAccordion(mod)}
-                      className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+                      onClick={() => {
+                        setSelectedModuleForModal(mod);
+                        if (!moduleDrafts[mod.id]) {
+                          setModuleDrafts(prev => ({ ...prev, [mod.id]: { ...mod } }));
+                        }
+                      }}
+                      className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] light:hover:bg-black/[0.01] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="p-1 rounded-lg bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37] shrink-0">
-                          {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                        </div>
-
                         <div className="p-2.5 rounded-2xl bg-white/5 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shrink-0">
                           <ModIcon className="w-4 h-4" />
                         </div>
@@ -1298,315 +1322,28 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                               {mod.category}
                             </span>
                           </div>
-                          <p className="text-[11px] text-gray-400 light:text-[#6B6661] truncate max-w-md">
+                          <p className="text-[11px] text-gray-400 light:text-[#6B6661] truncate max-w-md mt-0.5">
                             {mod.shortDescription}
                           </p>
                         </div>
                       </div>
 
-                      <div className="shrink-0 flex items-center gap-2">
-                        {getModuleStatusBadge(mod.status)}
-                        <span className={`text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full border ${
-                          mod.isCitizenVisible !== false
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                            : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                        }`}>
-                          {mod.isCitizenVisible !== false ? '👁️ AFFICHÉ' : '🙈 MASQUÉ'}
-                        </span>
+                      <div className="shrink-0 flex items-center gap-3">
+                        <div className="hidden xs:flex items-center gap-2">
+                          {getModuleStatusBadge(mod.status)}
+                          <span className={`text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full border ${
+                            mod.isCitizenVisible !== false
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                              : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                          }`}>
+                            {mod.isCitizenVisible !== false ? '👁️ AFFICHÉ' : '🙈 MASQUÉ'}
+                          </span>
+                        </div>
+                        <div className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37]">
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </div>
                       </div>
                     </button>
-
-                    {/* ACCORDION CONTENT */}
-                    {isOpen && (
-                      <div className="px-4 pb-4 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-4 bg-black/20 light:bg-white animate-in fade-in duration-200">
-                        
-                        {/* 1. QUICK DIRECT ACTIONS BAR */}
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-mono font-black uppercase text-[#D4AF37] block">
-                            Actions Directes d'État Opérationnel :
-                          </label>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            {/* Activer */}
-                            <button
-                              type="button"
-                              onClick={() => handleQuickModuleStatusChange(mod, 'ACTIVE')}
-                              disabled={isSaving || mod.status === 'ACTIVE'}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                mod.status === 'ACTIVE'
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 cursor-default ring-1 ring-emerald-500'
-                                  : 'bg-emerald-500/5 hover:bg-emerald-500/15 text-emerald-400 border-emerald-500/20'
-                              }`}
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>Activer (🟢)</span>
-                            </button>
-
-                            {/* Désactiver */}
-                            <button
-                              type="button"
-                              onClick={() => handleQuickModuleStatusChange(mod, 'INACTIVE')}
-                              disabled={isSaving || mod.status === 'INACTIVE'}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                mod.status === 'INACTIVE'
-                                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 cursor-default ring-1 ring-rose-500'
-                                  : 'bg-rose-500/5 hover:bg-rose-500/15 text-rose-400 border-rose-500/20'
-                              }`}
-                            >
-                              <Ban className="w-4 h-4" />
-                              <span>Désactiver (⚪)</span>
-                            </button>
-
-                            {/* Maintenance */}
-                            <button
-                              type="button"
-                              onClick={() => handleQuickModuleStatusChange(mod, 'MAINTENANCE')}
-                              disabled={isSaving || mod.status === 'MAINTENANCE'}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                mod.status === 'MAINTENANCE'
-                                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 cursor-default ring-1 ring-amber-500'
-                                  : 'bg-amber-500/5 hover:bg-amber-500/15 text-amber-400 border-amber-500/20'
-                              }`}
-                            >
-                              <Wrench className="w-4 h-4" />
-                              <span>Maintenance (🟡)</span>
-                            </button>
-
-                            {/* Bientôt disponible */}
-                            <button
-                              type="button"
-                              onClick={() => handleQuickModuleStatusChange(mod, 'COMING_SOON')}
-                              disabled={isSaving || mod.status === 'COMING_SOON'}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                mod.status === 'COMING_SOON'
-                                  ? 'bg-[#D4AF37]/20 text-[#FFE58F] border-[#D4AF37]/50 cursor-default ring-1 ring-[#D4AF37]'
-                                  : 'bg-[#D4AF37]/5 hover:bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/20'
-                              }`}
-                            >
-                              <Sparkles className="w-4 h-4" />
-                              <span>Bientôt dispo (🟡)</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* 2. VISIBILITÉ CITOYENNE GLOBALE (AFFICHÉ / MASQUÉ) */}
-                        <div className="space-y-2 p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5]">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <label className="text-[11px] font-mono font-black uppercase text-[#D4AF37] block">
-                              Visibilité Citoyenne ({mod.name}) :
-                            </label>
-                            <span className={`text-[10px] font-mono font-black px-2.5 py-0.5 rounded-full border ${
-                              draft.isCitizenVisible !== false 
-                                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
-                                : 'bg-rose-500/20 text-rose-400 border-rose-500/40'
-                            }`}>
-                              {draft.isCitizenVisible !== false ? '👁️ AFFICHÉ AUX CITOYENS' : '🙈 MASQUÉ AUX CITOYENS'}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleModuleVisibility(mod, true)}
-                              disabled={isSaving || draft.isCitizenVisible !== false}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                draft.isCitizenVisible !== false
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500 cursor-default ring-1 ring-emerald-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500'
-                              }`}
-                            >
-                              <Eye className="w-4 h-4 text-emerald-400" />
-                              <span>AFFICHÉ (Visible)</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleToggleModuleVisibility(mod, false)}
-                              disabled={isSaving || draft.isCitizenVisible === false}
-                              className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                                draft.isCitizenVisible === false
-                                  ? 'bg-rose-500/20 text-rose-300 border-rose-500 cursor-default ring-1 ring-rose-500'
-                                  : 'bg-white/5 light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500'
-                              }`}
-                            >
-                              <EyeOff className="w-4 h-4 text-rose-400" />
-                              <span>MASQUÉ (Retiré)</span>
-                            </button>
-                          </div>
-
-                          <p className="text-[10.5px] text-gray-400 light:text-[#6B6661] pt-0.5 leading-relaxed">
-                            {draft.isCitizenVisible !== false
-                              ? "• AFFICHÉ : Le module est visible par les citoyens sur les surfaces configurées ci-dessous."
-                              : "• MASQUÉ : Totalement retiré de l'interface citoyenne (nav, menu, accueil, explorer, profil). Aucun bouton, aucun espace vide."
-                            }
-                          </p>
-                        </div>
-
-                        {/* 2. ADVANCED AVAILABILITY SELECTOR */}
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
-                            Registre détaillé de Disponibilité :
-                          </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                            {MODULE_STATUS_OPTIONS.map((opt) => {
-                              const isSelected = draft.status === opt.status;
-                              const Icon = opt.icon;
-                              return (
-                                <button
-                                  type="button"
-                                  key={opt.status}
-                                  onClick={() => setModuleDrafts(prev => ({
-                                    ...prev,
-                                    [mod.id]: { ...draft, status: opt.status }
-                                  }))}
-                                  className={`p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-all ${
-                                    isSelected
-                                      ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
-                                      : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
-                                  }`}
-                                >
-                                  <div className={`p-1.5 rounded-xl ${opt.bg} ${opt.color}`}>
-                                    <Icon className="w-3.5 h-3.5" />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
-                                      {opt.label}
-                                    </span>
-                                    <span className="text-[9.5px] text-gray-400 block truncate">
-                                      {opt.desc}
-                                    </span>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 3. TECHNICAL DEPENDENCIES */}
-                        <div className="space-y-1.5">
-                          <label className="text-[11px] font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
-                            Dépendances Techniques & Services Requis :
-                          </label>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {mod.dependencies && mod.dependencies.length > 0 ? (
-                              mod.dependencies.map((dep, idx) => (
-                                <span 
-                                  key={idx}
-                                  className="px-2.5 py-1 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 font-mono text-[10px] font-bold"
-                                >
-                                  📦 {dep}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-[10px] text-gray-500 font-mono">Aucune dépendance externe critique déclarée</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 4. VISIBILITY SURFACES TOGGLES */}
-                        <div className="space-y-2">
-                          <label className="text-[11px] font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
-                            Surfaces de Visibilité Applicative :
-                          </label>
-                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                            {[
-                              { key: 'showInNav', label: 'Barre Nav Bas' },
-                              { key: 'showInDrawer', label: 'Menu Drawer' },
-                              { key: 'showInHome', label: 'Écran Accueil' },
-                              { key: 'showInExplore', label: 'Page Explorer' },
-                              { key: 'showInProfile', label: 'Profil Citoyen' }
-                            ].map((surf) => {
-                              const isChecked = Boolean((draft as any)[surf.key]);
-                              return (
-                                <button
-                                  type="button"
-                                  key={surf.key}
-                                  onClick={() => setModuleDrafts(prev => ({
-                                    ...prev,
-                                    [mod.id]: { ...draft, [surf.key]: !isChecked }
-                                  }))}
-                                  className={`p-2 rounded-2xl border text-xs font-mono font-bold flex items-center justify-between gap-2 transition-all ${
-                                    isChecked
-                                      ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#D4AF37]'
-                                      : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-500'
-                                  }`}
-                                >
-                                  <span className="truncate text-[10px]">{surf.label}</span>
-                                  <div className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[9px] ${
-                                    isChecked ? 'bg-[#D4AF37] text-black font-black' : 'bg-gray-800 text-gray-600'
-                                  }`}>
-                                    {isChecked ? '✓' : '×'}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* 5. CUSTOM MESSAGES INPUTS */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-mono text-gray-400 uppercase block">
-                              Message personnalisé en cas de maintenance :
-                            </label>
-                            <input
-                              type="text"
-                              value={draft.maintenanceMessage || ''}
-                              onChange={(e) => setModuleDrafts(prev => ({
-                                ...prev,
-                                [mod.id]: { ...draft, maintenanceMessage: e.target.value }
-                              }))}
-                              placeholder="Ex: Mise à niveau de sécurité en cours..."
-                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-mono text-gray-400 uppercase block">
-                              Message de teaser pour Bientôt disponible :
-                            </label>
-                            <input
-                              type="text"
-                              value={draft.comingSoonMessage || ''}
-                              onChange={(e) => setModuleDrafts(prev => ({
-                                ...prev,
-                                [mod.id]: { ...draft, comingSoonMessage: e.target.value }
-                              }))}
-                              placeholder="Ex: Déploiement planifié pour la semaine prochaine..."
-                              className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
-                            />
-                          </div>
-                        </div>
-
-                        {/* 6. ACTION BUTTONS */}
-                        <div className="flex items-center gap-2 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                          <button
-                            type="button"
-                            onClick={() => handleResetModule(mod)}
-                            className="px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-gray-300 hover:text-rose-400 transition-colors"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 inline mr-1" />
-                            <span>Réinitialiser</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSaveModuleDraft(mod)}
-                            disabled={isSaving}
-                            className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 shadow-md disabled:opacity-50 min-h-[44px]"
-                          >
-                            {isSaving ? (
-                              <span>Enregistrement en cours...</span>
-                            ) : (
-                              <>
-                                <Save className="w-4 h-4" />
-                                <span>Enregistrer les modifications</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                      </div>
-                    )}
                   </div>
                 );
               })
@@ -1677,31 +1414,29 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             </div>
           </div>
 
-          {/* COUNTRIES ACCORDION LIST */}
+          {/* COUNTRIES LIST */}
           <div className="space-y-2.5">
             {filteredCountries.map((country) => {
-              const isOpen = openCountryCode === country.code;
               const draft = countryDrafts[country.code] || country;
-              const isSaving = savingId === country.code;
 
               return (
                 <div
                   key={country.code}
-                  className={`rounded-3xl border transition-all overflow-hidden ${
-                    isOpen
-                      ? 'bg-[#0A0D18] light:bg-[#FAF7F0] border-[#D4AF37] shadow-xl ring-1 ring-[#D4AF37]/30'
-                      : 'bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm'
-                  }`}
+                  className="rounded-3xl border bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
                 >
-                  {/* ACCORDION HEADER */}
                   <button
                     type="button"
-                    onClick={() => toggleCountryAccordion(country)}
-                    className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+                    onClick={() => {
+                      setSelectedCountryForModal(country);
+                      if (!countryDrafts[country.code]) {
+                        setCountryDrafts(prev => ({ ...prev, [country.code]: { ...country } }));
+                      }
+                    }}
+                    className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] light:hover:bg-black/[0.01] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-1 rounded-lg bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37] shrink-0">
-                        {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      <div className="p-2.5 rounded-2xl bg-white/5 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shrink-0">
+                        <Globe className="w-4 h-4" />
                       </div>
 
                       <span className="text-2xl shrink-0">{country.flag}</span>
@@ -1729,216 +1464,11 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                         </span>
                       )}
                       {getCountryStatusBadge(country.status)}
+                      <div className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37]">
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </div>
                     </div>
                   </button>
-
-                  {/* ACCORDION CONTENT */}
-                  {isOpen && (
-                    <div className="px-4 pb-4 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-4 bg-black/20 light:bg-white animate-in fade-in duration-200">
-                      
-                      {/* CITIZEN VISIBILITY CONTROL (INDEPENDENT FROM OPERATIONAL STATUS) */}
-                      <div className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                            {draft.isCitizenVisible !== false ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 text-amber-400" />}
-                            <span>Visibilité Citoyenne du Territoire :</span>
-                          </label>
-                          <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                            draft.isCitizenVisible !== false
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                          }`}>
-                            {draft.isCitizenVisible !== false ? '👁 AFFICHÉ' : '🙈 MASQUÉ'}
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-gray-400 light:text-[#6B6661] leading-normal">
-                          Contrôle indépendant du statut opérationnel. Un territoire MASQUÉ est totalement retiré des interfaces citoyennes sans laisser d'espace vide.
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleCountryVisibility(country, true)}
-                            disabled={isSaving}
-                            className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                              draft.isCitizenVisible !== false
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 ring-1 ring-emerald-500'
-                                : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
-                            }`}
-                          >
-                            <Eye className="w-4 h-4" />
-                            <span>👁 AFFICHÉ</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleToggleCountryVisibility(country, false)}
-                            disabled={isSaving}
-                            className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                              draft.isCitizenVisible === false
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 ring-1 ring-amber-500'
-                                : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
-                            }`}
-                          >
-                            <EyeOff className="w-4 h-4" />
-                            <span>🙈 MASQUÉ</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* QUICK DIRECT ACTIONS */}
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-mono font-black uppercase text-[#D4AF37] block">
-                          Contrôle Rapide du Déploiement :
-                        </label>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCountryStatusChange(country, 'ACTIVE')}
-                            disabled={isSaving || country.status === 'ACTIVE'}
-                            className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                              country.status === 'ACTIVE'
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 cursor-default ring-1 ring-emerald-500'
-                                : 'bg-emerald-500/5 hover:bg-emerald-500/15 text-emerald-400 border-emerald-500/20'
-                            }`}
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Déployer (🟢)</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCountryStatusChange(country, 'COMING_SOON')}
-                            disabled={isSaving || country.status === 'COMING_SOON'}
-                            className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] ${
-                              country.status === 'COMING_SOON'
-                                ? 'bg-[#D4AF37]/20 text-[#FFE58F] border-[#D4AF37]/50 cursor-default ring-1 ring-[#D4AF37]'
-                                : 'bg-[#D4AF37]/5 hover:bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/20'
-                            }`}
-                          >
-                            <Sparkles className="w-4 h-4" />
-                            <span>En déploiement (🟡)</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCountryStatusChange(country, 'INACTIVE')}
-                            disabled={isSaving || country.status === 'INACTIVE'}
-                            className={`p-2.5 rounded-2xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[44px] col-span-2 sm:col-span-1 ${
-                              country.status === 'INACTIVE'
-                                ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 cursor-default ring-1 ring-rose-500'
-                                : 'bg-rose-500/5 hover:bg-rose-500/15 text-rose-400 border-rose-500/20'
-                            }`}
-                          >
-                            <Ban className="w-4 h-4" />
-                            <span>Désactiver (⚪)</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* DETAILED STATUS SELECTOR */}
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
-                          Statut Administratif du Territoire :
-                        </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {COUNTRY_STATUS_OPTIONS.map((opt) => {
-                            const isSelected = draft.status === opt.status;
-                            const Icon = opt.icon;
-                            return (
-                              <button
-                                type="button"
-                                key={opt.status}
-                                onClick={() => setCountryDrafts(prev => ({
-                                  ...prev,
-                                  [country.code]: { ...draft, status: opt.status }
-                                }))}
-                                className={`p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-all ${
-                                  isSelected
-                                    ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
-                                    : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
-                                }`}
-                              >
-                                <div className={`p-1.5 rounded-xl ${opt.bg} ${opt.color}`}>
-                                  <Icon className="w-3.5 h-3.5" />
-                                </div>
-                                <div className="min-w-0">
-                                  <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
-                                    {opt.label}
-                                  </span>
-                                  <span className="text-[9.5px] text-gray-400 block truncate">
-                                    {opt.desc}
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Custom Status Badge Text */}
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-mono text-gray-400 uppercase block">
-                          Texte du Badge d'État affiché aux citoyens (ex: Bientôt disponible Q4) :
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.statusBadge || ''}
-                          onChange={(e) => setCountryDrafts(prev => ({
-                            ...prev,
-                            [country.code]: { ...draft, statusBadge: e.target.value }
-                          }))}
-                          placeholder="Ex: Bientôt disponible..."
-                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
-                        />
-                      </div>
-
-                      {/* Announcement text */}
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-mono text-gray-400 uppercase block">
-                          Message d'information territoriale (bandeau d'accueil) :
-                        </label>
-                        <textarea
-                          value={draft.announcement || ''}
-                          onChange={(e) => setCountryDrafts(prev => ({
-                            ...prev,
-                            [country.code]: { ...draft, announcement: e.target.value }
-                          }))}
-                          placeholder="Informations spécifiques au déploiement du pays..."
-                          rows={2}
-                          className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
-                        />
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-2 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5]">
-                        <button
-                          type="button"
-                          onClick={() => handleResetCountry(country)}
-                          className="px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-gray-300 hover:text-rose-400 transition-colors"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 inline mr-1" />
-                          <span>Réinitialiser</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleSaveCountryDraft(country)}
-                          disabled={isSaving}
-                          className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 shadow-md disabled:opacity-50 min-h-[44px]"
-                        >
-                          {isSaving ? (
-                            <span>Sauvegarde en cours...</span>
-                          ) : (
-                            <>
-                              <Save className="w-4 h-4" />
-                              <span>Enregistrer le Territoire</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -2027,6 +1557,423 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           )}
         </div>
       )}
+
+      {/* 3. CENTERED MODAL POPUP FOR MODULE CONFIGURATION & SUB-MODULES */}
+      {selectedModuleForModal && activeModalModule && (() => {
+        const draft = moduleDrafts[activeModalModule.id] || activeModalModule;
+        const isSaving = savingId === activeModalModule.id;
+        const subModules = getChildModules(activeModalModule.id);
+        const hasParent = moduleNavStack.length > 1;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+            <div 
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#0A0D18] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-white light:text-[#171513] animate-in zoom-in-95 duration-200"
+              role="dialog"
+              aria-modal="true"
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-gray-800 light:border-[#E5E0D5] pb-4">
+                <div className="space-y-1.5 min-w-0">
+                  {hasParent && (
+                    <button
+                      type="button"
+                      onClick={() => setModuleNavStack(prev => prev.slice(0, -1))}
+                      className="flex items-center gap-1.5 text-[#D4AF37] text-xs font-bold font-mono uppercase hover:underline"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Retour au module parent</span>
+                    </button>
+                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
+                      {activeModalModule.category}
+                    </span>
+                    {getModuleStatusBadge(draft.status)}
+                  </div>
+                  <h3 className="text-lg font-black font-serif text-[#171513] dark:text-white truncate">
+                    {activeModalModule.name}
+                  </h3>
+                  <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+                    {activeModalModule.description || activeModalModule.shortDescription}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedModuleForModal(null)}
+                  className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-[#171513] dark:hover:text-white shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body: Configurations */}
+              <div className="space-y-4">
+                {/* Citizen Visibility Control */}
+                <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+                      {draft.isCitizenVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-amber-400" />}
+                      <span>Visibilité Citoyenne :</span>
+                    </label>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                      draft.isCitizenVisible !== false
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                    }`}>
+                      {draft.isCitizenVisible !== false ? '👁 AFFICHÉ' : '🙈 MASQUÉ'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleModuleVisibility(activeModalModule, true)}
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                        draft.isCitizenVisible !== false
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 ring-1 ring-emerald-500'
+                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                      }`}
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>AFFICHÉ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleModuleVisibility(activeModalModule, false)}
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                        draft.isCitizenVisible === false
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 ring-1 ring-amber-500'
+                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                      }`}
+                    >
+                      <EyeOff className="w-4 h-4" />
+                      <span>MASQUÉ</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Status Selector */}
+                <div className="space-y-2">
+                  <label className="text-xs font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
+                    Statut Opérationnel du Module :
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {MODULE_STATUS_OPTIONS.map((opt) => {
+                      const isSelected = draft.status === opt.status;
+                      const Icon = opt.icon;
+                      return (
+                        <button
+                          type="button"
+                          key={opt.status}
+                          onClick={() => {
+                            setModuleDrafts(prev => ({
+                              ...prev,
+                              [activeModalModule.id]: { ...draft, status: opt.status, isCitizenVisible: opt.status === 'ACTIVE' || opt.status === 'COMING_SOON' || opt.status === 'MAINTENANCE' }
+                            }));
+                          }}
+                          className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all ${
+                            isSelected
+                              ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
+                              : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
+                          }`}
+                        >
+                          <div className={`p-2 rounded-xl ${opt.bg} ${opt.color}`}>
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
+                              {opt.label}
+                            </span>
+                            <span className="text-[10px] text-gray-400 block truncate">
+                              {opt.desc}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom messages */}
+                {draft.status === 'MAINTENANCE' && (
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono text-gray-400 uppercase block">Message de maintenance :</label>
+                    <input
+                      type="text"
+                      value={draft.maintenanceMessage || ''}
+                      onChange={(e) => setModuleDrafts(prev => ({ ...prev, [activeModalModule.id]: { ...draft, maintenanceMessage: e.target.value } }))}
+                      placeholder="Ex: Maintenance technique en cours..."
+                      className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
+                    />
+                  </div>
+                )}
+
+                {draft.status === 'COMING_SOON' && (
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono text-gray-400 uppercase block">Message 'Bientôt disponible' :</label>
+                    <input
+                      type="text"
+                      value={draft.comingSoonMessage || ''}
+                      onChange={(e) => setModuleDrafts(prev => ({ ...prev, [activeModalModule.id]: { ...draft, comingSoonMessage: e.target.value } }))}
+                      placeholder="Ex: Disponible prochainement..."
+                      className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
+                    />
+                  </div>
+                )}
+
+                {/* Sub-modules / Children list if any */}
+                {subModules.length > 0 && !hasParent && (
+                  <div className="space-y-2 pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-black uppercase text-[#D4AF37]">
+                        Sous-modules & Éléments Enfans ({subModules.length}) :
+                      </span>
+                      <span className="text-[10px] text-gray-400">Cliquez pour configurer</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {subModules.map((child) => (
+                        <button
+                          key={child.id}
+                          type="button"
+                          onClick={() => {
+                            setModuleNavStack(prev => [...prev, child]);
+                            if (!moduleDrafts[child.id]) {
+                              setModuleDrafts(prev => ({ ...prev, [child.id]: { ...child } }));
+                            }
+                          }}
+                          className="p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37] text-left flex items-center justify-between gap-2 transition-all"
+                        >
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{child.name}</h4>
+                            <span className="text-[10px] text-gray-400 truncate block">{child.shortDescription}</span>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center gap-3 pt-3 border-t border-gray-800 light:border-[#E5E0D5]">
+                <button
+                  type="button"
+                  onClick={() => handleResetModule(activeModalModule)}
+                  className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-gray-300 hover:text-rose-400 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 inline mr-1" />
+                  <span>Réinitialiser</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleSaveModuleDraft(activeModalModule);
+                    setSelectedModuleForModal(null);
+                  }}
+                  disabled={isSaving}
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 shadow-md disabled:opacity-50 min-h-[44px]"
+                >
+                  {isSaving ? (
+                    <span>Enregistrement...</span>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Enregistrer la Configuration</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 4. CENTERED MODAL POPUP FOR COUNTRY CONFIGURATION */}
+      {selectedCountryForModal && (() => {
+        const country = selectedCountryForModal;
+        const draft = countryDrafts[country.code] || country;
+        const isSaving = savingId === country.code;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+            <div 
+              className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#0A0D18] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-white light:text-[#171513] animate-in zoom-in-95 duration-200"
+              role="dialog"
+              aria-modal="true"
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-gray-800 light:border-[#E5E0D5] pb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="text-3xl shrink-0">{country.flag}</span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-black font-serif text-[#171513] dark:text-white truncate">
+                        {country.name}
+                      </h3>
+                      <span className="text-xs font-mono text-[#D4AF37]">({country.code} • {country.phoneCode})</span>
+                    </div>
+                    <span className="text-xs text-gray-400 block truncate">
+                      {country.availableCitiesCount ? `${country.availableCitiesCount} localités & communes surveillées` : country.region}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCountryForModal(null)}
+                  className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-[#171513] dark:hover:text-white shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="space-y-4">
+                {/* Citizen Visibility Control */}
+                <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+                      {draft.isCitizenVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-amber-400" />}
+                      <span>Visibilité Citoyenne du Territoire :</span>
+                    </label>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                      draft.isCitizenVisible !== false
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                    }`}>
+                      {draft.isCitizenVisible !== false ? '👁 AFFICHÉ' : '🙈 MASQUÉ'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCountryVisibility(country, true)}
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                        draft.isCitizenVisible !== false
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 ring-1 ring-emerald-500'
+                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                      }`}
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span>AFFICHÉ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCountryVisibility(country, false)}
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                        draft.isCitizenVisible === false
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 ring-1 ring-amber-500'
+                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                      }`}
+                    >
+                      <EyeOff className="w-4 h-4" />
+                      <span>MASQUÉ</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Country Status Selector */}
+                <div className="space-y-2">
+                  <label className="text-xs font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
+                    Statut Administratif du Territoire :
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {COUNTRY_STATUS_OPTIONS.map((opt) => {
+                      const isSelected = draft.status === opt.status;
+                      const Icon = opt.icon;
+                      return (
+                        <button
+                          type="button"
+                          key={opt.status}
+                          onClick={() => setCountryDrafts(prev => ({
+                            ...prev,
+                            [country.code]: { ...draft, status: opt.status }
+                          }))}
+                          className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all ${
+                            isSelected
+                              ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
+                              : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
+                          }`}
+                        >
+                          <div className={`p-2 rounded-xl ${opt.bg} ${opt.color}`}>
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
+                              {opt.label}
+                            </span>
+                            <span className="text-[10px] text-gray-400 block truncate">
+                              {opt.desc}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom status badge */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono text-gray-400 uppercase block">Texte du Badge d'État (ex: Bientôt Q4) :</label>
+                  <input
+                    type="text"
+                    value={draft.statusBadge || ''}
+                    onChange={(e) => setCountryDrafts(prev => ({ ...prev, [country.code]: { ...draft, statusBadge: e.target.value } }))}
+                    placeholder="Ex: Bientôt disponible..."
+                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
+                  />
+                </div>
+
+                {/* Announcement text */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono text-gray-400 uppercase block">Message d'information territoriale :</label>
+                  <textarea
+                    value={draft.announcement || ''}
+                    onChange={(e) => setCountryDrafts(prev => ({ ...prev, [country.code]: { ...draft, announcement: e.target.value } }))}
+                    placeholder="Informations spécifiques..."
+                    rows={2}
+                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center gap-3 pt-3 border-t border-gray-800 light:border-[#E5E0D5]">
+                <button
+                  type="button"
+                  onClick={() => handleResetCountry(country)}
+                  className="px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-gray-300 hover:text-rose-400 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 inline mr-1" />
+                  <span>Réinitialiser</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleSaveCountryDraft(country);
+                    setSelectedCountryForModal(null);
+                  }}
+                  disabled={isSaving}
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black text-xs font-black font-mono uppercase tracking-wider flex items-center justify-center gap-2 shadow-md disabled:opacity-50 min-h-[44px]"
+                >
+                  {isSaving ? (
+                    <span>Enregistrement...</span>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Enregistrer le Territoire</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );
