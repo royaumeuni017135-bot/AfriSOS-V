@@ -338,23 +338,71 @@
 .light .text-gray-400,
 .light .text-gray-500,
 .light .text-zinc-400,
-.light .text-zinc-500 {
+.light .text-zinc-500,
+.light .text-slate-400,
+.light .text-slate-500,
+.light .text-neutral-400,
+.light .text-neutral-500,
+.light .text-stone-400,
+.light .text-stone-500,
+.light .text-\[\#A1A1AA\],
+.light .text-\[\#71717A\] {
   color: #57524D !important;
 }
 
 .light .text-gray-600,
-.light .text-zinc-600 {
+.light .text-zinc-600,
+.light .text-slate-600,
+.light .text-neutral-600,
+.light .text-stone-600 {
   color: #6E6860 !important;
 }
 
 /* High contrast gold text in Light Mode - avoids pale/yellow illegibility */
+.light .text-\[\#D4AF37\],
 .light .text-\[\#D8BC7A\],
 .light .text-\[\#F3D982\],
 .light .text-\[\#FFF5D0\],
 .light .text-\[\#E6C65A\],
 .light .text-amber-300,
-.light .text-amber-400 {
+.light .text-amber-400,
+.light .text-yellow-400,
+.light .text-yellow-500 {
   color: #A98720 !important;
+}
+
+/* High contrast status text in Light Mode - avoids pale/light illegibility on white/ivory background */
+.light .text-emerald-400,
+.light .text-emerald-500,
+.light .text-green-400,
+.light .text-green-500 {
+  color: #047857 !important; /* Rich Dark Green */
+}
+
+.light .text-rose-400,
+.light .text-rose-500,
+.light .text-red-400,
+.light .text-red-500 {
+  color: #B91C1C !important; /* Rich Dark Red */
+}
+
+.light .text-orange-400,
+.light .text-orange-500 {
+  color: #C2410C !important; /* Rich Dark Orange */
+}
+
+.light .text-cyan-400,
+.light .text-cyan-500,
+.light .text-blue-400,
+.light .text-blue-500 {
+  color: #1D4ED8 !important; /* Rich Dark Blue */
+}
+
+.light .text-purple-400,
+.light .text-purple-500,
+.light .text-indigo-400,
+.light .text-indigo-500 {
+  color: #6D28D9 !important; /* Rich Dark Purple */
 }
 
 /* Exception: colored status buttons, badges and pill tags must preserve white text */

@@ -2,16 +2,26 @@
  * Sentinel Program Recruitment & Eligibility Configuration
  */
 
+import { SentinelService } from '../services/SentinelService';
+
 // Beta mode flag: Set to false to show "Bientôt disponible" announcement card to regular citizens.
 // Set to true to open eligibility progress bars and candidate application form to all citizens.
 export const SENTINEL_APPLICATIONS_OPEN = false;
 
 // The 4 mandatory eligibility thresholds for a citizen to access the application form
 export const SENTINEL_ELIGIBILITY_THRESHOLDS = {
-  minReports: 20,           // At least 20 published reports (totalReports >= 20)
-  minConfirmed: 15,         // At least 15 confirmed reports (usefulIncidentsCount or confirmedReports >= 15)
-  minTrustScore: 70,        // Global Trust Score >= 70%
-  minAccountAgeDays: 15     // Account created at least 15 days ago
+  get minReports() {
+    return SentinelService.getCachedConfig().minReports;
+  },
+  get minConfirmed() {
+    return SentinelService.getCachedConfig().minConfirmed;
+  },
+  get minTrustScore() {
+    return SentinelService.getCachedConfig().minTrustScore;
+  },
+  get minAccountAgeDays() {
+    return SentinelService.getCachedConfig().minAccountAgeDays;
+  }
 };
 
 export interface CitizenEligibilityStatus {

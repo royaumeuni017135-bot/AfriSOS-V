@@ -705,50 +705,12 @@ export class CopilotService {
       actions = [];
     }
 
-    // --- CASE K: CHITCHAT / GREETINGS / WHO ARE YOU ---
-    else if (
-      prompt === 'bonjour' ||
-      prompt === 'bonsoir' ||
-      prompt === 'salut' ||
-      prompt === 'coucou' ||
-      prompt === 'hello' ||
-      prompt.startsWith('bonjour ') ||
-      prompt.startsWith('bonsoir ') ||
-      prompt.startsWith('salut ') ||
-      prompt.includes('comment vas-tu') ||
-      prompt.includes('comment tu vas') ||
-      prompt.includes('ça va') ||
-      prompt.includes('ca va') ||
-      prompt.includes('qui es-tu') ||
-      prompt.includes('qui est tu') ||
-      prompt.includes('t\'es qui') ||
-      prompt.includes('présente-toi') ||
-      prompt.includes('merci')
-    ) {
-      sourceType = 'GENERAL_ADVICE';
-      confidenceLevel = 'HIGH';
-      if (prompt.includes('merci')) {
-        text = `Je vous en prie ! C'est un réel plaisir de vous assister. N'hésitez pas si vous avez la moindre question. Prenez bien soin de vous !`;
-      } else if (prompt.includes('qui es-tu') || prompt.includes('qui est tu') || prompt.includes('t\'es qui') || prompt.includes('présente-toi')) {
-        text = `Je suis **Raphaël**, votre assistant intelligent et bienveillant.\n\nJe suis là pour vous accompagner au quotidien, répondre à toutes vos questions (culture, sciences, écriture, conseils), et veiller sur votre sécurité à **${selectedCity.name}**. Que souhaitez-vous savoir ou explorer ?`;
-      } else {
-        text = `Bonjour ! Je vais très bien, merci. Je suis à votre entière disposition.\n\nQue puis-je faire pour vous aujourd'hui ? Posez-moi vos questions ou discutons de ce qui vous intéresse !`;
-      }
-      actions = [
-        { label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' },
-        { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
-      ];
-    }
-
     // --- CASE L: GENERAL INQUIRY / OFFLINE FALLBACK ---
     else {
       sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'MODERATE';
-      text = `Je suis à votre écoute pour vous renseigner et vous accompagner. Si votre demande concerne un événement ou un quartier particulier à **${selectedCity.name}**, précisez-le moi ou consultez la carte interactive des alertes.`;
-      actions = [
-        { label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' },
-        { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }
-      ];
+      text = `Je suis à votre écoute pour échanger et vous accompagner. Si vous souhaitez des informations sur un quartier ou les risques à **${selectedCity.name}**, posez-moi la question ou consultez la carte interactive.`;
+      actions = [];
     }
 
     // Add offline disclaimer if offline
@@ -790,8 +752,26 @@ export class CopilotService {
     alerts: Alert[]
   ): string[] {
     const p = prompt.toLowerCase();
-    const suggestions: string[] = [];
+    
+    // Only offer territorial suggestions if query is about safety, districts, routes, or navigation
+    const isTerritorialQuery = 
+      p.includes('sécurité') || 
+      p.includes('incident') || 
+      p.includes('route') || 
+      p.includes('quartier') || 
+      p.includes('alerte') || 
+      p.includes('cocody') || 
+      p.includes('yopougon') || 
+      p.includes('plateau') || 
+      p.includes('risque') || 
+      p.includes('sortir') || 
+      p.includes('danger');
 
+    if (!isTerritorialQuery) {
+      return [];
+    }
+
+    const suggestions: string[] = [];
     const firstDistrict = city.districts[0] || 'Cocody';
     const secondDistrict = city.districts[1] || 'Plateau';
 
@@ -806,11 +786,8 @@ export class CopilotService {
     } else if (!p.includes(secondDistrict.toLowerCase())) {
       suggestions.push(`Quelle est la situation à ${secondDistrict} ?`);
     }
-    if (!p.includes('prudent') && !p.includes('sortir')) {
-      suggestions.push('Est-ce prudent de sortir maintenant ?');
-    }
 
-    return suggestions.slice(0, 3);
+    return suggestions.slice(0, 2);
   }
 
   /**

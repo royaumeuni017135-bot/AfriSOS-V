@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Users, 
   Crown, 
@@ -26,7 +26,7 @@ import {
   Briefcase
 } from 'lucide-react';
 import { SentinelApplication, SentinelStatus, SentinelProfile, SentinelRole } from '../../types';
-import { SentinelService } from '../../services/SentinelService';
+import { SentinelService, SentinelEligibilityConfig } from '../../services/SentinelService';
 
 interface SentinelCenterProps {
   sentinelsList: any[];
@@ -39,7 +39,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   grantFounderBadgeToSentinel,
   triggerQuickAction
 }) => {
-  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'activity' | 'audit'>('roster');
+  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'activity' | 'audit' | 'config'>('roster');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   
@@ -48,6 +48,18 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   const [applications, setApplications] = useState<SentinelApplication[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [recentActions, setRecentActions] = useState<any[]>([]);
+
+  // Configuration State for editable thresholds and rules
+  const [config, setConfig] = useState<SentinelEligibilityConfig>({
+    minReports: 20,
+    minConfirmed: 15,
+    minTrustScore: 70,
+    minAccountAgeDays: 15,
+    betaSentinelsThreshold: 5,
+    forceStrictRule: false,
+    disableStrictRule: false
+  });
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
 
   // Detailed Modal State
   const [selectedProfile, setSelectedProfile] = useState<SentinelProfile | null>(null);
@@ -81,6 +93,9 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     setApplications(apps);
     setAuditLogs(SentinelService.getAuditLogs());
     setRecentActions(SentinelService.getStoredActions().slice(0, 30));
+    
+    const configData = await SentinelService.fetchConfig();
+    setConfig(configData);
 
     // Keep selectedProfile synchronized if open
     if (selectedProfile) {
@@ -88,6 +103,18 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
       if (updated) {
         setSelectedProfile(updated);
       }
+    }
+  };
+
+  const handleSaveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingConfig(true);
+    const success = await SentinelService.saveConfig(config);
+    setIsSavingConfig(false);
+    if (success) {
+      triggerQuickAction('✓ Configuration Sentinelle mise à jour avec succès !');
+    } else {
+      triggerQuickAction('⚠️ Échec de la mise à jour de la configuration.');
     }
   };
 
@@ -229,6 +256,17 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
   const totalUniqueZones = Array.from(new Set(profiles.flatMap(p => p.assignedZones || []))).length;
 
+  const activeSentinelsByZone = useMemo(() => {
+    const counts: Record<string, number> = {};
+    profiles.forEach(p => {
+      if (p.status === 'ACTIVE') {
+        const zoneStr = p.primaryZone || 'Non assignée';
+        counts[zoneStr] = (counts[zoneStr] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [profiles]);
+
   return (
     <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#1C1A17] select-none">
       
@@ -336,6 +374,16 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Journal d'Audit</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('config')}
+            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
+              activeTab === 'config' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            <span>Seuils & Règles</span>
           </button>
         </div>
       </div>
@@ -657,6 +705,242 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB E: CONFIGURATION */}
+      {activeTab === 'config' && (
+        <div className="p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] space-y-6 shadow-sm text-white light:text-[#1C1A17]">
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E2DCD2] pb-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                <Shield className="w-4 h-4" />
+                <span>Configuration de Recrutement & Règles des Sentinelles</span>
+              </h3>
+              <p className="text-[11px] text-gray-400 light:text-[#6B645C] mt-1">
+                Ajustez les critères d'éligibilité pour les citoyens et gérez l'activation de la règle stricte communautaire.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                loadData();
+                triggerQuickAction('Actualisé');
+              }}
+              className="p-2 rounded-xl bg-gray-900 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E2DCD2] hover:text-white light:hover:text-[#1C1A17] text-gray-400 light:text-[#6B645C] min-h-[36px] min-w-[36px] flex items-center justify-center"
+              title="Actualiser"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSaveConfig} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* 4 Seuils de Candidature */}
+            <div className="lg:col-span-2 space-y-4 bg-black/40 light:bg-[#FAF7F0] p-4 rounded-2xl border border-gray-800/80 light:border-[#E2DCD2]">
+              <h4 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">
+                1. Seuils d'Éligibilité des Citoyens
+              </h4>
+              <p className="text-[11px] text-gray-400 light:text-[#6B645C] leading-relaxed">
+                Ces seuils s'appliquent immédiatement à l'affichage des barres de progression et à la vérification d'éligibilité réelle de tous les citoyens qui postulent.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-gray-300 light:text-[#4A453E] block">
+                    Signalements publiés minimum
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={config.minReports}
+                    onChange={(e) => setConfig({ ...config, minReports: parseInt(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-950 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-black focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-gray-300 light:text-[#4A453E] block">
+                    Signalements confirmés minimum
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={config.minConfirmed}
+                    onChange={(e) => setConfig({ ...config, minConfirmed: parseInt(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-950 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-black focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-gray-300 light:text-[#4A453E] block">
+                    Trust Score minimum (%)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={config.minTrustScore}
+                    onChange={(e) => setConfig({ ...config, minTrustScore: parseInt(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-950 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-black focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-gray-300 light:text-[#4A453E] block">
+                    Ancienneté minimale du compte (jours)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={config.minAccountAgeDays}
+                    onChange={(e) => setConfig({ ...config, minAccountAgeDays: parseInt(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-950 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-black focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Règle transitoire bêta */}
+            <div className="space-y-4 bg-black/40 light:bg-[#FAF7F0] p-4 rounded-2xl border border-gray-800/80 light:border-[#E2DCD2]">
+              <h4 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider">
+                2. Validation Communautaire Bêta
+              </h4>
+              <p className="text-[11px] text-gray-400 light:text-[#6B645C] leading-relaxed">
+                Règle stricte : la moitié des confirmations doivent être émises par des Sentinelles actives.
+              </p>
+
+              <div className="space-y-3 pt-2">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-gray-300 light:text-[#4A453E] block">
+                    Seuil d'activation auto (Sentinelles actives/zone)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={config.betaSentinelsThreshold ?? 5}
+                    onChange={(e) => setConfig({ ...config, betaSentinelsThreshold: parseInt(e.target.value) || 5 })}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-950 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-black focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
+                {/* Forcer l'activation */}
+                <div className="flex items-start gap-2.5 pt-2">
+                  <input
+                    type="checkbox"
+                    id="forceStrictRule"
+                    checked={config.forceStrictRule}
+                    onChange={(e) => setConfig({ 
+                      ...config, 
+                      forceStrictRule: e.target.checked,
+                      disableStrictRule: e.target.checked ? false : config.disableStrictRule
+                    })}
+                    className="mt-0.5 rounded border-gray-700 text-[#D4AF37] focus:ring-[#D4AF37] bg-gray-950"
+                  />
+                  <label htmlFor="forceStrictRule" className="text-xs font-semibold text-gray-200 light:text-[#1C1A17] select-none cursor-pointer">
+                    Force l'activation de la règle stricte
+                    <span className="text-[10px] text-gray-500 light:text-[#78716A] font-normal block mt-0.5">
+                      Active immédiatement la règle, même si la zone a moins de {config.betaSentinelsThreshold ?? 5} Sentinelles actives.
+                    </span>
+                  </label>
+                </div>
+
+                {/* Désactiver complètement */}
+                <div className="flex items-start gap-2.5 pt-1">
+                  <input
+                    type="checkbox"
+                    id="disableStrictRule"
+                    checked={config.disableStrictRule}
+                    onChange={(e) => setConfig({ 
+                      ...config, 
+                      disableStrictRule: e.target.checked,
+                      forceStrictRule: e.target.checked ? false : config.forceStrictRule
+                    })}
+                    className="mt-0.5 rounded border-gray-700 text-[#D4AF37] focus:ring-[#D4AF37] bg-gray-950"
+                  />
+                  <label htmlFor="disableStrictRule" className="text-xs font-semibold text-gray-200 light:text-[#1C1A17] select-none cursor-pointer">
+                    Désactive complètement la règle stricte
+                    <span className="text-[10px] text-gray-500 light:text-[#78716A] font-normal block mt-0.5">
+                      Désactive la règle stricte globale, permettant à n'importe quel citoyen de valider des incidents à 100%.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Zone tracking and Save action */}
+            <div className="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+              <div className="md:col-span-2 space-y-3 bg-black/40 light:bg-[#FAF7F0] p-4 rounded-2xl border border-gray-800/80 light:border-[#E2DCD2]">
+                <h4 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Réseau actif par Zone de Veille</span>
+                </h4>
+                <p className="text-[11px] text-gray-400 light:text-[#6B645C] leading-relaxed">
+                  Consultez la densité actuelle de Sentinelles actives par zone pour anticiper le passage automatique en mode strict.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {Object.keys(activeSentinelsByZone).length === 0 ? (
+                    <p className="text-xs text-gray-500 italic">Aucune Sentinelle active dans la base actuellement.</p>
+                  ) : (
+                    Object.entries(activeSentinelsByZone).map(([zone, count]) => {
+                      const isStrict = !config.disableStrictRule && (config.forceStrictRule || count >= (config.betaSentinelsThreshold ?? 5));
+                      return (
+                        <div key={zone} className="p-2 rounded-xl bg-black/60 light:bg-white border border-gray-800/80 light:border-[#E2DCD2] flex items-center justify-between text-xs">
+                          <span className="font-bold text-gray-300 light:text-black truncate pr-2">{zone}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-extrabold text-[#D4AF37] font-mono">{count} active{count > 1 ? 's' : ''}</span>
+                            <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                              isStrict 
+                                ? 'bg-emerald-950/50 light:bg-emerald-100 text-emerald-400 light:text-emerald-800' 
+                                : 'bg-amber-950/50 light:bg-amber-100 text-amber-400 light:text-amber-800'
+                            }`}>
+                              {isStrict ? 'STRICT' : 'BÊTA'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Action Button & Summary info */}
+              <div className="flex flex-col justify-between bg-black/40 light:bg-[#FAF7F0] p-4 rounded-2xl border border-gray-800/80 light:border-[#E2DCD2]">
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold text-white light:text-black uppercase tracking-wider font-mono">État du Déploiement</h4>
+                  <div className="p-2.5 rounded-xl bg-gray-900/60 light:bg-white border border-gray-800 light:border-[#E2DCD2] text-[11px] text-gray-300 light:text-[#4A453E] space-y-1">
+                    <p className="flex justify-between">
+                      <span>Statut global :</span>
+                      <span className="font-bold text-[#D4AF37]">Opérationnel</span>
+                    </p>
+                    <p className="flex justify-between">
+                      <span>Règles strictes :</span>
+                      <span className={`font-bold ${config.disableStrictRule ? 'text-red-400' : 'text-emerald-400'}`}>
+                        {config.disableStrictRule ? 'Désactivées' : 'Actives'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSavingConfig}
+                  className="w-full mt-4 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs transition-all shadow flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingConfig ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Enregistrement...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Enregistrer la Configuration</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
 

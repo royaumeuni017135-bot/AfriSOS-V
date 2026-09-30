@@ -25,6 +25,7 @@ import {
   Info
 } from 'lucide-react';
 import { AIEngineService } from '../../services/AIEngineService';
+import { auth } from '../../config/firebase';
 import { 
   AIEngineConfig, 
   AIModelInfo, 
@@ -34,9 +35,8 @@ import {
   AIProviderId 
 } from '../../services/AIEngineTypes';
 
-const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
-
 export const RaphaelEngineCenter: React.FC = () => {
+  const currentUserEmail = auth.currentUser?.email || '';
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshingModels, setRefreshingModels] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export const RaphaelEngineCenter: React.FC = () => {
     fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
     temperature: 0.7,
     updatedAt: new Date().toISOString(),
-    updatedBy: SUPER_FOUNDER_EMAIL,
+    updatedBy: currentUserEmail || 'FONDATEUR',
     version: 1
   });
 
@@ -87,7 +87,7 @@ export const RaphaelEngineCenter: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const data = await AIEngineService.getEngineState(SUPER_FOUNDER_EMAIL);
+      const data = await AIEngineService.getEngineState(currentUserEmail);
       if (data.success) {
         setConfig(data.config);
         setSelectedProvider(data.config.primaryProvider);
@@ -114,7 +114,7 @@ export const RaphaelEngineCenter: React.FC = () => {
   const handleRefreshModels = async () => {
     setRefreshingModels(true);
     try {
-      const res = await AIEngineService.listModels(SUPER_FOUNDER_EMAIL, true);
+      const res = await AIEngineService.listModels(currentUserEmail, true);
       if (res.success && res.models) {
         setModels(res.models);
         setSuccessMsg('Liste des modèles actualisée avec succès via ai.models.list() !');
@@ -135,7 +135,7 @@ export const RaphaelEngineCenter: React.FC = () => {
     setLastTestResult(null);
 
     const testRes = await AIEngineService.testModel(
-      SUPER_FOUNDER_EMAIL,
+      currentUserEmail,
       selectedProvider,
       selectedModel,
       temperature
@@ -170,11 +170,11 @@ export const RaphaelEngineCenter: React.FC = () => {
       fallbackChain,
       temperature,
       updatedAt: new Date().toISOString(),
-      updatedBy: SUPER_FOUNDER_EMAIL,
+      updatedBy: currentUserEmail,
       version: config.version + 1
     };
 
-    const res = await AIEngineService.saveConfig(SUPER_FOUNDER_EMAIL, newConfig, testPassToken);
+    const res = await AIEngineService.saveConfig(currentUserEmail, newConfig, testPassToken);
     setIsSavingConfig(false);
 
     if (res.success) {
@@ -194,7 +194,7 @@ export const RaphaelEngineCenter: React.FC = () => {
     }
 
     setLoading(true);
-    const res = await AIEngineService.rollbackConfig(SUPER_FOUNDER_EMAIL, historyId);
+    const res = await AIEngineService.rollbackConfig(currentUserEmail, historyId);
     setLoading(false);
 
     if (res.success) {
@@ -212,7 +212,7 @@ export const RaphaelEngineCenter: React.FC = () => {
     setIsSavingKeys(true);
     setErrorMsg(null);
 
-    const res = await AIEngineService.updateKeys(SUPER_FOUNDER_EMAIL, {
+    const res = await AIEngineService.updateKeys(currentUserEmail, {
       gemini: geminiKeyInput.trim() || undefined,
       openai: openaiKeyInput.trim() || undefined,
       anthropic: anthropicKeyInput.trim() || undefined
@@ -417,29 +417,23 @@ export const RaphaelEngineCenter: React.FC = () => {
                     : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
                 }`}
               >
-                Google Gemini (Actif)
+                Google Gemini (Branché & Actif)
               </button>
               <button
                 type="button"
-                onClick={() => { setSelectedProvider('openai'); setTestToken(null); }}
-                className={`flex-1 py-2 px-3 rounded-xl font-mono text-xs font-extrabold transition-all cursor-pointer ${
-                  selectedProvider === 'openai'
-                    ? 'bg-[#D4AF37] text-black shadow-md'
-                    : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-                }`}
+                disabled
+                className="flex-1 py-2 px-3 rounded-xl font-mono text-xs font-extrabold opacity-50 cursor-not-allowed text-gray-500 bg-gray-900/40 border border-gray-800"
+                title="Fournisseur OpenAI préparé dans l'architecture mais non branché pour le moment"
               >
-                OpenAI GPT (Prêt)
+                OpenAI GPT (Non branché)
               </button>
               <button
                 type="button"
-                onClick={() => { setSelectedProvider('anthropic'); setTestToken(null); }}
-                className={`flex-1 py-2 px-3 rounded-xl font-mono text-xs font-extrabold transition-all cursor-pointer ${
-                  selectedProvider === 'anthropic'
-                    ? 'bg-[#D4AF37] text-black shadow-md'
-                    : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-                }`}
+                disabled
+                className="flex-1 py-2 px-3 rounded-xl font-mono text-xs font-extrabold opacity-50 cursor-not-allowed text-gray-500 bg-gray-900/40 border border-gray-800"
+                title="Fournisseur Anthropic préparé dans l'architecture mais non branché pour le moment"
               >
-                Anthropic Claude (Prêt)
+                Anthropic Claude (Non branché)
               </button>
             </div>
 

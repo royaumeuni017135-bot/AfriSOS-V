@@ -30,7 +30,9 @@ export interface AIProviderStatus {
   configured: boolean;
   maskedKey: string;
   activeModelCount: number;
-  status: 'ACTIVE' | 'READY' | 'MISSING_KEY' | 'ERROR';
+  status: 'ACTIVE' | 'READY' | 'MISSING_KEY' | 'ERROR' | 'UNPLUGGED';
+  plugged?: boolean;
+  note?: string;
 }
 
 export interface AIEngineTestResult {

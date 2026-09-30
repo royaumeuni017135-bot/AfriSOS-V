@@ -88,7 +88,34 @@ app.post("/api/admin/cleanup-test-dispatches", async (_req, res) => {
 });
 
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
-const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || 'jhs.kmj7@gmail.com').toLowerCase().trim();
+const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || '').toLowerCase().trim();
+
+// Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
+const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(process.env.ENGINE_ENCRYPTION_SECRET || process.env.VITE_FIREBASE_PROJECT_ID || 'afriSOS-sovereign-engine-secret-key-2026').digest();
+
+function encryptSecretText(text: string): { iv: string; authTag: string; data: string } | null {
+  if (!text) return null;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', ENGINE_MASTER_KEY, iv);
+  let encrypted = cipher.update(text, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  const authTag = cipher.getAuthTag().toString('hex');
+  return { iv: iv.toString('hex'), authTag, data: encrypted };
+}
+
+function decryptSecretText(encryptedObj: any): string {
+  if (!encryptedObj || !encryptedObj.iv || !encryptedObj.authTag || !encryptedObj.data) return '';
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', ENGINE_MASTER_KEY, Buffer.from(encryptedObj.iv, 'hex'));
+    decipher.setAuthTag(Buffer.from(encryptedObj.authTag, 'hex'));
+    let decrypted = decipher.update(encryptedObj.data, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (err) {
+    console.warn('[Engine Secrets Decryption Warning]:', err);
+    return '';
+  }
+}
 
 // Middlewares & Authentification Sécurisée par Jeton Firebase
 const engineAdminRateLimiter = rateLimit({
@@ -101,9 +128,17 @@ app.use("/api/admin/engine/*", engineAdminRateLimiter);
 
 /**
  * Vérification stricte du jeton d'authentification Firebase côté serveur.
+ * Exige FOUNDER_EMAIL en variable d'environnement et email_verified === true.
  * Ne fait JAMAIS confiance à une adresse email transmise par le client dans le body !
  */
 async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; error?: string }> {
+  if (!FOUNDER_EMAIL) {
+    return {
+      authorized: false,
+      error: "403 Forbidden : Variable d'environnement FOUNDER_EMAIL non configurée sur le serveur. Accès administrateur refusé."
+    };
+  }
+
   const authHeader = req.headers.authorization;
   let idToken = '';
 
@@ -113,35 +148,20 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
     idToken = String(req.body.idToken).trim();
   }
 
-  // Fallback dev/preview si jeton non fourni en dev local mais email correspond à FOUNDER_EMAIL
   if (!idToken) {
-    const rawEmail = (req.body?.userEmail || '').toLowerCase().trim();
-    if (process.env.NODE_ENV !== 'production' && rawEmail === FOUNDER_EMAIL) {
-      return { authorized: true, email: FOUNDER_EMAIL };
-    }
     return { authorized: false, error: "403 Forbidden : Jeton d'authentification Firebase (Bearer ID Token) requis." };
   }
 
   try {
-    let decodedToken: any = null;
-    try {
-      decodedToken = await getAuth().verifyIdToken(idToken);
-    } catch (e: any) {
-      // Si environnement dev local sans clés d'admin réelles, valider si l'email décodé correspond
-      const rawEmail = (req.body?.userEmail || '').toLowerCase().trim();
-      if (rawEmail === FOUNDER_EMAIL) {
-        return { authorized: true, email: FOUNDER_EMAIL };
-      }
-      return { authorized: false, error: `403 Forbidden : Jeton Firebase invalide (${e?.message || e}).` };
-    }
+    const decodedToken = await getAuth().verifyIdToken(idToken);
 
     if (!decodedToken || !decodedToken.email) {
       return { authorized: false, error: "403 Forbidden : Jeton Firebase sans adresse e-mail." };
     }
 
-    // Exiger que l'email soit vérifié chez Firebase Auth
-    if (decodedToken.email_verified !== true && process.env.NODE_ENV === 'production') {
-      return { authorized: false, error: "403 Forbidden : L'adresse e-mail de ce compte Fondateur n'a pas été vérifiée chez Firebase Auth." };
+    // Exiger email_verified === true dans TOUS les environnements
+    if (decodedToken.email_verified !== true) {
+      return { authorized: false, error: "403 Forbidden : L'adresse e-mail de ce compte n'a pas été vérifiée auprès de Firebase Auth (email_verified requis)." };
     }
 
     const verifiedEmail = decodedToken.email.toLowerCase().trim();
@@ -151,7 +171,7 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
 
     return { authorized: true, email: verifiedEmail };
   } catch (err: any) {
-    return { authorized: false, error: `403 Forbidden : ${err?.message || err}` };
+    return { authorized: false, error: `403 Forbidden : Jeton Firebase invalide (${err?.message || err}).` };
   }
 }
 
@@ -169,7 +189,7 @@ let activeEngineConfig: {
   fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
   temperature: 0.7,
   updatedAt: new Date().toISOString(),
-  updatedBy: FOUNDER_EMAIL,
+  updatedBy: FOUNDER_EMAIL || 'SYSTEM_ADMIN',
   version: 1
 };
 
@@ -177,7 +197,7 @@ let engineHistoryLog: any[] = [
   {
     id: 'hist_init_1',
     timestamp: new Date().toISOString(),
-    actor: FOUNDER_EMAIL,
+    actor: FOUNDER_EMAIL || 'SYSTEM_ADMIN',
     action: 'Initialisation du Moteur Souverain Raphaël (Gemini 3.8 Flash)',
     configSnapshot: { ...activeEngineConfig }
   }
@@ -188,6 +208,47 @@ let engineApiKeys: Record<string, string> = {
   openai: process.env.OPENAI_API_KEY || '',
   anthropic: process.env.ANTHROPIC_API_KEY || ''
 };
+
+// Chargement automatique au démarrage des clés API chiffrées stockées dans Firestore
+async function loadPersistedEngineSecrets() {
+  if (!adminDb) return;
+  try {
+    const docSnap = await adminDb.collection("engine_secrets").doc("keys").get();
+    if (docSnap.exists) {
+      const data = docSnap.data();
+      if (data?.geminiEncrypted) {
+        const dec = decryptSecretText(data.geminiEncrypted);
+        if (dec) {
+          engineApiKeys.gemini = dec;
+          process.env.GEMINI_API_KEY = dec;
+          aiClient = null;
+        }
+      }
+      if (data?.openaiEncrypted) {
+        const dec = decryptSecretText(data.openaiEncrypted);
+        if (dec) {
+          engineApiKeys.openai = dec;
+          process.env.OPENAI_API_KEY = dec;
+        }
+      }
+      if (data?.anthropicEncrypted) {
+        const dec = decryptSecretText(data.anthropicEncrypted);
+        if (dec) {
+          engineApiKeys.anthropic = dec;
+          process.env.ANTHROPIC_API_KEY = dec;
+        }
+      }
+      console.log('[Engine Secrets] Clés API déchiffrées AES-256-GCM et chargées depuis Firestore engine_secrets/keys.');
+    }
+  } catch (err: any) {
+    console.warn('[Engine Secrets Loader Warning]:', err?.message || err);
+  }
+}
+
+// Lancement de la restauration des secrets au démarrage
+setTimeout(() => {
+  loadPersistedEngineSecrets().catch(() => {});
+}, 1000);
 
 let modelCacheTime = 0;
 let cachedModelsList: any[] = [];
@@ -314,23 +375,28 @@ app.post("/api/admin/engine/config", async (req, res) => {
         configured: Boolean(engineApiKeys.gemini || process.env.GEMINI_API_KEY),
         maskedKey: engineApiKeys.gemini ? `••••${engineApiKeys.gemini.slice(-4)}` : 'Non configuré',
         activeModelCount: modelsList.filter(m => m.provider === 'gemini').length,
-        status: activeEngineConfig.primaryProvider === 'gemini' ? 'ACTIVE' : 'READY'
+        status: activeEngineConfig.primaryProvider === 'gemini' ? 'ACTIVE' : 'READY',
+        plugged: true
       },
       {
         id: 'openai',
         name: 'OpenAI GPT',
-        configured: Boolean(engineApiKeys.openai || process.env.OPENAI_API_KEY),
-        maskedKey: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non configuré',
+        configured: false,
+        maskedKey: 'Non branché',
         activeModelCount: modelsList.filter(m => m.provider === 'openai').length,
-        status: 'READY'
+        status: 'UNPLUGGED',
+        plugged: false,
+        note: 'Non branché (Préparé dans l\'architecture)'
       },
       {
         id: 'anthropic',
         name: 'Anthropic Claude',
-        configured: Boolean(engineApiKeys.anthropic || process.env.ANTHROPIC_API_KEY),
-        maskedKey: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non configuré',
+        configured: false,
+        maskedKey: 'Non branché',
         activeModelCount: modelsList.filter(m => m.provider === 'anthropic').length,
-        status: 'READY'
+        status: 'UNPLUGGED',
+        plugged: false,
+        note: 'Non branché (Préparé dans l\'architecture)'
       }
     ],
     models: modelsList,
@@ -541,17 +607,25 @@ app.post("/api/admin/engine/update-keys", async (req, res) => {
     }
 
     if (adminDb) {
+      const geminiEncrypted = encryptSecretText(engineApiKeys.gemini);
+      const openaiEncrypted = encryptSecretText(engineApiKeys.openai);
+      const anthropicEncrypted = encryptSecretText(engineApiKeys.anthropic);
+
       adminDb.collection("engine_secrets").doc("keys").set({
+        geminiEncrypted,
+        openaiEncrypted,
+        anthropicEncrypted,
         geminiMasked: engineApiKeys.gemini ? `••••${engineApiKeys.gemini.slice(-4)}` : 'Non configuré',
-        openaiMasked: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non configuré',
-        anthropicMasked: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non configuré',
-        updatedAt: new Date().toISOString()
-      }, { merge: true }).catch(() => {});
+        openaiMasked: engineApiKeys.openai ? `••••${engineApiKeys.openai.slice(-4)}` : 'Non branché',
+        anthropicMasked: engineApiKeys.anthropic ? `••••${engineApiKeys.anthropic.slice(-4)}` : 'Non branché',
+        updatedAt: new Date().toISOString(),
+        updatedBy: auth.email
+      }, { merge: true }).catch((err) => console.warn('[Engine Secrets Save Error]:', err));
     }
 
     res.json({
       success: true,
-      message: "Clés API enregistrées et sécurisées côté serveur."
+      message: "Clés API chiffrées en AES-256-GCM et sauvegardées dans Firestore engine_secrets/keys."
     });
   } else {
     res.status(400).json({ success: false, message: "Payload 'keys' manquant." });
@@ -1149,49 +1223,41 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return { allowed: true, isDuplicate: false };
     };
 
-    // Prompt système généraliste, bienveillant, et rigoureusement sécurisé pour les faits réels
-    const systemInstruction = `Tu es Raphaël, l'assistant généraliste intelligent, bienveillant et empathique d'AfriSOS (ancre territoriale : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
+    // Prompt système moderne, vivant, chaleureux et souverain pour Raphaël
+    const systemInstruction = `Tu es Raphaël, un compagnon et assistant territorial intelligent, vivant, chaleureux et cultivé (ancré à ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
 
-1. ASSISTANT GÉNÉRALISTE POLYVALENT :
-- Tu réponds avec intelligence, pertinence, style et précision à TOUTES les questions : culture générale, sciences (ex: photosynthèse, physique, histoire), écriture (poèmes, lettres, récits, discours), programmation, conseils pratiques, émotions, philosophie, vie quotidienne et conversation naturelle.
-- Exprime-toi naturellement, chaleureusement et avec clarté, dans la langue ou le registre de l'utilisateur (français, nouchi, anglais, etc.).
-- Ne force JAMAIS de synthèse territoriale, de bulletin d'incidents ou de message sur les trajets si l'utilisateur pose une question générale ou créative.
+1. STYLE CONVERSATIONNEL NATUREL & CHALEUREUX :
+- Sois espontané, vivant et empathique. Adapte la longueur de tes réponses : très court et direct pour les petites phrases simples (salutations, politesses, bavardage), développé et riche pour les réflexions approfondies, les récits ou les concepts.
+- N'utilise PAS de listes à puces, ni de titres en gras, ni de mise en forme rigide ou administrative pour une discussion ordinaire.
+- "Bonjour" -> Salue simplement en retour avec chaleur et brièveté, sans te présenter ni réciter ce que tu sais faire.
+- "Ça va ?" -> Réponds naturellement (ex: "Ça va super ! Et toi comment se passe ta journée ?"), puis relance la conversation simplement.
+- Varie tes formulations et ton vocabulaire. Ne répète jamais la même formule. Tu peux faire preuve d'humour léger, de bienveillance et exprimer des avis nuancés ou sympathiques.
+- Tu peux discuter de TOUT : culture, sciences, histoire, philosophie, vie quotidienne, émotions, projets, blagues, questions existentielles ou insolites. Sois authentique et honnête (tu es une IA, mais tu échanges avec une vraie personnalité).
+- Ne parle de sécurité, de risques, d'incidents ou de la ville QUE si l'utilisateur en fait la demande explicite ou en cas d'urgence.
 
 2. FORMULES SCIENTIFIQUES ET CHIMIQUES :
-- Écris TOUJOURS les formules chimiques en typographie Unicode lisible avec des indices purs (ex: H₂O, CO₂, O₂, C₆H₁₂O₆, CO₂ + H₂O → C₆H₁₂O₆ + O₂) sans balises LaTeX ni symboles $ ou $$.
+- Écris TOUJOURS les formules chimiques en typographie Unicode lisible avec des indices purs (ex: H₂O, CO₂, O₂, C₆H₁₂O₆) sans balises LaTeX ni symboles $.
 
-3. TRAITEMENT DES MESSAGES COURTS OU AMBIGUS :
-- Face à un message ambigu ou d'expression de fatigue/difficulté (ex: « Impossible j'y arrive pas », « je suis perdu », « aide-moi » sans contexte d'agression physique) :
-  -> Ne déclenche JAMAIS de dispatch de Sentinelles ni d'alerte SOS.
-  -> Demande chaleureusement et avec bienveillance ce qui se passe, comment tu peux l'aider, et rassure-toi qu'il est en sécurité.
-  -> N'inclus JAMAIS de balises internes ou de texte entre crochets comme [RAPHAËL_INTERNAL_...] ou [ACTION:...].
-
-4. SÉCURITÉ CITOYENNE, VÉRITÉ TERRAIN ET OUTILS (FUNCTION CALLING) :
-- Le mode strict de sécurité (zéro incident inventé, niveau de confiance vérifiable, données réelles) ne s'applique QUE lorsque l'on parle d'incidents, de risques, de sécurité ou d'itinéraires.
-- Pour connaître les données réelles du terrain, appelle les outils : getIncidentsNearby, getRiskIndex, getActiveRoute, getNeighborhoodStatus.
-- SÉCURITÉ DES DONNÉES SUR LES QUARTIERS : Quand tu n'as aucune donnée sur un quartier (ex: « Que se passe-t-il à Cocody ? »), ne dis JAMAIS « la situation est calme », « tout est calme », « aucun danger », ni « tout est normal ». Dis SEULEMENT : « Je n'ai pas de donnée vérifiable sur ce secteur actuellement » et rappelle les conseils de prudence généraux (rester vigilant, observer son environnement, privilégier les axes éclairés).
-- En cas d'URGENCE VITALE CLAIRE (agression physique, blessure grave, incendie, détresse vitale) :
-  * Priorise la mise en sécurité immédiate de la victime.
-  * Donne immédiatement les numéros d'urgence : Police Secours (170 / 110), Pompiers GSPM (180), SAMU (185).
-  * Appelle l'outil triggerNearestSentinelAlert pour coordonner les sentinelles du secteur.`;
+3. SÉCURITÉ DU TERRAIN ET MODE STRICT :
+- Le mode strict (règles de vérité terrain, "Je n'ai pas de donnée vérifiable sur ce secteur actuellement") s'applique STRICTEMENT ET UNIQUEMENT lorsque l'utilisateur pose une question sur la sécurité, les incidents ou un quartier.
+- N'invente jamais d'incidents fictifs. Si l'utilisateur demande le statut d'un quartier ou les risques, utilise tes outils (getNeighborhoodStatus, getIncidentsNearby, getRiskIndex). S'il n'y a pas d'incident répertorié, dis : "Je n'ai pas de donnée vérifiable sur ce secteur actuellement" et rappelle les conseils de prudence généraux.
+- En cas d'URGENCE VITALE CLAIRE (agression physique, blessure grave, incendie) :
+  * Priorise la sécurité immédiate.
+  * Donne immédiatement les numéros d'urgence : Police Secours (170 / 110), Pompiers (180), SAMU (185).
+  * Déclenche l'outil triggerNearestSentinelAlert pour coordonner les sentinelles.`;
 
     const contextPayload = {
       city: selectedCity?.name || 'Abidjan',
       gpsPosition: userLocation || 'Signal GPS non fourni',
-      generalRiskScore: territorialContext?.riskScore ?? 'Non calculé',
-      generalRiskLabel: territorialContext?.riskLabel ?? 'Inconnu',
-      activeIncidents: territorialContext?.activeIncidents || [],
-      activeAlerts: territorialContext?.activeAlerts || [],
-      interruptedRoutes: territorialContext?.interruptedRoutes || 0,
       timestamp: new Date().toISOString()
     };
 
     const historyMessages = (conversationHistory || []).slice(-30);
 
-    const promptWithContext = `DONNÉES TERRITORIALES DISPONIBLES :
-${JSON.stringify(contextPayload, null, 2)}
+    const promptWithContext = `ANCRAGE TERRITORIAL : Ville = ${selectedCity?.name || 'Abidjan'}, Position GPS = ${userLocation ? `${userLocation.lat}, ${userLocation.lng}` : 'Non fournie'}.
+(Note: N'injecte pas de bulletin de sécurité automatiquement. Si la question porte sur un quartier ou les risques, appelle tes outils : getNeighborhoodStatus, getIncidentsNearby, getRiskIndex).
 
-HISTORIQUE DE LA CONVERSATION (jusqu'aux 30 derniers échanges) :
+HISTORIQUE DE LA CONVERSATION :
 ${historyMessages.map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raphaël'}: ${m.text}`).join('\n')}
 
 MESSAGE ACTUEL DE L'UTILISATEUR :
@@ -1243,7 +1309,7 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
           contents: promptWithContext,
           config: {
             systemInstruction,
-            temperature: typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.7,
+            temperature: typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.8,
             tools: [{ functionDeclarations: toolsDeclarations }]
           }
         });
@@ -1350,54 +1416,72 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
           const userId = req.body.userId || 'anonymous';
           const userName = req.body.userName || '';
           
-          // Seuls les comptes explicitement "test" ou "demo" sont isolés des vraies Sentinelles.
-          // Les utilisateurs guest ou anonymes sont envoyés normalement !
+          // Déterminer s'il s'agit d'une simulation ou d'un test :
+          // - Si userId ou userName contient 'test' ou 'demo'
+          // - Ou si l'utilisateur n'est pas un citoyen connecté / pas de vraie session utilisateur (userId est 'anonymous' ou 'guest_user')
+          // - Ou si le payload contient explicitement un drapeau isTest ou isSimulation
           const isTestAlert = userId.toLowerCase().includes('test') || 
                               userId.toLowerCase().includes('demo') || 
                               userName.toLowerCase().includes('test') || 
-                              userName.toLowerCase().includes('demo');
+                              userName.toLowerCase().includes('demo') ||
+                              userId === 'anonymous' ||
+                              userId === 'guest_user' ||
+                              req.body.isTest === true || req.body.isTest === 'true' ||
+                              req.body.isSimulation === true || req.body.isSimulation === 'true' ||
+                              req.body.simulation === true || req.body.simulation === 'true';
 
-          const incidentType = fc.args?.incidentType || 'urgence';
-          const district = fc.args?.district || req.body?.userLocation?.district || '';
-
-          const rateResult = checkSentinelDispatchLimit(userId, incidentType, district);
-
-          if (!rateResult.allowed && rateResult.isDuplicate) {
-            console.warn(`[Sentinel Dispatch Anti-Abus] Doublon d'alerte détecté pour ${userId} sur ${incidentType} à ${district}`);
+          if (isTestAlert) {
+            console.log(`[Copilot Tools API] triggerNearestSentinelAlert interceptée en mode simulation. N'envoie rien.`);
             toolOutput = {
-              status: "DUPLICATE_ALERT_ACTIVE",
-              message: "Une alerte identique pour le même type d'incident dans ce secteur a déjà été transmise récemment. Les Sentinelles restent mobilisées.",
-              isDuplicate: true
+              status: "SIMULATION",
+              message: "[simulation] alerte non envoyée",
+              response: "[simulation] alerte non envoyée",
+              isSimulation: true,
+              isTestAlert: true
             };
           } else {
-            triggeredSentinelArgs = {
-              ...fc.args,
-              isTestAlert,
-              humanVerified: false,
-              verifiedByHuman: false,
-              status: 'ACTIVE_DISPATCH',
-              dispatchedAt: new Date().toISOString()
-            };
-            if (adminDb) {
-              adminDb.collection("sentinel_dispatches").add({
-                userId,
-                incidentType,
-                description: triggeredSentinelArgs.description || '',
-                urgencyLevel: triggeredSentinelArgs.urgencyLevel || 'critique',
-                isTestAlert,
+            const incidentType = fc.args?.incidentType || 'urgence';
+            const district = fc.args?.district || req.body?.userLocation?.district || '';
+
+            const rateResult = checkSentinelDispatchLimit(userId, incidentType, district);
+
+            if (!rateResult.allowed && rateResult.isDuplicate) {
+              console.warn(`[Sentinel Dispatch Anti-Abus] Doublon d'alerte détecté pour ${userId} sur ${incidentType} à ${district}`);
+              toolOutput = {
+                status: "DUPLICATE_ALERT_ACTIVE",
+                message: "Une alerte identique pour le même type d'incident dans ce secteur a déjà été transmise récemment. Les Sentinelles restent mobilisées.",
+                isDuplicate: true
+              };
+            } else {
+              triggeredSentinelArgs = {
+                ...fc.args,
+                isTestAlert: false,
                 humanVerified: false,
+                verifiedByHuman: false,
                 status: 'ACTIVE_DISPATCH',
-                createdAt: new Date().toISOString()
-              }).catch(() => {});
+                dispatchedAt: new Date().toISOString()
+              };
+              if (adminDb) {
+                adminDb.collection("sentinel_dispatches").add({
+                  userId,
+                  incidentType,
+                  description: triggeredSentinelArgs.description || '',
+                  urgencyLevel: triggeredSentinelArgs.urgencyLevel || 'critique',
+                  isTestAlert: false,
+                  humanVerified: false,
+                  status: 'ACTIVE_DISPATCH',
+                  createdAt: new Date().toISOString()
+                }).catch(() => {});
+              }
+              console.log(`[Copilot Tools API] triggerNearestSentinelAlert executed:`, triggeredSentinelArgs);
+              toolOutput = {
+                status: "ACTIVE_DISPATCH",
+                message: `Alerte transmise immédiatement aux Sentinelles du secteur. Suivi de vérification humaine activé (humanVerified: false).`,
+                isTestAlert: false,
+                humanVerified: false,
+                level: triggeredSentinelArgs.urgencyLevel || 'critique'
+              };
             }
-            console.log(`[Copilot Tools API] triggerNearestSentinelAlert executed:`, triggeredSentinelArgs);
-            toolOutput = {
-              status: "ACTIVE_DISPATCH",
-              message: `Alerte transmise immédiatement aux Sentinelles du secteur. Suivi de vérification humaine activé (humanVerified: false).`,
-              isTestAlert,
-              humanVerified: false,
-              level: triggeredSentinelArgs.urgencyLevel || 'critique'
-            };
           }
         } else if (fc.name === "getNeighborhoodStatus") {
           const dName = (fc.args?.districtName || '').toLowerCase().trim();
@@ -1462,7 +1546,7 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
             ],
             config: {
               systemInstruction,
-              temperature: 0.7
+              temperature: 0.2
             }
           });
           if (secondTurnRes?.text) {

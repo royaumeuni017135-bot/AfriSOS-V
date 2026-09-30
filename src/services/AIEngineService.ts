@@ -8,8 +8,6 @@ import {
 } from './AIEngineTypes';
 import { auth } from '../config/firebase';
 
-const FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
-
 export interface AIEngineStateResponse {
   success: boolean;
   config: AIEngineConfig;
@@ -40,7 +38,7 @@ export class AIEngineService {
   /**
    * Récupère l'état complet du moteur Raphaël (configuration, modèles, fournisseurs, historique)
    */
-  static async getEngineState(userEmail: string = FOUNDER_EMAIL): Promise<AIEngineStateResponse> {
+  static async getEngineState(userEmail: string = auth.currentUser?.email || ''): Promise<AIEngineStateResponse> {
     try {
       const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/config', {
@@ -63,13 +61,13 @@ export class AIEngineService {
           fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
           temperature: 0.7,
           updatedAt: new Date().toISOString(),
-          updatedBy: FOUNDER_EMAIL,
+          updatedBy: auth.currentUser?.email || 'FONDATEUR',
           version: 1
         },
         providers: [
           { id: 'gemini', name: 'Google Gemini', configured: true, maskedKey: '••••gemini-key', activeModelCount: 4, status: 'ACTIVE' },
-          { id: 'openai', name: 'OpenAI GPT', configured: false, maskedKey: 'Non configuré', activeModelCount: 4, status: 'READY' },
-          { id: 'anthropic', name: 'Anthropic Claude', configured: false, maskedKey: 'Non configuré', activeModelCount: 3, status: 'READY' }
+          { id: 'openai', name: 'OpenAI GPT', configured: false, maskedKey: 'Non branché', activeModelCount: 0, status: 'UNPLUGGED' },
+          { id: 'anthropic', name: 'Anthropic Claude', configured: false, maskedKey: 'Non branché', activeModelCount: 0, status: 'UNPLUGGED' }
         ],
         models: [],
         history: [],
@@ -81,7 +79,7 @@ export class AIEngineService {
   /**
    * Liste dynamique des modèles avec ai.models.list() et cache de 1h
    */
-  static async listModels(userEmail: string = FOUNDER_EMAIL, forceRefresh: boolean = false): Promise<{ success: boolean; models: AIModelInfo[] }> {
+  static async listModels(userEmail: string = auth.currentUser?.email || '', forceRefresh: boolean = false): Promise<{ success: boolean; models: AIModelInfo[] }> {
     try {
       const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/list-models', {

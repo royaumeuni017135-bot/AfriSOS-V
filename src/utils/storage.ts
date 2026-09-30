@@ -12,6 +12,7 @@ import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } f
 import { AlertEngine } from '../services/AlertCommandCenter';
 import { db, auth } from '../config/firebase';
 import { doc, setDoc } from 'firebase/firestore';
+import { SentinelService } from '../services/SentinelService';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {
   try {
@@ -349,34 +350,97 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   const currentVote = userVotes[incidentId] || null;
   let newUserVote: 'confirm' | 'contest' | null = voteType;
 
+  // Déterminer si l'utilisateur qui vote a réellement le rôle de Sentinelle actif au moment du vote
+  const activeProfiles = SentinelService.getStoredProfiles();
+  const dbSentinel = activeProfiles.find(p => p.userId === userId);
+  const isUserSentinel = (dbSentinel && dbSentinel.status === 'ACTIVE') || (
+    currentUser && currentUser.id === userId && (
+      currentUser.role === 'SENTINEL' ||
+      currentUser.role === 'SENIOR_SENTINEL' ||
+      currentUser.role === 'LEAD_SENTINEL' ||
+      currentUser.role === 'FOUNDER'
+    )
+  );
+
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
 
     let newConfirms = inc.confirmationsCount;
     let newContests = inc.contestationsCount;
 
+    let confirmerIds = [...(inc.confirmerIds || [])];
+    let sentinelConfirmerIds = [...(inc.sentinelConfirmerIds || [])];
+    let contesterIds = [...(inc.contesterIds || [])];
+
     if (currentVote === voteType) {
       // Annulation du vote (Toggle off)
       newUserVote = null;
-      if (voteType === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-      else newContests = Math.max(0, newContests - 1);
+      if (voteType === 'confirm') {
+        newConfirms = Math.max(0, newConfirms - 1);
+        confirmerIds = confirmerIds.filter(id => id !== userId);
+        sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+      } else {
+        newContests = Math.max(0, newContests - 1);
+        contesterIds = contesterIds.filter(id => id !== userId);
+      }
     } else {
       // Changement de vote ou premier vote
-      if (currentVote === 'confirm') newConfirms = Math.max(0, newConfirms - 1);
-      if (currentVote === 'contest') newContests = Math.max(0, newContests - 1);
+      if (currentVote === 'confirm') {
+        newConfirms = Math.max(0, newConfirms - 1);
+        confirmerIds = confirmerIds.filter(id => id !== userId);
+        sentinelConfirmerIds = sentinelConfirmerIds.filter(id => id !== userId);
+      }
+      if (currentVote === 'contest') {
+        newContests = Math.max(0, newContests - 1);
+        contesterIds = contesterIds.filter(id => id !== userId);
+      }
 
       if (voteType === 'confirm') {
         newConfirms += 1;
         pointsEarned = 5; // +5 points pour confirmation utile
+        if (!confirmerIds.includes(userId)) {
+          confirmerIds.push(userId);
+        }
+        if (isUserSentinel && !sentinelConfirmerIds.includes(userId)) {
+          sentinelConfirmerIds.push(userId);
+        }
       } else {
         newContests += 1;
+        if (!contesterIds.includes(userId)) {
+          contesterIds.push(userId);
+        }
       }
     }
+
+    // Détermination de l'activation de la règle stricte communautaire (mode transitoire bêta)
+    const config = SentinelService.getCachedConfig();
+    const activeSentinelsInZone = SentinelService.getStoredProfiles().filter(
+      p => p.status === 'ACTIVE' && 
+      (p.primaryZone || '').toLowerCase().includes(inc.location.district?.toLowerCase() || '')
+    ).length;
+
+    // Règle stricte active si non désactivée globalement, et soit forcée, soit seuil de Sentinelles atteint
+    const isStrictRuleActive = !config.disableStrictRule && (
+      config.forceStrictRule || 
+      activeSentinelsInZone >= (config.betaSentinelsThreshold ?? 5)
+    );
 
     // Calcul du statut de confiance
     let confidence: Incident['confidenceStatus'] = 'en_verification';
     if (newConfirms >= 3 && newConfirms >= newContests * 2) {
-      confidence = 'confirme';
+      const isFounderVote = currentUser?.role === 'FOUNDER';
+      const isTestOrSimulation = inc.simulation === true || inc.isDemo === true;
+
+      if (isStrictRuleActive && !isFounderVote && !isTestOrSimulation) {
+        // Au moins la moitié des confirmations doivent être émises par des Sentinelles réelles
+        if (sentinelConfirmerIds.length * 2 >= confirmerIds.length) {
+          confidence = 'confirme';
+        } else {
+          confidence = 'en_verification'; // Reste en cours de validation par manque de Sentinelles
+        }
+      } else {
+        confidence = 'confirme';
+      }
     } else if (newContests >= 3 && newContests > newConfirms) {
       confidence = 'peu_fiable';
     }
@@ -393,6 +457,9 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       contestationsCount: newContests,
       confidenceStatus: confidence,
       expiresAt: newExpiresAt,
+      confirmerIds,
+      sentinelConfirmerIds,
+      contesterIds,
       updatedAt: new Date().toISOString()
     };
   });
@@ -408,7 +475,10 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
         confirmationsCount: targetIncident.confirmationsCount,
         contestationsCount: targetIncident.contestationsCount,
         confidenceStatus: targetIncident.confidenceStatus,
-        expiresAt: targetIncident.expiresAt
+        expiresAt: targetIncident.expiresAt,
+        confirmerIds: targetIncident.confirmerIds || [],
+        sentinelConfirmerIds: targetIncident.sentinelConfirmerIds || [],
+        contesterIds: targetIncident.contesterIds || []
       });
     } catch (err) {
       // Rollback vote personnel en local en cas d'échec

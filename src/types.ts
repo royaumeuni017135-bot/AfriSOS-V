@@ -69,6 +69,9 @@ export interface Incident {
   statusUpdatedBy?: string; // Nom/ID de l'auteur ou de la Sentinelle
   simulation?: boolean;
   isDemo?: boolean;
+  confirmerIds?: string[];
+  sentinelConfirmerIds?: string[];
+  contesterIds?: string[];
 }
 
 export type SituationStatus = 
@@ -420,7 +423,9 @@ export type CopilotConfidenceLevel =
 
 export interface CopilotAction {
   label: string;
-  actionType: 'NAVIGATE_MAP' | 'NAVIGATE_ALERTS' | 'NAVIGATE_REPORT' | 'NAVIGATE_PROFILE' | 'NAVIGATE_INTELLIGENCE' | 'CALL_EMERGENCY' | 'TRIGGER_SOS' | 'RETRY';
+  actionType?: 'NAVIGATE_MAP' | 'NAVIGATE_ALERTS' | 'NAVIGATE_REPORT' | 'NAVIGATE_PROFILE' | 'NAVIGATE_INTELLIGENCE' | 'CALL_EMERGENCY' | 'TRIGGER_SOS' | 'RETRY' | string;
+  action?: string;
+  variant?: 'danger' | 'secondary' | 'primary' | string;
   payload?: any;
 }
 

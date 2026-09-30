@@ -157,7 +157,83 @@ export const OFFICIAL_SENTINEL_BADGES: Badge[] = [
   }
 ];
 
+export interface SentinelEligibilityConfig {
+  minReports: number;
+  minConfirmed: number;
+  minTrustScore: number;
+  minAccountAgeDays: number;
+  betaSentinelsThreshold: number;
+  forceStrictRule: boolean;
+  disableStrictRule: boolean;
+}
+
+export const DEFAULT_SENTINEL_CONFIG: SentinelEligibilityConfig = {
+  minReports: 20,
+  minConfirmed: 15,
+  minTrustScore: 70,
+  minAccountAgeDays: 15,
+  betaSentinelsThreshold: 5,
+  forceStrictRule: false,
+  disableStrictRule: false
+};
+
 export class SentinelService {
+
+  // --- CONFIGURATION DE SEUILS ET REGLES (FIRESTORE) ---
+  
+  static getCachedConfig(): SentinelEligibilityConfig {
+    try {
+      const raw = localStorage.getItem('afrisos_sentinel_config_v1');
+      if (raw) {
+        return JSON.parse(raw);
+      }
+    } catch (e) {
+      console.warn('[SentinelService] Error reading cached config:', e);
+    }
+    return { ...DEFAULT_SENTINEL_CONFIG };
+  }
+
+  static async fetchConfig(): Promise<SentinelEligibilityConfig> {
+    const fallback = this.getCachedConfig();
+    if (!isFirestore(db)) {
+      return fallback;
+    }
+    try {
+      const docRef = doc(db, 'config', 'sentinelEligibility');
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        const config: SentinelEligibilityConfig = {
+          minReports: typeof data.minReports === 'number' ? data.minReports : fallback.minReports,
+          minConfirmed: typeof data.minConfirmed === 'number' ? data.minConfirmed : fallback.minConfirmed,
+          minTrustScore: typeof data.minTrustScore === 'number' ? data.minTrustScore : fallback.minTrustScore,
+          minAccountAgeDays: typeof data.minAccountAgeDays === 'number' ? data.minAccountAgeDays : fallback.minAccountAgeDays,
+          betaSentinelsThreshold: typeof data.betaSentinelsThreshold === 'number' ? data.betaSentinelsThreshold : fallback.betaSentinelsThreshold,
+          forceStrictRule: typeof data.forceStrictRule === 'boolean' ? data.forceStrictRule : fallback.forceStrictRule,
+          disableStrictRule: typeof data.disableStrictRule === 'boolean' ? data.disableStrictRule : fallback.disableStrictRule
+        };
+        localStorage.setItem('afrisos_sentinel_config_v1', JSON.stringify(config));
+        return config;
+      }
+    } catch (err) {
+      console.warn('[SentinelService] Failed to fetch eligibility config from Firestore:', err);
+    }
+    return fallback;
+  }
+
+  static async saveConfig(config: SentinelEligibilityConfig): Promise<boolean> {
+    try {
+      localStorage.setItem('afrisos_sentinel_config_v1', JSON.stringify(config));
+      if (isFirestore(db)) {
+        const docRef = doc(db, 'config', 'sentinelEligibility');
+        await setDoc(docRef, config, { merge: true });
+        return true;
+      }
+    } catch (err) {
+      console.error('[SentinelService] Failed to save config to Firestore:', err);
+    }
+    return false;
+  }
 
   // --- 1. APPLICATIONS ---
 

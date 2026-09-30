@@ -797,8 +797,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
 
           <div>
-            <h2 className="text-lg font-black font-serif text-white">FORMULAIRE DE RECRUTEMENT</h2>
-            <p className="text-xs text-gray-400">Veuillez d'abord compléter l'Étape 1.</p>
+            <h2 className="text-lg font-black font-serif text-white light:text-[#171513]">FORMULAIRE DE RECRUTEMENT</h2>
+            <p className="text-xs text-gray-400 light:text-[#57524D]">Veuillez d'abord compléter l'Étape 1.</p>
           </div>
         </div>
       </div>
@@ -1198,7 +1198,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                 onChange={(e) => setConsentAccepted(e.target.checked)}
                 className="mt-1 w-4 h-4 rounded bg-gray-900 border-gray-800 text-[#D4AF37] focus:ring-0 focus:ring-offset-0 cursor-pointer"
               />
-              <label htmlFor="consent-checkbox" className="text-[10px] text-gray-400 leading-relaxed cursor-pointer select-none">
+              <label htmlFor="consent-checkbox" className="text-[10px] text-gray-400 light:text-[#4A453E] leading-relaxed cursor-pointer select-none">
                 Je certifie que les informations fournies sont exactes et j'accepte que mon identité soit vérifiable en cas de signalement frauduleux avéré. *
               </label>
             </div>
@@ -1340,7 +1340,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-left">
             <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1">
-              <span className="text-[10px] font-mono text-gray-400 uppercase block">Délai indicatif de traitement</span>
+              <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661] uppercase block">Délai indicatif de traitement</span>
               <span className="text-xs font-extrabold text-[#D4AF37] flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>12 à 48 heures d'attente</span>
@@ -1348,8 +1348,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
 
             <div className="p-3.5 rounded-2xl bg-black/60 border border-gray-800 space-y-1">
-              <span className="text-[10px] font-mono text-gray-400 uppercase block">Horodatage d'envoi</span>
-              <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661] uppercase block">Horodatage d'envoi</span>
+              <span className="text-xs font-extrabold text-white light:text-[#171513] flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Envoyée le {formattedDate}</span>
               </span>
@@ -2020,6 +2020,27 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       {inc.confirmationsCount} confirmations
                     </span>
                   </div>
+
+                  {(() => {
+                    const allProfiles = SentinelService.getStoredProfiles();
+                    const activeSentinelsInZone = allProfiles.filter(
+                      p => p.status === 'ACTIVE' && 
+                      (p.primaryZone || '').toLowerCase().includes(inc.location.district?.toLowerCase() || '')
+                    ).length;
+                    const config = SentinelService.getCachedConfig();
+                    const isStrictRuleActive = !config.disableStrictRule && (
+                      config.forceStrictRule || 
+                      activeSentinelsInZone >= (config.betaSentinelsThreshold ?? 5)
+                    );
+                    if (!isStrictRuleActive) {
+                      return (
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[10px] text-[#A98720] dark:text-[#D4AF37] leading-relaxed font-semibold">
+                          🎁 Avantage de lancement bêta — Cette alerte peut encore être confirmée par tous les citoyens. Cette règle deviendra plus stricte dès que le réseau de Sentinelles de votre zone sera actif ({activeSentinelsInZone}/{(config.betaSentinelsThreshold ?? 5)} Sentinelles actives).
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
 
                   {/* Self-incident Notice or Actions Buttons */}
                   {isMyIncident ? (
