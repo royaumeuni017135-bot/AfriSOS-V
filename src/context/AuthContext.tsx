@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { 
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   signOut as firebaseSignOut, 
   onAuthStateChanged, 
   User as FirebaseUser 
@@ -227,6 +229,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsGuest(true);
       setLoading(false);
     }
+
+    // Handle redirect result if any
+    if (auth) {
+      getRedirectResult(auth).then((res) => {
+        if (res && res.user) {
+          console.log('[Auth] Redirect result user found:', res.user.email);
+          setFirebaseUser(res.user);
+          const memberProfile = createOrLoadMemberProfile(res.user);
+          setUser(memberProfile);
+          setIsGuest(false);
+          setShowOnboarding(false);
+          setShowAuthModal(false);
+          // Auto-detect provider
+          const providerId = res.user.providerData[0]?.providerId;
+          if (providerId?.includes('google')) localStorage.setItem(AUTH_MODE_KEY, 'google');
+          else if (providerId?.includes('apple')) localStorage.setItem(AUTH_MODE_KEY, 'apple');
+        }
+      }).catch((err: any) => {
+        console.error('[Auth] Redirect result error:', err);
+        setAuthError(`Erreur après redirection: ${err.message} (${err.code || 'unknown'})`);
+      });
+    }
   }, []);
 
   const signInWithGoogle = async () => {
@@ -239,9 +263,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       let res;
       try {
+        console.log('[Auth] Attempting Google Popup...');
         res = await signInWithPopup(auth, googleProvider);
       } catch (popupErr: any) {
         const msg = (popupErr?.message || '').toLowerCase();
+        const code = popupErr?.code || '';
+        
+        // If popup blocked or cancelled by browser environment (common in iframes)
+        if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || msg.includes('popup')) {
+          console.warn('[Auth] Popup failed/blocked, switching to Redirect mode...', code);
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
+
         // If browser iframe or popup caused IndexedDB closing/hidden exception
         if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
           console.warn('[Auth] IndexedDB retry with session persistence...');
@@ -267,7 +301,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
         return;
       }
-      setAuthError(err.message || 'Impossible de se connecter avec Google pour le moment.');
+      setAuthError(`Impossible de se connecter avec Google : ${err.message} (${err.code || 'unknown'})`);
     }
   };
 
@@ -314,9 +348,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (auth) {
         let res;
         try {
+          console.log('[Auth] Attempting Apple Popup...');
           res = await signInWithPopup(auth, appleProvider);
         } catch (popupErr: any) {
           const msg = (popupErr?.message || '').toLowerCase();
+          const code = popupErr?.code || '';
+
+          if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request' || msg.includes('popup')) {
+            console.warn('[Auth] Apple Popup blocked, switching to Redirect mode...');
+            await signInWithRedirect(auth, appleProvider);
+            return;
+          }
+
           if (msg.includes('database') || msg.includes('closing') || msg.includes('hidden') || msg.includes('indexeddb')) {
             const { setPersistence, browserSessionPersistence } = await import('firebase/auth');
             await setPersistence(auth, browserSessionPersistence).catch(() => {});
@@ -342,7 +385,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
         return;
       }
-      setAuthError(err.message || 'Impossible de se connecter avec Apple (vérifiez que le fournisseur Apple est activé dans Firebase Auth).');
+      setAuthError(`Impossible de se connecter avec Apple : ${err.message} (${err.code || 'unknown'})`);
       return;
     }
   };
