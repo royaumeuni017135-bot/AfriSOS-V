@@ -1,8 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Caveat:wght@600;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;600;700&family=Marck+Script&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@500;700&family=Roboto:wght@400;500;700&display=swap');
 @import "tailwindcss";
 
-@variant light (&:where(.light, .light *));
-@variant dark (&:where(.dark, .dark *));
+@custom-variant light (&:where(.light, .light *));
+@custom-variant dark (&:where(.dark, .dark *, html:not(.light), html:not(.light) *));
 
 :root {
   /* Design Tokens — AfriSOS Official Visual Identity (Noir Premium / Ivoire Premium) */
@@ -159,6 +159,7 @@
 .light .bg-\[\#08080A\],
 .light .bg-\[\#080B12\],
 .light .bg-\[\#080B14\],
+.light .bg-\[\#09090b\],
 .light .bg-\[\#090C14\],
 .light .bg-\[\#0A0A0A\],
 .light .bg-\[\#0A0D14\],
@@ -177,25 +178,53 @@
 .light .bg-\[\#101426\],
 .light .bg-\[\#111114\],
 .light .bg-\[\#121215\],
+.light .bg-\[\#121216\],
 .light .bg-\[\#141212\],
 .light .bg-\[\#141414\],
 .light .bg-\[\#141418\],
 .light .bg-\[\#151515\],
 .light .bg-\[\#161B27\],
 .light .bg-\[\#161D2A\],
+.light .bg-\[\#18181b\],
 .light .bg-\[\#18181C\],
+.light .bg-\[\#1a1a20\],
 .light .bg-\[\#1A1A1A\],
 .light .bg-\[\#1C160B\],
 .light .bg-\[\#20180B\],
+.light .bg-\[\#27272a\],
 .light .bg-\[\#2D220E\],
+.light .bg-\[\#3f3f46\],
+.light div.bg-black,
+.light section.bg-black,
+.light article.bg-black,
+.light aside.bg-black,
+.light form.bg-black,
+.light nav.bg-black,
+.light header.bg-black,
+.light footer.bg-black,
 .light .bg-gray-950,
 .light .bg-gray-900,
 .light [class*="bg-gray-900/"],
 .light .bg-gray-800,
-.light [class*="bg-gray-800/"] {
+.light [class*="bg-gray-800/"],
+.light .bg-zinc-950,
+.light .bg-zinc-900,
+.light [class*="bg-zinc-900/"],
+.light .bg-zinc-800,
+.light [class*="bg-zinc-800/"],
+.light .bg-neutral-950,
+.light .bg-neutral-900,
+.light [class*="bg-neutral-900/"],
+.light .bg-neutral-800,
+.light [class*="bg-neutral-800/"],
+.light .bg-stone-950,
+.light .bg-stone-900,
+.light [class*="bg-stone-900/"],
+.light .bg-stone-800,
+.light [class*="bg-stone-800/"] {
   background-color: #F7F4EC !important;
   color: #171513 !important;
-  border-color: #E5E0D5 !important;
+  border-color: #E5DFD5 !important;
 }
 
 /* Secondary dark overlays in light mode convert to soft ivory surface */
@@ -220,17 +249,22 @@
 
 /* Clean Ivory theme surface adaptivity for Dark Gradients in Light mode */
 .light [class*="from-\[\#050505\]"],
+.light [class*="from-\[\#09090b\]"],
 .light [class*="from-\[\#0A0A0A\]"],
 .light [class*="from-\[\#0E0E0E\]"],
 .light [class*="from-\[\#101010\]"],
 .light [class*="from-\[\#121215\]"],
+.light [class*="from-\[\#121216\]"],
 .light [class*="from-\[\#141418\]"],
 .light [class*="from-\[\#161208\]"],
+.light [class*="from-\[\#18181b\]"],
 .light [class*="from-\[\#1A1509\]"],
 .light [class*="from-\[\#1A150B\]"],
 .light [class*="from-\[\#1A160A\]"],
 .light [class*="from-\[\#1A160B\]"],
 .light [class*="from-\[\#1C160B\]"],
+.light [class*="from-\[\#1E160B\]"],
+.light [class*="from-\[\#1E1807\]"],
 .light [class*="from-\[\#1F190B\]"],
 .light [class*="from-\[\#2A200A\]"],
 .light [class*="from-\[\#2D220E\]"] {
@@ -275,8 +309,15 @@
 .light .border-gray-800,
 .light .border-gray-700,
 .light .border-gray-900,
+.light .border-zinc-800,
+.light .border-zinc-700,
+.light .border-zinc-900,
+.light .border-\[\#27272a\],
+.light .border-\[\#3f3f46\],
 .light [class*="border-gray-800/"],
 .light [class*="border-gray-700/"],
+.light [class*="border-zinc-800/"],
+.light [class*="border-zinc-700/"],
 .light [class*="border-white/"] {
   border-color: #E5E0D5 !important;
 }
@@ -288,16 +329,21 @@
 
 .light .text-gray-100,
 .light .text-gray-200,
-.light .text-gray-300 {
+.light .text-gray-300,
+.light .text-zinc-200,
+.light .text-zinc-300 {
   color: #383531 !important;
 }
 
 .light .text-gray-400,
-.light .text-gray-500 {
+.light .text-gray-500,
+.light .text-zinc-400,
+.light .text-zinc-500 {
   color: #57524D !important;
 }
 
-.light .text-gray-600 {
+.light .text-gray-600,
+.light .text-zinc-600 {
   color: #6E6860 !important;
 }
 
@@ -326,11 +372,42 @@
 .light button[class*="bg-emerald-"],
 .light button[class*="bg-blue-"],
 .light button[class*="bg-orange-"],
-.light button[class*="bg-black"],
-.light button[class*="bg-black"] .text-white,
 .light [class*="bg-emerald-600"] *,
 .light [class*="bg-red-600"] * {
   color: #FFFFFF !important;
+}
+
+/* Dedicated tab & secondary button styling for guaranteed high contrast in Light Mode */
+.light .tab-inactive,
+.light button.tab-inactive,
+.light .tab-inactive *,
+.light .tab-inactive span,
+.light .tab-inactive p,
+[data-theme="light"] .tab-inactive,
+[data-theme="light"] button.tab-inactive,
+[data-theme="light"] .tab-inactive *,
+[data-theme="light"] .tab-inactive span,
+[data-theme="light"] .tab-inactive p,
+.light .btn-secondary,
+.light button.btn-secondary,
+.light .btn-secondary *,
+[data-theme="light"] .btn-secondary,
+[data-theme="light"] button.btn-secondary,
+[data-theme="light"] .btn-secondary * {
+  color: #44403C !important;
+}
+
+.light .tab-active,
+.light button.tab-active,
+.light .tab-active *,
+.light .tab-active span,
+.light .tab-active p,
+[data-theme="light"] .tab-active,
+[data-theme="light"] button.tab-active,
+[data-theme="light"] .tab-active *,
+[data-theme="light"] .tab-active span,
+[data-theme="light"] .tab-active p {
+  color: #171513 !important;
 }
 
 /* Form inputs in Light Mode */

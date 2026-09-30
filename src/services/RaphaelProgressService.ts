@@ -13,7 +13,7 @@ import { UserRepository } from '../repositories/UserRepository';
 
 const PROGRESS_STORAGE_KEY_PREFIX = 'afrisos_raphael_progress_v1';
 const FEATURES_STORAGE_KEY = 'afrisos_raphael_features_v1';
-const SKILLS_STORAGE_KEY = 'afrisos_raphael_skills_v1';
+const SKILLS_STORAGE_KEY = 'afrisos_raphael_skills_v2_26';
 
 export class RaphaelProgressService {
   /**
@@ -211,47 +211,59 @@ export class RaphaelProgressService {
   // ==========================================================================
 
   /**
-   * Recouvre l'arbre de compétences global depuis Firestore ou le LocalStorage (avec fallback statique).
+   * Recouvre l'arbre de compétences global : INITIAL_SKILL_TREE est la source de vérité
+   * pour la structure (identifiants, branches, rangs, liens). Tout nœud absent de Firestore
+   * ou du cache est complété d'office pour afficher les 26 compétences.
    */
   static async getSkillTree(): Promise<RaphaelSkillNode[]> {
-    const cached = localStorage.getItem(SKILLS_STORAGE_KEY);
-    let cachedSkills: RaphaelSkillNode[] = [];
-    if (cached) {
+    // 1. Initialiser avec l'intégralité des 26 compétences de base
+    const treeMap: Map<string, RaphaelSkillNode> = new Map();
+    INITIAL_SKILL_TREE.forEach(node => {
+      treeMap.set(node.id, { ...node });
+    });
+
+    // 2. Charger les ajustements distants Firestore (/raphaelSkillTree) si disponibles
+    if (db) {
       try {
-        cachedSkills = JSON.parse(cached);
-      } catch {
-        // ignore
+        const { collection, getDocs } = await import('firebase/firestore');
+        const querySnap = await getDocs(collection(db, 'raphaelSkillTree'));
+        querySnap.forEach(snap => {
+          const remoteNode = snap.data() as RaphaelSkillNode;
+          if (remoteNode && remoteNode.id) {
+            const existing = treeMap.get(remoteNode.id);
+            if (existing) {
+              // Fusion : conserver la structure stellaire garantie, appliquer les ajustements de coût/statut
+              treeMap.set(remoteNode.id, {
+                ...existing,
+                ...remoteNode,
+                id: existing.id,
+                branch: existing.branch,
+                rank: existing.rank,
+                prerequisiteSkillIds: existing.prerequisiteSkillIds
+              });
+            } else {
+              treeMap.set(remoteNode.id, remoteNode);
+            }
+          }
+        });
+      } catch (err) {
+        console.warn('[RaphaelProgressService] Error fetching global skill tree from Firestore, using initial tree:', err);
       }
     }
 
-    if (!db) {
-      if (cachedSkills.length > 0) return cachedSkills;
-      localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(INITIAL_SKILL_TREE));
-      return INITIAL_SKILL_TREE;
-    }
+    // 3. Produire la liste ordonnée complète des 26 compétences
+    const fullTree = Array.from(treeMap.values());
+    fullTree.sort((a, b) => (a.rank - b.rank) || (a.order - b.order));
 
-    // Charger dynamiquement depuis la collection globale Firestore `/raphaelSkillTree`
+    // 4. Invalider le vieux cache et enregistrer le nouvel arbre complet versionné
     try {
-      const { collection, getDocs } = await import('firebase/firestore');
-      const querySnap = await getDocs(collection(db, 'raphaelSkillTree'));
-      const skills: RaphaelSkillNode[] = [];
-      querySnap.forEach(snap => {
-        skills.push(snap.data() as RaphaelSkillNode);
-      });
-
-      if (skills.length > 0) {
-        // Classer par ordre de position dans l'arbre
-        skills.sort((a, b) => a.order - b.order);
-        localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(skills));
-        return skills;
-      }
-    } catch (err) {
-      console.error('[RaphaelProgressService] Error fetching global skill tree from Firestore:', err);
+      localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(fullTree));
+      localStorage.removeItem('afrisos_raphael_skills_v1');
+    } catch {
+      // ignore
     }
 
-    if (cachedSkills.length > 0) return cachedSkills;
-    localStorage.setItem(SKILLS_STORAGE_KEY, JSON.stringify(INITIAL_SKILL_TREE));
-    return INITIAL_SKILL_TREE;
+    return fullTree;
   }
 
   /**
@@ -259,32 +271,33 @@ export class RaphaelProgressService {
    * Noyau central → branches principales → sous-compétences → compétences avancées
    */
   static evaluateSkillStatus(node: RaphaelSkillNode, progress: RaphaelProgress): RaphaelSkillStatus {
-    if (!node.enabled) {
-      return 'DISABLED';
-    }
-
-    // 1. Débloquée
+    // 1. Si déjà débloquée par l'utilisateur, elle reste débloquée même si passée en bientôt disponible
     if (progress.skills[node.id] === true) {
       return 'UNLOCKED';
     }
 
-    // 2. Vérification des compétences prérequises
+    // 2. Si non débloquée et non active
+    if (!node.enabled) {
+      return 'DISABLED';
+    }
+
+    // 3. Vérification des compétences prérequises
     const hasPrereqs = node.prerequisiteSkillIds.every(id => progress.skills[id] === true);
     if (!hasPrereqs) {
       return 'LOCKED';
     }
 
-    // 3. Vérification du niveau requis
+    // 4. Vérification du niveau requis
     if (progress.level < node.requiredLevel) {
       return 'LOCKED';
     }
 
-    // 4. Vérification des XP requis
+    // 5. Vérification des XP requis
     if (progress.xp < node.requiredXp) {
       return 'LOCKED';
     }
 
-    // 5. Vérification des missions accomplies requises
+    // 6. Vérification des missions accomplies requises
     const hasMissions = node.requiredMissions.every(id => progress.missionsCompleted.includes(id));
     if (!hasMissions) {
       return 'LOCKED';

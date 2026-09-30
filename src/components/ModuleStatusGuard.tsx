@@ -137,7 +137,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
-          <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+          <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed">
             {mod?.maintenanceMessage || reason || 'Nos équipes techniques effectuent une mise à niveau pour améliorer la fiabilité et la sécurité.'}
           </p>
         </div>
@@ -184,7 +184,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             {mod?.name || 'Nouvelle fonctionnalité'}
           </h2>
 
-          <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+          <p className="text-xs text-[#57524D] dark:text-gray-300 leading-relaxed">
             {mod?.comingSoonMessage || reason || 'Ce service est actuellement en cours de déploiement et sera accessible très prochainement.'}
           </p>
         </div>
@@ -231,7 +231,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
             {mod?.name || 'Module'} temporairement indisponible
           </h2>
 
-          <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+          <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
             {reason || 'Une anomalie technique a été détectée sur ce composant. L\'équipe technique d\'AfriSOS procède actuellement aux vérifications et au rétablissement.'}
           </p>
         </div>
@@ -278,7 +278,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           {mod?.name || 'Fonctionnalité désactivée'}
         </h2>
 
-        <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+        <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
           {reason || 'Ce module est désactivé par l\'administration pour les citoyens.'}
         </p>
       </div>

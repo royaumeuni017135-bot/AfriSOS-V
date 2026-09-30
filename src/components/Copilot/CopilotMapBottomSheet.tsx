@@ -93,7 +93,15 @@ export const CopilotMapBottomSheet: React.FC<CopilotMapBottomSheetProps> = ({
         try {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setMessages(parsed);
+            const sanitized = parsed.map((m: any) => ({
+              ...m,
+              text: typeof m.text === 'string'
+                ? m.text.replace(/AfriSOS Copilot 2\.0/gi, 'Raphaël')
+                        .replace(/AfriSOS Copilot/gi, 'Raphaël')
+                        .replace(/Copilot 2\.0/gi, 'Raphaël')
+                : m.text
+            }));
+            setMessages(sanitized);
             return;
           }
         } catch {

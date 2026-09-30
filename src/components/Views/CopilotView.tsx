@@ -391,7 +391,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
+          // Assainissement : Remplacer toute ancienne mention de "AfriSOS Copilot 2.0" par "Raphaël"
+          const sanitized = parsed.map((m: any) => ({
+            ...m,
+            text: typeof m.text === 'string'
+              ? m.text.replace(/AfriSOS Copilot 2\.0/gi, 'Raphaël')
+                      .replace(/AfriSOS Copilot/gi, 'Raphaël')
+                      .replace(/Copilot 2\.0/gi, 'Raphaël')
+              : m.text
+          }));
+          setMessages(sanitized);
           return;
         }
       } catch {
@@ -499,7 +508,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     setLastError(null);
 
-    // 1. Append user message
+    // 1. Append user message & immediate local emergency instructions if clear emergency detected
     const userMessage: CopilotMessage = {
       id: `user_${Date.now()}`,
       sender: 'user',
@@ -507,7 +516,28 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    const isEmergency = CopilotService.isEmergencyPrompt(query);
+    let instantEmergencyMsgId: string | null = null;
+
+    if (isEmergency) {
+      instantEmergencyMsgId = `emergency_instant_${Date.now()}`;
+      const emergencyInstantMessage: CopilotMessage = {
+        id: instantEmergencyMsgId,
+        sender: 'copilot',
+        text: `🚨 **CONSIGNES DE SÉCURITÉ IMMÉDIATE :**\n\n1. Mettez-vous immédiatement à l'abri dans un lieu fréquenté ou sécurisé.\n2. Ne tentez pas d'affronter une menace physique.\n3. **Déclenchez le bouton SOS** ci-dessous pour alerter vos proches et transmettre votre géolocalisation.\n\n📞 **Numéros d'urgence officiels (Côte d'Ivoire) :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        sourceType: 'GENERAL_ADVICE',
+        confidenceLevel: 'HIGH',
+        actions: [
+          { label: '🚨 Déclencher SOS d\'Urgence', actionType: 'TRIGGER_SOS' },
+          { label: '📞 Appeler Police Secours (170)', actionType: 'CALL_EMERGENCY', payload: 'tel:170' }
+        ]
+      };
+      setMessages(prev => [...prev, userMessage, emergencyInstantMessage]);
+    } else {
+      setMessages(prev => [...prev, userMessage]);
+    }
+
     setInputQuery('');
     setIsTyping(true);
     scrollToBottom(true);
@@ -523,7 +553,27 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         unlockedSkills: progress?.skills
       });
 
-      setMessages(prev => [...prev, response.message]);
+      if (isEmergency && response.message?.text) {
+        // If it was an emergency, append Gemini's human accompaniment message if different/additional
+        const accompanimentText = response.message.text.includes('170')
+          ? response.message.text.replace(/🚨 \*\*CONSIGNES DE SÉCURITÉ IMMÉDIATE :[\s\S]*?(?=💬|\n\n|\n[A-Z]|$)/, '').trim()
+          : response.message.text;
+
+        if (accompanimentText && !accompanimentText.includes('CONSIGNES DE SÉCURITÉ IMMÉDIATE')) {
+          const accompanimentMsg: CopilotMessage = {
+            id: `accompaniment_${Date.now()}`,
+            sender: 'copilot',
+            text: `💬 **Accompagnement de Raphaël :**\n${accompanimentText}`,
+            timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+            sourceType: 'GENERAL_ADVICE',
+            confidenceLevel: 'HIGH'
+          };
+          setMessages(prev => [...prev, accompanimentMsg]);
+        }
+      } else {
+        setMessages(prev => [...prev, response.message]);
+      }
+
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
       // Lecture vocale automatique si activée
@@ -549,17 +599,35 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       }
     } catch (err: any) {
       console.error('[CopilotView] Error in query handler:', err);
-      setLastError('Le Copilot est momentanément indisponible. Veuillez réessayer.');
+      setLastError(null);
       
+      const isEmergencyQuery = query.toLowerCase().includes('agress') || 
+                              query.toLowerCase().includes('secours') || 
+                              query.toLowerCase().includes('danger') || 
+                              query.toLowerCase().includes('accident') ||
+                              query.toLowerCase().includes('feu') ||
+                              query.toLowerCase().includes('arme') ||
+                              query.toLowerCase().includes('saigne') ||
+                              query.toLowerCase().includes('blesse');
+
+      const fallbackText = isEmergencyQuery
+        ? `🚨 **CONSIGNES DE SÉCURITÉ IMMÉDIATE :**\n\n1. Mettez-vous immédiatement à l'abri.\n2. Ne tentez pas d'affronter une menace physique.\n3. **Déclenchez le bouton SOS** ci-dessous pour transmettre votre alerte.\n\n📞 **Numéros d'urgence :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers :** 180`
+        : `Je suis très sollicité en ce moment, je réponds avec mes informations locales. Réessayez dans un instant.`;
+
       const errorMsg: CopilotMessage = {
-        id: `err_${Date.now()}`,
+        id: `fallback_${Date.now()}`,
         sender: 'copilot',
-        text: '⚠️ **Service momentanément indisponible.**\nUne erreur est survenue lors de l\'analyse territoriale. Veuillez vérifier votre connexion ou cliquer sur Réessayer.',
+        text: fallbackText,
         timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
         sourceType: 'SYSTEM_ANALYSIS',
-        confidenceLevel: 'INSUFFICIENT_DATA',
-        isError: true,
-        actions: [{ label: '🔄 Réessayer', actionType: 'RETRY', payload: query }]
+        confidenceLevel: isEmergencyQuery ? 'HIGH' : 'INSUFFICIENT_DATA',
+        isError: false,
+        actions: isEmergencyQuery
+          ? [
+              { label: "🚨 Déclencher SOS d'Urgence", actionType: 'TRIGGER_SOS' },
+              { label: '📞 Appeler Police Secours (170)', actionType: 'CALL_EMERGENCY', payload: 'tel:170' }
+            ]
+          : [{ label: '🔄 Réessayer', actionType: 'RETRY', payload: query }]
       };
       setMessages(prev => [...prev, errorMsg]);
     } finally {
@@ -650,25 +718,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     switch (sourceType) {
       case 'REAL_DATA':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 light:bg-emerald-50 light:text-emerald-800 border border-emerald-500/20 light:border-emerald-300">
             <ShieldCheck className="w-3 h-3" /> Donnée Réelle AfriSOS
           </span>
         );
       case 'COMMUNITY_REPORT':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-400 light:bg-amber-50 light:text-amber-900 border border-amber-500/20 light:border-amber-300">
             <Radio className="w-3 h-3" /> Signalement Communautaire
           </span>
         );
       case 'SYSTEM_ANALYSIS':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30">
-            <Sparkles className="w-3 h-3 text-[#F3C649]" /> Analyse Système
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#D4AF37]/10 text-[#D4AF37] light:bg-amber-100 light:text-[#7A5B00] border border-[#D4AF37]/30 light:border-amber-300">
+            <Sparkles className="w-3 h-3 text-[#F3C649] light:text-[#7A5B00]" /> Analyse Système
           </span>
         );
       case 'GENERAL_ADVICE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-500/10 text-blue-400 light:bg-blue-50 light:text-blue-900 border border-blue-500/20 light:border-blue-300">
             <Info className="w-3 h-3" /> Information Générale
           </span>
         );
@@ -682,34 +750,43 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     switch (level) {
       case 'HIGH':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-950/40 text-emerald-300 border border-emerald-800/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Confiance élevée
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-950/40 text-emerald-300 light:bg-emerald-50 light:text-emerald-800 border border-emerald-800/40 light:border-emerald-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-emerald-600"></span> Confiance élevée
           </span>
         );
       case 'MODERATE':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-950/40 text-amber-300 border border-amber-800/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Confiance modérée
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-950/40 text-amber-300 light:bg-amber-50 light:text-amber-900 border border-amber-800/40 light:border-amber-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 light:bg-amber-600"></span> Confiance modérée
           </span>
         );
       case 'UNVERIFIED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-950/40 text-orange-300 border border-orange-800/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-400"></span> Donnée non vérifiée
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-orange-950/40 text-orange-300 light:bg-orange-50 light:text-orange-900 border border-orange-800/40 light:border-orange-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 light:bg-orange-600"></span> Donnée non vérifiée
           </span>
         );
       case 'INSUFFICIENT_DATA':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-800 text-gray-300 border border-gray-700">
-            <span className="w-1.5 h-1.5 rounded-full bg-gray-400"></span> Donnée insuffisante
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-800 text-gray-300 light:bg-stone-100 light:text-stone-800 border border-gray-700 light:border-stone-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-gray-400 light:bg-stone-600"></span> Donnée insuffisante
           </span>
         );
     }
   };
 
-  // Helper text formatter for clean rendering
+  // Helper text formatter for clean rendering (including chemical formulas)
   const renderFormattedText = (rawText: string) => {
-    const lines = rawText.split('\n');
+    // Format chemical subscript formulas (e.g., H_2O -> H₂O, CO_2 -> CO₂) and strip LaTeX dollar signs
+    const formattedChemical = rawText
+      .replace(/([A-Za-z\)])_([0-9]+)/g, (_, char, nums) => {
+        const subscripts = ['₀','₁','₂','₃','₄','₅','₆','₇','₈','₉'];
+        const converted = String(nums).split('').map(n => subscripts[parseInt(n, 10)] || n).join('');
+        return char + converted;
+      })
+      .replace(/\$([^\$]+)\$/g, '$1');
+
+    const lines = formattedChemical.split('\n');
     return (
       <div className="space-y-1.5 text-[13px] leading-relaxed">
         {lines.map((line, idx) => {
@@ -828,14 +905,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           {chatSub.visible && (
             <button
               onClick={() => setActiveSubTab('chat')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${
                 activeSubTab === 'chat'
-                  ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'tab-active bg-[#D4AF37]/10 light:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#8C7322]/40 shadow-xs'
+                  : 'tab-inactive text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] hover:bg-white/5 light:hover:bg-stone-200 border border-transparent'
               }`}
             >
-              <Bot className="w-3.5 h-3.5" />
-              <span>Dialogue Interactif</span>
+              <Bot className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
+              <span className={activeSubTab === 'chat' ? 'text-[#D4AF37] light:text-[#171513]' : 'text-gray-400 light:text-[#44403C]'}>Dialogue Interactif</span>
             </button>
           )}
           {skillsSub.visible && (
@@ -844,14 +921,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 setActiveSubTab('progression');
                 fetchProgress();
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] ${
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${
                 activeSubTab === 'progression'
-                  ? 'bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/30'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'tab-active bg-[#D4AF37]/10 light:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#8C7322]/40 shadow-xs'
+                  : 'tab-inactive text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] hover:bg-white/5 light:hover:bg-stone-200 border border-transparent'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Compétences & Évolution</span>
+              <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
+              <span className={activeSubTab === 'progression' ? 'text-[#D4AF37] light:text-[#171513]' : 'text-gray-400 light:text-[#44403C]'}>Compétences & Évolution</span>
             </button>
           )}
         </div>
@@ -871,28 +948,28 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           {isLoadingProgress || !progress ? (
             <div className="flex flex-col items-center justify-center py-12 gap-3">
               <RefreshCw className="w-8 h-8 text-[#D4AF37] animate-spin" />
-              <p className="text-xs text-gray-400">Analyse du graphe de compétences de Raphaël...</p>
+              <p className="text-xs text-gray-400 light:text-[#6B6661]">Analyse du graphe de compétences de Raphaël...</p>
             </div>
           ) : (
             <div className={!skillsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
               {!skillsSub.active && (
-                <div className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 pointer-events-auto select-text">
+                <div className="mb-4 p-4 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-300 text-amber-400 light:text-amber-800 text-xs flex items-center gap-2.5 pointer-events-auto select-text">
                   <Lock className="w-4 h-4 shrink-0" />
                   <span>L'arbre de compétences et l'évolution de Raphaël sont temporairement suspendus.</span>
                 </div>
               )}
               {/* STATE CARD */}
-              <div className="p-5 rounded-2xl bg-[#0A0A0A] light:bg-white border border-[#2A2A2A] light:border-[#E5DFD5] space-y-4 shadow-xl">
+              <div className="p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] space-y-4 shadow-xl">
                 <div className="flex items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#8C7322]">
                       Stade cognitif de Raphaël
                     </span>
                     <h2 className="text-base font-black tracking-tight text-[#171513] dark:text-white flex items-center gap-1.5">
                       {getEvolutionStageLabel(progress.evolution)}
                     </h2>
                   </div>
-                  <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 flex flex-col items-center justify-center min-w-[70px]">
+                  <div className="p-3 rounded-2xl bg-[#D4AF37]/10 light:bg-[#8C7322]/10 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/20 light:border-[#8C7322]/30 flex flex-col items-center justify-center min-w-[70px]">
                     <span className="text-[9px] font-mono uppercase opacity-75">Niveau</span>
                     <span className="text-lg font-black">{progress.level}</span>
                   </div>
@@ -905,13 +982,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 {/* PROGRESS BAR */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-gray-300 light:text-gray-700">Harmonie Cognitive (XP)</span>
-                    <span className="font-mono text-[#D4AF37] font-bold">
+                    <span className="font-semibold text-gray-300 light:text-[#171513]">Harmonie Cognitive (XP)</span>
+                    <span className="font-mono text-[#D4AF37] light:text-[#8C7322] font-bold">
                       {progress.xp} XP / {RaphaelProgressService.getXpRequiredForLevel(progress.level + 1)} XP
                     </span>
                   </div>
                   
-                  <div className="w-full h-3 rounded-full bg-gray-950 light:bg-gray-200 overflow-hidden border border-white/5">
+                  <div className="w-full h-3 rounded-full bg-gray-950 light:bg-[#E5DFD5] overflow-hidden border border-white/5 light:border-[#D5CFC5]">
                     <div 
                       className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-[0_0_12px_rgba(212,175,55,0.4)] transition-all duration-500"
                       style={{
@@ -919,14 +996,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       }}
                     />
                   </div>
-                  <p className="text-[10px] text-gray-400 light:text-gray-500 italic">
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic">
                     *Prochain niveau requis : {Math.max(0, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - progress.xp)} XP restants
                   </p>
                 </div>
 
                 {/* INFO TRICKS */}
-                <div className="p-3 rounded-xl bg-[#141414] light:bg-[#F3EFE6] text-[11px] text-gray-400 light:text-[#6B6661] flex items-start gap-2.5">
-                  <Info className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                <div className="p-3 rounded-xl bg-[#141414] light:bg-[#F3EFE6] border border-transparent light:border-[#E5DFD5] text-[11px] text-gray-400 light:text-[#57524D] flex items-start gap-2.5">
+                  <Info className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322] shrink-0 mt-0.5" />
                   <p>
                     <strong>Comment évoluer ?</strong> Posez des questions sur la sécurité (+15 XP), effectuez des vérifications d'itinéraires (+30 XP) ou connectez-vous quotidiennement (+25 XP). L'arbre s'active automatiquement avec votre harmonie.
                   </p>

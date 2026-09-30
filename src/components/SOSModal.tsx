@@ -568,10 +568,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
               </div>
 
               {!triggerSub.active && (
-                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="p-3 rounded-xl bg-amber-500/15 light:bg-amber-50 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-800 text-xs font-semibold flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 light:text-amber-700 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold block text-amber-200">SOS Numérique Désactivé</span>
+                    <span className="font-bold block text-amber-200 light:text-amber-900">SOS Numérique Désactivé</span>
                     Le déclenchement d'alerte réseau est temporairement désactivé par l'administration. Utilisez directement les numéros de secours officiels ci-dessous.
                   </div>
                 </div>

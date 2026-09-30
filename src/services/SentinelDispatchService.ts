@@ -23,6 +23,8 @@ export interface SentinelDispatchResult {
   credibilityScore: number; // 0 à 100
   isNightTime: boolean;
   isNewAccount: boolean;
+  isTestAlert: boolean;
+  humanVerified: boolean;
   requiresDoubleConfirmation: boolean;
   doubleConfirmationQuestion?: string;
   targetedSentinelsCount: number;
@@ -41,8 +43,29 @@ export interface SentinelDispatchResult {
 }
 
 const DISPATCH_STORAGE_KEY = 'afrisos_sentinel_dispatches_v1';
+const userDispatchHistoryInMemory: Record<string, number[]> = {};
 
 export class SentinelDispatchService {
+
+  /**
+   * Vérifie la limite d'anti-abus : maximum 2 dispatchs par utilisateur par heure.
+   */
+  public static checkRateLimit(userId: string): { allowed: boolean; countInLastHour: number } {
+    const now = Date.now();
+    const oneHourAgo = now - 60 * 60 * 1000;
+    if (!userDispatchHistoryInMemory[userId]) {
+      userDispatchHistoryInMemory[userId] = [];
+    }
+    // Nettoyage des événements plus vieux d'une heure
+    userDispatchHistoryInMemory[userId] = userDispatchHistoryInMemory[userId].filter(ts => ts > oneHourAgo);
+    
+    const count = userDispatchHistoryInMemory[userId].length;
+    if (count >= 2) {
+      return { allowed: false, countInLastHour: count };
+    }
+    userDispatchHistoryInMemory[userId].push(now);
+    return { allowed: true, countInLastHour: count + 1 };
+  }
 
   /**
    * Évalue la crédibilité du signalement et prépare le dispatch sécurisé des Sentinelles.
@@ -52,6 +75,40 @@ export class SentinelDispatchService {
   ): Promise<SentinelDispatchResult> {
     const now = input.currentTimeIso ? new Date(input.currentTimeIso) : new Date();
     const localHour = now.getHours();
+
+    // 0. Anti-abus : Vérification de la limite de 2 dispatchs par heure
+    const rateCheck = this.checkRateLimit(input.userId || 'anonymous');
+    
+    // Marquage alerte de test
+    const uid = (input.userId || '').toLowerCase();
+    const uname = (input.userName || '').toLowerCase();
+    const isTestAlert = uid.includes('test') || uid.includes('guest') || uid.includes('demo') || uid.includes('anonymous') || uname.includes('test') || uname.includes('demo');
+
+    if (!rateCheck.allowed) {
+      return {
+        dispatchId: `dispatch_limit_${Date.now()}`,
+        verdict: 'REJECTED',
+        credibilityScore: 0,
+        isNightTime: false,
+        isNewAccount: false,
+        isTestAlert,
+        humanVerified: false,
+        requiresDoubleConfirmation: false,
+        targetedSentinelsCount: 0,
+        singleSentinelWarning: false,
+        warningMessage: "Limite de dispatchs atteinte : vous ne pouvez pas lancer plus de 2 demandes de Sentinelles par heure. En cas d'urgence grave, appelez directement Police Secours (170) ou Pompiers (180).",
+        incidentType: input.incidentType,
+        description: input.description,
+        urgencyLevel: input.urgencyLevel,
+        approximateZone: input.userLocation?.district || input.selectedCity || 'Abidjan',
+        exactAddressRevealedOnAccept: false,
+        userLocation: input.userLocation,
+        createdAt: now.toISOString(),
+        status: 'CANCELLED',
+        acceptedSentinelIds: [],
+        declinedSentinelIds: []
+      };
+    }
 
     // 1. Filtre Heure de Nuit (22h00 à 06h00)
     const isNightTime = localHour >= 22 || localHour < 6;
@@ -65,7 +122,6 @@ export class SentinelDispatchService {
         isNewAccount = true;
       }
     } else {
-      // Compte invité ou anonyme = considéré nouveau pour sécurité maximale
       isNewAccount = true;
     }
 
@@ -77,7 +133,6 @@ export class SentinelDispatchService {
     if (isNightTime) credibilityScore -= 20;
     if (input.urgencyLevel === 'critique') credibilityScore += 15;
 
-    // Borne entre 0 et 100
     credibilityScore = Math.min(100, Math.max(0, credibilityScore));
 
     // 4. Règle de Double Confirmation (Nuit, Nouveau compte ou Score Bas)
@@ -86,7 +141,6 @@ export class SentinelDispatchService {
     
     let requiresDoubleConfirmation = isRiskCase && !isHighTrustAndCritical;
 
-    // Si l'utilisateur a déjà répondu positivement à la question de confirmation
     if (input.userConfirmedDoubleCheck) {
       requiresDoubleConfirmation = false;
     }
@@ -96,10 +150,10 @@ export class SentinelDispatchService {
     if (requiresDoubleConfirmation) {
       verdict = 'TO_VERIFY';
     } else if (credibilityScore < 30) {
-      verdict = 'TO_VERIFY'; // Toujours vérifier au lieu de rejeter brutalement pour ne jamais ignorer un vrai appel
+      verdict = 'TO_VERIFY';
     }
 
-    // 6. Ciblage des Sentinelles (Règle : Minimum 2 Sentinelles simultanées)
+    // 6. Ciblage des Sentinelles
     const approximateZone = input.userLocation?.district 
       ? `${input.userLocation.district}, ${input.selectedCity || 'Abidjan'} (Secteur ~500m)`
       : `${input.selectedCity || 'Abidjan'} (Secteur Général)`;
@@ -125,6 +179,8 @@ export class SentinelDispatchService {
       credibilityScore,
       isNightTime,
       isNewAccount,
+      isTestAlert,
+      humanVerified: false, // Champ obligatoire : vérification humaine requise avant notification massive
       requiresDoubleConfirmation,
       doubleConfirmationQuestion: requiresDoubleConfirmation
         ? "Pouvez-vous confirmer votre position exacte et que vous êtes en sécurité pour répondre aux Sentinelles avant leur déplacement ?"

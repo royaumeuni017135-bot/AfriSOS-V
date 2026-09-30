@@ -276,12 +276,12 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     <div className="space-y-4 animate-in fade-in duration-200">
       
       {/* Sovereign Header */}
-      <div className="p-4 rounded-2xl bg-[#0F0F12] border border-[#D4AF37]/30 space-y-1">
-        <h3 className="text-xs font-black text-white font-serif uppercase tracking-wider flex items-center gap-2">
-          <CrownIcon className="w-4 h-4 text-[#D4AF37]" />
+      <div className="p-4 rounded-2xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5DFD5] space-y-1">
+        <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider flex items-center gap-2">
+          <CrownIcon className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322]" />
           <span>Centre de Commandement & Distribution Intelligent (Command Center Phase C6.1)</span>
         </h3>
-        <p className="text-[11px] text-gray-400">
+        <p className="text-[11px] text-gray-400 light:text-[#57524D]">
           Supervisez l'Intelligence Engine AfriSOS, évaluez la géo-éligibilité, les indices de pertinence et lancez les simulations de Dry Run avant diffusion souveraine.
         </p>
       </div>

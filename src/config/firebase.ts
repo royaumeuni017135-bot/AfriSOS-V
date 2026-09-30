@@ -49,11 +49,11 @@ try {
     }
   }
 
-  // Initialize Firestore with memory cache and forced long-polling to guarantee connectivity and prevent "Database is closing/hidden" issues in sandboxed iframe previews
+  // Initialize Firestore with memory cache and auto-detect long-polling for WebViews and iframes
   try {
     db = initializeFirestore(app, {
       localCache: memoryLocalCache(),
-      experimentalForceLongPolling: true
+      experimentalAutoDetectLongPolling: true
     });
   } catch {
     db = getFirestore(app);

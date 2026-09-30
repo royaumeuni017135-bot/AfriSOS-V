@@ -354,7 +354,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
             activeTab === 'overview' 
               ? 'bg-[#D4AF37] text-black shadow-sm' 
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
           }`}
         >
           Aperçu
@@ -365,7 +365,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
               activeTab === 'recharge' 
                 ? 'bg-[#D4AF37] text-black shadow-sm' 
-                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+                : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
             }`}
           >
             Recharger
@@ -376,7 +376,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
             activeTab === 'catalog' 
               ? 'bg-[#D4AF37] text-black shadow-sm' 
-              : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+              : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
           }`}
         >
           Boutique
@@ -387,7 +387,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             className={`flex-1 py-2.5 px-2 rounded-xl font-black text-xs transition-all min-h-[44px] flex items-center justify-center text-center cursor-pointer ${
               activeTab === 'history' 
                 ? 'bg-[#D4AF37] text-black shadow-sm' 
-                : 'text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]'
+                : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
             }`}
           >
             Historique
@@ -593,7 +593,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 <span>{rechargeFeedback.message}</span>
               </div>
               {rechargeFeedback.ref && (
-                <p className="text-[10px] font-mono pl-6 text-gray-300">
+                <p className="text-[10px] font-mono pl-6 text-gray-300 light:text-[#57524D]">
                   Réf enregistrée : <strong>{rechargeFeedback.ref}</strong> (Statut : En attente de validation)
                 </p>
               )}
@@ -859,18 +859,18 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       <button
                         onClick={() => setCheckoutResult({ status: 'cancelled' })}
                         disabled={checkoutIsLoading}
-                        className="w-full py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 transition-colors min-h-[40px]"
+                        className="w-full py-2.5 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs transition-colors min-h-[40px] cursor-pointer"
                       >
                         Annuler
                       </button>
                     </div>
                   ) : (
                     <div className="space-y-3 pt-1">
-                      <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/30 flex items-start gap-2.5 text-red-300 text-xs">
-                        <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
+                      <div className="p-3.5 rounded-2xl bg-red-950/40 light:bg-red-50 border border-red-500/30 light:border-red-300 flex items-start gap-2.5 text-red-300 light:text-red-900 text-xs">
+                        <AlertCircle className="w-4 h-4 shrink-0 text-red-400 light:text-red-600 mt-0.5" />
                         <div>
                           <strong className="block font-bold">Crédit disponible insuffisant</strong>
-                          Il vous manque <span className="font-mono font-bold text-red-400">{(selectedItemForCheckout.price - creditAccount.availableCredits).toLocaleString('fr-FR')} XOF</span> pour activer cette prestation.
+                          Il vous manque <span className="font-mono font-bold text-red-400 light:text-red-700">{(selectedItemForCheckout.price - creditAccount.availableCredits).toLocaleString('fr-FR')} XOF</span> pour activer cette prestation.
                         </div>
                       </div>
 
@@ -882,7 +882,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                             setSelectedItemForCheckout(null);
                             setCheckoutResult({ status: 'idle' });
                           }}
-                          className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs text-center flex items-center justify-center gap-1.5 shadow min-h-[44px]"
+                          className="py-2.5 px-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs text-center flex items-center justify-center gap-1.5 shadow min-h-[44px] cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
                           <span>Recharger mon Crédit</span>
@@ -893,7 +893,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                             setSelectedItemForCheckout(null);
                             setCheckoutResult({ status: 'idle' });
                           }}
-                          className="py-2.5 px-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs text-center hover:bg-gray-700 min-h-[44px]"
+                          className="py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs text-center min-h-[44px] cursor-pointer"
                         >
                           Retour
                         </button>
@@ -906,33 +906,33 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {/* Success Screen */}
               {checkoutResult.status === 'success' && (
                 <div className="space-y-4 py-2 text-center animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mx-auto mb-2">
+                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 light:bg-emerald-100 text-emerald-400 light:text-emerald-700 border border-emerald-500/40 light:border-emerald-300 flex items-center justify-center mx-auto mb-2">
                     <Check className="w-6 h-6 stroke-[3]" />
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-emerald-400">Prestation Réglée avec Succès</h4>
+                    <h4 className="text-base font-black text-emerald-400 light:text-emerald-700">Prestation Réglée avec Succès</h4>
                     <p className="text-xs text-gray-300 light:text-gray-600">
                       Le débit a été certifié dans le Grand Livre souverain AfriSOS.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-2xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 text-left space-y-2 text-xs font-mono">
-                    <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
-                      <span className="text-gray-400">Service :</span>
+                    <div className="flex justify-between border-b border-gray-800/50 light:border-gray-200 pb-1.5">
+                      <span className="text-gray-400 light:text-gray-600">Service :</span>
                       <span className="text-white light:text-[#171513] font-bold">{selectedItemForCheckout.name}</span>
                     </div>
-                    <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
-                      <span className="text-gray-400">Montant décrémenté :</span>
-                      <span className="text-[#D4AF37] font-bold">{selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF</span>
+                    <div className="flex justify-between border-b border-gray-800/50 light:border-gray-200 pb-1.5">
+                      <span className="text-gray-400 light:text-gray-600">Montant décrémenté :</span>
+                      <span className="text-[#D4AF37] light:text-[#8C7322] font-bold">{selectedItemForCheckout.price.toLocaleString('fr-FR')} XOF</span>
                     </div>
-                    <div className="flex justify-between border-b border-gray-800/50 pb-1.5">
-                      <span className="text-gray-400">Référence Ledger :</span>
-                      <span className="text-gray-300 font-semibold">{checkoutResult.txId}</span>
+                    <div className="flex justify-between border-b border-gray-800/50 light:border-gray-200 pb-1.5">
+                      <span className="text-gray-400 light:text-gray-600">Référence Ledger :</span>
+                      <span className="text-gray-300 light:text-[#171513] font-semibold">{checkoutResult.txId}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-400">Nouveau Crédit Disponible :</span>
-                      <span className="text-emerald-400 font-bold">{checkoutResult.newBalance?.toLocaleString('fr-FR')} XOF</span>
+                      <span className="text-gray-400 light:text-gray-600">Nouveau Crédit Disponible :</span>
+                      <span className="text-emerald-400 light:text-emerald-700 font-bold">{checkoutResult.newBalance?.toLocaleString('fr-FR')} XOF</span>
                     </div>
                   </div>
 
@@ -941,7 +941,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       setSelectedItemForCheckout(null);
                       setCheckoutResult({ status: 'idle' });
                     }}
-                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700 transition-colors min-h-[44px]"
+                    className="w-full py-2.5 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-white light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs transition-colors min-h-[44px] cursor-pointer"
                   >
                     Fermer & Retour à la boutique
                   </button>
@@ -951,13 +951,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {/* Failed Screen */}
               {checkoutResult.status === 'failed' && (
                 <div className="space-y-4 py-2 text-center animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-400 border border-red-500/40 flex items-center justify-center mx-auto mb-2">
+                  <div className="w-12 h-12 rounded-full bg-red-500/20 light:bg-red-100 text-red-400 light:text-red-700 border border-red-500/40 light:border-red-300 flex items-center justify-center mx-auto mb-2">
                     <X className="w-6 h-6 stroke-[3]" />
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-red-400">Échec du règlement</h4>
-                    <p className="text-xs text-red-300 leading-relaxed">
+                    <h4 className="text-base font-black text-red-400 light:text-red-700">Échec du règlement</h4>
+                    <p className="text-xs text-red-300 light:text-red-800 leading-relaxed">
                       {checkoutResult.error || "Impossible d'imputer le débit sur votre compte de crédit."}
                     </p>
                   </div>
@@ -968,7 +968,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                         setCheckoutIdempotencyKey(`idemp_${Date.now()}_${Math.floor(Math.random() * 100000)}`);
                         setCheckoutResult({ status: 'idle' });
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs min-h-[44px]"
+                      className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs min-h-[44px] cursor-pointer"
                     >
                       Réessayer
                     </button>
@@ -977,7 +977,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                         setSelectedItemForCheckout(null);
                         setCheckoutResult({ status: 'idle' });
                       }}
-                      className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 min-h-[44px]"
+                      className="flex-1 py-2.5 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs min-h-[44px] cursor-pointer"
                     >
                       Boutique
                     </button>
@@ -988,13 +988,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {/* Cancelled Screen */}
               {checkoutResult.status === 'cancelled' && (
                 <div className="space-y-4 py-4 text-center animate-in zoom-in-95 duration-200">
-                  <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center mx-auto mb-2">
+                  <div className="w-12 h-12 rounded-full bg-amber-500/20 light:bg-amber-100 text-amber-400 light:text-amber-700 border border-amber-500/40 light:border-amber-300 flex items-center justify-center mx-auto mb-2">
                     <AlertCircle className="w-6 h-6" />
                   </div>
 
                   <div className="space-y-1">
-                    <h4 className="text-base font-black text-amber-300">Règlement annulé</h4>
-                    <p className="text-xs text-gray-400">
+                    <h4 className="text-base font-black text-amber-300 light:text-amber-800">Règlement annulé</h4>
+                    <p className="text-xs text-gray-400 light:text-gray-600">
                       Vous avez annulé la procédure. Aucun crédit n'a été prélevé de votre compte.
                     </p>
                   </div>
@@ -1004,7 +1004,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                       setSelectedItemForCheckout(null);
                       setCheckoutResult({ status: 'idle' });
                     }}
-                    className="w-full py-2.5 rounded-xl bg-gray-800 text-white font-bold text-xs hover:bg-gray-700 min-h-[44px]"
+                    className="w-full py-2.5 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-white light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs min-h-[44px] cursor-pointer"
                   >
                     Retour aux prestations
                   </button>
@@ -1084,15 +1084,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </div>
 
               {/* Subscriptions Portal Link */}
-              <div className="p-3.5 rounded-2xl bg-[#1A1A1A] border border-gray-800 text-center space-y-2">
-                <p className="text-[10px] text-gray-400">
+              <div className="p-3.5 rounded-2xl bg-[#1A1A1A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] text-center space-y-2">
+                <p className="text-[10px] text-gray-400 light:text-[#57524D]">
                   Consulter la matrice comparative complète des forfaits citoyens et professionnels.
                 </p>
                 <button
                   onClick={onOpenPlans}
-                  className="py-2 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-[10px] transition-colors inline-flex items-center gap-1.5 min-h-[40px]"
+                  className="py-2 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 light:bg-[#F3EFE6] light:hover:bg-[#EAE5D9] text-white light:text-[#171513] border border-transparent light:border-[#E5DFD5] font-bold text-[10px] transition-colors inline-flex items-center gap-1.5 min-h-[40px]"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
                   <span>Portail Comparatif des Forfaits</span>
                 </button>
               </div>

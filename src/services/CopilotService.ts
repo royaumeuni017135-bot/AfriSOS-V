@@ -30,12 +30,54 @@ export interface CopilotResponseResult {
 
 export class CopilotService {
   /**
+   * Helper pour détecter si le message correspond à une urgence vitale claire.
+   */
+  public static isEmergencyPrompt(rawPrompt: string): boolean {
+    const p = rawPrompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    return (
+      p.includes('agression') ||
+      p.includes('agresse') ||
+      p.includes('braquage') ||
+      p.includes('braque') ||
+      p.includes('on m attaque') ||
+      p.includes('il m attaque') ||
+      p.includes('suis en danger') ||
+      p.includes('est en danger') ||
+      p.includes('blesse') ||
+      p.includes('secours') ||
+      p.includes('urgence vitale') ||
+      p.includes('au secours') ||
+      p.includes('a l aide') ||
+      p.includes('il y a le feu') ||
+      p.includes('la maison brule') ||
+      p.includes('j ai eu un accident') ||
+      p.includes('victime d un accident') ||
+      p.includes('on me suit') ||
+      p.includes('on me poursuit') ||
+      p.includes('inondation') ||
+      p.includes('kidnapping') ||
+      p.includes('enlever') ||
+      p.includes('vol a main armee') ||
+      p.includes('je saigne') ||
+      p.includes('va mourir') ||
+      p.includes('incendie')
+    );
+  }
+
+  /**
    * Main query handler: Attempts server-side AI with grounding,
    * falls back seamlessly to the deterministic local intelligence engine.
    */
   static async query(context: CopilotQueryContext): Promise<CopilotResponseResult> {
     const { prompt, selectedCity, conversationHistory } = context;
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    const isEmergency = this.isEmergencyPrompt(prompt);
+
+    const mandatoryEmergencyText = `🚨 **CONSIGNES DE SÉCURITÉ IMMÉDIATE :**\n\n1. Mettez-vous immédiatement à l'abri dans un lieu fréquenté ou sécurisé.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Déclenchez le bouton SOS** ci-dessous pour alerter vos proches et transmettre votre géolocalisation.\n\n📞 **Numéros d'urgence officiels immédiats (Côte d'Ivoire) :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
+    const mandatoryEmergencyActions: CopilotAction[] = [
+      { label: '🚨 Déclencher SOS d\'Urgence', actionType: 'TRIGGER_SOS' },
+      { label: '📞 Appeler Police Secours (170)', actionType: 'CALL_EMERGENCY', payload: 'tel:170' }
+    ];
 
     // 1. Gather Real Territorial Ground Truth
     const allIncidents = IncidentRepository.getActive();
@@ -80,12 +122,13 @@ export class CopilotService {
     // 2. Try Server-Side Gemini API if online
     if (isOnline) {
       try {
+        const last30History = (conversationHistory || []).slice(-30);
         const res = await fetch('/api/copilot/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prompt,
-            conversationHistory, // full conversation history memory
+            conversationHistory: last30History, // 30 last messages sent to Gemini
             territorialContext,
             userLocation: context.currentGps?.locationAvailable ? {
               lat: context.currentGps.lat,
@@ -101,16 +144,29 @@ export class CopilotService {
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.text) {
+            let derivedActions = this.deriveSmartActions(prompt, cityIncidents, activeAlerts);
+            let finalText = data.text;
+
+            // URGENCE CLAIRE : Garantit l'affichage absolu des consignes + numéros 170/180/185 + SOS
+            if (isEmergency) {
+              if (!finalText.includes('170') && !finalText.includes('CONSIGNES')) {
+                finalText = `${mandatoryEmergencyText}\n\n💬 **Accompagnement de Raphaël :**\n${finalText}`;
+              }
+              if (!derivedActions.some(a => a.actionType === 'TRIGGER_SOS')) {
+                derivedActions = [...mandatoryEmergencyActions, ...derivedActions];
+              }
+            }
+
             const aiMessage: CopilotMessage = {
               id: `copilot_${Date.now()}`,
               sender: 'copilot',
-              text: data.text,
+              text: finalText,
               timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-              sourceType: data.sourceType || 'SYSTEM_ANALYSIS',
+              sourceType: isEmergency ? 'GENERAL_ADVICE' : (data.sourceType || 'SYSTEM_ANALYSIS'),
               confidenceLevel: data.confidenceLevel || 'HIGH',
               confidenceScore: generalRisk.score,
               suggestions: this.generateSuggestions(prompt, selectedCity, cityIncidents, activeAlerts),
-              actions: this.deriveSmartActions(prompt, cityIncidents, activeAlerts),
+              actions: derivedActions,
               territorialContext: {
                 city: selectedCity.name,
                 riskScore: generalRisk.score,
@@ -127,7 +183,7 @@ export class CopilotService {
           }
         }
       } catch (err) {
-        console.warn('[CopilotService] Backend call failed, using deterministic sovereign engine:', err);
+        console.warn('[CopilotService] Backend call failed, using deterministic sovereign engine for emergency/fallback:', err);
       }
     }
 
@@ -387,7 +443,7 @@ export class CopilotService {
           // STRICT RULE: Do not say "no danger", explain lack of reported incidents
           sourceType = 'REAL_DATA';
           confidenceLevel = 'HIGH';
-          text = `ℹ️ **Secteur ${districtName} (${selectedCity.name}) :**\n\nJe ne dispose d'aucun signalement actif ni alerte officielle répertoriée dans le secteur **${districtName}** dans la base de données AfriSOS actuellement.\n\n💡 *Note de sécurité :* Cela signifie qu'aucun événement n'a été remonté par les Sentinelles ou la communauté pour ce quartier récemment. Restez vigilant lors de vos déplacements.`;
+          text = `ℹ️ **Secteur ${districtName} (${selectedCity.name}) :**\n\nJe n'ai pas de donnée vérifiable sur ce secteur actuellement.\n\n💡 **Conseils de prudence généraux :** Restez vigilant, observez votre environnement et privilégiez les axes bien éclairés.`;
           actions = [{ label: '🗺️ Vérifier sur la carte', actionType: 'NAVIGATE_MAP' }];
         }
       } else {
@@ -631,7 +687,25 @@ export class CopilotService {
       actions = [{ label: '🚨 Consulter les alertes actives', actionType: 'NAVIGATE_ALERTS' }];
     }
 
-    // --- CASE J: CHITCHAT / GREETINGS / WHO ARE YOU ---
+    // --- CASE J: AMBIGUOUS / DISTRESS / FATIGUE EXPRESSIONS ---
+    else if (
+      prompt.includes('impossible j\'y arrive pas') ||
+      prompt.includes('j\'y arrive pas') ||
+      prompt.includes('j y arrive pas') ||
+      prompt.includes('je n\'y arrive pas') ||
+      prompt.includes('je n y arrive pas') ||
+      prompt.includes('je suis perdu') ||
+      prompt.includes('je suis fatigue') ||
+      prompt.includes('j\'en ai marre') ||
+      prompt.includes('j en ai marre')
+    ) {
+      sourceType = 'GENERAL_ADVICE';
+      confidenceLevel = 'HIGH';
+      text = `Je suis là et je vous écoute avec bienveillance. Dites-moi ce qui se passe ou ce qui vous pose difficulté : s'agit-il d'une fonctionnalité de l'application ou d'une situation compliquée ?\n\nPrenez un instant pour souffler, et rassurez-moi : êtes-vous en sécurité actuellement ?`;
+      actions = [];
+    }
+
+    // --- CASE K: CHITCHAT / GREETINGS / WHO ARE YOU ---
     else if (
       prompt === 'bonjour' ||
       prompt === 'bonsoir' ||
@@ -654,11 +728,11 @@ export class CopilotService {
       sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'HIGH';
       if (prompt.includes('merci')) {
-        text = `Je vous en prie ! C'est un réel plaisir de vous assister. N'hésitez pas si vous avez la moindre question sur la sécurité ou vos déplacements à **${selectedCity.name}**. Prenez bien soin de vous !`;
+        text = `Je vous en prie ! C'est un réel plaisir de vous assister. N'hésitez pas si vous avez la moindre question. Prenez bien soin de vous !`;
       } else if (prompt.includes('qui es-tu') || prompt.includes('qui est tu') || prompt.includes('t\'es qui') || prompt.includes('présente-toi')) {
-        text = `Je suis **Raphaël**, l'Assistant Souverain d'Intelligence Territoriale et de Sécurité Citoyenne d'Afri SOS.\n\nJe suis conçu pour vous protéger, analyser les risques sur vos itinéraires, centraliser les alertes en temps réel et coordonner la solidarité entre citoyens à **${selectedCity.name}** et à travers le continent. Comment puis-je vous être utile aujourd'hui ?`;
+        text = `Je suis **Raphaël**, votre assistant intelligent et bienveillant.\n\nJe suis là pour vous accompagner au quotidien, répondre à toutes vos questions (culture, sciences, écriture, conseils), et veiller sur votre sécurité à **${selectedCity.name}**. Que souhaitez-vous savoir ou explorer ?`;
       } else {
-        text = `Bonjour ! Je vais très bien, merci de demander. Je suis toujours ravi d'échanger avec vous et de veiller sur votre sécurité à **${selectedCity.name}**.\n\nQue puis-je faire pour vous aujourd'hui ? Vous pouvez me demander l'état des routes, la météo, la situation dans un quartier ou me poser toute autre question !`;
+        text = `Bonjour ! Je vais très bien, merci. Je suis à votre entière disposition.\n\nQue puis-je faire pour vous aujourd'hui ? Posez-moi vos questions ou discutons de ce qui vous intéresse !`;
       }
       actions = [
         { label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' },
@@ -666,11 +740,11 @@ export class CopilotService {
       ];
     }
 
-    // --- CASE K: GENERAL CITY SUMMARY (DEFAULT) ---
+    // --- CASE L: GENERAL INQUIRY / OFFLINE FALLBACK ---
     else {
-      sourceType = cityIncidents.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS';
+      sourceType = 'GENERAL_ADVICE';
       confidenceLevel = 'MODERATE';
-      text = `🤖 **Synthèse Territoriale AfriSOS — ${selectedCity.name} :**\n\n- **Incidents actifs enregistrés :** ${cityIncidents.length}\n- **Niveau de risque estimé :** **${generalRisk.label}** (${generalRisk.score}/100)\n- **Alertes officielles :** ${activeAlerts.length} en cours\n- **Axes perturbés :** ${generalRisk.interruptedRoutes}\n\n${generalRisk.advice}\n\n*Vous pouvez me poser une question précise sur un quartier (ex: Cocody, Yopougon, Plateau), sur les routes bloquées, ou sur les consignes de sécurité.*`;
+      text = `Je suis à votre écoute pour vous renseigner et vous accompagner. Si votre demande concerne un événement ou un quartier particulier à **${selectedCity.name}**, précisez-le moi ou consultez la carte interactive des alertes.`;
       actions = [
         { label: '🗺️ Explorer la carte', actionType: 'NAVIGATE_MAP' },
         { label: '🚨 Voir les alertes', actionType: 'NAVIGATE_ALERTS' }

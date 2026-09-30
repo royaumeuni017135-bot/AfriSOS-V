@@ -37,13 +37,14 @@ export interface RaphaelSkillNode {
   id: string;
   name: string;
   description: string;
-  branch: 'core' | 'mobility' | 'safety' | 'community' | string;
+  branch: 'core' | 'mobility' | 'safety' | 'community' | 'voice' | 'cognition' | string;
+  rank: number; // 0 for core, 1 to 5 for branches
   requiredLevel: number;
   requiredXp: number;
   prerequisiteSkillIds: string[];
   requiredMissions: string[];
   order: number;
-  position: { x: number; y: number }; // Coordinate space mapping for visually designing the node layout
+  position?: { x: number; y: number };
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
@@ -52,35 +53,35 @@ export interface RaphaelSkillNode {
 export type RaphaelSkillStatus = 'LOCKED' | 'AVAILABLE' | 'UNLOCKED' | 'DISABLED';
 
 export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
-  // NOYAU CENTRAL
+  // ==================== NOYAU CENTRAL (RANG 0) ====================
   {
     id: 'raphael_nexus',
     name: 'Noyau de Conscience',
-    description: 'Noyau central de Raphaël, permettant la compréhension sémantique de base et l\'analyse territoriale passive.',
+    description: 'Noyau central souverain de Raphaël, permettant la compréhension sémantique de base, le dialogue chaleureux et la conscience territoriale continue.',
     branch: 'core',
+    rank: 0,
     requiredLevel: 1,
     requiredXp: 0,
     prerequisiteSkillIds: [],
     requiredMissions: [],
     order: 1,
-    position: { x: 0, y: 0 },
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
 
-  // BRANCHE MOBILITÉ & ITINÉRAIRES (MOBILITY)
+  // ==================== BRANCHE 1 : MOBILITÉ & ITINÉRAIRES ====================
   {
     id: 'spatial_intelligence',
     name: 'Intelligence Spatiale',
-    description: 'Analyse vectorielle avancée permettant d\'intégrer les interruptions de voies en temps réel sur la carte.',
+    description: 'Analyse vectorielle spatiale intégrant les perturbations de circulation et barrages en temps réel sur la carte.',
     branch: 'mobility',
+    rank: 1,
     requiredLevel: 1,
     requiredXp: 50,
     prerequisiteSkillIds: ['raphael_nexus'],
     requiredMissions: [],
     order: 2,
-    position: { x: -150, y: 100 },
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -88,14 +89,14 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'risk_anticipation',
     name: 'Anticipation des Menaces',
-    description: 'Algorithme prédictif évaluant la dangerosité des rues de traverse par corrélation de faits d\'agression.',
+    description: 'Calcul prédictif d\'évaluation des axes urbains par corrélation d\'incidents et d\'alertes récentes.',
     branch: 'mobility',
-    requiredLevel: 3,
-    requiredXp: 300,
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 150,
     prerequisiteSkillIds: ['spatial_intelligence'],
     requiredMissions: [],
     order: 3,
-    position: { x: -200, y: 220 },
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -103,31 +104,61 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'predictive_rerouting',
     name: 'Recalcul Préventif',
-    description: 'Calcul dynamique d\'itinéraires alternatifs ultra-sécurisés contournant proactivement les rassemblements de foule.',
+    description: 'Signaler en direct les obstacles, incidents et ralentissements sur le tracé de votre trajet protégé.',
     branch: 'mobility',
-    requiredLevel: 5,
-    requiredXp: 800,
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
     prerequisiteSkillIds: ['risk_anticipation'],
     requiredMissions: [],
     order: 4,
-    position: { x: -250, y: 340 },
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
+  {
+    id: 'heatmap_zones',
+    name: 'Carte de Chaleur des Zones',
+    description: 'Cartographie thermique micro-locale de densité criminelle et de zones de vigilance renforcée.',
+    branch: 'mobility',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['predictive_rerouting'],
+    requiredMissions: [],
+    order: 5,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'itinerary_oracle',
+    name: 'Oracle d\'Itinéraire',
+    description: 'Modèle décisionnel autonome anticipant les congestions majeures et périls avant le départ.',
+    branch: 'mobility',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['heatmap_zones'],
+    requiredMissions: [],
+    order: 6,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
 
-  // BRANCHE PROTECTION & SECOURS (SAFETY)
+  // ==================== BRANCHE 2 : PROTECTION & SECOURS ====================
   {
     id: 'crisis_communication',
     name: 'Liaison de Crise',
-    description: 'Canal de cryptage reliant directement le copilote avec les répartiteurs d\'urgence GSPM et Police Secours.',
+    description: 'Canal direct prioritaire et consignes d\'urgence immédiates avec les services de secours (SAMU, Police Secours).',
     branch: 'safety',
-    requiredLevel: 2,
-    requiredXp: 150,
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
     prerequisiteSkillIds: ['raphael_nexus'],
     requiredMissions: [],
-    order: 5,
-    position: { x: 150, y: 100 },
+    order: 7,
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -135,46 +166,76 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'priority_broadcasting',
     name: 'Diffusion d\'Urgence',
-    description: 'Diffusion d\'alertes ultra-haute priorité géo-localisées pour prévenir les utilisateurs dans un périmètre à risque.',
+    description: 'Diffusion géociblée d\'alertes communautaires aux citoyens situés dans le périmètre direct de l\'événement.',
     branch: 'safety',
-    requiredLevel: 5,
-    requiredXp: 600,
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 150,
     prerequisiteSkillIds: ['crisis_communication'],
     requiredMissions: [],
-    order: 6,
-    position: { x: 200, y: 220 },
-    enabled: true,
+    order: 8,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'armor_shield',
     name: 'Bouclier Citoyen',
-    description: 'Activation d\'un corridor de déplacement sous escorte collaborative virtuelle et suivi continu en direct.',
+    description: 'Déclenchement d\'une escorte virtuelle bienveillante et suivi de trajet télémétrique en direct.',
     branch: 'safety',
-    requiredLevel: 10,
-    requiredXp: 1500,
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
     prerequisiteSkillIds: ['priority_broadcasting'],
     requiredMissions: [],
-    order: 7,
-    position: { x: 250, y: 340 },
-    enabled: true,
+    order: 9,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'family_watch',
+    name: 'Veille des Proches',
+    description: 'Interconnexion instantanée avec le Cercle Familial AfriSOS en cas d\'alerte ou d\'absence prolongée.',
+    branch: 'safety',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['armor_shield'],
+    requiredMissions: [],
+    order: 10,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'night_guard',
+    name: 'Garde de Nuit',
+    description: 'Mode sentinelle nocturne automatique surveillant activement les zones sombres et calmes entre 22h et 6h.',
+    branch: 'safety',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['family_watch'],
+    requiredMissions: [],
+    order: 11,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
 
-  // BRANCHE CITOYENNETÉ & SENTINELLES (COMMUNITY)
+  // ==================== BRANCHE 3 : COMMUNAUTÉ & SENTINELLES ====================
   {
     id: 'sentinel_coordination',
     name: 'Coordination Citoyenne',
-    description: 'Ralliement et activation coordonnée des Sentinelles AfriSOS volontaires les plus proches en cas d\'alerte.',
+    description: 'Appel et synchronisation des Sentinelles de Quartier référentes pour sécuriser la zone.',
     branch: 'community',
-    requiredLevel: 4,
-    requiredXp: 400,
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
     prerequisiteSkillIds: ['raphael_nexus'],
     requiredMissions: [],
-    order: 8,
-    position: { x: 0, y: 150 },
+    order: 12,
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -182,46 +243,91 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'citizen_corroboration',
     name: 'Corroboration Décentralisée',
-    description: 'Protocole de vote et consensus citoyen permettant de valider ou lever un signalement suspect sur la carte.',
+    description: 'Protocole de validation et consensus participatif pour certifier la véracité des faits signalés.',
     branch: 'community',
-    requiredLevel: 7,
-    requiredXp: 900,
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
     prerequisiteSkillIds: ['sentinel_coordination'],
     requiredMissions: [],
-    order: 9,
-    position: { x: 0, y: 280 },
-    enabled: true,
+    order: 13,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'sentinel_call',
+    name: 'Appel des Sentinelles',
+    description: 'Mobilisation d\'urgence des Sentinelles certifiées pour mission de vérification terrain et levée de doute.',
+    branch: 'community',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['citizen_corroboration'],
+    requiredMissions: [],
+    order: 14,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'neighborhood_report',
+    name: 'Rapport de Quartier',
+    description: 'Génération automatique de bilans hebdomadaires de tranquillité et de salubrité pour les comités locaux.',
+    branch: 'community',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 600,
+    prerequisiteSkillIds: ['sentinel_call'],
+    requiredMissions: [],
+    order: 15,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'council_of_elders',
+    name: 'Conseil des Sages',
+    description: 'Instance consultative de modération et d\'arbitrage citoyen pour la réputation et l\'honneur des membres.',
+    branch: 'community',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 1000,
+    prerequisiteSkillIds: ['neighborhood_report'],
+    requiredMissions: [],
+    order: 16,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
 
-  // BRANCHE CONTRÔLE VOCAL (VOICE)
+  // ==================== BRANCHE 4 : VOIX & PAROLE ====================
   {
     id: 'voice_listen',
-    name: 'Reconnaissance Vocale',
-    description: 'Saisie simplifiée permettant de dicter vos requêtes de sécurité directement à l\'aide du microphone.',
+    name: 'Écoute',
+    description: 'Reconnaissance vocale Speech-to-Text permettant de dialoguer avec Raphaël les mains libres en marchant.',
     branch: 'voice',
-    requiredLevel: 2,
-    requiredXp: 100,
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
     prerequisiteSkillIds: ['raphael_nexus'],
     requiredMissions: [],
-    order: 10,
-    position: { x: -300, y: 150 },
+    order: 17,
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'voice_speak',
-    name: 'Synthèse Vocale',
-    description: 'Lecture vocale des rapports de sécurité de Raphaël AI pour une audition fluide dans l\'action.',
+    name: 'Parole',
+    description: 'Synthèse vocale expressive francophone lisant les consignes et analyses de Raphaël à voix haute.',
     branch: 'voice',
+    rank: 2,
     requiredLevel: 2,
-    requiredXp: 120,
-    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredXp: 100,
+    prerequisiteSkillIds: ['voice_listen'],
     requiredMissions: [],
-    order: 11,
-    position: { x: 300, y: 150 },
+    order: 18,
     enabled: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -229,62 +335,122 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'voice_live',
     name: 'Dialogue Vocal Continu',
-    description: 'Canal de communication bidirectionnel vocal continu en direct avec Raphaël.',
+    description: 'Mode conversationnel continu duplex en direct sans réactivation manuelle du microphone.',
     branch: 'voice',
-    requiredLevel: 6,
-    requiredXp: 900,
-    prerequisiteSkillIds: ['voice_listen', 'voice_speak'],
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['voice_speak'],
     requiredMissions: [],
-    order: 12,
-    position: { x: 0, y: 200 },
-    enabled: false,
+    order: 19,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'local_languages',
+    name: 'Langues du Pays',
+    description: 'Synthèse et compréhension des langues et dialectes nationaux (Baoulé, Dioula, Lingala, Wolof).',
+    branch: 'voice',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['voice_live'],
+    requiredMissions: [],
+    order: 20,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'phone_voice_sos',
+    name: 'SOS Vocal Téléphonique',
+    description: 'Déclenchement d\'appel automatique robotisé vers les proches en cas de détresse sans manipulation d\'écran.',
+    branch: 'voice',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['local_languages'],
+    requiredMissions: [],
+    order: 21,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
 
-  // BRANCHE COGNITION & MÉMOIRE (COGNITION)
+  // ==================== BRANCHE 5 : COGNITION & CÉRÉBRAL ====================
   {
     id: 'profile_memory',
     name: 'Mémoire de Profil',
-    description: 'Sauvegarde de vos préférences et axes habituels pour personnaliser les briefings de risques de Raphaël.',
+    description: 'Personnalisation des briefings selon vos habitudes de trajet et votre profil citoyen sécurisé.',
     branch: 'cognition',
-    requiredLevel: 4,
-    requiredXp: 350,
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 100,
     prerequisiteSkillIds: ['raphael_nexus'],
     requiredMissions: [],
-    order: 13,
-    position: { x: -100, y: 400 },
-    enabled: false,
+    order: 22,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'visual_analysis',
-    name: 'Analyse Visuelle de Preuves',
-    description: 'Traitement automatique des images et indices chargés pour corroborer instantanément les signalements.',
+    name: 'Vision des Preuves',
+    description: 'Analyse intelligente des photographies de terrain pour valider la nature et gravité des périls.',
     branch: 'cognition',
-    requiredLevel: 5,
-    requiredXp: 500,
-    prerequisiteSkillIds: ['raphael_nexus'],
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 250,
+    prerequisiteSkillIds: ['profile_memory'],
     requiredMissions: [],
-    order: 14,
-    position: { x: 100, y: 400 },
-    enabled: false,
+    order: 23,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
   {
     id: 'web_grounding',
-    name: 'Recoupement Web Externe',
-    description: 'Interrogation dynamique des APIs métropolitaines et fils officiels d\'actualités de la ville.',
+    name: 'Recoupement Web',
+    description: 'Vérification et recoupement en ligne par Gemini des bulletins météo et communiqués officiels.',
     branch: 'cognition',
-    requiredLevel: 8,
-    requiredXp: 1100,
-    prerequisiteSkillIds: ['profile_memory'],
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['visual_analysis'],
     requiredMissions: [],
-    order: 15,
-    position: { x: 0, y: 500 },
-    enabled: false,
+    order: 24,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'daily_brief',
+    name: 'Rapport Quotidien',
+    description: 'Synthèse matinale audio-texte des conditions sécuritaires de votre quartier avant de partir.',
+    branch: 'cognition',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 750,
+    prerequisiteSkillIds: ['web_grounding'],
+    requiredMissions: [],
+    order: 25,
+    enabled: false, // Bientôt disponible
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'sovereign_autonomy',
+    name: 'Autonomie Souveraine',
+    description: 'Capacité de raisonnement offline poussée avec modèle local embarqué complet en cas de blackout réseau.',
+    branch: 'cognition',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 1200,
+    prerequisiteSkillIds: ['daily_brief'],
+    requiredMissions: [],
+    order: 26,
+    enabled: false, // Bientôt disponible
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }

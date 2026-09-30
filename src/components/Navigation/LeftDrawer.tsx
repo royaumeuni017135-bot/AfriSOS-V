@@ -33,16 +33,16 @@ import { ModuleStatus } from '../../types/moduleRegistry';
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
   let text = 'DÉSACTIVÉ';
-  let color = 'bg-red-500/20 text-red-300 border-red-500/40';
+  let color = 'bg-red-500/20 light:bg-red-50 text-red-300 light:text-red-800 border-red-500/40 light:border-red-300';
   if (status === 'COMING_SOON') {
     text = 'BIENTÔT';
-    color = 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/40';
+    color = 'bg-[#D4AF37]/20 light:bg-[#8C7322]/15 text-[#D4AF37] light:text-[#8C7322] border-[#D4AF37]/40 light:border-[#8C7322]/40';
   } else if (status === 'MAINTENANCE') {
     text = 'MAINTENANCE';
-    color = 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+    color = 'bg-amber-500/20 light:bg-amber-50 text-amber-300 light:text-amber-800 border-amber-500/40 light:border-amber-300';
   } else if (status === 'HIDDEN') {
     text = 'MASQUÉ';
-    color = 'bg-gray-700/50 text-gray-300 border-gray-600';
+    color = 'bg-gray-700/50 light:bg-stone-200 text-gray-300 light:text-stone-700 border-gray-600 light:border-stone-300';
   }
   return (
     <span className={`text-[8px] font-mono font-black px-1.5 py-0.5 rounded border uppercase shrink-0 ${color}`}>

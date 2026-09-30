@@ -549,11 +549,11 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const toolsDeclarations: FunctionDeclaration[] = [
       {
         name: "triggerNearestSentinelAlert",
-        description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité.",
+        description: "Déclenche une alerte de sécurité d'urgence pour solliciter le dispatch ou la vérification des Sentinelles à proximité en cas d'urgence vitale réelle et claire (agression physique, blessure grave, incendie, etc.).",
         parameters: {
           type: Type.OBJECT,
           properties: {
-            incidentType: { type: Type.STRING, description: "Type d'urgence (accident, agression, incendie, inondation, autre)" },
+            incidentType: { type: Type.STRING, description: "Type d'urgence (agression, blessure, accident, incendie, autre)" },
             description: { type: Type.STRING, description: "Résumé concis de la situation d'urgence" },
             urgencyLevel: { type: Type.STRING, enum: ["faible", "modérée", "critique"], description: "Niveau d'urgence" }
           },
@@ -562,22 +562,22 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       },
       {
         name: "getIncidentsNearby",
-        description: "Récupère la liste des incidents actifs sur la zone ou la ville actuelle.",
+        description: "Récupère la liste des incidents actifs réels signalés sur la zone ou la ville actuelle.",
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
         name: "getRiskIndex",
-        description: "Récupère le score de risque global et les conseils de sécurité de la zone.",
+        description: "Récupère le score de risque global et les indicateurs de sécurité de la ville.",
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
         name: "getActiveRoute",
-        description: "Vérifie s'il y a un trajet protégé en cours et ses perturbations.",
+        description: "Vérifie l'état du trajet protégé en cours et les obstacles signalés.",
         parameters: { type: Type.OBJECT, properties: {} }
       },
       {
         name: "getNeighborhoodStatus",
-        description: "Donne le statut détaillé d'un quartier ou district spécifique (ex: Cocody, Yopougon, Plateau, etc.).",
+        description: "Donne le statut détaillé et les incidents d'un quartier ou district spécifique (ex: Cocody, Yopougon, Plateau, etc.).",
         parameters: {
           type: Type.OBJECT,
           properties: { districtName: { type: Type.STRING, description: "Nom du quartier ou de la commune" } },
@@ -589,30 +589,49 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const skillsMap = unlockedSkills || {};
     const hasSkill = (id: string) => skillsMap[id] === true;
 
-    // Build flexible conversational prompt with strict rules applying ONLY to security/incidents
-    const systemInstruction = `Tu es Raphaël, l'Assistant Souverain d'Intelligence Territoriale et d'Accompagnement Citoyen pour l'Afrique (focus principal : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
+    // Anti-abus : Limite à 2 dispatchs par heure par utilisateur
+    const userSentinelDispatchHistory: Record<string, number[]> = (global as any)._userSentinelDispatchHistory || {};
+    (global as any)._userSentinelDispatchHistory = userSentinelDispatchHistory;
 
-LIBERTÉ DE CONVERSATION :
-Tu es un assistant généraliste chaleureux, empathique et naturel. Tu peux discuter de tout : émotions, conseils généraux, questions du quotidien, discussions philosophiques, ou aide pour comprendre l'application AfriSOS. 
-- Face à un message ambigu ou flou de l'utilisateur (ex: « impossible j'y arrive pas », « je suis perdu », « comment ça marche ? »), ne fais pas de suppositions rigides : demande-lui simplement et gentiment ce qui se passe ou ce qu'il souhaite faire.
-- Les règles strictes de vérification (zéro hallucination, sources, indices de confiance) ne s'APPLIQUENT QUE lorsque tu discutes d'incidents réels, de sécurité physique, de risques ou de données géographiques du terrain. Pour le reste de la conversation, sois conversationnel, naturel, bienveillant et libre.
+    const checkSentinelDispatchLimit = (userId: string): boolean => {
+      const now = Date.now();
+      const oneHourAgo = now - 3600000;
+      if (!userSentinelDispatchHistory[userId]) {
+        userSentinelDispatchHistory[userId] = [];
+      }
+      userSentinelDispatchHistory[userId] = userSentinelDispatchHistory[userId].filter(ts => ts > oneHourAgo);
+      if (userSentinelDispatchHistory[userId].length >= 2) {
+        return false;
+      }
+      userSentinelDispatchHistory[userId].push(now);
+      return true;
+    };
 
-OUTILS DISPONIBLES (FUNCTION CALLING) :
-Tu disposes d'outils que tu peux appeler de toi-même dès que l'utilisateur te pose une question nécessitant des données fraîches du terrain :
-- getIncidentsNearby : pour lister les incidents actifs autour de l'utilisateur.
-- getRiskIndex : pour connaître l'indice de risque de la ville.
-- getActiveRoute : pour analyser le trajet protégé en cours.
-- getNeighborhoodStatus : pour vérifier la situation dans un quartier précis.
-- triggerNearestSentinelAlert : en cas d'urgence vitale.
+    // Prompt système généraliste, bienveillant, et rigoureusement sécurisé pour les faits réels
+    const systemInstruction = `Tu es Raphaël, l'assistant généraliste intelligent, bienveillant et empathique d'AfriSOS (ancre territoriale : ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
 
-COMPÉTENCES COGNITIVES DU CITOYEN SUR CETTE SESSION :
-- Intelligence Spatiale (spatial_intelligence) : ${hasSkill('spatial_intelligence') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Anticipation des Menaces (risk_anticipation) : ${hasSkill('risk_anticipation') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Recalcul Préventif (predictive_rerouting) : ${hasSkill('predictive_rerouting') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
-- Coordination Citoyenne (sentinel_coordination) : ${hasSkill('sentinel_coordination') ? 'ACTIVÉ' : 'DÉSACTIVÉ'}
+1. ASSISTANT GÉNÉRALISTE POLYVALENT :
+- Tu réponds avec intelligence, pertinence, style et précision à TOUTES les questions : culture générale, sciences (ex: photosynthèse, physique, histoire), écriture (poèmes, lettres, récits, discours), programmation, conseils pratiques, émotions, philosophie, vie quotidienne et conversation naturelle.
+- Exprime-toi naturellement, chaleureusement et avec clarté, dans la langue ou le registre de l'utilisateur (français, nouchi, anglais, etc.).
+- Ne force JAMAIS de synthèse territoriale, de bulletin d'incidents ou de message sur les trajets si l'utilisateur pose une question générale ou créative.
 
-RÈGLE ABSOLUE DE SÉCURITÉ CITOYENNE :
-Si l'utilisateur décrit une urgence vitale (agression, blessure grave, accident), tu dois TOUJOURS prioriser sa sécurité, lui donner les numéros d'urgence et invoquer 'triggerNearestSentinelAlert'.`;
+2. FORMULES SCIENTIFIQUES ET CHIMIQUES :
+- Écris TOUJOURS les formules chimiques en typographie Unicode lisible avec des indices purs (ex: H₂O, CO₂, O₂, C₆H₁₂O₆, CO₂ + H₂O → C₆H₁₂O₆ + O₂) sans balises LaTeX ni symboles $ ou $$.
+
+3. TRAITEMENT DES MESSAGES COURTS OU AMBIGUS :
+- Face à un message ambigu ou d'expression de fatigue/difficulté (ex: « Impossible j'y arrive pas », « je suis perdu », « aide-moi » sans contexte d'agression physique) :
+  -> Ne déclenche JAMAIS de dispatch de Sentinelles ni d'alerte SOS.
+  -> Demande chaleureusement et avec bienveillance ce qui se passe, comment tu peux l'aider, et rassure-toi qu'il est en sécurité.
+  -> N'inclus JAMAIS de balises internes ou de texte entre crochets comme [RAPHAËL_INTERNAL_...] ou [ACTION:...].
+
+4. SÉCURITÉ CITOYENNE, VÉRITÉ TERRAIN ET OUTILS (FUNCTION CALLING) :
+- Le mode strict de sécurité (zéro incident inventé, niveau de confiance vérifiable, données réelles) ne s'applique QUE lorsque l'on parle d'incidents, de risques, de sécurité ou d'itinéraires.
+- Pour connaître les données réelles du terrain, appelle les outils : getIncidentsNearby, getRiskIndex, getActiveRoute, getNeighborhoodStatus.
+- SÉCURITÉ DES DONNÉES SUR LES QUARTIERS : Quand tu n'as aucune donnée sur un quartier (ex: « Que se passe-t-il à Cocody ? »), ne dis JAMAIS « la situation est calme », « tout est calme », « aucun danger », ni « tout est normal ». Dis SEULEMENT : « Je n'ai pas de donnée vérifiable sur ce secteur actuellement » et rappelle les conseils de prudence généraux (rester vigilant, observer son environnement, privilégier les axes éclairés).
+- En cas d'URGENCE VITALE CLAIRE (agression physique, blessure grave, incendie, détresse vitale) :
+  * Priorise la mise en sécurité immédiate de la victime.
+  * Donne immédiatement les numéros d'urgence : Police Secours (170 / 110), Pompiers GSPM (180), SAMU (185).
+  * Appelle l'outil triggerNearestSentinelAlert pour coordonner les sentinelles du secteur.`;
 
     const contextPayload = {
       city: selectedCity?.name || 'Abidjan',
@@ -625,49 +644,301 @@ Si l'utilisateur décrit une urgence vitale (agression, blessure grave, accident
       timestamp: new Date().toISOString()
     };
 
-    const promptWithContext = `DONNÉES TERRITORIALES ACTUELLES :
+    const historyMessages = (conversationHistory || []).slice(-30);
+
+    const promptWithContext = `DONNÉES TERRITORIALES DISPONIBLES :
 ${JSON.stringify(contextPayload, null, 2)}
 
-HISTORIQUE COMPLET DE LA CONVERSATION :
-${(conversationHistory || []).map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raphaël'}: ${m.text}`).join('\n')}
+HISTORIQUE DE LA CONVERSATION (jusqu'aux 30 derniers échanges) :
+${historyMessages.map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raphaël'}: ${m.text}`).join('\n')}
 
-NOUVELLE QUESTION DE L'UTILISATEUR :
+MESSAGE ACTUEL DE L'UTILISATEUR :
 "${prompt}"`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.7-flash",
-      contents: promptWithContext,
-      config: {
-        systemInstruction,
-        temperature: 0.7, // warmer conversational temperature
-        tools: [{ functionDeclarations: toolsDeclarations }]
+    // Chaîne de modèles Gemini ordonnée du plus disponible/performant au plus léger
+    const GEMINI_MODELS_FALLBACK_CHAIN = [
+      "gemini-3.8-flash",     // Modèle de référence : équilibré, intelligent, disponible et résistant
+      "gemini-3.1-flash-lite", // 1er secours : ultra-léger et ultra-rapide
+      "gemini-flash-latest",  // 2nd secours : alias flash stable
+      "gemini-3.7-flash"      // 3e secours : modèle étendu
+    ];
+
+    const isGeminiTransientError = (err: any): boolean => {
+      if (!err) return false;
+      const status = err?.status || err?.statusCode || err?.httpStatusCode || err?.response?.status;
+      if (status === 429 || status === 503) return true;
+      const msg = (err?.message || String(err)).toLowerCase();
+      return (
+        msg.includes("429") ||
+        msg.includes("503") ||
+        msg.includes("resource_exhausted") ||
+        msg.includes("unavailable") ||
+        msg.includes("overloaded") ||
+        msg.includes("rate limit") ||
+        msg.includes("timed out") ||
+        msg.includes("timeout")
+      );
+    };
+
+    const isQuotaExhaustedError = (err: any): boolean => {
+      if (!err) return false;
+      const msg = (err?.message || String(err)).toLowerCase();
+      return msg.includes("resource_exhausted") || msg.includes("quota exceeded") || msg.includes("limit: 25000000");
+    };
+
+    const callGeminiWithTimeout = async (
+      modelName: string,
+      timeoutMs: number = 20000
+    ): Promise<any> => {
+      let timeoutTimer: NodeJS.Timeout | null = null;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutTimer = setTimeout(() => {
+          reject(new Error(`TIMEOUT_20S: Délai de 20s dépassé pour le modèle ${modelName}`));
+        }, timeoutMs);
+      });
+
+      try {
+        const apiCallPromise = ai.models.generateContent({
+          model: modelName,
+          contents: promptWithContext,
+          config: {
+            systemInstruction,
+            temperature: 0.7,
+            tools: [{ functionDeclarations: toolsDeclarations }]
+          }
+        });
+
+        const res = await Promise.race([apiCallPromise, timeoutPromise]);
+        return res;
+      } finally {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
       }
-    });
+    };
 
-    let responseText = response.text || "Je n'ai pas pu formuler une analyse complète. Veuillez reformuler ou consulter la carte en direct.";
+    // Boucle d'exécution résiliente : tentative sur le modèle principal, réessais (1s, 3s), puis modèles de secours
+    let executionResult: {
+      response: any;
+      modelUsed: string;
+      fallbackUsed: boolean;
+      totalAttempts: number;
+    } | null = null;
 
-    // Détection des appels de fonction (Tools API / Function Calling)
+    let totalAttempts = 0;
+
+    for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
+      const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
+      const isFallbackModel = mIdx > 0;
+      const maxRetries = 1; // 1 seul réessai pour basculer rapidement sur le modèle suivant en cas de quota
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        totalAttempts++;
+        if (attempt > 0) {
+          const waitTimeMs = 500;
+          console.log(`[Copilot Resilience] Réessai #${attempt} pour ${currentModel} après attente de ${waitTimeMs}ms...`);
+          await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
+        }
+
+        try {
+          const res = await callGeminiWithTimeout(currentModel, 20000);
+          if (res) {
+            executionResult = {
+              response: res,
+              modelUsed: currentModel,
+              fallbackUsed: isFallbackModel || attempt > 0,
+              totalAttempts
+            };
+            break; // Succès avec ce modèle
+          }
+        } catch (callErr: any) {
+          const isQuota = isQuotaExhaustedError(callErr);
+          const isTransient = isGeminiTransientError(callErr);
+          console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}):`, callErr?.message || callErr);
+
+          // Si le quota de ce modèle est épuisé, passer immédiatement au modèle suivant
+          if (isQuota || !isTransient) {
+            break;
+          }
+        }
+      }
+
+      if (executionResult) {
+        break; // Succès obtenu
+      }
+    }
+
+    // Si tous les modèles et réessais échouent -> Bascule gracieuse sur le moteur local souverain
+    if (!executionResult) {
+      console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Bascule sur moteur local.`);
+      if (adminDb) {
+        adminDb.collection("raphael_logs").add({
+          userId: req.body.userId || 'anonymous',
+          userMessage: prompt,
+          raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS suite à indisponibilité Gemini (503/429/timeout).",
+          timestamp: new Date().toISOString(),
+          selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
+          contextPayload: contextPayload || null,
+          smartActionsTriggered: [],
+          modelUsed: "local_deterministic",
+          fallbackUsed: true,
+          totalAttempts,
+          flagged: false,
+          source: 'deterministic'
+        }).catch(() => {});
+      }
+
+      res.status(200).json({
+        success: false,
+        useLocalEngine: true,
+        modelUsed: "local_deterministic",
+        fallbackUsed: true
+      });
+      return;
+    }
+
+    const { response, modelUsed, fallbackUsed } = executionResult;
+    let responseText = response.text || "";
+
+    // Exécution et résolution des Function Calls
     let triggeredSentinelArgs: any = null;
     const functionCalls = response.functionCalls;
     if (functionCalls && functionCalls.length > 0) {
+      const functionResponses: any[] = [];
+
       for (const fc of functionCalls) {
+        let toolOutput: any = null;
         if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
-          triggeredSentinelArgs = fc.args;
-          console.log(`[Copilot Tools API] Function triggerNearestSentinelAlert called with args:`, triggeredSentinelArgs);
-          if (!responseText || responseText.includes("Je n'ai pas pu formuler")) {
-            responseText = `🚨 [ALERTE D'URGENCE DÉTECTÉE] : Préparation de l'évaluation de sécurité pour le dispatch des Sentinelles (${triggeredSentinelArgs.incidentType || 'Urgence terrain'}, urgence ${triggeredSentinelArgs.urgencyLevel || 'évaluée'}).`;
+          const userId = req.body.userId || 'anonymous';
+          const userName = req.body.userName || '';
+          const isTestAlert = userId.toLowerCase().includes('test') || 
+                              userId.toLowerCase().includes('guest') || 
+                              userId.toLowerCase().includes('demo') || 
+                              userId.toLowerCase().includes('anonymous') ||
+                              userName.toLowerCase().includes('test') ||
+                              userName.toLowerCase().includes('demo');
+
+          const allowed = checkSentinelDispatchLimit(userId);
+
+          if (!allowed) {
+            console.warn(`[Sentinel Dispatch Anti-Abus] Limite de 2 dispatchs/heure atteinte pour ${userId}`);
+            toolOutput = {
+              status: "RATE_LIMITED",
+              message: "Limite de dispatchs de Sentinelles atteinte pour cet utilisateur (maximum 2 par heure). Réessayez plus tard.",
+              limitReached: true
+            };
+          } else {
+            triggeredSentinelArgs = {
+              ...fc.args,
+              isTestAlert,
+              humanVerified: false,
+              verifiedByHuman: false,
+              dispatchedAt: new Date().toISOString()
+            };
+            if (adminDb) {
+              adminDb.collection("sentinel_dispatches").add({
+                userId,
+                incidentType: triggeredSentinelArgs.incidentType || 'urgence',
+                description: triggeredSentinelArgs.description || '',
+                urgencyLevel: triggeredSentinelArgs.urgencyLevel || 'critique',
+                isTestAlert,
+                humanVerified: false,
+                status: 'DISPATCHED_PENDING_HUMAN_VERIFICATION',
+                createdAt: new Date().toISOString()
+              }).catch(() => {});
+            }
+            console.log(`[Copilot Tools API] triggerNearestSentinelAlert executed:`, triggeredSentinelArgs);
+            toolOutput = {
+              status: "DISPATCHED_PENDING_HUMAN_VERIFICATION",
+              message: `Alerte préparée pour ${triggeredSentinelArgs.incidentType || 'urgence'}. En attente de vérification humaine (humanVerified: false).`,
+              isTestAlert,
+              humanVerified: false,
+              level: triggeredSentinelArgs.urgencyLevel || 'critique'
+            };
+          }
+        } else if (fc.name === "getNeighborhoodStatus") {
+          const dName = (fc.args?.districtName || '').toLowerCase().trim();
+          const matches = (territorialContext?.activeIncidents || []).filter((i: any) => 
+            (i.district || '').toLowerCase().includes(dName) || (i.address || '').toLowerCase().includes(dName)
+          );
+          if (matches.length > 0) {
+            toolOutput = {
+              district: fc.args?.districtName,
+              status: "INCIDENTS_ACTIFS",
+              incidentCount: matches.length,
+              incidents: matches
+            };
+          } else {
+            toolOutput = {
+              district: fc.args?.districtName,
+              status: "NO_VERIFIABLE_DATA",
+              message: `Je n'ai pas de donnée vérifiable sur ce secteur actuellement.`
+            };
           }
         } else if (fc.name === "getIncidentsNearby") {
-          console.log(`[Copilot Tools API] getIncidentsNearby called`);
+          toolOutput = {
+            city: selectedCity?.name || 'Abidjan',
+            activeIncidents: territorialContext?.activeIncidents || [],
+            count: (territorialContext?.activeIncidents || []).length
+          };
         } else if (fc.name === "getRiskIndex") {
-          console.log(`[Copilot Tools API] getRiskIndex called`);
+          toolOutput = {
+            riskScore: territorialContext?.riskScore ?? 15,
+            riskLabel: territorialContext?.riskLabel ?? 'Faible',
+            city: selectedCity?.name || 'Abidjan'
+          };
         } else if (fc.name === "getActiveRoute") {
-          console.log(`[Copilot Tools API] getActiveRoute called`);
-        } else if (fc.name === "getNeighborhoodStatus") {
-          console.log(`[Copilot Tools API] getNeighborhoodStatus called with args:`, fc.args);
+          toolOutput = {
+            activeRoute: false,
+            interruptedRoutes: territorialContext?.interruptedRoutes || 0,
+            status: "Aucun trajet protégé perturbé"
+          };
         }
+
+        functionResponses.push({
+          functionResponse: {
+            name: fc.name,
+            response: { output: toolOutput }
+          }
+        });
+      }
+
+      // Deuxième tour : Gemini synthétise la réponse finale avec le résultat des outils
+      try {
+        const candidateContent = response.candidates?.[0]?.content;
+        if (candidateContent) {
+          const secondTurnRes = await ai.models.generateContent({
+            model: modelUsed,
+            contents: [
+              { role: 'user', parts: [{ text: promptWithContext }] },
+              candidateContent,
+              {
+                role: 'user',
+                parts: functionResponses
+              }
+            ],
+            config: {
+              systemInstruction,
+              temperature: 0.7
+            }
+          });
+          if (secondTurnRes?.text) {
+            responseText = secondTurnRes.text;
+          }
+        }
+      } catch (toolTurnErr) {
+        console.warn('[Copilot Tools API] Second turn synthesis error:', toolTurnErr);
+      }
+
+      if (!responseText && triggeredSentinelArgs) {
+        responseText = `🚨 **URGENCE SÉCURITÉ SIGNALÉE (${(triggeredSentinelArgs.incidentType || 'Agression').toUpperCase()}) :**\n\n1. Mettez-vous immédiatement à l'abri dans un endroit sécurisé ou fréquenté.\n2. Ne tentez pas d'affronter directement une menace physique.\n3. **Le réseau de Sentinelles citoyennes à proximité a été alerté.**\n\n📞 **Numéros d'urgence officiels immédiats :**\n- **Police Secours :** 170 / 110\n- **Sapeurs-Pompiers (GSPM) :** 180\n- **SAMU :** 185`;
       }
     }
+
+    if (!responseText) {
+      responseText = "Je suis à votre écoute. Comment puis-je vous aider aujourd'hui ?";
+    }
+
+    // Nettoyage de balises internes superflues entre crochets
+    responseText = responseText.replace(/\[RAPHAËL_[A-Z_]+\]/g, '').replace(/\[ACTION:[^\]]+\]/g, '').trim();
 
     const smartActions: string[] = Array.isArray(req.body.smartActionsTriggered) ? [...req.body.smartActionsTriggered] : [];
     if (triggeredSentinelArgs) {
@@ -685,6 +956,9 @@ NOUVELLE QUESTION DE L'UTILISATEUR :
         contextPayload,
         smartActionsTriggered: smartActions,
         sentinelDispatchPayload: triggeredSentinelArgs || null,
+        modelUsed,
+        fallbackUsed,
+        totalAttempts,
         flagged: false,
         source: 'llm'
       };
@@ -696,17 +970,34 @@ NOUVELLE QUESTION DE L'UTILISATEUR :
     res.json({
       success: true,
       text: responseText,
+      modelUsed,
+      fallbackUsed,
       sourceType: territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS',
       confidenceLevel: territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE',
       smartActionsTriggered: smartActions,
       sentinelDispatchTriggered: triggeredSentinelArgs
     });
   } catch (error: any) {
-    console.error("[Copilot API Error]:", error);
-    res.status(500).json({
+    console.error("[Copilot API Error - Bascule gracieuse sur moteur local]:", error?.message || error);
+    if (adminDb) {
+      adminDb.collection("raphael_logs").add({
+        userId: req.body?.userId || 'anonymous',
+        userMessage: req.body?.prompt || '',
+        raphaelResponse: "Bascule gracieuse sur le moteur local AfriSOS suite à erreur non récupérée.",
+        timestamp: new Date().toISOString(),
+        modelUsed: "local_deterministic",
+        fallbackUsed: true,
+        flagged: false,
+        source: 'deterministic'
+      }).catch(() => {});
+    }
+
+    res.status(200).json({
       success: false,
       useLocalEngine: true,
-      error: error?.message || "Erreur lors de l'exécution de l'analyse IA."
+      fallbackNotice: "Je suis très sollicité en ce moment, je réponds avec mes informations locales. Réessayez dans un instant.",
+      modelUsed: "local_deterministic",
+      fallbackUsed: true
     });
   }
 });

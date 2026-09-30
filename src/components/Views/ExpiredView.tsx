@@ -401,7 +401,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'ALL'
                 ? 'bg-[#D4AF37] text-black shadow-sm font-black'
-                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E5E0D5]'
             }`}
           >
             Tous ({counts.all})
@@ -411,7 +411,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'INCIDENTS'
                 ? 'bg-[#D4AF37] text-black shadow-sm font-black'
-                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E5E0D5]'
             }`}
           >
             Incidents ({counts.incidents})
@@ -421,7 +421,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === 'PUBLICATIONS'
                 ? 'bg-[#D4AF37] text-black shadow-sm font-black'
-                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#6B6661] border border-gray-800 light:border-[#E5E0D5]'
+                : 'bg-[#141416] light:bg-[#FFFFFF] text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E5E0D5]'
             }`}
           >
             Publications ({counts.publications})

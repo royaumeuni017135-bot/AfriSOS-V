@@ -456,7 +456,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
                 activeTab === 'plan'
                   ? 'bg-[#D4AF37] text-black shadow-md font-black'
-                  : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
+                  : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
               }`}
             >
               <Compass className="w-4 h-4" />
@@ -468,7 +468,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
               activeTab === 'favorites'
                 ? 'bg-[#D4AF37] text-black shadow-md font-black'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
+                : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
             }`}
           >
             <Bookmark className="w-4 h-4" />
@@ -479,7 +479,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             className={`py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] ${
               activeTab === 'history'
                 ? 'bg-[#D4AF37] text-black shadow-md font-black'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200'
+                : 'text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513]'
             }`}
           >
             <History className="w-4 h-4" />
@@ -1259,11 +1259,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       {isAddFavModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] rounded-3xl p-5 space-y-4 shadow-2xl animate-bottom-sheet">
-            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-3">
               <h3 className="text-xs font-black uppercase text-[#D4AF37] tracking-wider">
                 Nouveau Lieu Favori
               </h3>
-              <button onClick={() => setIsAddFavModalOpen(false)} className="text-gray-400 hover:text-white">
+              <button onClick={() => setIsAddFavModalOpen(false)} className="text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] p-1 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1278,10 +1278,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <button
                   key={t.id}
                   onClick={() => setNewFavType(t.id as any)}
-                  className={`py-2 rounded-2xl text-xs font-bold flex flex-col items-center gap-1 border transition-all ${
+                  className={`py-2 rounded-2xl text-xs font-bold flex flex-col items-center gap-1 border transition-all cursor-pointer ${
                     newFavType === t.id 
                       ? 'bg-[#D4AF37] text-black border-[#D4AF37] font-black' 
-                      : 'bg-black/40 text-gray-300 border-gray-800'
+                      : 'bg-black/40 light:bg-[#FAF7F0] text-gray-300 light:text-[#171513] border-gray-800 light:border-[#E5E0D5]'
                   }`}
                 >
                   <span className="text-base">{t.icon}</span>
@@ -1292,39 +1292,39 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
             {/* Label input */}
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-gray-400 uppercase">Nom du lieu</label>
+              <label className="text-[10px] font-bold text-gray-400 light:text-[#57524D] uppercase">Nom du lieu</label>
               <input
                 type="text"
                 value={newFavLabel}
                 onChange={e => setNewFavLabel(e.target.value)}
                 placeholder="Ex: Mon Domicile, Bureau Plateau..."
-                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-xs text-white focus:outline-none focus:border-[#D4AF37]"
+                className="w-full px-3 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
 
             {/* Address input */}
             <div className="space-y-1">
-              <label className="text-[10px] font-bold text-gray-400 uppercase">Quartier ou Adresse</label>
+              <label className="text-[10px] font-bold text-gray-400 light:text-[#57524D] uppercase">Quartier ou Adresse</label>
               <input
                 type="text"
                 value={newFavAddress}
                 onChange={e => setNewFavAddress(e.target.value)}
                 placeholder="Ex: Cocody Angré 8ème Tranche..."
-                className="w-full px-3 py-2.5 rounded-xl bg-black/40 border border-gray-800 text-xs text-white focus:outline-none focus:border-[#D4AF37]"
+                className="w-full px-3 py-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder-gray-500 light:placeholder-gray-400 focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
 
             <div className="pt-2 flex gap-2">
               <button
                 onClick={() => setIsAddFavModalOpen(false)}
-                className="flex-1 py-2.5 rounded-xl bg-gray-800 text-gray-300 text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5E0D5] text-xs font-bold cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 onClick={handleAddFavoritePlace}
                 disabled={!newFavAddress.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] disabled:opacity-50 text-black text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] disabled:opacity-50 text-black text-xs font-bold cursor-pointer shadow"
               >
                 Enregistrer
               </button>

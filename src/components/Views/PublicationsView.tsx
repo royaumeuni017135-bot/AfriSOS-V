@@ -1047,9 +1047,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs flex items-start gap-2.5"
       >
         <AlertCircle className="w-4 h-4 text-amber-700 dark:text-[#D4AF37] shrink-0 mt-0.5" />
-        <div className="text-[11px] text-gray-800 dark:text-gray-200 leading-relaxed">
+        <div className="text-[11px] text-[#171513] dark:text-gray-200 leading-relaxed">
           <span className="font-bold text-amber-800 dark:text-[#D4AF37]">Information & Témoignage : </span>
-          Ce fil sert à partager observations, conditions routières et événements locaux. Une publication citoyenne <strong className="text-gray-900 dark:text-white">n'est pas un SOS</strong>. En cas de détresse vitale immédiate, utilisez le bouton 🚨 SOS.
+          Ce fil sert à partager observations, conditions routières et événements locaux. Une publication citoyenne <strong className="text-[#171513] dark:text-white">n'est pas un SOS</strong>. En cas de détresse vitale immédiate, utilisez le bouton 🚨 SOS.
         </div>
       </div>
 
@@ -1756,7 +1756,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs text-gray-600 dark:text-gray-300">
+                <p className="text-xs text-[#57524D] dark:text-gray-300">
                   Pourquoi signalez-vous cette publication ?
                 </p>
 
@@ -1768,8 +1768,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                     'Spam commercial ou hors-sujet'
                   ].map((reason, idx) => (
                     <label 
-                      key={idx}
-                      className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50 cursor-pointer text-xs text-gray-800 dark:text-gray-200"
+                      key={idx} 
+                      className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-[#D4AF37]/50 cursor-pointer text-xs text-[#171513] dark:text-gray-200"
                     >
                       <input
                         type="radio"
@@ -1787,7 +1787,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setReportingPubId(null)}
-                    className="py-2.5 px-3 rounded-xl bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200"
+                    className="py-2.5 px-3 rounded-xl bg-gray-100 dark:bg-white/5 border border-gray-300 dark:border-white/10 text-xs font-bold text-[#171513] dark:text-gray-200 cursor-pointer"
                   >
                     Annuler
                   </button>

@@ -630,7 +630,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="flex gap-2 justify-end pt-1">
                   <button
                     onClick={() => setIsEditingProfile(false)}
-                    className="py-2 px-3 rounded-lg bg-gray-800 text-gray-300 font-bold text-xs min-h-[44px]"
+                    className="py-2 px-3 rounded-lg bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs min-h-[44px] cursor-pointer"
                   >
                     Annuler
                   </button>
@@ -801,31 +801,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               onClick={() => onSelectTheme('dark')}
-              className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[96px] ${
+              className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[96px] cursor-pointer ${
                 theme === 'dark' || (theme === 'system' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
                   ? 'bg-[#151515] border-[#D4AF37] text-white shadow-md'
-                  : 'bg-[#0F0F0F] border-gray-800 text-gray-400 hover:border-gray-700'
+                  : 'bg-[#0F0F0F] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-gray-700'
               }`}
             >
               <div className="flex items-center justify-between w-full">
                 <span className="text-xs font-black">Noir Premium</span>
                 <Moon className="w-4 h-4 text-[#D4AF37]" />
               </div>
-              <p className="text-[11px] text-gray-400 leading-snug">
+              <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-snug">
                 Noir profond OLED, contrastes dorés de haute visibilité nocturne.
               </p>
             </button>
 
             <button
               onClick={() => onSelectTheme('light')}
-              className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[96px] ${
+              className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-1 min-h-[96px] cursor-pointer ${
                 theme === 'light' || (theme === 'system' && typeof window !== 'undefined' && window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches)
                   ? 'bg-white border-[#D4AF37] text-[#171513] shadow-md'
-                  : 'bg-[#1A1A1A] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:border-gray-700'
+                  : 'bg-[#1A1A1A] light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:border-gray-700'
               }`}
             >
               <div className="flex items-center justify-between w-full">
-                <span className="text-xs font-black light:text-[#171513]">Ivoire Premium</span>
+                <span className="text-xs font-black text-[#171513] dark:text-white">Ivoire Premium</span>
                 <Sun className="w-4 h-4 text-[#D4AF37]" />
               </div>
               <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-snug">
@@ -863,10 +863,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 key={size}
                 onClick={() => onSelectTextSize(size)}
-                className={`py-2.5 px-2 rounded-xl border text-center transition-all text-xs font-bold capitalize min-h-[44px] flex items-center justify-center ${
+                className={`py-2.5 px-2 rounded-xl border text-center transition-all text-xs font-bold capitalize min-h-[44px] flex items-center justify-center cursor-pointer ${
                   textSize === size
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#D4AF37] light:text-[#A98720] shadow-sm'
-                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 hover:text-white'
+                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
                 }`}
               >
                 {size === 'compact' ? 'Compact 85%' : size === 'standard' ? 'Standard 100%' : 'Grand 115%'}
@@ -1217,7 +1217,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={() => setIsConfirmingClearCache(false)}
-                  className="flex-1 py-2 rounded-lg bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 min-h-[44px]"
+                  className="flex-1 py-2 rounded-lg bg-gray-800 light:bg-[#F3EFE6] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#EAE5D9] border border-transparent light:border-[#E5DFD5] font-bold text-xs cursor-pointer min-h-[44px]"
                 >
                   Annuler
                 </button>

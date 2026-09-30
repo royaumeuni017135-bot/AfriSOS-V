@@ -480,8 +480,8 @@ export const IntelligenceCenter: React.FC = () => {
 
                   {/* Dual Score Representation */}
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="p-2.5 rounded-xl bg-black border border-gray-800 text-center">
-                      <div className="text-[10px] font-mono text-gray-400 uppercase">RISQUE D'INCIDENT</div>
+                    <div className="p-2.5 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] text-center">
+                      <div className="text-[10px] font-mono text-gray-400 light:text-[#57524D] uppercase">RISQUE D'INCIDENT</div>
                       <div className={`text-lg font-mono font-black ${
                         selectedSituation.severity === 'critique' ? 'text-rose-400' :
                         selectedSituation.severity === 'eleve' ? 'text-orange-400' :
@@ -490,24 +490,24 @@ export const IntelligenceCenter: React.FC = () => {
                         {(selectedSituation.severity || 'MODERE').toUpperCase()}
                       </div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-black border border-gray-800 text-center">
-                      <div className="text-[10px] font-mono text-gray-400 uppercase">INDICE DE CONFIANCE</div>
-                      <div className="text-lg font-mono font-black text-[#D4AF37]">
+                    <div className="p-2.5 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] text-center">
+                      <div className="text-[10px] font-mono text-gray-400 light:text-[#57524D] uppercase">INDICE DE CONFIANCE</div>
+                      <div className="text-lg font-mono font-black text-[#D4AF37] light:text-[#8C7322]">
                         {selectedSituation.confidenceScore ?? 0}/100
                       </div>
                     </div>
                   </div>
 
                   <div className="space-y-2 text-xs">
-                    <div className="text-[11px] font-mono text-gray-400 uppercase">
+                    <div className="text-[11px] font-mono text-gray-400 light:text-[#57524D] uppercase">
                       Spécifications de confiance ({selectedSituation.confidenceLabel || 'Donnée indisponible'}) :
                     </div>
 
-                    <div className="p-3 rounded-xl bg-black/60 border border-gray-800 space-y-1.5 font-mono text-[11px]">
-                      <div className="text-gray-300 font-bold mb-1">Piliers Positifs :</div>
+                    <div className="p-3 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] space-y-1.5 font-mono text-[11px]">
+                      <div className="text-gray-300 light:text-[#171513] font-bold mb-1">Piliers Positifs :</div>
                       {(selectedSituation.explanation?.positiveFactors || []).length > 0 ? (
                         (selectedSituation.explanation?.positiveFactors || []).map((f, i) => (
-                          <div key={i} className="text-emerald-400 flex items-start gap-1.5 leading-tight">
+                          <div key={i} className="text-emerald-400 light:text-emerald-700 flex items-start gap-1.5 leading-tight">
                             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                             <span>{f}</span>
                           </div>
@@ -516,10 +516,10 @@ export const IntelligenceCenter: React.FC = () => {
                         <div className="text-gray-500 italic text-[10px]">Aucun facteur positif spécifique.</div>
                       )}
 
-                      <div className="text-gray-300 font-bold mt-3 mb-1">Contre-poids / Risques :</div>
+                      <div className="text-gray-300 light:text-[#171513] font-bold mt-3 mb-1">Contre-poids / Risques :</div>
                       {(selectedSituation.explanation?.negativeFactors || []).length > 0 ? (
                         (selectedSituation.explanation?.negativeFactors || []).map((f, i) => (
-                          <div key={i} className="text-amber-400 flex items-start gap-1.5 leading-tight">
+                          <div key={i} className="text-amber-400 light:text-amber-700 flex items-start gap-1.5 leading-tight">
                             <XCircle className="w-3.5 h-3.5 shrink-0" />
                             <span>{f}</span>
                           </div>
@@ -530,7 +530,7 @@ export const IntelligenceCenter: React.FC = () => {
                     </div>
 
                     {/* Decisive policy mapping output */}
-                    <div className="p-3 rounded-xl bg-black border border-gray-800 space-y-1.5">
+                    <div className="p-3 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] space-y-1.5">
                       <div className="text-[10px] font-mono text-gray-400 uppercase">DÉCISION DU MOTEUR (DECISION_POLICY)</div>
                       {(() => {
                         const alertEval = evaluateAlert(selectedSituation);
@@ -906,31 +906,31 @@ export const IntelligenceCenter: React.FC = () => {
 
                   {/* Aggregated results */}
                   <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                    <div className="p-2.5 rounded-xl bg-black border border-gray-800 space-y-0.5">
-                      <div className="text-gray-400 text-[10px] font-mono uppercase">SITUATIONS EXTRAITES</div>
-                      <div className="text-lg font-black font-mono text-emerald-400">{simulationResults.situations.length}</div>
+                    <div className="p-2.5 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] space-y-0.5">
+                      <div className="text-gray-400 light:text-[#57524D] text-[10px] font-mono uppercase">SITUATIONS EXTRAITES</div>
+                      <div className="text-lg font-black font-mono text-emerald-400 light:text-emerald-700">{simulationResults.situations.length}</div>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-black border border-gray-800 space-y-0.5">
-                      <div className="text-gray-400 text-[10px] font-mono uppercase">INDICE TENDANCE</div>
-                      <div className="text-sm font-black font-mono text-white truncate">{simulationResults.trend.status}</div>
+                    <div className="p-2.5 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] space-y-0.5">
+                      <div className="text-gray-400 light:text-[#57524D] text-[10px] font-mono uppercase">INDICE TENDANCE</div>
+                      <div className="text-sm font-black font-mono text-white light:text-[#171513] truncate">{simulationResults.trend.status}</div>
                     </div>
                   </div>
 
                   <div className="space-y-3">
-                    <div className="text-xs font-mono text-gray-400 uppercase">Situations Corrélées Diagnostiquées :</div>
+                    <div className="text-xs font-mono text-gray-400 light:text-[#57524D] uppercase">Situations Corrélées Diagnostiquées :</div>
                     
                     {simulationResults.situations.length === 0 ? (
-                      <div className="p-4 rounded-xl bg-black/60 border border-gray-800 text-[11px] text-gray-400 italic">
+                      <div className="p-4 rounded-xl bg-black/60 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] text-[11px] text-gray-400 light:text-[#57524D] italic">
                         INSUFFICIENT_DATA : Aucun événement suffisant pour justifier une situation critique.
                       </div>
                     ) : (
                       simulationResults.situations.map((sit, i) => {
                         const alertEval = evaluateAlert(sit);
                         return (
-                          <div key={i} className="p-3.5 rounded-xl bg-black border border-gray-800 space-y-2">
-                            <div className="flex items-center justify-between border-b border-gray-800/80 pb-1.5">
-                              <span className="text-[11px] font-extrabold text-[#D4AF37]">{sit.title || 'Situation sans titre'}</span>
-                              <span className="text-[10px] font-mono text-gray-400">Gravité: {(sit.severity || 'MODERE').toUpperCase()}</span>
+                          <div key={i} className="p-3.5 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5DFD5] space-y-2">
+                            <div className="flex items-center justify-between border-b border-gray-800/80 light:border-[#E5DFD5] pb-1.5">
+                              <span className="text-[11px] font-extrabold text-[#D4AF37] light:text-[#8C7322]">{sit.title || 'Situation sans titre'}</span>
+                              <span className="text-[10px] font-mono text-gray-400 light:text-[#57524D]">Gravité: {(sit.severity || 'MODERE').toUpperCase()}</span>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3 text-[10px] font-mono text-gray-300">
