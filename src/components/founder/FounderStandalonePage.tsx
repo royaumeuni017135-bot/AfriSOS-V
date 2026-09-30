@@ -6,9 +6,9 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
 export const FounderStandalonePage: React.FC = () => {
-  const { user, firebaseUser, loading, signInWithGoogle, signInWithApple, signOutUser } = useAuth();
+  const { user, firebaseUser, loading, signInWithGoogle, signInWithApple, signOutUser, authError } = useAuth();
   const [accessRefused, setAccessRefused] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+  const [localVerifying, setLocalVerifying] = useState(false);
 
   const AUTHORIZED_EMAIL = FOUNDER_EMAIL;
 
@@ -31,33 +31,33 @@ export const FounderStandalonePage: React.FC = () => {
   }, [firebaseUser, user?.email, signOutUser]);
 
   const handleGoogleLogin = async () => {
-    setVerifying(true);
     try {
+      setLocalVerifying(true);
       await signInWithGoogle();
     } catch (err) {
       console.error('Google login failed:', err);
     } finally {
-      setVerifying(false);
+      setLocalVerifying(false);
     }
   };
 
   const handleAppleLogin = async () => {
-    setVerifying(true);
     try {
+      setLocalVerifying(true);
       await signInWithApple();
     } catch (err) {
       console.error('Apple login failed:', err);
     } finally {
-      setVerifying(false);
+      setLocalVerifying(false);
     }
   };
 
-  if (loading || verifying) {
+  if (loading || localVerifying) {
     return (
       <div className="fixed inset-0 bg-[#050505] flex flex-col items-center justify-center space-y-4">
         <Loader2 className="w-12 h-12 text-[#D4AF37] animate-spin" />
         <p className="text-[#D4AF37] font-mono text-xs uppercase tracking-widest animate-pulse">
-          Vérification des privilèges souverains...
+          Authentification...
         </p>
       </div>
     );
@@ -71,11 +71,8 @@ export const FounderStandalonePage: React.FC = () => {
           <ShieldAlert className="w-10 h-10" />
         </div>
         <h1 className="text-2xl font-black text-white mb-2 uppercase tracking-tighter">Accès refusé</h1>
-        <p className="text-gray-400 text-sm max-w-xs mb-4">
-          L'identifiant <span className="text-white font-mono">{firebaseUser?.email || user?.email}</span> ne correspond pas aux privilèges requis pour accéder au Trône de Sylvester.
-        </p>
-        <p className="text-gray-500 text-[10px] max-w-xs mb-8 italic">
-          Note : Le seul Fondateur autorisé est désormais {AUTHORIZED_EMAIL}.
+        <p className="text-gray-400 text-sm max-w-xs mb-8">
+          Votre identité ne correspond pas aux privilèges requis pour accéder à cet espace d'administration.
         </p>
         <div className="w-full max-w-xs h-1 bg-gray-900 rounded-full overflow-hidden">
           <div className="h-full bg-red-500 animate-progress-fast" />
@@ -99,15 +96,20 @@ export const FounderStandalonePage: React.FC = () => {
             <div className="p-4 rounded-3xl bg-white/5 border border-white/10 backdrop-blur-xl mb-6 shadow-2xl">
               <AfriSOSLogo variant="symbol" size="lg" />
             </div>
-            <h1 className="text-3xl font-black text-white text-center font-serif tracking-tight">
-              The Throne
+            <h1 className="text-2xl font-black text-white text-center tracking-tighter">
+              Admin Portal
             </h1>
-            <p className="text-[#D4AF37] font-mono text-[10px] uppercase tracking-[0.3em] mt-1">
-              Sylvester Founder Access
+            <p className="text-gray-500 font-mono text-[9px] uppercase tracking-[0.2em] mt-1">
+              Restricted Access Layer
             </p>
           </div>
 
           <div className="w-full space-y-3">
+            {authError && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-[10px] text-center font-medium mb-2">
+                {authError}
+              </div>
+            )}
             <button
               onClick={handleGoogleLogin}
               className="w-full py-4 px-6 rounded-2xl bg-white text-black font-black flex items-center justify-between group transition-all active:scale-95 shadow-lg"

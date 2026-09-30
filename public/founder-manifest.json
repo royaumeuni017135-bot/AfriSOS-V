@@ -1,7 +1,7 @@
 {
-  "name": "AfriSOS — The Throne",
-  "short_name": "The Throne",
-  "description": "Accès Souverain Sylvester Founder — AfriSOS Deployment Center.",
+  "name": "System Admin",
+  "short_name": "Admin",
+  "description": "Restricted System Administration Portal.",
   "id": "/The_Throne_Of_Sylvester_Founder",
   "start_url": "/The_Throne_Of_Sylvester_Founder",
   "scope": "/The_Throne_Of_Sylvester_Founder",

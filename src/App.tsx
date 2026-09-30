@@ -105,7 +105,7 @@ function MainAppContent() {
       if (manifestLink) {
         manifestLink.setAttribute('href', '/founder-manifest.json');
       }
-      document.title = "The Throne — Sylvester Founder";
+      document.title = "Secure Admin Portal";
     } else {
       const manifestLink = document.querySelector('link[rel="manifest"]');
       if (manifestLink) {
