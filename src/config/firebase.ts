@@ -11,19 +11,37 @@ import {
 } from 'firebase/auth';
 import { getFirestore, initializeFirestore, Firestore, memoryLocalCache } from 'firebase/firestore';
 
-const env = (typeof import.meta !== 'undefined' && import.meta.env) ? import.meta.env : (process.env || {});
+const getEnv = (key: string): string => {
+  // 1. Try Vite's import.meta.env (Client-side)
+  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
+    return import.meta.env[key] as string;
+  }
+  // 2. Try Node's process.env (Server-side / fallback)
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
+    return process.env[key] as string;
+  }
+  // 3. Try window.env (Injection fallback if applicable)
+  if (typeof window !== 'undefined' && (window as any).env && (window as any).env[key]) {
+    return (window as any).env[key] as string;
+  }
+  return '';
+};
 
 const firebaseConfig = {
-  apiKey: (import.meta.env?.VITE_FIREBASE_API_KEY as string) || '',
-  authDomain: (import.meta.env?.VITE_FIREBASE_AUTH_DOMAIN as string) || '',
-  projectId: (import.meta.env?.VITE_FIREBASE_PROJECT_ID as string) || '',
-  storageBucket: (import.meta.env?.VITE_FIREBASE_STORAGE_BUCKET as string) || '',
-  messagingSenderId: (import.meta.env?.VITE_FIREBASE_MESSAGING_SENDER_ID as string) || '',
-  appId: (import.meta.env?.VITE_FIREBASE_APP_ID as string) || ''
+  apiKey: getEnv('VITE_FIREBASE_API_KEY'),
+  authDomain: getEnv('VITE_FIREBASE_AUTH_DOMAIN'),
+  projectId: getEnv('VITE_FIREBASE_PROJECT_ID'),
+  storageBucket: getEnv('VITE_FIREBASE_STORAGE_BUCKET'),
+  messagingSenderId: getEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
+  appId: getEnv('VITE_FIREBASE_APP_ID')
 };
 
 if (!firebaseConfig.apiKey) {
-  console.warn('[Firebase] CRITICAL SECURITY WARNING: VITE_FIREBASE_API_KEY is missing from environment.');
+  console.warn('[Firebase] CRITICAL SECURITY WARNING: VITE_FIREBASE_API_KEY is missing from environment.', {
+    configKeys: Object.keys(firebaseConfig),
+    hasApiKey: Boolean(firebaseConfig.apiKey),
+    metaEnvExists: typeof import.meta !== 'undefined' && Boolean(import.meta.env)
+  });
 }
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;

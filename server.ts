@@ -715,8 +715,11 @@ app.get("/api/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "AfriSOS Territorial Intelligence Server",
-    version: "2.2.0",
+    version: "2.2.1",
     geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
+    firebaseApiKeyPresent: Boolean(process.env.VITE_FIREBASE_API_KEY),
+    firebaseProjectId: process.env.VITE_FIREBASE_PROJECT_ID,
+    founderEmailSet: Boolean(process.env.FOUNDER_EMAIL),
     r2Available: Boolean(
       process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
       process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
