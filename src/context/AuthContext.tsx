@@ -491,9 +491,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !isGuest && user.id !== GUEST_USER_ID,
         isGuest,
         signInWithGoogle,
-        signInWithApple: async () => {
-          triggerAuthRequiredModal("Connexion avec Apple disponible prochainement. Veuillez utiliser Google.");
-        },
+        signInWithApple,
         continueAsGuest,
         signOutUser,
         requestSignOut,
