@@ -1978,21 +1978,27 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       })()}
 
       {/* BOUTON RETOUR SOUVERAIN TOUT EN BAS DE LA PAGE DU CENTRE DE DÉPLOIEMENT */}
-      {onBack && (
-        <div className="pt-8 pb-12 flex flex-col items-center justify-center border-t border-[#E5E0D5] dark:border-gray-800/80 mt-10">
-          <button
-            type="button"
-            onClick={onBack}
-            className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-sm uppercase tracking-wider flex items-center gap-2.5 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-95 cursor-pointer"
-          >
-            <ArrowLeft className="w-5 h-5 text-black shrink-0" />
-            <span>Retour à l'application AfriSOS</span>
-          </button>
-          <p className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 mt-2">
-            Quitter le Centre de Déploiement et revenir à l'espace citoyen
-          </p>
-        </div>
-      )}
+      <div 
+        id="founder-deployment-bottom-back-container"
+        className="pt-8 pb-16 flex flex-col items-center justify-center border-t border-[#E5E0D5] dark:border-gray-800/80 mt-10 shrink-0"
+      >
+        <button
+          type="button"
+          id="founder-deployment-bottom-back-btn"
+          onClick={onBack || (() => {
+            if (typeof window !== 'undefined') {
+              window.location.href = '/';
+            }
+          })}
+          className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-sm uppercase tracking-wider flex items-center gap-2.5 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-95 cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5 text-black shrink-0" />
+          <span>Retour à l'application AfriSOS</span>
+        </button>
+        <p className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 mt-2">
+          Quitter le Centre de Déploiement et revenir à l'espace citoyen
+        </p>
+      </div>
 
     </div>
   );

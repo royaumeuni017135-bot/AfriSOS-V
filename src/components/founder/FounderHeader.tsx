@@ -29,6 +29,9 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   onOpenSecurity,
   hideBackButton = false
 }) => {
+  // Back button is strictly hidden in Deployment Center (activeTab === 'deployment') so it only lives at the bottom of the page
+  const isBackHidden = hideBackButton || activeTab === 'deployment';
+
   return (
     <header className="w-full bg-white dark:bg-[#0C0F17] border-b border-[#E5E0D5] dark:border-[#D4AF37]/40 px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-sm dark:shadow-md z-30 transition-colors">
       {/* Brand & Identity (No decorative crown, title naturally adjacent to logo) */}
@@ -122,8 +125,8 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           )}
         </button>
 
-        {/* Retour Button (Hidden in deployment center so it can be at the very bottom of the page) */}
-        {!hideBackButton && (
+        {/* Retour Button (Strictly hidden in deployment center so it can be at the very bottom of the page) */}
+        {!isBackHidden && (
           <button
             type="button"
             onClick={onBack}

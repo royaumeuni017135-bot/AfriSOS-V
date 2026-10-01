@@ -546,6 +546,10 @@ function MainAppContent() {
 
   // Sync theme class on HTML element
   useEffect(() => {
+    if (isFounderRoute || window.location.pathname === '/The_Throne_Of_Sylvester_Founder') {
+      return; // Do not overwrite Founder Sovereign theme with citizen theme!
+    }
+
     const root = document.documentElement;
     const applyTheme = () => {
       let isDark = false;

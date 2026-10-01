@@ -55,8 +55,10 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('afrisos_founder_theme');
     if (saved === 'dark' || saved === 'light') return saved;
-    return 'light';
+    return 'light'; // Official default: Light Theme
   });
+
+  const isDark = theme === 'dark';
 
   // Sync documentElement on mount & theme change
   useEffect(() => {
@@ -278,7 +280,11 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-white/90 dark:bg-black/60 border border-[#E5E0D5] dark:border-white/10 text-[#171513] dark:text-gray-300 hover:text-[#8A6A12] dark:hover:text-[#D4AF37] transition-all flex items-center gap-1.5 shadow-sm text-xs font-mono font-bold cursor-pointer active:scale-95"
+            className={`p-2 sm:px-3 sm:py-2 rounded-xl border transition-all flex items-center gap-1.5 shadow-sm text-xs font-mono font-bold cursor-pointer active:scale-95 ${
+              isDark 
+                ? 'bg-black/80 border-white/15 text-gray-300 hover:text-[#D4AF37]' 
+                : 'bg-white border-[#E5E0D5] text-[#171513] hover:text-[#8A6A12]'
+            }`}
             title="Retour à l'application citoyenne"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -291,17 +297,21 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
         <button
           type="button"
           onClick={toggleTheme}
-          className="p-2 sm:px-3 sm:py-2 rounded-xl bg-white/90 dark:bg-black/60 border border-[#E5E0D5] dark:border-white/10 text-[#171513] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-1.5 shadow-sm text-xs font-mono font-bold cursor-pointer active:scale-95"
-          title={theme === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair (officiel)'}
+          className={`p-2 sm:px-3 sm:py-2 rounded-xl border transition-all flex items-center gap-1.5 shadow-sm text-xs font-mono font-bold cursor-pointer active:scale-95 ${
+            isDark 
+              ? 'bg-black/80 border-white/15 text-[#D4AF37] hover:border-[#D4AF37]' 
+              : 'bg-white border-[#E5E0D5] text-[#171513] hover:border-[#D4AF37]'
+          }`}
+          title={isDark ? 'Passer au thème clair (officiel)' : 'Passer au thème sombre'}
           aria-label="Basculer le thème"
         >
-          {theme === 'light' ? (
-            <Moon className="w-4 h-4 text-[#8A6A12]" />
-          ) : (
+          {isDark ? (
             <Sun className="w-4 h-4 text-[#D4AF37]" />
+          ) : (
+            <Moon className="w-4 h-4 text-[#8A6A12]" />
           )}
           <span className="hidden sm:inline">
-            {theme === 'light' ? 'Thème Sombre' : 'Thème Clair'}
+            {isDark ? 'Thème Sombre' : 'Thème Clair'}
           </span>
         </button>
       </div>
@@ -313,9 +323,13 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // Écran d'attente initial
   if (stage === 'checking' || (authLoading && stage === 'dashboard')) {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center space-y-4 transition-colors`}>
-        <Loader2 className="w-12 h-12 text-[#8A6A12] dark:text-[#D4AF37] animate-spin" />
-        <p className="text-[#8A6A12] dark:text-[#D4AF37] font-mono text-xs uppercase tracking-widest animate-pulse font-bold">
+      <div className={`fixed inset-0 flex flex-col items-center justify-center space-y-4 transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
+        <Loader2 className={`w-12 h-12 animate-spin ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
+        <p className={`font-mono text-xs uppercase tracking-widest animate-pulse font-bold ${
+          isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'
+        }`}>
           Vérification de sécurité souveraine...
         </p>
       </div>
@@ -325,23 +339,41 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 1 : PREMIER ACCÈS — CRÉATION DU CODE PAR LE FONDATEUR
   if (stage === 'create_passcode') {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors`}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
         {renderTopControls()}
 
         <div className="relative z-10 flex flex-col items-center max-w-sm w-full py-8">
-          <div className="w-full p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#0B101B] border border-[#E5E0D5] dark:border-[#D4AF37]/30 shadow-xl dark:shadow-2xl">
+          <div className={`w-full p-6 sm:p-8 rounded-3xl border transition-all ${
+            isDark 
+              ? 'bg-[#0B101B] border-[#D4AF37]/30 text-white shadow-2xl shadow-black/80' 
+              : 'bg-white border-[#E5E0D5] text-[#171513] shadow-xl shadow-stone-200/50'
+          }`}>
             {/* Logo & Emblème */}
             <div className="mb-6 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-3xl bg-[#FAF7F0] dark:bg-[#1A2234] border-2 border-[#D4AF37]/60 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-[0_0_25px_rgba(212,175,55,0.2)] mb-4">
+              <div className={`w-16 h-16 rounded-3xl border-2 flex items-center justify-center shadow-[0_0_25px_rgba(212,175,55,0.2)] mb-4 ${
+                isDark 
+                  ? 'bg-[#1A2234] border-[#D4AF37]/60 text-[#D4AF37]' 
+                  : 'bg-[#FAF7F0] border-[#D4AF37]/60 text-[#8A6A12]'
+              }`}>
                 <KeyRound className="w-8 h-8" />
               </div>
-              <span className="px-3 py-1 rounded-full text-[9px] font-mono tracking-widest uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 mb-2 font-bold">
+              <span className={`px-3 py-1 rounded-full text-[9px] font-mono tracking-widest uppercase border mb-2 font-bold ${
+                isDark 
+                  ? 'bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/30' 
+                  : 'bg-[#D4AF37]/15 text-[#8A6A12] border-[#D4AF37]/40'
+              }`}>
                 Premier Accès Sécurisé
               </span>
-              <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white tracking-tight">
+              <h1 className={`text-xl font-black font-serif tracking-tight ${
+                isDark ? 'text-white' : 'text-[#171513]'
+              }`}>
                 Créez votre Code d'Accès
               </h1>
-              <p className="text-[#57524D] dark:text-gray-400 text-xs mt-1.5 leading-relaxed">
+              <p className={`text-xs mt-1.5 leading-relaxed ${
+                isDark ? 'text-gray-400' : 'text-[#57524D]'
+              }`}>
                 Définissez votre code secret d'administration souverain. Minimum 6 caractères alphanumériques.
               </p>
             </div>
@@ -349,7 +381,9 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
             <form onSubmit={handleCreatePasscode} className="space-y-4">
               {/* Code */}
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#57524D] dark:text-gray-400 mb-1.5 tracking-wider font-bold">
+                <label className={`block text-[10px] font-mono uppercase mb-1.5 tracking-wider font-bold ${
+                  isDark ? 'text-gray-400' : 'text-[#57524D]'
+                }`}>
                   Code d'accès secret
                 </label>
                 <div className="relative">
@@ -360,12 +394,18 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                     placeholder="Ex: Sylv94Admin"
                     autoFocus
                     required
-                    className="w-full px-4 py-3.5 rounded-2xl bg-[#F5F2EB] dark:bg-black/60 border border-[#D8D2C5] dark:border-white/15 text-[#171513] dark:text-white placeholder-gray-500 dark:placeholder-gray-600 text-sm focus:outline-none focus:border-[#D4AF37] focus:bg-white dark:focus:bg-black transition-all"
+                    className={`w-full px-4 py-3.5 rounded-2xl border text-sm focus:outline-none focus:border-[#D4AF37] transition-all ${
+                      isDark 
+                        ? 'bg-black/60 border-white/15 text-white placeholder-gray-500 focus:bg-black' 
+                        : 'bg-[#F5F2EB] border-[#D8D2C5] text-[#171513] placeholder-[#857F76] focus:bg-white'
+                    }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPasscode(!showPasscode)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 hover:text-[#171513] dark:hover:text-white"
+                    className={`absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                      isDark ? 'text-gray-400 hover:text-white' : 'text-stone-500 hover:text-[#171513]'
+                    }`}
                   >
                     {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -374,7 +414,9 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
               {/* Confirmation */}
               <div>
-                <label className="block text-[10px] font-mono uppercase text-[#57524D] dark:text-gray-400 mb-1.5 tracking-wider font-bold">
+                <label className={`block text-[10px] font-mono uppercase mb-1.5 tracking-wider font-bold ${
+                  isDark ? 'text-gray-400' : 'text-[#57524D]'
+                }`}>
                   Confirmez le code d'accès
                 </label>
                 <div className="relative">
@@ -384,30 +426,42 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                     onChange={e => setConfirmPasscode(e.target.value)}
                     placeholder="Répétez le code"
                     required
-                    className="w-full px-4 py-3.5 rounded-2xl bg-[#F5F2EB] dark:bg-black/60 border border-[#D8D2C5] dark:border-white/15 text-[#171513] dark:text-white placeholder-gray-500 dark:placeholder-gray-600 text-sm focus:outline-none focus:border-[#D4AF37] focus:bg-white dark:focus:bg-black transition-all"
+                    className={`w-full px-4 py-3.5 rounded-2xl border text-sm focus:outline-none focus:border-[#D4AF37] transition-all ${
+                      isDark 
+                        ? 'bg-black/60 border-white/15 text-white placeholder-gray-500 focus:bg-black' 
+                        : 'bg-[#F5F2EB] border-[#D8D2C5] text-[#171513] placeholder-[#857F76] focus:bg-white'
+                    }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPasscode(!showConfirmPasscode)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 hover:text-[#171513] dark:hover:text-white"
+                    className={`absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+                      isDark ? 'text-gray-400 hover:text-white' : 'text-stone-500 hover:text-[#171513]'
+                    }`}
                   >
                     {showConfirmPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#F5F2EB] dark:bg-white/[0.03] border border-[#E5E0D5] dark:border-white/10 text-[11px] text-[#57524D] dark:text-gray-400 space-y-1">
-                <div className="flex items-center gap-1.5 text-[#8A6A12] dark:text-[#D4AF37]">
+              <div className={`p-3 rounded-xl border text-[11px] space-y-1 ${
+                isDark 
+                  ? 'bg-white/[0.03] border-white/10 text-gray-400' 
+                  : 'bg-[#F5F2EB] border-[#E5E0D5] text-[#57524D]'
+              }`}>
+                <div className={`flex items-center gap-1.5 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`}>
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span className="font-semibold">Sécurité Cryptographique PBKDF2</span>
                 </div>
-                <p className="text-[10px] text-[#78716C] dark:text-gray-500">
+                <p className={`text-[10px] ${isDark ? 'text-gray-500' : 'text-[#78716C]'}`}>
                   Ce code est chiffré par dérivation SHA-256 (100k itérations). Il n'est jamais stocké en clair.
                 </p>
               </div>
 
               {errorMsg && (
-                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs text-center font-medium">
+                <div className={`p-3 rounded-xl border text-xs text-center font-medium ${
+                  isDark ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-red-50 border-red-200 text-red-700'
+                }`}>
                   {errorMsg}
                 </div>
               )}
@@ -418,11 +472,11 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                 className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-[0.98] cursor-pointer"
               >
                 {verifying ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin text-black" />
                 ) : (
-                  <Lock className="w-4 h-4" />
+                  <Lock className="w-4 h-4 text-black" />
                 )}
-                Enregistrer & Activer la Protection
+                <span className="text-black font-black">Enregistrer & Activer la Protection</span>
               </button>
             </form>
           </div>
@@ -434,17 +488,27 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // PROPOSITION WEBAUTHN APRÈS CRÉATION DU CODE
   if (stage === 'biometric_prompt_after_create') {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center p-4 sm:p-6 transition-colors`}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
         {renderTopControls()}
 
-        <div className="relative z-10 flex flex-col items-center max-w-sm w-full text-center p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#0B101B] border border-[#E5E0D5] dark:border-[#D4AF37]/30 shadow-xl dark:shadow-2xl">
-          <div className="w-16 h-16 rounded-3xl bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 flex items-center justify-center text-cyan-600 dark:text-cyan-400 mb-6">
+        <div className={`relative z-10 flex flex-col items-center max-w-sm w-full text-center p-6 sm:p-8 rounded-3xl border transition-all ${
+          isDark 
+            ? 'bg-[#0B101B] border-[#D4AF37]/30 text-white shadow-2xl shadow-black/80' 
+            : 'bg-white border-[#E5E0D5] text-[#171513] shadow-xl shadow-stone-200/50'
+        }`}>
+          <div className={`w-16 h-16 rounded-3xl border flex items-center justify-center mb-6 ${
+            isDark 
+              ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400' 
+              : 'bg-cyan-50 border-cyan-200 text-cyan-700'
+          }`}>
             <ScanFace className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-black font-serif text-[#171513] dark:text-white mb-2">
+          <h2 className={`text-xl font-black font-serif mb-2 ${isDark ? 'text-white' : 'text-[#171513]'}`}>
             Activer Face ID / Empreinte ?
           </h2>
-          <p className="text-[#57524D] dark:text-gray-400 text-xs mb-6 max-w-xs leading-relaxed">
+          <p className={`text-xs mb-6 max-w-xs leading-relaxed ${isDark ? 'text-gray-400' : 'text-[#57524D]'}`}>
             Pour vos prochaines connexions, vous pourrez déverrouiller le portail d'un simple regard ou toucher biométrique (API standard WebAuthn).
           </p>
 
@@ -456,17 +520,21 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
               className="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all cursor-pointer"
             >
               {bioLoading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin text-black" />
               ) : (
-                <Fingerprint className="w-4 h-4" />
+                <Fingerprint className="w-4 h-4 text-black" />
               )}
-              Activer la biométrie maintenant
+              <span className="text-black font-black">Activer la biométrie maintenant</span>
             </button>
 
             <button
               type="button"
               onClick={() => checkGoogleAuthStep()}
-              className="w-full py-3 px-6 rounded-2xl bg-transparent hover:bg-black/5 dark:hover:bg-white/5 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white font-mono text-xs uppercase tracking-wider transition-all cursor-pointer"
+              className={`w-full py-3 px-6 rounded-2xl bg-transparent font-mono text-xs uppercase tracking-wider transition-all cursor-pointer ${
+                isDark 
+                  ? 'text-gray-400 hover:text-white hover:bg-white/5' 
+                  : 'text-[#57524D] hover:text-[#171513] hover:bg-black/5'
+              }`}
             >
               Passer pour le moment
             </button>
@@ -479,23 +547,41 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 1 & 2 : PAGE DE LA CLÉ (SAISIE DU CODE D'ACCÈS OU FACE ID)
   if (stage === 'enter_passcode') {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors`}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
         {renderTopControls()}
 
         <div className="relative z-10 flex flex-col items-center max-w-sm w-full py-8">
-          <div className="w-full p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#0B101B] border border-[#E5E0D5] dark:border-[#D4AF37]/30 shadow-xl dark:shadow-2xl">
+          <div className={`w-full p-6 sm:p-8 rounded-3xl border transition-all ${
+            isDark 
+              ? 'bg-[#0B101B] border-[#D4AF37]/30 text-white shadow-2xl shadow-black/80' 
+              : 'bg-white border-[#E5E0D5] text-[#171513] shadow-xl shadow-stone-200/50'
+          }`}>
             {/* Header / Symbole de la Clé */}
             <div className="mb-6 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-3xl bg-[#FAF7F0] dark:bg-[#1A2234] border-2 border-[#D4AF37]/60 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-[0_0_25px_rgba(212,175,55,0.2)] mb-3.5">
+              <div className={`w-16 h-16 rounded-3xl border-2 flex items-center justify-center shadow-[0_0_25px_rgba(212,175,55,0.2)] mb-3.5 ${
+                isDark 
+                  ? 'bg-[#1A2234] border-[#D4AF37]/60 text-[#D4AF37]' 
+                  : 'bg-[#FAF7F0] border-[#D4AF37]/60 text-[#8A6A12]'
+              }`}>
                 <KeyRound className="w-8 h-8" />
               </div>
-              <span className="px-3 py-1 rounded-full text-[9px] font-mono tracking-widest uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 mb-2 font-bold">
+              <span className={`px-3 py-1 rounded-full text-[9px] font-mono tracking-widest uppercase border mb-2 font-bold ${
+                isDark 
+                  ? 'bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]/30' 
+                  : 'bg-[#D4AF37]/15 text-[#8A6A12] border-[#D4AF37]/40'
+              }`}>
                 Contrôle Fondateur — Étape 1/3
               </span>
-              <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white tracking-tight">
+              <h1 className={`text-xl font-black font-serif tracking-tight ${
+                isDark ? 'text-white' : 'text-[#171513]'
+              }`}>
                 Code d'Accès Souverain
               </h1>
-              <p className="text-[#57524D] dark:text-gray-400 text-xs mt-1 leading-relaxed">
+              <p className={`text-xs mt-1 leading-relaxed ${
+                isDark ? 'text-gray-400' : 'text-[#57524D]'
+              }`}>
                 Saisissez votre code secret alphanumérique ou déverrouillez par biométrie.
               </p>
             </div>
@@ -507,12 +593,16 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                   type="button"
                   onClick={handleBiometricUnlock}
                   disabled={bioLoading}
-                  className="w-full py-4 px-6 rounded-2xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-300 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-3 hover:bg-cyan-100 dark:hover:bg-cyan-900/40 transition-all active:scale-[0.98] shadow-sm cursor-pointer"
+                  className={`w-full py-4 px-6 rounded-2xl border font-black text-xs uppercase tracking-wider flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-sm cursor-pointer ${
+                    isDark 
+                      ? 'bg-cyan-950/30 border-cyan-500/40 text-cyan-300 hover:bg-cyan-900/40' 
+                      : 'bg-cyan-50 border-cyan-300 text-cyan-900 hover:bg-cyan-100'
+                  }`}
                 >
                   {bioLoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
                   ) : (
-                    <ScanFace className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+                    <ScanFace className={`w-5 h-5 ${isDark ? 'text-cyan-400' : 'text-cyan-700'}`} />
                   )}
                   <span>Déverrouiller avec Face ID</span>
                 </button>
@@ -527,19 +617,27 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                     onChange={e => setPasscode(e.target.value)}
                     placeholder="Code d'accès secret..."
                     autoFocus={!bioEnabled}
-                    className="w-full px-4 py-4 rounded-2xl bg-[#F5F2EB] dark:bg-black/60 border border-[#D8D2C5] dark:border-white/15 text-[#171513] dark:text-white placeholder-gray-500 dark:placeholder-gray-600 text-sm tracking-widest font-mono focus:outline-none focus:border-[#D4AF37] focus:bg-white dark:focus:bg-black transition-all text-center"
+                    className={`w-full px-4 py-4 rounded-2xl border text-sm tracking-widest font-mono focus:outline-none focus:border-[#D4AF37] transition-all text-center ${
+                      isDark 
+                        ? 'bg-black/60 border-white/15 text-white placeholder-gray-500 focus:bg-black' 
+                        : 'bg-[#F5F2EB] border-[#D8D2C5] text-[#171513] placeholder-[#857F76] focus:bg-white'
+                    }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPasscode(!showPasscode)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 hover:text-[#171513] dark:hover:text-white cursor-pointer"
+                    className={`absolute right-4 top-1/2 -translate-y-1/2 cursor-pointer ${
+                      isDark ? 'text-gray-400 hover:text-white' : 'text-stone-500 hover:text-[#171513]'
+                    }`}
                   >
                     {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
 
                 {errorMsg && (
-                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs text-center font-medium">
+                  <div className={`p-3 rounded-xl border text-xs text-center font-medium ${
+                    isDark ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-red-50 border-red-200 text-red-700'
+                  }`}>
                     {errorMsg}
                   </div>
                 )}
@@ -551,18 +649,18 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
                 >
                   <div className="flex items-center gap-2">
                     {verifying ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin text-black" />
                     ) : (
-                      <KeyRound className="w-4 h-4" />
+                      <KeyRound className="w-4 h-4 text-black" />
                     )}
-                    <span>Valider l'Accès</span>
+                    <span className="text-black font-black">Valider l'Accès</span>
                   </div>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-1 transition-transform" />
                 </button>
               </form>
 
               <div className="pt-2 text-center">
-                <p className="text-[10px] text-[#78716C] dark:text-gray-500 font-mono">
+                <p className={`text-[10px] font-mono ${isDark ? 'text-gray-500' : 'text-[#78716C]'}`}>
                   Portail réservé au Fondateur AfriSOS. Accès strictement confidentiel.
                 </p>
               </div>
@@ -576,18 +674,28 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉCRAN ACCÈS REFUSÉ (Email non conforme)
   if (stage === 'access_denied') {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center p-6 text-center transition-colors`}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center p-6 text-center transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
         <div className="w-20 h-20 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-500 mb-6">
           <ShieldAlert className="w-10 h-10" />
         </div>
-        <h1 className="text-2xl font-black font-serif text-[#171513] dark:text-white mb-2 uppercase tracking-tight">Accès Refusé</h1>
-        <p className="text-[#57524D] dark:text-gray-400 text-xs max-w-xs mb-8">
+        <h1 className={`text-2xl font-black font-serif mb-2 uppercase tracking-tight ${
+          isDark ? 'text-white' : 'text-[#171513]'
+        }`}>
+          Accès Refusé
+        </h1>
+        <p className={`text-xs max-w-xs mb-8 ${isDark ? 'text-gray-400' : 'text-[#57524D]'}`}>
           Votre compte Google ({firebaseUser?.email || user?.email || 'inconnu'}) n'a pas les privilèges Fondateur requis ({AUTHORIZED_EMAIL}).
         </p>
-        <div className="w-full max-w-xs h-1 bg-gray-200 dark:bg-gray-900 rounded-full overflow-hidden">
+        <div className={`w-full max-w-xs h-1 rounded-full overflow-hidden ${
+          isDark ? 'bg-gray-900' : 'bg-gray-200'
+        }`}>
           <div className="h-full bg-red-500 animate-progress-fast" />
         </div>
-        <p className="mt-4 text-[10px] text-[#78716C] dark:text-gray-500 font-mono">DÉCONNEXION DE SÉCURITÉ EN COURS...</p>
+        <p className={`mt-4 text-[10px] font-mono ${isDark ? 'text-gray-500' : 'text-[#78716C]'}`}>
+          DÉCONNEXION DE SÉCURITÉ EN COURS...
+        </p>
       </div>
     );
   }
@@ -595,29 +703,41 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 3 : VÉRIFICATION STRICTE DE L'EMAIL GOOGLE (jhs.kmj7@gmail.com)
   if (stage === 'google_auth') {
     return (
-      <div className={`fixed inset-0 ${theme === 'dark' ? 'dark bg-[#070A0F] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} flex flex-col items-center justify-center p-4 sm:p-6 transition-colors`}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center p-4 sm:p-6 transition-colors select-none ${
+        isDark ? 'bg-[#070A0F] text-white' : 'bg-[#FAF7F0] text-[#171513]'
+      }`}>
         {renderTopControls()}
 
-        <div className="relative z-10 flex flex-col items-center max-w-sm w-full p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#0B101B] border border-[#E5E0D5] dark:border-[#D4AF37]/30 shadow-xl dark:shadow-2xl">
+        <div className={`relative z-10 flex flex-col items-center max-w-sm w-full p-6 sm:p-8 rounded-3xl border transition-all ${
+          isDark 
+            ? 'bg-[#0B101B] border-[#D4AF37]/30 text-white shadow-2xl shadow-black/80' 
+            : 'bg-white border-[#E5E0D5] text-[#171513] shadow-xl shadow-stone-200/50'
+        }`}>
           <div className="mb-8 flex flex-col items-center text-center">
-            <div className="p-4 rounded-3xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-white/10 mb-4 shadow-sm">
+            <div className={`p-4 rounded-3xl border mb-4 shadow-sm ${
+              isDark ? 'bg-white/5 border-white/10' : 'bg-[#FAF7F0] border-[#E5E0D5]'
+            }`}>
               <AfriSOSLogo variant="symbol" size="lg" />
             </div>
             <span className="px-3 py-1 rounded-full text-[9px] font-mono tracking-widest uppercase bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 mb-2 flex items-center gap-1.5 font-bold">
               <CheckCircle2 className="w-3 h-3" />
               <span>Code 2FA validé — Étape 2/3</span>
             </span>
-            <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-tight">
+            <h1 className={`text-xl sm:text-2xl font-black font-serif tracking-tight ${
+              isDark ? 'text-white' : 'text-[#171513]'
+            }`}>
               Connexion Fondateur
             </h1>
-            <p className="text-[#57524D] dark:text-gray-400 text-xs mt-1.5 max-w-xs">
+            <p className={`text-xs mt-1.5 max-w-xs ${isDark ? 'text-gray-400' : 'text-[#57524D]'}`}>
               Vérification stricte de l'identité officielle ({AUTHORIZED_EMAIL}).
             </p>
           </div>
 
           <div className="w-full space-y-3">
             {authError && (
-              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 text-[10px] text-center font-medium">
+              <div className={`p-3 rounded-xl border text-[10px] text-center font-medium ${
+                isDark ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-red-50 border-red-200 text-red-700'
+              }`}>
                 {authError}
               </div>
             )}
@@ -625,7 +745,11 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
             <button
               onClick={handleGoogleLogin}
               disabled={verifying}
-              className="w-full py-4 px-6 rounded-2xl bg-white dark:bg-white text-black font-black flex items-center justify-between group transition-all active:scale-95 shadow-md border border-[#E5E0D5] dark:border-transparent cursor-pointer"
+              className={`w-full py-4 px-6 rounded-2xl font-black flex items-center justify-between group transition-all active:scale-95 shadow-md border cursor-pointer ${
+                isDark 
+                  ? 'bg-white text-black border-transparent hover:bg-gray-100' 
+                  : 'bg-white text-[#171513] border-[#E5E0D5] hover:border-[#D4AF37]'
+              }`}
             >
               <div className="flex items-center gap-3">
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
@@ -639,7 +763,9 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </button>
 
-            <p className="text-center text-[10px] text-[#78716C] dark:text-gray-500 font-medium pt-2">
+            <p className={`text-center text-[10px] font-medium pt-2 ${
+              isDark ? 'text-gray-500' : 'text-[#78716C]'
+            }`}>
               Seule l'adresse {AUTHORIZED_EMAIL} est habilitée à ouvrir ce portail.
             </p>
           </div>

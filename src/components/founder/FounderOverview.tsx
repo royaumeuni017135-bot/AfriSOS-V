@@ -29,7 +29,6 @@ import {
   FileText,
   Star,
   BarChart3,
-  Sliders,
   Shield
 } from 'lucide-react';
 import { Incident } from '../../types';
@@ -61,6 +60,17 @@ interface FounderModuleCard {
   statusLabel?: string;
 }
 
+interface StrategicPoleConfig {
+  id: 'governance' | 'security' | 'territory' | 'ecosystem';
+  name: string;
+  headerTitle: string;
+  subtitle: string;
+  icon: string;
+  bgClasses: string;
+  borderClasses: string;
+  modules: FounderModuleCard[];
+}
+
 export const FounderOverview: React.FC<FounderOverviewProps> = ({
   incidents,
   cityStatus: _cityStatus,
@@ -74,7 +84,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   const { stats, modulesList, loading: modulesLoading } = useModuleRegistry();
   const { countriesList } = useCountryRegistry();
 
-  // Active Cluster Filter for Strategic Reorganization
+  // Active Cluster Filter: 'all' displays all 4 pole blocks; selecting one masks the other 3 blocks
   const [activeCluster, setActiveCluster] = useState<StrategicClusterId>('all');
 
   // Sovereign Founder display name is Sylvester
@@ -106,9 +116,9 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   const activeSentinelsCount = sentinelsList.length;
   const hiddenModulesCount = modulesList.filter(m => m.status === 'HIDDEN' || m.isCitizenVisible === false).length;
 
-  // Complete List of All Sovereign Founder Modules Reorganized by Strategic Cluster
+  // Complete List of All Sovereign Founder Modules (21 modules total)
   const ALL_MODULES: FounderModuleCard[] = useMemo(() => [
-    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT ====================
+    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT (5) ====================
     {
       id: 'overview',
       title: 'Vue Souveraine',
@@ -158,7 +168,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'Diffusion'
     },
 
-    // ==================== PÔLE 2 : SÉCURITÉ, IA RAPHAËL & URGENCES SOS ====================
+    // ==================== PÔLE 2 : SÉCURITÉ, IA RAPHAËL & URGENCES SOS (5) ====================
     {
       id: 'engine',
       title: 'Moteur AI Raphaël',
@@ -210,7 +220,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'Notifications'
     },
 
-    // ==================== PÔLE 3 : TERRITOIRE, MOBILITÉ & CARTE ====================
+    // ==================== PÔLE 3 : TERRITOIRE, MOBILITÉ & CARTE (3) ====================
     {
       id: 'map',
       title: 'Carte Tactique Réseau',
@@ -240,7 +250,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       statusLabel: 'Trajets'
     },
 
-    // ==================== PÔLE 4 : ÉCOSYSTÈME, CITOYENS & FINANCES ====================
+    // ==================== PÔLE 4 : ÉCOSYSTÈME, CITOYENS & FINANCES (8) ====================
     {
       id: 'users',
       title: 'Utilisateurs & Profils',
@@ -315,20 +325,57 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     }
   ], [stats.active, stats.maintenance, modulesList.length, hiddenModulesCount, criticalIncidentsCount, incidents.length, activeSentinelsCount, pendingModerationCount, countriesList.length]);
 
-  // Filter modules according to activeCluster
-  const filteredModules = useMemo(() => {
-    if (activeCluster === 'all') return ALL_MODULES;
-    return ALL_MODULES.filter(m => m.cluster === activeCluster);
-  }, [activeCluster, ALL_MODULES]);
-
-  // Cluster definitions with labels, counts and icons
-  const CLUSTER_CONFIG: { id: StrategicClusterId; label: string; icon: string; count: number }[] = useMemo(() => [
-    { id: 'all', label: 'Tous les Pôles', icon: '🌟', count: ALL_MODULES.length },
-    { id: 'governance', label: 'Gouvernance & Déploiement', icon: '🏛️', count: ALL_MODULES.filter(m => m.cluster === 'governance').length },
-    { id: 'security', label: 'Sécurité, IA & SOS', icon: '🛡️', count: ALL_MODULES.filter(m => m.cluster === 'security').length },
-    { id: 'territory', label: 'Territoire & Mobilité', icon: '🗺️', count: ALL_MODULES.filter(m => m.cluster === 'territory').length },
-    { id: 'ecosystem', label: 'Écosystème & Finances', icon: '💼', count: ALL_MODULES.filter(m => m.cluster === 'ecosystem').length }
+  // 4 Distinct Strategic Poles Configuration with individual container styles and counts
+  const STRATEGIC_POLES: StrategicPoleConfig[] = useMemo(() => [
+    {
+      id: 'governance',
+      name: 'Gouvernance & Déploiement',
+      headerTitle: '🏛️ GOUVERNANCE & DÉPLOIEMENT [5]',
+      subtitle: 'Pilotage centralisé, registre souverain des modules et décrets officiels',
+      icon: '🏛️',
+      bgClasses: 'bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5EFE0] dark:from-[#0F1420] dark:via-[#0A0D15] dark:to-[#070A10]',
+      borderClasses: 'border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-[0_10px_30px_rgba(212,175,55,0.08)]',
+      modules: ALL_MODULES.filter(m => m.cluster === 'governance')
+    },
+    {
+      id: 'security',
+      name: 'Sécurité/IA & Urgences',
+      headerTitle: '🛡️ SÉCURITÉ/IA & URGENCES [5]',
+      subtitle: 'Intelligence Raphaël v2, veilleurs sentinelles et gestion des crises SOS',
+      icon: '🛡️',
+      bgClasses: 'bg-gradient-to-br from-[#FBF8F2] via-white to-[#F4EEE0] dark:from-[#13111C] dark:via-[#0C0E16] dark:to-[#080A10]',
+      borderClasses: 'border-2 border-[#D4AF37]/45 shadow-sm dark:shadow-[0_10px_30px_rgba(225,29,72,0.08)]',
+      modules: ALL_MODULES.filter(m => m.cluster === 'security')
+    },
+    {
+      id: 'territory',
+      name: 'Territoire & Mobilité',
+      headerTitle: '🗺️ TERRITOIRE & MOBILITÉ [3]',
+      subtitle: 'Maillage géospatial, subdivisions territoriales et corridors sécurisés',
+      icon: '🗺️',
+      bgClasses: 'bg-gradient-to-br from-[#F8F5EE] via-white to-[#F0EBE0] dark:from-[#0E1520] dark:via-[#090D15] dark:to-[#060910]',
+      borderClasses: 'border-2 border-[#D4AF37]/40 shadow-sm dark:shadow-[0_10px_30px_rgba(56,189,248,0.08)]',
+      modules: ALL_MODULES.filter(m => m.cluster === 'territory')
+    },
+    {
+      id: 'ecosystem',
+      name: 'Écosystème/Finances & Pro',
+      headerTitle: '💼 ÉCOSYSTÈME, FINANCES & PRO [8]',
+      subtitle: 'Comptes citoyens, trésorerie monétaire, flottes partenaires et support 24/7',
+      icon: '💼',
+      bgClasses: 'bg-gradient-to-br from-[#FCF9F3] via-white to-[#F6F1E4] dark:from-[#111624] dark:via-[#0B0E17] dark:to-[#070A12]',
+      borderClasses: 'border-2 border-[#D4AF37]/45 shadow-sm dark:shadow-[0_10px_30px_rgba(16,185,129,0.08)]',
+      modules: ALL_MODULES.filter(m => m.cluster === 'ecosystem')
+    }
   ], [ALL_MODULES]);
+
+  // Determine which blocks to display based on active filter:
+  // When 'all' -> all 4 blocks are shown.
+  // When specific pole -> only that 1 block is shown, masking the other 3 blocks.
+  const visiblePoles = useMemo(() => {
+    if (activeCluster === 'all') return STRATEGIC_POLES;
+    return STRATEGIC_POLES.filter(pole => pole.id === activeCluster);
+  }, [activeCluster, STRATEGIC_POLES]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -375,7 +422,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
               <p className="text-xs text-[#57524D] dark:text-gray-400 flex items-center gap-1.5 flex-wrap">
                 <span className="font-semibold text-[#8A6A12] dark:text-[#D4AF37]">Trône du Fondateur.</span>
-                <span className="text-[11px]">• {ALL_MODULES.length} modules d'autorité réorganisés en 4 pôles stratégiques.</span>
+                <span className="text-[11px]">• 4 Pôles Stratégiques distincts d'autorité pour 21 modules opérationnels.</span>
               </p>
             </div>
           </div>
@@ -506,121 +553,189 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. RÉORGANISATION DU TABLEAU FONDATEUR — PÔLES STRATÉGIQUES D'AUTORITÉ */}
+      {/* 2 BIS. BARRE DE FILTRES FONCTIONNELLE EN ONGLETS (HAUT DE PAGE) */}
       {/* ========================================================================= */}
       <div 
-        id="founder-reorganized-dashboard"
-        className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-sm space-y-5 transition-colors"
+        id="founder-strategic-clusters-nav"
+        className="sticky top-0 z-20 p-2 sm:p-2.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border border-[#E5E0D5] dark:border-gray-800 shadow-sm flex items-center justify-between flex-wrap gap-2 transition-colors"
       >
-        {/* Header & Description */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E0D5] dark:border-gray-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-xl bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37]">
-                <Crown className="w-4 h-4" />
+        <div className="flex items-center gap-1.5 flex-wrap overflow-x-auto py-1">
+          {/* Onglet Tous les Pôles */}
+          <button
+            type="button"
+            onClick={() => setActiveCluster('all')}
+            className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer min-h-[40px] shrink-0 ${
+              activeCluster === 'all'
+                ? 'bg-[#D4AF37] text-black shadow-md border-2 border-[#D4AF37] scale-[1.02]'
+                : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <span>🌟</span>
+            <span>Tous les Pôles (21)</span>
+          </button>
+
+          {/* Onglet Pôle 1 : Gouvernance */}
+          <button
+            type="button"
+            onClick={() => setActiveCluster('governance')}
+            className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer min-h-[40px] shrink-0 ${
+              activeCluster === 'governance'
+                ? 'bg-[#D4AF37] text-black shadow-md border-2 border-[#D4AF37] scale-[1.02]'
+                : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <span>🏛️</span>
+            <span>Gouvernance & Déploiement [5]</span>
+          </button>
+
+          {/* Onglet Pôle 2 : Sécurité */}
+          <button
+            type="button"
+            onClick={() => setActiveCluster('security')}
+            className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer min-h-[40px] shrink-0 ${
+              activeCluster === 'security'
+                ? 'bg-[#D4AF37] text-black shadow-md border-2 border-[#D4AF37] scale-[1.02]'
+                : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <span>🛡️</span>
+            <span>Sécurité/IA & Urgences [5]</span>
+          </button>
+
+          {/* Onglet Pôle 3 : Territoire */}
+          <button
+            type="button"
+            onClick={() => setActiveCluster('territory')}
+            className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer min-h-[40px] shrink-0 ${
+              activeCluster === 'territory'
+                ? 'bg-[#D4AF37] text-black shadow-md border-2 border-[#D4AF37] scale-[1.02]'
+                : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <span>🗺️</span>
+            <span>Territoire & Mobilité [3]</span>
+          </button>
+
+          {/* Onglet Pôle 4 : Écosystème */}
+          <button
+            type="button"
+            onClick={() => setActiveCluster('ecosystem')}
+            className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer min-h-[40px] shrink-0 ${
+              activeCluster === 'ecosystem'
+                ? 'bg-[#D4AF37] text-black shadow-md border-2 border-[#D4AF37] scale-[1.02]'
+                : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/50'
+            }`}
+          >
+            <span>💼</span>
+            <span>Écosystème, Finances & Pro [8]</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('deployment')}
+          className="hidden xl:flex px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold items-center gap-1.5 transition-all min-h-[36px] cursor-pointer"
+        >
+          <Rocket className="w-3.5 h-3.5" />
+          <span>Accès Registre</span>
+        </button>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 3. STRUCTURE EN BLOCS DE PÔLE DISTINCTS (ESPACEMENT NET >= 24PX) */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-reorganized-poles-container"
+        className="space-y-8"
+      >
+        {visiblePoles.map((pole) => (
+          <div
+            key={pole.id}
+            id={`founder-pole-block-${pole.id}`}
+            className={`p-5 sm:p-7 rounded-3xl ${pole.bgClasses} ${pole.borderClasses} space-y-5 transition-all`}
+          >
+            {/* En-tête de section fixe en haut du bloc : icône + nom du pôle + compteur entre crochets */}
+            <div className="space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-white dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-lg shadow-2xs shrink-0">
+                    <span>{pole.icon}</span>
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black font-mono tracking-wider text-[#171513] dark:text-white uppercase flex items-center gap-2">
+                      <span>{pole.headerTitle}</span>
+                    </h3>
+                    <p className="text-xs text-[#57524D] dark:text-gray-400 font-sans">
+                      {pole.subtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                    {pole.modules.length} MODULES D'AUTORITÉ
+                  </span>
+                </div>
               </div>
-              <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white uppercase tracking-wide">
-                Tableau Fondateur Réorganisé
-              </h2>
+
+              {/* Ligne de séparation dorée fine */}
+              <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
             </div>
-            <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1">
-              Structure d'autorité divisée en 4 pôles opérationnels pour un pilotage réactif et souverain.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('deployment')}
-              className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold flex items-center gap-1.5 transition-all min-h-[40px] cursor-pointer"
-            >
-              <Rocket className="w-3.5 h-3.5" />
-              <span>Centre de Déploiement</span>
-            </button>
-          </div>
-        </div>
+            {/* Grille des modules du pôle (2 colonnes sur mobile, 3 ou 4 sur grand écran) */}
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
+              {pole.modules.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    id={`founder-btn-nav-${card.id}`}
+                    onClick={() => onNavigateTab(card.id)}
+                    className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#070A10] border border-[#E5E0D5] dark:border-white/10 hover:border-[#D4AF37] hover:shadow-md transition-all text-left flex flex-col justify-between group min-h-[110px] sm:min-h-[115px] cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2 w-full">
+                      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                        <div className="p-2 sm:p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-white/10 text-[#8A6A12] dark:text-[#D4AF37] group-hover:scale-105 group-hover:bg-[#D4AF37]/20 transition-all shrink-0 shadow-2xs">
+                          <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs sm:text-sm font-bold font-serif text-[#171513] dark:text-white group-hover:text-[#8A6A12] dark:group-hover:text-[#D4AF37] transition-colors leading-snug truncate">
+                            {card.title}
+                          </h4>
+                          {card.statusLabel && (
+                            <span className="text-[8px] sm:text-[9px] font-mono text-[#8A6A12] dark:text-[#D4AF37] uppercase tracking-wider block font-semibold mt-0.5 truncate">
+                              {card.statusLabel}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-        {/* Strategic Cluster Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {CLUSTER_CONFIG.map((cluster) => {
-            const isSelected = activeCluster === cluster.id;
-            return (
-              <button
-                key={cluster.id}
-                type="button"
-                onClick={() => setActiveCluster(cluster.id)}
-                className={`py-2 px-3 sm:px-4 rounded-xl text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer min-h-[40px] ${
-                  isSelected 
-                    ? 'bg-[#171513] text-white dark:bg-[#D4AF37] dark:text-black shadow-md scale-[1.02]' 
-                    : 'bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]'
-                }`}
-              >
-                <span>{cluster.icon}</span>
-                <span>{cluster.label}</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                  isSelected 
-                    ? 'bg-white/20 dark:bg-black/20 text-white dark:text-black' 
-                    : 'bg-black/5 dark:bg-white/10 text-gray-500 dark:text-gray-400'
-                }`}>
-                  {cluster.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Modules Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-2">
-          {filteredModules.map((card) => {
-            const Icon = card.icon;
-            return (
-              <button
-                key={card.id}
-                type="button"
-                id={`founder-btn-nav-${card.id}`}
-                onClick={() => onNavigateTab(card.id)}
-                className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-[#0E121B] border border-[#E5E0D5] dark:border-gray-800/80 hover:border-[#D4AF37] hover:shadow-md transition-all text-left flex flex-col justify-between group min-h-[110px] cursor-pointer"
-              >
-                <div className="flex items-start justify-between gap-3 w-full">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2.5 rounded-xl bg-white dark:bg-black/40 border border-[#E5E0D5] dark:border-white/10 text-[#8A6A12] dark:text-[#D4AF37] group-hover:scale-105 group-hover:bg-[#D4AF37]/20 transition-all shrink-0 shadow-2xs">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-xs sm:text-sm font-bold font-serif text-[#171513] dark:text-white group-hover:text-[#8A6A12] dark:group-hover:text-[#D4AF37] transition-colors">
-                        {card.title}
-                      </h3>
-                      {card.statusLabel && (
-                        <span className="text-[9px] font-mono text-[#8A6A12] dark:text-[#D4AF37] uppercase tracking-wider block font-semibold">
-                          {card.statusLabel}
+                      {card.badge && (
+                        <span className={`text-[8px] sm:text-[9px] font-mono font-black px-1.5 sm:px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 hidden xs:inline-block ${
+                          card.badgeVariant === 'danger' ? 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30' :
+                          card.badgeVariant === 'warning' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' :
+                          card.badgeVariant === 'emerald' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' :
+                          card.badgeVariant === 'cyan' ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30' :
+                          'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#FFE58F] border-[#D4AF37]/40'
+                        }`}>
+                          {card.badge}
                         </span>
                       )}
                     </div>
-                  </div>
 
-                  {card.badge && (
-                    <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
-                      card.badgeVariant === 'danger' ? 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30' :
-                      card.badgeVariant === 'warning' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' :
-                      card.badgeVariant === 'emerald' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' :
-                      card.badgeVariant === 'cyan' ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 border-cyan-500/30' :
-                      'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#FFE58F] border-[#D4AF37]/40'
-                    }`}>
-                      {card.badge}
-                    </span>
-                  )}
-                </div>
-
-                <div className="pt-2 flex items-end justify-between w-full border-t border-[#E5E0D5]/70 dark:border-gray-800/60 mt-2">
-                  <p className="text-[11px] text-[#57524D] dark:text-gray-400 line-clamp-2 leading-relaxed pr-2">
-                    {card.description}
-                  </p>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#8A6A12] dark:group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all shrink-0" />
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                    <div className="pt-2 flex items-end justify-between w-full border-t border-[#E5E0D5]/70 dark:border-gray-800/60 mt-2">
+                      <p className="text-[10px] sm:text-[11px] text-[#57524D] dark:text-gray-400 line-clamp-2 leading-relaxed pr-1">
+                        {card.description}
+                      </p>
+                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 group-hover:text-[#8A6A12] dark:group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all shrink-0" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* ========================================================================= */}
