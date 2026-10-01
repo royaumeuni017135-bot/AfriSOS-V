@@ -12,6 +12,7 @@ import {
   createTopupRequestInFirestore,
   getCatalogItems,
   purchaseServiceWithWallet,
+  purchasePlanWithWallet,
   isServiceActive
 } from '../../services/walletService';
 import { 
@@ -163,7 +164,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
     setCheckoutIsLoading(true);
 
     const idempotencyKey = `pur_${userId}_${selectedItemForCheckout.id}_${Date.now()}`;
-    const res = await purchaseServiceWithWallet(userId, selectedItemForCheckout.id, idempotencyKey);
+    let res;
+
+    // Check if it's a plan subscription
+    if (['PREMIUM_CHAUFFEUR', 'PRO', 'ENTERPRISE'].includes(selectedItemForCheckout.id)) {
+      res = await purchasePlanWithWallet(userId, selectedItemForCheckout.id, 'monthly', idempotencyKey);
+    } else {
+      res = await purchaseServiceWithWallet(userId, selectedItemForCheckout.id, idempotencyKey);
+    }
     
     setCheckoutIsLoading(false);
     if (res.success) {
