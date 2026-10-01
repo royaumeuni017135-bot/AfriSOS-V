@@ -8,7 +8,7 @@ import {
   User as FirebaseUser 
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
-import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore } from '../config/firebase';
+import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
 import { generateStablePublicPseudo } from '../utils/publicIdentity';
@@ -255,7 +255,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInWithGoogle = async () => {
     setAuthError(null);
+    const configStatus = getFirebaseConfigStatus();
+    console.log('[Firebase Auth] Configuration au moment de la connexion (Google) :', configStatus);
+
     if (!isFirebaseConfigured || !auth) {
+      console.error('[Firebase Auth] Erreur critique : Configuration Firebase non disponible.', configStatus);
       setAuthError('Configuration Firebase non disponible.');
       return;
     }

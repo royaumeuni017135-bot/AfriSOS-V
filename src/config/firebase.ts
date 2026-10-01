@@ -11,38 +11,72 @@ import {
 } from 'firebase/auth';
 import { getFirestore, initializeFirestore, Firestore, memoryLocalCache } from 'firebase/firestore';
 
+// 1. Configuration web Firebase publique de secours (valeurs client officielles du projet AfriSOS)
+const PUBLIC_FIREBASE_FALLBACK = {
+  apiKey: 'AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0',
+  authDomain: 'afri-3e790.firebaseapp.com',
+  projectId: 'afri-3e790',
+  storageBucket: 'afri-3e790.firebasestorage.app',
+  messagingSenderId: '693925706167',
+  appId: '1:693925706167:web:4eef3da8e38e76a6931032'
+};
+
+// 2. Détection du fichier de configuration généré par AI Studio s'il existe
+let appletConfig: Record<string, any> = {};
+try {
+  const configs = import.meta.glob('/**/firebase-applet-config.json', { eager: true }) as Record<string, any>;
+  const firstKey = Object.keys(configs)[0];
+  if (firstKey && configs[firstKey]) {
+    appletConfig = configs[firstKey].default || configs[firstKey] || {};
+  }
+} catch {
+  // Repli silencieux si le fichier n'est pas présent
+}
+
 const getEnv = (key: string): string => {
-  // 1. Try Vite's import.meta.env (Client-side)
-  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
-    return import.meta.env[key] as string;
-  }
-  // 2. Try Node's process.env (Server-side / fallback)
-  if (typeof process !== 'undefined' && process.env && process.env[key]) {
-    return process.env[key] as string;
-  }
-  // 3. Try window.env (Injection fallback if applicable)
-  if (typeof window !== 'undefined' && (window as any).env && (window as any).env[key]) {
-    return (window as any).env[key] as string;
-  }
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
+      return String(import.meta.env[key]).trim();
+    }
+  } catch {}
+  try {
+    if (typeof process !== 'undefined' && process.env && process.env[key]) {
+      return String(process.env[key]).trim();
+    }
+  } catch {}
+  try {
+    if (typeof window !== 'undefined' && (window as any).env && (window as any).env[key]) {
+      return String((window as any).env[key]).trim();
+    }
+  } catch {}
   return '';
 };
 
-const firebaseConfig = {
-  apiKey: getEnv('VITE_FIREBASE_API_KEY'),
-  authDomain: getEnv('VITE_FIREBASE_AUTH_DOMAIN'),
-  projectId: getEnv('VITE_FIREBASE_PROJECT_ID'),
-  storageBucket: getEnv('VITE_FIREBASE_STORAGE_BUCKET'),
-  messagingSenderId: getEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
-  appId: getEnv('VITE_FIREBASE_APP_ID')
-};
+function resolveConfigValue(envKey: string, configKey: keyof typeof PUBLIC_FIREBASE_FALLBACK): string {
+  // Priorité 1 : Variable d'environnement (si définie et non vide)
+  const envVal = getEnv(envKey);
+  if (envVal && envVal !== '') {
+    return envVal;
+  }
 
-if (!firebaseConfig.apiKey) {
-  console.warn('[Firebase] CRITICAL SECURITY WARNING: VITE_FIREBASE_API_KEY is missing from environment.', {
-    configKeys: Object.keys(firebaseConfig),
-    hasApiKey: Boolean(firebaseConfig.apiKey),
-    metaEnvExists: typeof import.meta !== 'undefined' && Boolean(import.meta.env)
-  });
+  // Priorité 2 : Fichier firebase-applet-config.json (si présent)
+  const appletVal = appletConfig[configKey];
+  if (appletVal && typeof appletVal === 'string' && appletVal.trim() !== '') {
+    return appletVal.trim();
+  }
+
+  // Priorité 3 : Valeurs publiques de secours
+  return PUBLIC_FIREBASE_FALLBACK[configKey];
 }
+
+const firebaseConfig = {
+  apiKey: resolveConfigValue('VITE_FIREBASE_API_KEY', 'apiKey'),
+  authDomain: resolveConfigValue('VITE_FIREBASE_AUTH_DOMAIN', 'authDomain'),
+  projectId: resolveConfigValue('VITE_FIREBASE_PROJECT_ID', 'projectId'),
+  storageBucket: resolveConfigValue('VITE_FIREBASE_STORAGE_BUCKET', 'storageBucket'),
+  messagingSenderId: resolveConfigValue('VITE_FIREBASE_MESSAGING_SENDER_ID', 'messagingSenderId'),
+  appId: resolveConfigValue('VITE_FIREBASE_APP_ID', 'appId')
+};
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
@@ -85,6 +119,20 @@ try {
 }
 
 export const isFirebaseConfigured = Boolean(app && auth);
+
+// Helper public d'inspection sécurisée de la configuration (sans afficher aucun secret)
+export function getFirebaseConfigStatus() {
+  return {
+    apiKey: Boolean(firebaseConfig.apiKey) ? 'PRÉSENT' : 'VIDE',
+    authDomain: Boolean(firebaseConfig.authDomain) ? 'PRÉSENT' : 'VIDE',
+    projectId: Boolean(firebaseConfig.projectId) ? 'PRÉSENT' : 'VIDE',
+    appId: Boolean(firebaseConfig.appId) ? 'PRÉSENT' : 'VIDE',
+    storageBucket: Boolean(firebaseConfig.storageBucket) ? 'PRÉSENT' : 'VIDE',
+    messagingSenderId: Boolean(firebaseConfig.messagingSenderId) ? 'PRÉSENT' : 'VIDE',
+    isFirebaseConfigured: Boolean(isFirebaseConfigured),
+    authInitialized: Boolean(auth)
+  };
+}
 
 export function isFirestore(database: any): database is Firestore {
   return !!(
