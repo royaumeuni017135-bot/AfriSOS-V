@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
-import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
+import { SentinelService } from '../../services/SentinelService';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -52,7 +52,6 @@ import { SubscriptionPlansModal } from '../SubscriptionPlansModal';
 import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { getOrCreateWallet } from '../../services/walletService';
-import { SentinelService } from '../../services/SentinelService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
 
@@ -122,6 +121,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'official'>('overview');
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
+  const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
+
+  useEffect(() => {
+    SentinelService.getActiveSentinels().then(list => {
+      setRealLeaderboard(list);
+    }).catch(() => {
+      setRealLeaderboard([]);
+    });
+  }, []);
   
   // Modals & sub-pages
   const [viewingEditProfile, setViewingEditProfile] = useState(false);
@@ -1373,38 +1381,46 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           <div className="space-y-2">
-            {LEADERBOARD_SENTINELLES.map((sent, index) => (
-              <div
-                key={sent.id}
-                className={`p-3.5 rounded-3xl border flex items-center justify-between transition-all ${
-                  sent.id === user.id
-                    ? 'bg-[#D4AF37]/10 border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
-                    : 'bg-white dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850 shadow-sm'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black font-mono ${
-                    index === 0 ? 'bg-amber-400 text-black' : index === 1 ? 'bg-slate-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
-                  }`}>
-                    #{index + 1}
-                  </span>
+            {realLeaderboard.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-500 dark:text-gray-400 bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl">
+                Aucune sentinelle au classement pour le moment.
+              </div>
+            ) : (
+              realLeaderboard.map((sent, index) => (
+                <div
+                  key={sent.userId || sent.id}
+                  className={`p-3.5 rounded-3xl border flex items-center justify-between transition-all ${
+                    sent.userId === user.id
+                      ? 'bg-[#D4AF37]/10 border-[#D4AF37] ring-1 ring-[#D4AF37]/30'
+                      : 'bg-white dark:bg-[#0A0A0A] border-gray-200 dark:border-gray-850 shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black font-mono ${
+                      index === 0 ? 'bg-amber-400 text-black' : index === 1 ? 'bg-slate-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                    }`}>
+                      #{index + 1}
+                    </span>
 
-                  <img src={sent.avatar} alt={sent.name} className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]" />
+                    <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center font-bold text-xs text-[#D4AF37]">
+                      {(sent.name || sent.fullName || 'S')[0]}
+                    </div>
 
-                  <div>
-                    <h3 className="text-xs font-bold text-gray-950 dark:text-white flex items-center gap-1">
-                      {sent.name} {sent.id === user.id && <span className="text-[9px] text-[#D4AF37] font-black">(Vous)</span>}
-                    </h3>
-                    <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-none mt-0.5">{sent.badgeTitle} • {sent.city}</p>
+                    <div>
+                      <h3 className="text-xs font-bold text-gray-950 dark:text-white flex items-center gap-1">
+                        {sent.name || sent.fullName || 'Sentinelle'} {sent.userId === user.id && <span className="text-[9px] text-[#D4AF37] font-black">(Vous)</span>}
+                      </h3>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 leading-none mt-0.5">{sent.rankTitle || 'Sentinelle Active'} • {sent.primaryZone || 'Abidjan'}</p>
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-xs font-black text-[#D4AF37] font-mono block">{sent.xp || 0} XP</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold leading-none block mt-0.5">{sent.trustScore || 100}/100</span>
                   </div>
                 </div>
-
-                <div className="text-right">
-                  <span className="text-xs font-black text-[#D4AF37] font-mono block">{sent.points} Pts</span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold leading-none block mt-0.5">{sent.trustScore}/100</span>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}

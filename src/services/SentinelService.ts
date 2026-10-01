@@ -653,6 +653,31 @@ export class SentinelService {
     }
   }
 
+  static async getActiveSentinels(): Promise<SentinelProfile[]> {
+    if (!isFirestore(db)) return [];
+    try {
+      const colRef = collection(db, 'sentinelProfiles');
+      const q = query(colRef, where('status', '==', 'ACTIVE'));
+      const snap = await getDocs(q);
+      const list: SentinelProfile[] = [];
+      snap.forEach(d => {
+        const data = d.data();
+        list.push({
+          userId: d.id,
+          ...data,
+          sentinelId: data.sentinelId || `S-${d.id.substring(0, 4).toUpperCase()}`,
+          assignedZones: data.assignedZones || [data.primaryZone || 'Abidjan'],
+          priority: data.priority || 'NORMAL',
+          status: data.status || 'ACTIVE'
+        } as SentinelProfile);
+      });
+      return list;
+    } catch (err) {
+      console.warn('[SentinelService] Erreur chargement des sentinelles actives:', err);
+      return [];
+    }
+  }
+
   static async getSentinelProfile(userId: string): Promise<SentinelProfile | null> {
     const local = this.getStoredProfiles().find(p => p.userId === userId);
 

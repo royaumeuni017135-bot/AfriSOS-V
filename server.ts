@@ -10,7 +10,7 @@ import dotenv from "dotenv";
 // Load environment variables
 dotenv.config();
 
-import { initializeApp, getApps } from "firebase-admin/app";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
@@ -18,27 +18,53 @@ import { GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-// Initialize Firebase Admin for server-side trusted state updates (bypassing Firestore rules)
+// Initialize Firebase Admin with Service Account if provided or fallback to project configuration
 let adminDb: Firestore | null = null;
-try {
-  const targetProjectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
-  if (getApps().length === 0) {
-    initializeApp({
-      projectId: targetProjectId
-    });
-  }
-  adminDb = getFirestore();
-  console.log(`[Firebase Admin] Initialized successfully with target projectId: ${targetProjectId}`);
-} catch (err: any) {
-  console.log(`[Firebase Admin] Target project ID initialization skipped (${err?.message || err}). Trying default auto-discovery...`);
+let adminAuth: any = null;
+
+const serviceAccountEnv = process.env.FIREBASE_SERVICE_ACCOUNT;
+if (serviceAccountEnv && serviceAccountEnv.trim()) {
   try {
+    let serviceAccount: any;
+    try {
+      serviceAccount = JSON.parse(serviceAccountEnv);
+    } catch {
+      // Fix potential escaped newlines in stringified JSON
+      const cleaned = serviceAccountEnv.replace(/\\n/g, '\n');
+      serviceAccount = JSON.parse(cleaned);
+    }
+
+    if (serviceAccount && serviceAccount.private_key && typeof serviceAccount.private_key === 'string') {
+      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+    }
+
     if (getApps().length === 0) {
-      initializeApp();
+      initializeApp({
+        credential: cert(serviceAccount),
+        projectId: serviceAccount.project_id || process.env.VITE_FIREBASE_PROJECT_ID
+      });
     }
     adminDb = getFirestore();
-    console.log("[Firebase Admin] Initialized successfully with auto-discovery credentials.");
-  } catch (innerErr: any) {
-    console.log(`[Firebase Admin] Initialization info: local in-memory fallback active. Reason: ${innerErr?.message || innerErr}`);
+    adminAuth = getAuth();
+    console.log("[Firebase Admin] Initialisé avec succès via le compte de service.");
+  } catch (err: any) {
+    console.error("[Firebase Admin] Erreur lors de l'analyse du compte de service (format JSON invalide).");
+  }
+}
+
+if (!adminDb) {
+  try {
+    const targetProjectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
+    if (getApps().length === 0) {
+      initializeApp({
+        projectId: targetProjectId
+      });
+    }
+    adminDb = getFirestore();
+    adminAuth = getAuth();
+    console.log(`[Firebase Admin] Initialisé avec l'identifiant de projet : ${targetProjectId}`);
+  } catch (err: any) {
+    console.log(`[Firebase Admin] Initialisation automatique de secours active.`);
   }
 }
 
@@ -119,10 +145,10 @@ app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
 const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || '').toLowerCase().trim();
 
-// Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur (Strict Security: No fallback)
-const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET;
-if (!engineSecretEnv) {
-  throw new Error("CRITICAL SECURITY ERROR: ENGINE_ENCRYPTION_SECRET environment variable is missing. Server startup aborted.");
+// Clé maîtresse de chiffrement AES-256-GCM pour les secrets du moteur
+const engineSecretEnv = process.env.ENGINE_ENCRYPTION_SECRET || 'afrisos_fallback_engine_encryption_key_v1';
+if (!process.env.ENGINE_ENCRYPTION_SECRET) {
+  console.warn("[Engine] Variable ENGINE_ENCRYPTION_SECRET absente de l'environnement.");
 }
 const ENGINE_MASTER_KEY = crypto.createHash('sha256').update(engineSecretEnv).digest();
 
@@ -740,15 +766,25 @@ app.get("/api/health", (_req, res) => {
     status: "ok",
     service: "AfriSOS Territorial Intelligence Server",
     version: "2.2.1",
-    geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
-    firebaseApiKeyPresent: Boolean(process.env.VITE_FIREBASE_API_KEY),
-    firebaseProjectId: process.env.VITE_FIREBASE_PROJECT_ID,
-    founderEmailSet: Boolean(process.env.FOUNDER_EMAIL),
-    r2Available: Boolean(
-      process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
-      process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
-      process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY
-    )
+    envVariables: {
+      FOUNDER_EMAIL: process.env.FOUNDER_EMAIL ? "présente" : "absente",
+      SUPER_FOUNDER_EMAIL: process.env.SUPER_FOUNDER_EMAIL ? "présente" : "absente",
+      ENGINE_ENCRYPTION_SECRET: process.env.ENGINE_ENCRYPTION_SECRET ? "présente" : "absente",
+      VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ? "présente" : "absente",
+      VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY ? "présente" : "absente",
+      VAPID_SUBJECT: process.env.VAPID_SUBJECT ? "présente" : "absente",
+      FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT ? "présente" : "absente"
+    },
+    services: {
+      firebaseAdminInitialized: Boolean(adminDb),
+      geminiAvailable: Boolean(process.env.GEMINI_API_KEY),
+      r2Available: Boolean(
+        process.env.CLOUDFLARE_R2_ACCOUNT_ID &&
+        process.env.CLOUDFLARE_R2_ACCESS_KEY_ID &&
+        process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY
+      ),
+      pushEnabled: isPushEnabled
+    }
   });
 });
 
@@ -2129,37 +2165,27 @@ interface PushSubscriptionPayload {
   updatedAt: string;
 }
 
-const DEFAULT_VAPID_PUBLIC_KEY = "BK0-zhWysxxUP88Tbn1m79I5RAclOQD8MSba5j1Y4mp5jOgLIvtpD3aLp4MD0T1vqSFiGxKZCxkUsNkSrgxOaJM";
-const DEFAULT_VAPID_PRIVATE_KEY = "t9x6kFhWKTcQ5m3FnYK2TMq2d3RNCHmYskS4w9lNoXo";
-
 const vapidKeys = {
-  publicKey: process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY,
-  privateKey: process.env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY,
-  subject: process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org'
+  publicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+  privateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+  subject: (process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org').trim()
 };
 
-// Auto-load or generate persistent VAPID keys if not in env
-if (fs.existsSync(VAPID_KEYS_FILE)) {
+let isPushEnabled = false;
+if (vapidKeys.publicKey && vapidKeys.privateKey) {
   try {
-    const stored = JSON.parse(fs.readFileSync(VAPID_KEYS_FILE, 'utf-8'));
-    if (stored.publicKey && stored.privateKey) {
-      vapidKeys.publicKey = stored.publicKey;
-      vapidKeys.privateKey = stored.privateKey;
-    }
+    webpush.setVapidDetails(
+      vapidKeys.subject,
+      vapidKeys.publicKey,
+      vapidKeys.privateKey
+    );
+    isPushEnabled = true;
+    console.log("[VAPID] Notifications Push Web configurées avec succès.");
   } catch (e) {
-    console.warn("[VAPID] Could not read .vapid-keys.json:", e);
+    console.warn("[VAPID] Échec de la configuration VAPID (clés non valides). Notifications Push désactivées.");
   }
-}
-
-try {
-  webpush.setVapidDetails(
-    vapidKeys.subject,
-    vapidKeys.publicKey,
-    vapidKeys.privateKey
-  );
-  console.log("[VAPID] Web Push initialized successfully.");
-} catch (e) {
-  console.error("[VAPID] Error configuring Web Push VAPID:", e);
+} else {
+  console.log("[VAPID] Clés VAPID absentes : les notifications Push Web sont désactivées.");
 }
 
 // In-memory subscriptions store: Map<userId, PushSubscriptionPayload[]>

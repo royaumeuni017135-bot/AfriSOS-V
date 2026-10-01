@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Compass, 
   MapPin, 
@@ -22,7 +22,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { CityPreset } from '../../types';
-import { LEADERBOARD_SENTINELLES } from '../../data/mockData';
+import { SentinelService } from '../../services/SentinelService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 
@@ -55,6 +55,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const [activeService, setActiveService] = useState<any | null>(null);
   const [activeHub, setActiveHub] = useState<any | null>(null);
   const [activeSentinel, setActiveSentinel] = useState<any | null>(null);
+  const [activeSentinelsList, setActiveSentinelsList] = useState<any[]>([]);
+
+  useEffect(() => {
+    SentinelService.getActiveSentinels().then(list => {
+      setActiveSentinelsList(list);
+    }).catch(() => {
+      setActiveSentinelsList([]);
+    });
+  }, []);
 
   // Filter districts based on search
   const filteredDistricts = selectedCity.districts.filter(d => 
@@ -237,30 +246,34 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           )}
 
           <div className={`flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar py-1 touch-pan-x scroll-smooth ${!sentinelsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-            {LEADERBOARD_SENTINELLES.map((sent) => (
-              <div
-                key={sent.id}
-                onClick={() => setActiveSentinel(sent)}
-                className="snap-center shrink-0 w-36 sm:w-44 p-4 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2 active:scale-[0.97] transition-all min-h-[148px] flex flex-col items-center justify-center shadow-xs cursor-pointer hover:border-[#D4AF37]"
-              >
-                <div className="relative">
-                  <img 
-                    src={sent.avatar} 
-                    alt={sent.name} 
-                    className="w-12 h-12 rounded-full object-cover border-2 border-[#D4AF37] shadow-md" 
-                  />
-                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#141414] light:border-[#F8F5EE]" />
-                </div>
-                <div className="w-full min-w-0">
-                  <h3 className="text-xs font-extrabold text-[#171513] dark:text-white truncate">
-                    {sent.name}
-                  </h3>
-                  <span className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold block mt-0.5">
-                    {sent.level}
-                  </span>
-                </div>
+            {activeSentinelsList.length === 0 ? (
+              <div className="w-full py-6 text-center text-xs text-gray-400 bg-white dark:bg-[#141414] border border-gray-200 dark:border-gray-800 rounded-2xl">
+                Aucune sentinelle active dans ce secteur pour le moment.
               </div>
-            ))}
+            ) : (
+              activeSentinelsList.map((sent) => (
+                <div
+                  key={sent.userId || sent.id}
+                  onClick={() => setActiveSentinel(sent)}
+                  className="snap-center shrink-0 w-36 sm:w-44 p-4 rounded-2xl bg-[#141414] light:bg-[#F8F5EE] border border-gray-800 light:border-[#E5E0D5] text-center space-y-2 active:scale-[0.97] transition-all min-h-[148px] flex flex-col items-center justify-center shadow-xs cursor-pointer hover:border-[#D4AF37]"
+                >
+                  <div className="relative">
+                    <div className="w-12 h-12 rounded-full bg-[#D4AF37]/20 border-2 border-[#D4AF37] flex items-center justify-center font-bold text-sm text-[#D4AF37]">
+                      {(sent.name || sent.fullName || 'S')[0]}
+                    </div>
+                    <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[#141414] light:border-[#F8F5EE]" />
+                  </div>
+                  <div className="w-full min-w-0">
+                    <h3 className="text-xs font-extrabold text-[#171513] dark:text-white truncate">
+                      {sent.name || sent.fullName || 'Sentinelle'}
+                    </h3>
+                    <span className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold block mt-0.5">
+                      {sent.rankTitle || sent.level || 'Sentinelle Active'}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

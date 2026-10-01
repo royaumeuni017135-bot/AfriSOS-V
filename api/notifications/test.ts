@@ -3,9 +3,7 @@ export const config = {
   maxDuration: 15,
 };
 
-const DEFAULT_VAPID_PUBLIC_KEY = "BK0-zhWysxxUP88Tbn1m79I5RAclOQD8MSba5j1Y4mp5jOgLIvtpD3aLp4MD0T1vqSFiGxKZCxkUsNkSrgxOaJM";
-const DEFAULT_VAPID_PRIVATE_KEY = "t9x6kFhWKTcQ5m3FnYK2TMq2d3RNCHmYskS4w9lNoXo";
-const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
 
 function sendResponse(res: any, statusCode: number, data: any) {
   try {
@@ -186,10 +184,19 @@ export default async function handler(req: any, res: any) {
     }
 
     const vapidConfig = {
-      publicKey: process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY,
-      privateKey: process.env.VAPID_PRIVATE_KEY || DEFAULT_VAPID_PRIVATE_KEY,
-      subject: process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org'
+      publicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
+      privateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
+      subject: (process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org').trim()
     };
+
+    if (!vapidConfig.publicKey || !vapidConfig.privateKey) {
+      sendResponse(res, 400, {
+        success: false,
+        error: 'VAPID_NOT_CONFIGURED',
+        message: "Les clés VAPID ne sont pas configurées sur le serveur."
+      });
+      return;
+    }
 
     const payload = JSON.stringify({
       title: 'AfriSOS',

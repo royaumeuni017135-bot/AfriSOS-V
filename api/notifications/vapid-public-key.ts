@@ -1,7 +1,5 @@
 import { sendJsonResponse } from '../_pushLib';
 
-const DEFAULT_VAPID_PUBLIC_KEY = "BK0-zhWysxxUP88Tbn1m79I5RAclOQD8MSba5j1Y4mp5jOgLIvtpD3aLp4MD0T1vqSFiGxKZCxkUsNkSrgxOaJM";
-
 export default function handler(req: any, res: any) {
   if (typeof res.setHeader === 'function') {
     res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -22,6 +20,6 @@ export default function handler(req: any, res: any) {
     return;
   }
 
-  const publicKey = process.env.VAPID_PUBLIC_KEY || DEFAULT_VAPID_PUBLIC_KEY;
-  sendJsonResponse(res, 200, { publicKey });
+  const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+  sendJsonResponse(res, 200, { publicKey, pushEnabled: Boolean(publicKey) });
 }
