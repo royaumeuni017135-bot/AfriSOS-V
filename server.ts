@@ -142,6 +142,340 @@ app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
   });
 });
 
+// ==================== SECURE WALLET SPEND & ADMIN ENDPOINTS ====================
+const SERVER_FAMILY_PLANS: Record<string, { priceMonthlyXof: number; priceYearlyXof: number; maxMembers: number }> = {
+  PLUS: { priceMonthlyXof: 1500, priceYearlyXof: 15000, maxMembers: 5 },
+  PRO: { priceMonthlyXof: 3000, priceYearlyXof: 30000, maxMembers: 10 },
+  MAX: { priceMonthlyXof: 5000, priceYearlyXof: 50000, maxMembers: 15 }
+};
+
+const SERVER_SHOP_SERVICES: Record<string, { price: number; name: string }> = {
+  SERVICE_ADVANCED_ANALYSIS: { price: 1000, name: 'Analyse Avancée de Zone' },
+  SERVICE_ALERT_SMS: { price: 500, name: 'Alerte Route SMS Prioritaire' },
+  SERVICE_EMERGENCY_ASSIST: { price: 2000, name: 'Assistance Chauffeur SOS Express' }
+};
+
+const SERVER_SENTINEL_PASS = { price: 5000, durationDays: 90 };
+
+app.post("/api/wallet/spend", async (req, res) => {
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "Database not available" });
+  }
+
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const { type, targetId, itemId, period, idempotencyKey, promoCode } = req.body;
+  if (!type || !idempotencyKey) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Paramètres manquants (type ou idempotencyKey)." });
+  }
+
+  const uid = authUser.uid;
+
+  try {
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const idempotencyRef = adminDb.collection("idempotencyKeys").doc(idempotencyKey);
+      const idempotencySnap = await transaction.get(idempotencyRef);
+      if (idempotencySnap.exists) {
+        throw new Error("IDEMPOTENCY_DUPLICATE: Cette transaction a déjà été traitée.");
+      }
+
+      let price = 0;
+      let description = "";
+      let billingPeriod = period || 'monthly';
+      let durationDays = billingPeriod === 'yearly' ? 365 : 30;
+
+      if (type === 'FAMILY_PLAN') {
+        const planKey = itemId;
+        const planInfo = SERVER_FAMILY_PLANS[planKey];
+        if (!planInfo) throw new Error("Plan familial inconnu.");
+        price = billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        description = `Abonnement Family ${planKey} (${billingPeriod})`;
+      } else if (type === 'SHOP_SERVICE') {
+        const serviceInfo = SERVER_SHOP_SERVICES[itemId];
+        if (!serviceInfo) throw new Error("Service de boutique inconnu.");
+        price = serviceInfo.price;
+        description = `Achat service : ${serviceInfo.name}`;
+      } else if (type === 'SENTINEL_PASS') {
+        price = SERVER_SENTINEL_PASS.price;
+        durationDays = SERVER_SENTINEL_PASS.durationDays;
+        description = "Achat Pass Sentinelle & Privilèges (90j)";
+      } else {
+        throw new Error("Type de dépense inconnu.");
+      }
+
+      if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
+        const promoRef = adminDb.collection("promoCodes").doc(promoCode.trim().toUpperCase());
+        const promoSnap = await transaction.get(promoRef);
+        if (promoSnap.exists) {
+          const promoData = promoSnap.data() as any;
+          if (promoData.active && (!promoData.maxUses || promoData.usesCount < promoData.maxUses)) {
+            if (promoData.discountPercentage) {
+              price = Math.max(0, price - (price * promoData.discountPercentage) / 100);
+            } else if (promoData.discountXof) {
+              price = Math.max(0, price - promoData.discountXof);
+            }
+            transaction.update(promoRef, { usesCount: (promoData.usesCount || 0) + 1 });
+          }
+        }
+      }
+
+      const accountRef = adminDb.collection("creditAccounts").doc(uid);
+      const accountSnap = await transaction.get(accountRef);
+      const availableCredits = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
+      const heldCredits = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
+
+      if (availableCredits < price) {
+        throw new Error(`Crédit insuffisant. Il vous manque ${(price - availableCredits).toLocaleString('fr-FR')} XOF.`);
+      }
+
+      const newAvailable = availableCredits - price;
+
+      transaction.set(accountRef, {
+        userId: uid,
+        availableCredits: newAvailable,
+        heldCredits,
+        currency: 'XOF',
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+
+      const ledgerId = `cld_spend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const ledgerType = type === 'FAMILY_PLAN' ? 'FAMILY_UPGRADE' : type === 'SHOP_SERVICE' ? 'SERVICE_PAYMENT' : 'PASS_PAYMENT';
+      const ledgerEntry = {
+        id: ledgerId,
+        userId: uid,
+        type: ledgerType,
+        amount: price,
+        currency: 'XOF',
+        relatedEntityId: targetId || itemId,
+        status: 'VALIDATED',
+        validatedBy: description,
+        createdAt: new Date().toISOString()
+      };
+      transaction.set(adminDb.collection("creditLedger").doc(ledgerId), ledgerEntry);
+
+      const now = new Date();
+      const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+      const expiresAt = expiryDate;
+
+      if (type === 'FAMILY_PLAN') {
+        if (!targetId) throw new Error("ID du cercle familial manquant.");
+        const circleRef = adminDb.collection("familyCircles").doc(targetId);
+        const circleSnap = await transaction.get(circleRef);
+        if (!circleSnap.exists) throw new Error("Cercle familial introuvable.");
+        const circleData = circleSnap.data();
+        if (circleData.ownerId !== uid && !(circleData.memberIds || []).includes(uid)) {
+          throw new Error("Accès refusé : vous n'êtes pas membre de ce cercle familial.");
+        }
+
+        transaction.update(circleRef, {
+          plan: itemId,
+          active: true,
+          startDate: now.toISOString(),
+          expiryDate,
+          billingPeriod,
+          transactionId: ledgerId,
+          updatedAt: now.toISOString()
+        });
+      } else if (type === 'SHOP_SERVICE') {
+        const srvId = `srv_${Date.now()}`;
+        const servicePurchase = {
+          id: srvId,
+          userId: uid,
+          itemId,
+          purchaseTransactionId: ledgerId,
+          status: 'active',
+          activatedAt: now.toISOString(),
+          expiresAt
+        };
+        transaction.set(adminDb.collection("users").doc(uid).collection("purchasedServices").doc(itemId), servicePurchase);
+      } else if (type === 'SENTINEL_PASS') {
+        const passData = {
+          userId: uid,
+          active: true,
+          startedAt: now.toISOString(),
+          expiresAt,
+          transactionId: ledgerId,
+          updatedAt: now.toISOString()
+        };
+        transaction.set(adminDb.collection("users").doc(uid).collection("sentinelPass").doc("current"), passData);
+      }
+
+      transaction.set(idempotencyRef, { usedAt: new Date().toISOString(), userId: uid });
+
+      return { success: true, newBalance: newAvailable, expiryDate };
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    console.error("[Wallet Spend Error]:", err);
+    return res.status(400).json({ success: false, error: err.message || "Erreur lors de la transaction d'achat." });
+  }
+});
+
+app.post("/api/admin/promo-codes", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+  if (!isFounder) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+
+  const { code, discountPercentage, discountXof, maxUses } = req.body;
+  if (!code || typeof code !== 'string') return res.status(400).json({ success: false, error: "Code promo invalide" });
+
+  const cleanCode = code.trim().toUpperCase();
+  try {
+    await adminDb.collection("promoCodes").doc(cleanCode).set({
+      code: cleanCode,
+      discountPercentage: discountPercentage || 0,
+      discountXof: discountXof || 0,
+      maxUses: maxUses || 100,
+      usesCount: 0,
+      active: true,
+      createdAt: new Date().toISOString(),
+      createdBy: authUser.email || authUser.uid
+    });
+    return res.json({ success: true, message: `Code promo ${cleanCode} créé avec succès.` });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/admin/commissions", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+  if (!isFounder) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+
+  const { partnerId, partnerName, totalAmount, commissionRate } = req.body;
+  if (!partnerId || !totalAmount || totalAmount <= 0) {
+    return res.status(400).json({ success: false, error: "Données de commission invalides." });
+  }
+
+  const rate = commissionRate !== undefined ? Number(commissionRate) : 10;
+  const commissionAmount = (totalAmount * rate) / 100;
+  const partnerShare = totalAmount - commissionAmount;
+
+  try {
+    const entryId = `cld_comm_${Date.now()}`;
+    const now = new Date().toISOString();
+    
+    const batch = adminDb.batch();
+    batch.set(adminDb.collection("creditLedger").doc(entryId), {
+      id: entryId,
+      userId: partnerId,
+      type: 'COMMISSION_CAPTURE',
+      amount: commissionAmount,
+      currency: 'XOF',
+      relatedEntityId: partnerId,
+      status: 'VALIDATED',
+      validatedBy: `Commission AfriSOS (${rate}%) - ${partnerName || partnerId}`,
+      createdAt: now
+    });
+
+    const dueRef = adminDb.collection("partnerDues").doc(partnerId);
+    const dueSnap = await dueRef.get();
+    const currentDue = dueSnap.exists ? (dueSnap.data().amountDue || 0) : 0;
+    batch.set(dueRef, {
+      partnerId,
+      partnerName: partnerName || partnerId,
+      amountDue: currentDue + partnerShare,
+      lastUpdated: now
+    }, { merge: true });
+
+    await batch.commit();
+
+    return res.json({
+      success: true,
+      commissionAmount,
+      partnerShare,
+      message: `Commission enregistrée : AfriSOS ${commissionAmount} XOF, Prestataire ${partnerShare} XOF.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/admin/wallet/validate-topup", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+
+  const { requestId, approved, rejectionReason } = req.body;
+  if (!requestId) return res.status(400).json({ success: false, error: "ID de requête manquant." });
+
+  try {
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const topupRef = adminDb.collection("creditTopups").doc(requestId);
+      const topupSnap = await transaction.get(topupRef);
+      
+      if (!topupSnap.exists) throw new Error("Requête introuvable.");
+      const topupData = topupSnap.data();
+      if (topupData.status !== 'PENDING') throw new Error("Cette requête a déjà été traitée.");
+
+      if (!approved) {
+        transaction.update(topupRef, {
+          status: 'REJECTED',
+          rejectionReason: rejectionReason || "Refusé par le Fondateur.",
+          validatedAt: new Date().toISOString(),
+          validatedBy: auth.email
+        });
+        return { success: true, message: "Recharge refusée." };
+      }
+
+      // Process approval
+      const uid = topupData.userId;
+      const amount = topupData.amount;
+
+      const accountRef = adminDb.collection("creditAccounts").doc(uid);
+      const accountSnap = await transaction.get(accountRef);
+      
+      const currentAvailable = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
+      const currentHeld = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
+
+      transaction.set(accountRef, {
+        userId: uid,
+        availableCredits: currentAvailable + amount,
+        heldCredits: currentHeld,
+        currency: 'XOF',
+        updatedAt: new Date().toISOString(),
+        lastRechargeAt: new Date().toISOString()
+      }, { merge: true });
+
+      const ledgerId = `cld_top_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
+        id: ledgerId,
+        userId: uid,
+        type: 'TOPUP',
+        amount: amount,
+        currency: 'XOF',
+        relatedEntityId: requestId,
+        operatorReference: topupData.operatorReference,
+        status: 'VALIDATED',
+        validatedBy: `Approbation Fondateur (${auth.email})`,
+        createdAt: new Date().toISOString()
+      });
+
+      transaction.update(topupRef, {
+        status: 'VALIDATED',
+        validatedAt: new Date().toISOString(),
+        validatedBy: auth.email
+      });
+
+      return { success: true, message: "Recharge validée avec succès." };
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    console.error("[Topup Validation Error]:", err);
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================
 const FOUNDER_EMAIL = (process.env.FOUNDER_EMAIL || '').toLowerCase().trim();
 
@@ -186,52 +520,29 @@ const engineAdminRateLimiter = rateLimit({
 app.use("/api/admin/engine/*", engineAdminRateLimiter);
 
 /**
- * Vérification stricte du jeton d'authentification Firebase côté serveur.
- * Exige FOUNDER_EMAIL en variable d'environnement et email_verified === true.
- * Ne fait JAMAIS confiance à une adresse email transmise par le client dans le body !
+ * Strict verification of Founder status.
+ * Based on verified email from Firebase Auth token.
  */
 async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; error?: string }> {
-  if (!FOUNDER_EMAIL) {
-    return {
-      authorized: false,
-      error: "403 Forbidden : Variable d'environnement FOUNDER_EMAIL non configurée sur le serveur. Accès administrateur refusé."
-    };
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return { authorized: false, error: "401 Unauthorized : Authentification requise." };
   }
 
-  const authHeader = req.headers.authorization;
-  let idToken = '';
+  const FOUNDER_EMAIL_ENV = (process.env.FOUNDER_EMAIL || "royaumeuni017135@gmail.com").toLowerCase().trim();
+  const SUPER_FOUNDER_EMAIL_ENV = (process.env.SUPER_FOUNDER_EMAIL || FOUNDER_EMAIL_ENV).toLowerCase().trim();
 
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    idToken = authHeader.split('Bearer ')[1].trim();
-  } else if (req.body && req.body.idToken) {
-    idToken = String(req.body.idToken).trim();
+  const isFounder = Boolean(
+    authUser.email && 
+    authUser.email_verified === true && 
+    (authUser.email.toLowerCase().trim() === FOUNDER_EMAIL_ENV || authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL_ENV)
+  );
+
+  if (!isFounder) {
+    return { authorized: false, error: `403 Forbidden : Le compte ${authUser.email} n'a pas les droits Fondateur.` };
   }
 
-  if (!idToken) {
-    return { authorized: false, error: "403 Forbidden : Jeton d'authentification Firebase (Bearer ID Token) requis." };
-  }
-
-  try {
-    const decodedToken = await getAuth().verifyIdToken(idToken);
-
-    if (!decodedToken || !decodedToken.email) {
-      return { authorized: false, error: "403 Forbidden : Jeton Firebase sans adresse e-mail." };
-    }
-
-    // Exiger email_verified === true dans TOUS les environnements
-    if (decodedToken.email_verified !== true) {
-      return { authorized: false, error: "403 Forbidden : L'adresse e-mail de ce compte n'a pas été vérifiée auprès de Firebase Auth (email_verified requis)." };
-    }
-
-    const verifiedEmail = decodedToken.email.toLowerCase().trim();
-    if (verifiedEmail !== FOUNDER_EMAIL) {
-      return { authorized: false, error: `403 Forbidden : Le compte ${verifiedEmail} n'a pas la qualité de Fondateur (${FOUNDER_EMAIL}).` };
-    }
-
-    return { authorized: true, email: verifiedEmail };
-  } catch (err: any) {
-    return { authorized: false, error: `403 Forbidden : Jeton Firebase invalide (${err?.message || err}).` };
-  }
+  return { authorized: true, email: authUser.email };
 }
 
 let activeEngineConfig: {
@@ -2222,52 +2533,25 @@ function persistSubscriptions() {
   }
 }
 
-// Secure token verification helper
-async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string } | null> {
+// Secure token verification helper using Firebase Admin SDK
+async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; token?: string; email_verified?: boolean } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
   }
   const token = authHeader.substring(7).trim();
-  if (!token) return null;
-
-  // Guest / Dev Token format
-  if (token.startsWith('dev_token_') || token.startsWith('guest_')) {
-    const uid = token.replace(/^dev_token_/, '').replace(/^guest_/, 'guest_');
-    return { uid: uid || 'guest_user', token };
-  }
+  if (!token || !adminAuth) return null;
 
   try {
-    const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
-    const googleRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken: token }),
-    });
-
-    if (googleRes.ok) {
-      const data = await googleRes.json();
-      if (data.users && data.users.length > 0) {
-        return {
-          uid: data.users[0].localId,
-          email: data.users[0].email,
-          token,
-        };
-      }
-    }
-
-    // Fallback if Google network call fails or for guest/dev session: decode JWT payload
-    const parts = token.split('.');
-    if (parts.length === 3) {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'));
-      const now = Math.floor(Date.now() / 1000);
-      if (payload.exp && payload.exp < now) {
-        return null; // Expired
-      }
-      const uid = payload.user_id || payload.sub;
-      if (uid) {
-        return { uid, email: payload.email, token };
-      }
+    // Verify token using Admin SDK (source of truth)
+    const decodedToken = await adminAuth.verifyIdToken(token);
+    if (decodedToken) {
+      return {
+        uid: decodedToken.uid,
+        email: decodedToken.email,
+        email_verified: decodedToken.email_verified,
+        token,
+      };
     }
   } catch (err) {
     console.error("[Auth Verification Error]:", err);

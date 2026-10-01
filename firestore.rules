@@ -257,11 +257,17 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid ||
         request.auth.uid in resource.data.memberIds
       );
-      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && request.resource.data.plan == 'FREE';
       allow update: if isAuthenticated() && (
         isFounder() ||
-        resource.data.ownerId == request.auth.uid ||
-        (request.auth.uid in resource.data.memberIds && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId']))
+        (
+          resource.data.ownerId == request.auth.uid &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId'])
+        ) ||
+        (
+          request.auth.uid in resource.data.memberIds &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId'])
+        )
       );
       allow delete: if isAuthenticated() && (isFounder() || resource.data.ownerId == request.auth.uid);
     }
@@ -383,6 +389,18 @@ service cloud.firestore {
     // Push Subscriptions & Tokens (Phase 13.1)
     match /users/{userId}/push_tokens/{tokenId} {
       allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Purchased Services (Shop)
+    match /users/{userId}/purchasedServices/{serviceId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder(); // Only server Admin SDK or Founder can write
+    }
+
+    // Sentinel Pass (Privileges)
+    match /users/{userId}/sentinelPass/{passId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder(); // Only server Admin SDK or Founder can write
     }
 
     // Raphaël Personal Progress & Evolution System (Fondation)

@@ -150,13 +150,46 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     setSelectedPlanForCheckout(planId);
   };
 
-  const handleSentinelPassCheckout = () => {
+  const handleSentinelPassCheckout = async () => {
     if (!sentinelPassSub.active) {
       alert("⚠️ L'achat du Pass Sentinelle est momentanément suspendu par la municipalité.");
       return;
     }
-    setSuccessMessage("Le Pass Sentinelle & Privilèges sera bientôt disponible en souscription autonome.");
-    setTimeout(() => setSuccessMessage(null), 4000);
+    if (isGuest || !firebaseUser) {
+      triggerAuthRequiredModal("Pour acquérir le Pass Sentinelle, veuillez vous connecter avec votre compte Google.");
+      return;
+    }
+
+    if (!confirm("Voulez-vous acquérir le Pass Sentinelle & Privilèges (5 000 FCFA pour 90 jours) prélevé sur votre compte crédit AfriSOS ?")) {
+      return;
+    }
+
+    try {
+      const token = await firebaseUser.getIdToken();
+      const idempotencyKey = `pass_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const res = await fetch('/api/wallet/spend', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          type: 'SENTINEL_PASS',
+          itemId: 'SENTINEL_PASS',
+          idempotencyKey
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSuccessMessage("Félicitations ! Votre Pass Sentinelle & Privilèges est désormais actif pour 90 jours.");
+        if (onPlanChanged) onPlanChanged();
+        setTimeout(() => setSuccessMessage(null), 5000);
+      } else {
+        alert(data.error || "Échec de l'achat du Pass Sentinelle (crédit insuffisant ou erreur serveur).");
+      }
+    } catch (err: any) {
+      alert(`Erreur réseau : ${err.message || err}`);
+    }
   };
 
   const handleCancelCheckout = () => {

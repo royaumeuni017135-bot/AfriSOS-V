@@ -1,8 +1,8 @@
 import { FamilyCircle, FamilyPermissions, FamilyRole } from '../types';
 import { FamilyRepository } from '../repositories/FamilyRepository';
 import { FAMILY_PLANS } from '../config/familyPlans';
-import { payServiceWithCredit } from './walletService';
 import { NotificationService } from './NotificationService';
+import { auth } from '../config/firebase';
 
 export class FamilyService {
   static async getUserCircle(userId: string): Promise<FamilyCircle | null> {
@@ -64,7 +64,8 @@ export class FamilyService {
     circleId: string,
     plan: 'FREE' | 'PLUS' | 'PRO' | 'MAX',
     period: 'monthly' | 'yearly',
-    idempotencyKey: string
+    idempotencyKey: string,
+    promoCode?: string
   ): Promise<{ success: boolean; error?: string; updatedCircle?: FamilyCircle }> {
     if (!userId) {
       return { success: false, error: 'Utilisateur non authentifié' };
@@ -78,76 +79,36 @@ export class FamilyService {
       return { success: false, error: "Ce plan d'abonnement est invalide ou non disponible." };
     }
 
-    const IDEMPOTENCY_KEYS_KEY = 'afrisos_idempotency_keys_v1';
     try {
-      const keysRaw = localStorage.getItem(IDEMPOTENCY_KEYS_KEY);
-      const keys: string[] = keysRaw ? JSON.parse(keysRaw) : [];
-      if (keys.includes(idempotencyKey)) {
-        const circle = await FamilyRepository.getCircle(circleId);
-        return { success: true, updatedCircle: circle || undefined };
-      }
-    } catch (e) {
-      console.error('Idempotency check failed', e);
-    }
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) return { success: false, error: 'Authentification requise' };
 
-    const planInfo = FAMILY_PLANS[plan];
-    if (!planInfo) {
-      return { success: false, error: 'Plan d’abonnement inconnu.' };
-    }
-
-    const price = period === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-    const description = `Abonnement Family : ${planInfo.name} (${period === 'monthly' ? 'Mensuel' : 'Annuel'})`;
-
-    const paymentResult = payServiceWithCredit(
-      userId,
-      price,
-      circleId,
-      description,
-      idempotencyKey
-    );
-
-    if (!paymentResult.success) {
-      return { success: false, error: paymentResult.error || 'Crédit disponible insuffisant.' };
-    }
-
-    const txId = paymentResult.entryId || `cld_pay_${Date.now()}`;
-    const referenceId = `REF-FAM-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    try {
-      // Enregistrer le paiement dans la table de comptabilité d'AfriSOS pour la console fondateur
-      const payment = {
-        id: `pay_family_${Date.now()}`,
-        userId,
-        planId: plan,
-        amountXof: price,
-        currency: 'XOF',
-        status: 'completed',
-        paymentMethod: 'CREDIT',
-        createdAt: new Date().toISOString(),
-        referenceId: referenceId,
-        walletTransactionId: txId
-      };
-      const existingRaw = localStorage.getItem('afrisos_payments_v1');
-      const payments = existingRaw ? JSON.parse(existingRaw) : [];
-      localStorage.setItem('afrisos_payments_v1', JSON.stringify([payment, ...payments]));
-
-      // Activer l'abonnement Family
-      const startDate = new Date().toISOString();
-      const days = period === 'monthly' ? 30 : 365;
-      const expiryDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-
-      const updatedCircle = await FamilyRepository.updateCirclePlan(circleId, plan, {
-        active: true,
-        startDate,
-        expiryDate,
-        billingPeriod: period,
-        transactionId: txId
+      const res = await fetch('/api/wallet/spend', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          type: 'FAMILY_PLAN',
+          targetId: circleId,
+          itemId: plan,
+          period,
+          idempotencyKey,
+          promoCode
+        })
       });
 
-      return { success: true, updatedCircle };
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { success: false, error: data.error || "Échec de la transaction sécurisée sur le serveur." };
+      }
+
+      const updatedCircle = await FamilyRepository.getCircle(circleId);
+      return { success: true, updatedCircle: updatedCircle || undefined };
     } catch (error: any) {
-      console.error('Activation de l’abonnement Family échouée après prélèvement du crédit', error);
-      return { success: false, error: `Une erreur interne est survenue : ${error.message || error}` };
+      console.error('Erreur lors de la transaction sécurisée Family plan', error);
+      return { success: false, error: `Erreur réseau : ${error.message || error}` };
     }
   }
 

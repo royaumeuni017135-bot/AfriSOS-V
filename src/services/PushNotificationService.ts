@@ -205,7 +205,9 @@ export class PushNotificationService {
       }
 
       // 5. Send subscription to server backend
-      const token = idToken || `dev_token_${userId || 'guest_user'}`;
+      const token = idToken || await auth.currentUser?.getIdToken();
+      if (!token) return { success: false, error: 'Authentification requise.' };
+
       let res: Response;
       try {
         res = await fetch('/api/notifications/subscribe', {
@@ -268,15 +270,17 @@ export class PushNotificationService {
         await sub.unsubscribe();
 
         // Notify backend
-        const token = idToken || `dev_token_${userId}`;
-        await fetch('/api/notifications/unsubscribe', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ endpoint })
-        }).catch((e) => console.warn('[PushService] Backend unsubscribe warn:', e));
+        const token = idToken || await auth.currentUser?.getIdToken();
+        if (token) {
+          await fetch('/api/notifications/unsubscribe', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ endpoint })
+          }).catch((e) => console.warn('[PushService] Backend unsubscribe warn:', e));
+        }
 
         // Delete from Firestore
         if (db && userId && userId !== 'guest_user_id') {
@@ -305,7 +309,8 @@ export class PushNotificationService {
     userEmail?: string
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     try {
-      const token = idToken || `dev_token_${userId || 'guest_user'}`;
+      const token = idToken || await auth.currentUser?.getIdToken();
+      if (!token) return { success: false, error: 'Authentification requise.' };
       
       // Get current local push subscription if available to guarantee delivery even if cache missed
       const localSub = await this.getCurrentSubscription();
