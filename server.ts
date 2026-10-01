@@ -86,10 +86,34 @@ async function cleanupTestDispatches(): Promise<number> {
 // Exécution au démarrage
 cleanupTestDispatches().catch(() => {});
 
-// Route dédiée de nettoyage d'urgence pour les tests
-app.post("/api/admin/cleanup-test-dispatches", async (_req, res) => {
+// Route dédiée de nettoyage d'urgence pour les tests (Authentification Fondateur requise)
+app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise pour déclencher le nettoyage d'administration."
+    });
+  }
+
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+
+  if (!isFounder) {
+    return res.status(403).json({
+      success: false,
+      error: "FORBIDDEN",
+      message: "Accès refusé : Seul le compte Fondateur est autorisé à exécuter ce nettoyage."
+    });
+  }
+
   const deletedCount = await cleanupTestDispatches();
-  res.json({ success: true, deletedCount, message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` });
+  return res.json({ 
+    success: true, 
+    deletedCount, 
+    message: `${deletedCount} alerte(s) de test nettoyée(s) de Firestore /sentinel_dispatches.` 
+  });
 });
 
 // ==================== ENGINE MANAGEMENT & PROVIDER LAYER ====================

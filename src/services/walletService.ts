@@ -138,7 +138,7 @@ export function markOperatorReferenceProcessed(reference?: string): void {
   }
 }
 
-export function getOrCreateWallet(userId: string, initialBalance = 15000): Wallet {
+export function getOrCreateWallet(userId: string, initialBalance = 0): Wallet {
   try {
     const raw = localStorage.getItem(WALLET_KEY);
     const wallets: Wallet[] = raw ? JSON.parse(raw) : [];
@@ -157,29 +157,8 @@ export function getOrCreateWallet(userId: string, initialBalance = 15000): Walle
       wallets.push(userWallet);
       localStorage.setItem(WALLET_KEY, JSON.stringify(wallets));
 
-      // Initialiser le compte de crédit prépayé souverain
+      // Initialiser le compte de crédit prépayé souverain avec solde initial à 0
       syncCreditAccountAndWallet(userId, initialBalance, 0);
-
-      // Create initial welcome deposit transaction if none
-      const txRaw = localStorage.getItem(TRANSACTIONS_KEY);
-      const txs: WalletTransaction[] = txRaw ? JSON.parse(txRaw) : [];
-      txs.push({
-        id: `tx_${Date.now()}`,
-        walletId: userWallet.id,
-        userId,
-        type: 'DEPOSIT',
-        amount: initialBalance,
-        currency: 'XOF',
-        status: 'COMPLETED',
-        method: 'WAVE',
-        reference: 'WELCOME_BONUS_BETA',
-        description: 'Bonus de bienvenue AfriSOS Bêta',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        processedAt: new Date().toISOString(),
-        processedBy: 'Système AfriSOS'
-      });
-      localStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(txs));
     }
     return userWallet;
   } catch (e) {
@@ -187,7 +166,7 @@ export function getOrCreateWallet(userId: string, initialBalance = 15000): Walle
     return {
       id: `wallet_${userId}`,
       userId,
-      balance: 15000,
+      balance: 0,
       currency: 'XOF',
       status: 'active',
       createdAt: new Date().toISOString(),
@@ -590,6 +569,15 @@ export function purchaseServiceWithWallet(
   // 2. Prevent double billing for items included in active subscription
   const currentPlan = getStoredUserPlan();
   const isMicroService = itemId === 'SERVICE_ADVANCED_ANALYSIS' || itemId === 'SERVICE_ALERT_SMS' || itemId === 'SERVICE_EMERGENCY_ASSIST';
+  
+  // BETA: wallet local désactivé pour les plans
+  if (!isMicroService) {
+    return {
+      success: false,
+      error: "Les abonnements se règlent via la demande d'abonnement AfriSOS."
+    };
+  }
+
   if (isMicroService && currentPlan && currentPlan.planId !== 'FREE') {
     return { 
       success: false, 
@@ -683,8 +671,8 @@ export function purchaseServiceWithWallet(
 
     // 6. Service activation / delivery
     if (!isMicroService) {
-      // This is an upgrade of plans (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE)
-      upgradePlan(itemId as SubscriptionPlanId, 'monthly', 'card'); 
+      // BETA: Les abonnements s'activent uniquement via validation du Fondateur dans /subscriptionRequests
+      console.log('[WalletService] Activation de plan locale ignorée pour la bêta (approbation Fondateur requise).');
     } else {
       // This is a single micro-service
       const servicesRaw = localStorage.getItem(PURCHASED_SERVICES_KEY);
@@ -732,7 +720,7 @@ export function getCreditAccount(userId: string): AfriSOSCreditAccount {
   const accounts = getCreditAccountsList();
   let acc = accounts.find(a => a.userId === userId);
   if (!acc) {
-    let initialAmount = 15000;
+    let initialAmount = 0;
     try {
       const rawW = localStorage.getItem(WALLET_KEY);
       const wallets: Wallet[] = rawW ? JSON.parse(rawW) : [];

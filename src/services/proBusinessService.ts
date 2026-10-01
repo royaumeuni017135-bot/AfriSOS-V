@@ -1,5 +1,5 @@
 import { BusinessAccount, Fleet, Vehicle, BusinessMember, SectorType, VehicleType, MemberRole } from '../types';
-import { getStoredUserPlan } from './businessService';
+import { getCachedUserPlan } from '../hooks/useUserPlan';
 
 const BUSINESS_ACCOUNT_KEY = 'afrisos_pro_business_account_v1';
 const FLEETS_KEY = 'afrisos_pro_fleets_v1';
@@ -31,7 +31,7 @@ export function createBusinessAccount(
   ownerUserId: string,
   rccm?: string
 ): BusinessAccount {
-  const plan = getStoredUserPlan();
+  const plan = getCachedUserPlan();
   const isProOrEnterprise = plan.planId === 'PRO' || plan.planId === 'ENTERPRISE';
 
   const newAccount: BusinessAccount = {

@@ -196,31 +196,21 @@ export async function savePaymentMethodConfig(
   return true;
 }
 
+import { getCachedUserPlan } from '../hooks/useUserPlan';
+
+/**
+ * @deprecated Remplacé par Firestore et le hook useUserPlan() / getCachedUserPlan().
+ * Renvoie le plan en cache mémoire mis à jour en temps réel par Firestore.
+ */
 export function getStoredUserPlan(): UserPlan {
-  try {
-    const raw = localStorage.getItem(USER_PLAN_STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch (e) {
-    console.error('Failed to load user plan', e);
-  }
-  // Default free plan
-  return {
-    planId: 'FREE',
-    status: 'active',
-    billingPeriod: 'monthly',
-    startedAt: new Date().toISOString(),
-    autoRenew: true,
-  };
+  return getCachedUserPlan();
 }
 
-export function saveUserPlan(plan: UserPlan): void {
-  try {
-    localStorage.setItem(USER_PLAN_STORAGE_KEY, JSON.stringify(plan));
-  } catch (e) {
-    console.error('Failed to save user plan', e);
-  }
+/**
+ * @deprecated Neutralisé. La source de vérité est la collection Firestore /subscriptions.
+ */
+export function saveUserPlan(_plan: UserPlan): void {
+  // Neutralisé : pas d'écriture dans localStorage pour le plan d'abonnement.
 }
 
 export function upgradePlan(planId: SubscriptionPlanId, period: 'monthly' | 'yearly', paymentMethod: Payment['paymentMethod']): { userPlan: UserPlan; payment: Payment } {

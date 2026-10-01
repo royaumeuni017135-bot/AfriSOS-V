@@ -1,24 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Smartphone, 
-  CheckCircle2, 
-  Crown, 
-  X, 
-  Edit3, 
-  ShieldCheck, 
-  AlertTriangle, 
-  Clock, 
-  ArrowRight 
+import {
+  Smartphone,
+  CheckCircle2,
+  Crown,
+  X,
+  Edit3,
+  ShieldCheck,
+  AlertTriangle,
+  Clock,
+  ArrowRight,
+  Check,
+  Ban,
+  UserCheck,
+  FileText,
+  AlertCircle,
+  RefreshCw,
+  Info
 } from 'lucide-react';
 import { FamilyService } from '../../services/FamilyService';
-import { 
-  getPaymentMethodsConfig, 
-  savePaymentMethodConfig, 
-  subscribePaymentMethods, 
-  PaymentMethodConfig, 
-  PaymentMethodStatus, 
-  PaymentMethodId 
+import {
+  getPaymentMethodsConfig,
+  savePaymentMethodConfig,
+  subscribePaymentMethods,
+  PaymentMethodConfig,
+  PaymentMethodStatus,
+  PaymentMethodId
 } from '../../services/businessService';
+import { SubscriptionService } from '../../services/SubscriptionService';
+import { SubscriptionRequest, UserSubscription } from '../../types';
+import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 
 interface BusinessCenterProps {
   triggerQuickAction: (msg: string) => void;
@@ -29,18 +39,47 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
   const familyMetrics = FamilyService.getFamilyMetrics();
 
   // Dynamic Payment Methods State loaded from single source of truth
-  const [paymentMethods, setPaymentMethods] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
+  const [paymentMethods, setPaymentMethods] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(
+    getPaymentMethodsConfig()
+  );
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethodConfig | null>(null);
   const [editingPhone, setEditingPhone] = useState<string>('');
   const [editingStatus, setEditingStatus] = useState<PaymentMethodStatus>('ACTIVE');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
+
+  // Manual Subscriptions Management State (Firestore real-time)
+  const [subscriptionRequests, setSubscriptionRequests] = useState<SubscriptionRequest[]>([]);
+  const [activeSubscriptions, setActiveSubscriptions] = useState<UserSubscription[]>([]);
+
+  // Action Modals State
+  const [approveConfirmReq, setApproveConfirmReq] = useState<SubscriptionRequest | null>(null);
+  const [rejectingReq, setRejectingReq] = useState<SubscriptionRequest | null>(null);
+  const [rejectionReasonInput, setRejectionReasonInput] = useState<string>('');
+  const [deactivatingSub, setDeactivatingSub] = useState<UserSubscription | null>(null);
+
+  const [isActionProcessing, setIsActionProcessing] = useState<boolean>(false);
+  const [actionFeedbackMsg, setActionFeedbackMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = subscribePaymentMethods((configs) => {
+    const unsubMethods = subscribePaymentMethods((configs) => {
       setPaymentMethods(configs);
     });
-    return () => unsub();
+
+    const unsubRequests = SubscriptionService.subscribeAllRequests((requests) => {
+      setSubscriptionRequests(requests);
+    });
+
+    const unsubSubs = SubscriptionService.subscribeActiveSubscriptions((subs) => {
+      setActiveSubscriptions(subs);
+    });
+
+    return () => {
+      unsubMethods();
+      unsubRequests();
+      unsubSubs();
+    };
   }, []);
 
   const handleOpenEdit = (method: PaymentMethodConfig) => {
@@ -48,26 +87,113 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     setEditingPhone(method.phoneNumber || '');
     setEditingStatus(method.status);
     setSaveSuccessMsg(null);
+    setSaveErrorMsg(null);
   };
 
   const handleSave = async () => {
     if (!selectedMethod) return;
     setIsSaving(true);
+    setSaveSuccessMsg(null);
+    setSaveErrorMsg(null);
     try {
       await savePaymentMethodConfig(selectedMethod.id, {
         phoneNumber: editingPhone.trim(),
         status: editingStatus
       });
       triggerQuickAction(`Moyen ${selectedMethod.name} mis à jour : ${editingStatus}`);
-      setSaveSuccessMsg('Modifications enregistrées avec succès');
+      setSaveSuccessMsg('Modifications enregistrées avec succès dans Firestore.');
       setTimeout(() => {
         setSelectedMethod(null);
         setSaveSuccessMsg(null);
-      }, 500);
-    } catch (err) {
-      console.error('Error saving payment method configuration', err);
+      }, 800);
+    } catch (err: any) {
+      console.error('Error saving payment method configuration:', err);
+      setSaveErrorMsg(`Échec de la mise à jour Firestore : ${err?.message || 'Permission administrateur requise'}`);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  // Execution: Approve Request
+  const handleConfirmApprove = async () => {
+    if (!approveConfirmReq) return;
+    setIsActionProcessing(true);
+    setActionFeedbackMsg(null);
+    try {
+      const res = await SubscriptionService.approveRequest(
+        approveConfirmReq.id,
+        'jhs.kmj7@gmail.com'
+      );
+      if (res.success) {
+        triggerQuickAction(`Abonnement ${approveConfirmReq.planId} activé pour ${approveConfirmReq.userEmail}`);
+        setActionFeedbackMsg(`✓ Abonnement activé avec succès pour ${approveConfirmReq.userEmail}`);
+        setApproveConfirmReq(null);
+        setTimeout(() => setActionFeedbackMsg(null), 4000);
+      } else {
+        setActionFeedbackMsg(`Erreur : ${res.error}`);
+      }
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || "Échec de l'activation."}`);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
+  // Execution: Reject Request
+  const handleConfirmReject = async () => {
+    if (!rejectingReq) return;
+    const cleanReason = rejectionReasonInput.trim();
+    if (!cleanReason) {
+      setActionFeedbackMsg('Le motif du rejet est obligatoire.');
+      return;
+    }
+
+    setIsActionProcessing(true);
+    setActionFeedbackMsg(null);
+    try {
+      const res = await SubscriptionService.rejectRequest(
+        rejectingReq.id,
+        cleanReason,
+        'jhs.kmj7@gmail.com'
+      );
+      if (res.success) {
+        triggerQuickAction(`Demande d'abonnement refusée pour ${rejectingReq.userEmail}`);
+        setActionFeedbackMsg(`✓ Demande refusée avec succès.`);
+        setRejectingReq(null);
+        setRejectionReasonInput('');
+        setTimeout(() => setActionFeedbackMsg(null), 4000);
+      } else {
+        setActionFeedbackMsg(`Erreur : ${res.error}`);
+      }
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec du rejet.'}`);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
+  // Execution: Cancel Active Subscription
+  const handleConfirmDeactivate = async () => {
+    if (!deactivatingSub) return;
+    setIsActionProcessing(true);
+    setActionFeedbackMsg(null);
+    try {
+      const res = await SubscriptionService.cancelSubscription(
+        deactivatingSub.userId,
+        'jhs.kmj7@gmail.com'
+      );
+      if (res.success) {
+        triggerQuickAction(`Abonnement annulé pour ${deactivatingSub.userId}`);
+        setActionFeedbackMsg(`✓ Abonnement désactivé avec succès.`);
+        setDeactivatingSub(null);
+        setTimeout(() => setActionFeedbackMsg(null), 4000);
+      } else {
+        setActionFeedbackMsg(`Erreur : ${res.error}`);
+      }
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec de la désactivation.'}`);
+    } finally {
+      setIsActionProcessing(false);
     }
   };
 
@@ -77,6 +203,18 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     paymentMethods.mtn_momo,
     paymentMethods.moov_money
   ].filter(Boolean);
+
+  const pendingRequests = subscriptionRequests.filter((r) => r.status === 'PENDING');
+  const historyRequests = subscriptionRequests.filter((r) => r.status !== 'PENDING');
+
+  // Duplicate transactionRef detection
+  const refCountMap = new Map<string, number>();
+  subscriptionRequests.forEach((r) => {
+    const norm = (r.transactionRef || '').trim().toUpperCase();
+    if (norm) {
+      refCountMap.set(norm, (refCountMap.get(norm) || 0) + 1);
+    }
+  });
 
   const getStatusBadge = (status: PaymentMethodStatus) => {
     switch (status) {
@@ -105,7 +243,6 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
-      
       {/* 1. EN-TÊTE SOUVERAIN DU BUSINESS & MONÉTISATION */}
       <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
@@ -120,195 +257,263 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  MONÉTISATION ACTIVE
+                  MONÉTISATION MANUELLE BÊTA
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
-                Business, Pass Family & Passerelles Pro
+                Business, Abonnements & Passerelles
               </h1>
               <p className="text-xs text-[#57524D] dark:text-gray-400">
-                Suivi des formules Family, abonnements chauffeurs et configuration souveraine des numéros marchands Mobile Money.
+                Gouvernance souveraine des demandes d'abonnement, validation manuelle des paiements Mobile Money et numéros officiels.
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-            <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-              {familyMetrics.totalRevenues.toLocaleString('fr-FR')} FCFA Générés
+            <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
+              {pendingRequests.length} Demande(s) PENDING
             </span>
           </div>
         </div>
 
-        {/* Ligne de séparation dorée fine */}
         <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
-      {/* Top Business Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-emerald-500/30 space-y-1 shadow-sm">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#57524D] dark:text-gray-400 font-mono">
-            Abonnements Chauffeurs Pro
-          </span>
-          <span className="text-2xl font-black text-[#171513] dark:text-white font-mono block">
-            1,420 actifs
-          </span>
-          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono font-bold">
-            5,000 FCFA / mois / chauffeur
-          </span>
+      {/* Global Feedback Banner */}
+      {actionFeedbackMsg && (
+        <div className="p-4 rounded-2xl bg-black/80 dark:bg-black/90 border border-[#D4AF37] text-white text-xs font-bold flex items-center justify-between shadow-xl animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <Info className="w-4 h-4 text-[#D4AF37]" />
+            <span>{actionFeedbackMsg}</span>
+          </div>
+          <button onClick={() => setActionFeedbackMsg(null)} className="text-gray-400 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
         </div>
+      )}
 
-        <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 space-y-1 shadow-sm">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#57524D] dark:text-gray-400 font-mono">
-            Partenaires Entreprises
-          </span>
-          <span className="text-2xl font-black text-[#8A6A12] dark:text-[#D4AF37] font-mono block">
-            38 partenaires
-          </span>
-          <span className="text-[10px] text-[#57524D] dark:text-gray-400 font-mono">
-            Assurances & Logistique
-          </span>
-        </div>
-
-        <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-emerald-500/30 space-y-1 shadow-sm">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-[#57524D] dark:text-gray-400 font-mono">
-            Volume Mensuel Chauffeurs
-          </span>
-          <span className="text-2xl font-black text-emerald-700 dark:text-emerald-400 font-mono block">
-            7.1M FCFA
-          </span>
-          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono">
-            Devise officielle XOF
-          </span>
-        </div>
-      </div>
-
-      {/* SOVEREIGN FAMILY PLANS METRICS SECTION */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-amber-500/30 space-y-6 shadow-sm">
+      {/* 2. SECTION DEMANDES D'ABONNEMENT PENDING (RÉEL SUR FIRESTORE) */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/60 space-y-4 shadow-md">
         <div className="border-b border-[#E5E0D5] dark:border-gray-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
-              <Crown className="w-4 h-4 text-amber-500" />
-              <span>Suivi Souverain des Abonnements Family</span>
+              <Clock className="w-4 h-4 text-amber-500 animate-spin" />
+              <span>Demandes d'Abonnement en Attente ({pendingRequests.length})</span>
             </h3>
             <p className="text-[11px] text-[#57524D] dark:text-gray-400">
-              Statistiques d'utilisation réelles calculées dynamiquement à partir des cercles et transactions Family enregistrées.
+              Vérifiez la réception effective du paiement Mobile Money avant d'activer le forfait.
             </p>
           </div>
           <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full border border-amber-500/30">
-            Monétisation Active
+            Temps Réel Firestore
           </span>
         </div>
 
-        {/* Dynamic Family Metrics Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3.5 bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 rounded-2xl space-y-1">
-            <span className="text-[9px] font-mono text-[#57524D] dark:text-gray-400 uppercase">Revenus Family</span>
-            <span className="text-md sm:text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono block">
-              {familyMetrics.totalRevenues.toLocaleString('fr-FR')} F
-            </span>
-            <span className="text-[8px] text-[#57524D] dark:text-gray-500">FCFA cumulés réels</span>
+        {pendingRequests.length === 0 ? (
+          <div className="p-8 text-center bg-[#FAF7F0] dark:bg-black/40 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 space-y-1">
+            <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto opacity-80" />
+            <p className="text-xs font-bold text-[#171513] dark:text-white">Aucune demande d'abonnement en attente</p>
+            <p className="text-[11px] text-gray-500">Toutes les soumissions de paiement citoyennes ont été vérifiées.</p>
           </div>
+        ) : (
+          <div className="space-y-3">
+            {pendingRequests.map((req) => {
+              const normRef = (req.transactionRef || '').trim().toUpperCase();
+              const isDuplicateRef = (refCountMap.get(normRef) || 0) > 1;
 
-          <div className="p-3.5 bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 rounded-2xl space-y-1">
-            <span className="text-[9px] font-mono text-[#57524D] dark:text-gray-400 uppercase">Abonnements Actifs</span>
-            <span className="text-md sm:text-lg font-black text-[#171513] dark:text-white font-mono block">
-              {familyMetrics.activeSubscriptions}
-            </span>
-            <span className="text-[8px] text-[#57524D] dark:text-gray-500">Mises à niveau réelles</span>
+              return (
+                <div
+                  key={req.id}
+                  className={`p-4 rounded-2xl border transition-all space-y-3 ${
+                    isDuplicateRef
+                      ? 'bg-amber-950/20 light:bg-amber-50 border-amber-500 shadow-md'
+                      : 'bg-[#FAF7F0] dark:bg-black/40 border-[#E5E0D5] dark:border-gray-800'
+                  }`}
+                >
+                  {/* Duplicate Ref Warning */}
+                  {isDuplicateRef && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/50 text-amber-300 light:text-amber-900 text-[11px] font-extrabold flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span>
+                        ⚠️ ATTENTION : La référence SMS "{req.transactionRef}" est identique sur plusieurs demandes (Risque de doublon !).
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800/80 pb-2.5">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-extrabold text-xs text-[#171513] dark:text-white font-mono">
+                          {req.userEmail}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40">
+                          {BUSINESS_PLANS[req.planId]?.name || req.planId} ({req.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel'})
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-gray-500 font-mono block mt-0.5">
+                        Soumis le : {new Date(req.createdAt).toLocaleString('fr-FR')} • ID: {req.id}
+                      </span>
+                    </div>
+
+                    <div className="text-left sm:text-right">
+                      <span className="text-sm font-mono font-black text-emerald-600 dark:text-emerald-400 block">
+                        {req.amountXof.toLocaleString('fr-FR')} FCFA
+                      </span>
+                      <span className="text-[10px] font-mono text-gray-400 uppercase font-bold">
+                        Via {req.paymentMethod.toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Payment Details Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono bg-black/20 dark:bg-black/60 p-3 rounded-xl border border-white/5">
+                    <div>
+                      <span className="text-[10px] text-gray-500 uppercase block">Téléphone Payeur :</span>
+                      <strong className="text-white light:text-black">{req.payerPhone}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-gray-500 uppercase block">Réf. SMS Transaction :</span>
+                      <strong className="text-[#D4AF37] light:text-[#A98720]">{req.transactionRef}</strong>
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <button
+                      onClick={() => setApproveConfirmReq(req)}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" /> <span>Activer l'abonnement</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setRejectingReq(req);
+                        setRejectionReasonInput('Référence de transaction ou paiement Mobile Money non reçu.');
+                      }}
+                      className="py-2.5 px-4 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 light:text-red-800 font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Ban className="w-4 h-4" /> <span>Refuser</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          <div className="p-3.5 bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 rounded-2xl space-y-1">
-            <span className="text-[9px] font-mono text-[#57524D] dark:text-gray-400 uppercase">Taux de Conversion</span>
-            <span className="text-md sm:text-lg font-black text-amber-700 dark:text-amber-400 font-mono block">
-              {familyMetrics.conversionsRate.toFixed(1)}%
-            </span>
-            <span className="text-[8px] text-[#57524D] dark:text-gray-500">Gratuit vers Payant</span>
-          </div>
-
-          <div className="p-3.5 bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 rounded-2xl space-y-1">
-            <span className="text-[9px] font-mono text-[#57524D] dark:text-gray-400 uppercase">Abonnements Expirés</span>
-            <span className="text-md sm:text-lg font-black text-[#57524D] dark:text-gray-400 font-mono block">
-              {familyMetrics.expiredSubscriptions}
-            </span>
-            <span className="text-[8px] text-[#57524D] dark:text-gray-500">Relances requises</span>
-          </div>
-        </div>
-
-        {/* Plan Breakdown Progress Bars */}
-        <div className="space-y-3.5">
-          <h4 className="text-[10px] uppercase font-bold tracking-wider font-mono text-[#171513] dark:text-white">Répartition par Plan</h4>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-[#57524D] dark:text-gray-400">🆓 Family Free (2 membres max)</span>
-                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.freeCount} cercles</span>
-              </div>
-              <div className="w-full bg-[#FAF7F0] dark:bg-gray-900 h-2 rounded-full overflow-hidden border border-[#E5E0D5] dark:border-gray-800">
-                <div 
-                  className="bg-gray-500 h-full transition-all duration-500" 
-                  style={{ width: `${familyMetrics.freeCount > 0 ? 100 : 0}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-amber-700 dark:text-amber-400">⭐ Family Plus (5 membres max)</span>
-                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.plusCount} cercles</span>
-              </div>
-              <div className="w-full bg-[#FAF7F0] dark:bg-gray-900 h-2 rounded-full overflow-hidden border border-[#E5E0D5] dark:border-gray-800">
-                <div 
-                  className="bg-amber-400 h-full transition-all duration-500" 
-                  style={{ width: `${familyMetrics.plusCount > 0 ? 100 : 0}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-purple-700 dark:text-purple-400">👑 Family Pro (10 membres max)</span>
-                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.proCount} cercles</span>
-              </div>
-              <div className="w-full bg-[#FAF7F0] dark:bg-gray-900 h-2 rounded-full overflow-hidden border border-[#E5E0D5] dark:border-gray-800">
-                <div 
-                  className="bg-purple-500 h-full transition-all duration-500" 
-                  style={{ width: `${familyMetrics.proCount > 0 ? 100 : 0}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-sky-700 dark:text-sky-400">💎 Family Max (15 membres max)</span>
-                <span className="text-[#171513] dark:text-white font-bold">{familyMetrics.maxCount} cercles</span>
-              </div>
-              <div className="w-full bg-[#FAF7F0] dark:bg-gray-900 h-2 rounded-full overflow-hidden border border-[#E5E0D5] dark:border-gray-800">
-                <div 
-                  className="bg-sky-400 h-full transition-all duration-500" 
-                  style={{ width: `${familyMetrics.maxCount > 0 ? 100 : 0}%` }}
-                />
-              </div>
-            </div>
-
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Local Mobile Money Gateway Readiness & Founder Configuration */}
+      {/* 3. HISTORIQUE DES DEMANDES (APPROVED / REJECTED) */}
+      {historyRequests.length > 0 && (
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#E5E0D5] dark:border-gray-800 space-y-4 shadow-sm">
+          <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+            <span>Historique des Traitements ({historyRequests.length})</span>
+          </h3>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto">
+            {historyRequests.map((req) => (
+              <div
+                key={req.id}
+                className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold font-mono text-[#171513] dark:text-white">{req.userEmail}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase border ${
+                        req.status === 'APPROVED'
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                          : 'bg-red-500/20 text-red-400 border-red-500/30'
+                      }`}
+                    >
+                      {req.status === 'APPROVED' ? 'Approuvée' : 'Refusée'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-gray-500 font-mono block">
+                    Plan: {req.planId} ({req.billingPeriod}) • {req.amountXof.toLocaleString('fr-FR')} FCFA • Réf: {req.transactionRef}
+                  </span>
+                  {req.status === 'REJECTED' && req.rejectionReason && (
+                    <span className="text-[10px] text-red-400 font-medium block">Motif: {req.rejectionReason}</span>
+                  )}
+                </div>
+
+                <div className="text-right text-[10px] text-gray-400 font-mono">
+                  <span>Revu le {req.reviewedAt ? new Date(req.reviewedAt).toLocaleDateString('fr-FR') : '-'}</span>
+                  <span className="block text-gray-500">Par: {req.reviewedBy || 'Fondateur'}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. LISTE DES ABONNÉS ACTIFS (/subscriptions) */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-emerald-500/40 space-y-4 shadow-sm">
+        <div className="border-b border-[#E5E0D5] dark:border-gray-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-emerald-500" />
+              <span>Abonnés Actifs & Privilèges Certifiés ({activeSubscriptions.filter((s) => s.status === 'active').length})</span>
+            </h3>
+            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
+              Source de vérité Firestore `/subscriptions/{`{userId}`}` régie par les décrets d'approbation Fondateur.
+            </p>
+          </div>
+        </div>
+
+        {activeSubscriptions.filter((s) => s.status === 'active').length === 0 ? (
+          <div className="p-6 text-center text-xs text-gray-400 bg-[#FAF7F0] dark:bg-black/30 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
+            Aucun abonnement actif enregistré sur le réseau.
+          </div>
+        ) : (
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {activeSubscriptions
+              .filter((s) => s.status === 'active')
+              .map((sub) => (
+                <div
+                  key={sub.userId}
+                  className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <strong className="font-mono text-sm text-[#171513] dark:text-white">{sub.userId}</strong>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40">
+                        {BUSINESS_PLANS[sub.planId]?.name || sub.planId} ({sub.billingPeriod})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-gray-400 font-mono">
+                      <span>Valide jusqu'au : </span>
+                      <strong className="text-emerald-500">{new Date(sub.expiresAt).toLocaleDateString('fr-FR')}</strong>
+                      <span className="ml-2 text-gray-500">• Activé par: {sub.activatedBy}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setDeactivatingSub(sub)}
+                    className="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 light:text-red-800 font-bold text-xs flex items-center justify-center gap-1.5 self-start sm:self-auto cursor-pointer transition-all"
+                  >
+                    <Ban className="w-3.5 h-3.5" /> <span>Désactiver</span>
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+
+      {/* 5. CONFIGURATION DES PASSERELLES MOBILE MONEY */}
       <div className="p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/40 space-y-4 shadow-sm">
         <div className="border-b border-[#E5E0D5] dark:border-gray-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
               <Smartphone className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
-              <span>Passerelles de Paiement Mobile Money & Partenaires locaux</span>
+              <span>Passerelles & Numéros Officiels Mobile Money</span>
             </h3>
             <p className="text-[11px] text-[#57524D] dark:text-gray-400">
-              Gouvernance souveraine des réceptions : numéros de paiement et statuts applicables aux citoyens.
+              Gouvernance des numéros récepteurs affichés aux citoyens lors de la souscription.
             </p>
           </div>
           <span className="text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] bg-[#D4AF37]/15 px-3 py-1 rounded-full border border-[#D4AF37]/30 self-start sm:self-auto">
-            Touchez pour configurer
+            Touchez pour modifier
           </span>
         </div>
 
@@ -316,8 +521,8 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
           {methodsList.map((gw) => {
             const badge = getStatusBadge(gw.status);
             return (
-              <div 
-                key={gw.id} 
+              <div
+                key={gw.id}
                 onClick={() => handleOpenEdit(gw)}
                 className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/60 transition-all cursor-pointer space-y-2.5 active:scale-[0.99] group shadow-sm flex flex-col justify-between"
               >
@@ -330,7 +535,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                       {badge.label}
                     </span>
                   </div>
-                  
+
                   <div className="space-y-1">
                     <span className="text-[9px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 block">
                       Numéro de réception :
@@ -357,27 +562,142 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
         </div>
       </div>
 
-      {/* ANDROID-FIRST BOTTOM SHEET CONFIGURATION MODAL */}
+      {/* CONFIRM APPROVAL MODAL */}
+      {approveConfirmReq && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-md bg-[#0E131F] border-2 border-[#D4AF37] rounded-3xl p-6 space-y-4 text-white shadow-2xl">
+            <h3 className="text-base font-black font-serif text-[#D4AF37] flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              <span>Confirmation d'Activation Souveraine</span>
+            </h3>
+
+            <p className="text-xs text-gray-300 leading-relaxed">
+              Confirmez-vous avoir reçu la somme exacte de{' '}
+              <strong className="text-emerald-400 font-mono text-sm">
+                {approveConfirmReq.amountXof.toLocaleString('fr-FR')} FCFA
+              </strong>{' '}
+              sur le numéro <strong className="text-white font-mono">{approveConfirmReq.payerPhone}</strong> ({approveConfirmReq.paymentMethod.toUpperCase()}) pour le compte{' '}
+              <strong className="text-white font-mono">{approveConfirmReq.userEmail}</strong> ?
+            </p>
+
+            <div className="p-3 rounded-xl bg-black/50 border border-gray-800 text-[11px] font-mono space-y-1">
+              <div>Réf SMS : <span className="text-[#D4AF37] font-bold">{approveConfirmReq.transactionRef}</span></div>
+              <div>Plan : <span className="text-white font-bold">{approveConfirmReq.planId} ({approveConfirmReq.billingPeriod})</span></div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={handleConfirmApprove}
+                disabled={isActionProcessing}
+                className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-xs text-white shadow transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isActionProcessing ? 'Activation...' : 'Oui, Activer l\'abonnement'}
+              </button>
+              <button
+                onClick={() => setApproveConfirmReq(null)}
+                disabled={isActionProcessing}
+                className="px-4 py-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* REJECT REQUEST MODAL */}
+      {rejectingReq && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-md bg-[#0E131F] border-2 border-red-500 rounded-3xl p-6 space-y-4 text-white shadow-2xl">
+            <h3 className="text-base font-black font-serif text-red-400 flex items-center gap-2">
+              <Ban className="w-5 h-5 text-red-400" />
+              <span>Refus de la Demande d'Abonnement</span>
+            </h3>
+
+            <p className="text-xs text-gray-300">
+              Veuillez indiquer le motif obligatoire du refus pour <strong className="text-white font-mono">{rejectingReq.userEmail}</strong> :
+            </p>
+
+            <textarea
+              value={rejectionReasonInput}
+              onChange={(e) => setRejectionReasonInput(e.target.value)}
+              placeholder="Ex: Référence SMS non trouvée ou montant insuffisant."
+              rows={3}
+              required
+              className="w-full p-3 rounded-xl bg-black/60 border border-gray-700 text-xs font-mono text-white focus:border-red-400 outline-none"
+            />
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={handleConfirmReject}
+                disabled={!rejectionReasonInput.trim() || isActionProcessing}
+                className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 font-black text-xs text-white shadow transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isActionProcessing ? 'Refus en cours...' : 'Refuser la demande'}
+              </button>
+              <button
+                onClick={() => {
+                  setRejectingReq(null);
+                  setRejectionReasonInput('');
+                }}
+                disabled={isActionProcessing}
+                className="px-4 py-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CANCEL ACTIVE SUBSCRIPTION MODAL */}
+      {deactivatingSub && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-md bg-[#0E131F] border-2 border-red-500 rounded-3xl p-6 space-y-4 text-white shadow-2xl">
+            <h3 className="text-base font-black font-serif text-red-400 flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-400" />
+              <span>Désactivation Souveraine d'Abonnement</span>
+            </h3>
+
+            <p className="text-xs text-gray-300">
+              Confirmez-vous la désactivation immédiate du forfait <strong className="text-white font-mono">{deactivatingSub.planId}</strong> pour l'utilisateur <strong className="text-white font-mono">{deactivatingSub.userId}</strong> ?
+            </p>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={handleConfirmDeactivate}
+                disabled={isActionProcessing}
+                className="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-500 font-black text-xs text-white shadow transition-all cursor-pointer disabled:opacity-50"
+              >
+                {isActionProcessing ? 'Désactivation...' : 'Oui, Désactiver le forfait'}
+              </button>
+              <button
+                onClick={() => setDeactivatingSub(null)}
+                disabled={isActionProcessing}
+                className="px-4 py-3 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT PAYMENT METHOD BOTTOM SHEET MODAL */}
       {selectedMethod && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end">
-          {/* Backdrop */}
-          <div 
+          <div
             className="fixed inset-0 bg-black/70 light:bg-black/50 backdrop-blur-sm transition-opacity"
             onClick={() => {
               if (!isSaving) setSelectedMethod(null);
             }}
           />
 
-          {/* Android Sheet Modal */}
-          <div 
-            className="relative z-10 w-full max-w-lg mx-auto bg-white dark:bg-[#0E131F] border-t-2 border-[#D4AF37] rounded-t-3xl shadow-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200 text-[#171513] dark:text-white"
-          >
-            {/* Touch drag handle bar */}
+          <div className="relative z-10 w-full max-w-lg mx-auto bg-white dark:bg-[#0E131F] border-t-2 border-[#D4AF37] rounded-t-3xl shadow-2xl max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200 text-[#171513] dark:text-white">
             <div className="py-2.5 flex justify-center shrink-0">
               <div className="w-12 h-1.5 bg-gray-300 dark:bg-gray-600 rounded-full" />
             </div>
 
-            {/* Sheet Header */}
             <div className="px-5 pb-3 border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37]">
@@ -401,9 +721,7 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
               </button>
             </div>
 
-            {/* Independent Scrollable Content */}
             <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* Success Notification */}
               {saveSuccessMsg && (
                 <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -411,7 +729,13 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                 </div>
               )}
 
-              {/* Section 1: Choix de l'état */}
+              {saveErrorMsg && (
+                <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300 text-xs font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+                  <span>{saveErrorMsg}</span>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <label className="block text-[11px] font-mono uppercase font-black text-[#57524D] dark:text-gray-300 tracking-wider">
                   1. État du moyen de paiement
@@ -443,7 +767,6 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                 </div>
               </div>
 
-              {/* Section 2: Numéro de paiement officiel */}
               <div className="space-y-2">
                 <label className="block text-[11px] font-mono uppercase font-black text-[#57524D] dark:text-gray-300 tracking-wider">
                   2. Numéro de paiement officiel
@@ -468,7 +791,6 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                 </div>
               </div>
 
-              {/* Section 3: Traçabilité Fondateur */}
               <div className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/30 border border-[#E5E0D5] dark:border-gray-800 text-[10px] text-[#57524D] dark:text-gray-400 font-mono space-y-1">
                 <div className="flex justify-between">
                   <span>Dernière modification :</span>
@@ -478,14 +800,11 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                 </div>
                 <div className="flex justify-between">
                   <span>Gouverné par :</span>
-                  <span className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">
-                    {selectedMethod.updatedBy}
-                  </span>
+                  <span className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{selectedMethod.updatedBy}</span>
                 </div>
               </div>
             </div>
 
-            {/* Sheet Footer Actions */}
             <div className="p-4 border-t border-[#E5E0D5] dark:border-gray-800 bg-[#FAF7F0] dark:bg-[#0A0D14] flex flex-col sm:flex-row gap-2 shrink-0">
               <button
                 type="button"
@@ -517,7 +836,6 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
           </div>
         </div>
       )}
-
     </div>
   );
 };

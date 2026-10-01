@@ -489,6 +489,49 @@ export interface UserPlan {
   autoRenew: boolean;
 }
 
+export type SubscriptionRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type SubscriptionPaymentMethod = 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money';
+
+export interface SubscriptionRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  planId: SubscriptionPlanId;
+  billingPeriod: BillingPeriod;
+  amountXof: number;
+  paymentMethod: SubscriptionPaymentMethod;
+  payerPhone: string;
+  transactionRef: string;
+  status: SubscriptionRequestStatus;
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  rejectionReason?: string;
+}
+
+export interface UserSubscription {
+  userId: string;
+  planId: SubscriptionPlanId;
+  billingPeriod: BillingPeriod;
+  status: 'active' | 'expired' | 'cancelled';
+  startedAt: string;
+  expiresAt: string;
+  activatedBy: string;
+  sourceRequestId: string;
+  updatedAt: string;
+}
+
+export interface SystemPaymentMethod {
+  id: SubscriptionPaymentMethod;
+  name: string;
+  phoneNumber: string;
+  merchantName: string;
+  instructions?: string;
+  isActive: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
 
 export interface Payment {

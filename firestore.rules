@@ -37,7 +37,7 @@ service cloud.firestore {
 
     // Users collection
     match /users/{userId} {
-      allow read: if true;
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId;
       allow update: if isAuthenticated() && (
         isFounder() || (
@@ -225,8 +225,14 @@ service cloud.firestore {
 
     // SOS Alerts collection (SOS Intelligent)
     match /sosAlerts/{sosId} {
-      allow create: if true;
-      allow read, update: if true;
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isFounder() || (
+        isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == resource.data.userId &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'id', 'createdAt'])
+      );
       allow delete: if isFounder();
     }
 
@@ -277,6 +283,36 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isFounder();
       allow delete: if false; // Pas de suppression physique autorisée !
+    }
+
+    // Modes de paiement système (Numéros de paiement configurés par le Fondateur)
+    match /systemPaymentMethods/{methodId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    // Demandes d'abonnement manuel Bêta
+    match /subscriptionRequests/{requestId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() &&
+                    request.resource.data.userId == request.auth.uid &&
+                    request.resource.data.status == 'PENDING' &&
+                    (request.resource.data.planId == 'PREMIUM_CHAUFFEUR' || 
+                     request.resource.data.planId == 'PRO' || 
+                     request.resource.data.planId == 'ENTERPRISE') &&
+                    request.resource.data.amountXof is number &&
+                    request.resource.data.amountXof > 0 &&
+                    request.resource.data.transactionRef is string &&
+                    request.resource.data.transactionRef.size() >= 3 &&
+                    request.resource.data.transactionRef.size() <= 64;
+      allow update: if isFounder();
+      allow delete: if false;
+    }
+
+    // Abonnements actifs (Source de vérité)
+    match /subscriptions/{userId} {
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isFounder();
     }
 
     // Deployment Audit Logs (Immutable security trail, Founder only)
