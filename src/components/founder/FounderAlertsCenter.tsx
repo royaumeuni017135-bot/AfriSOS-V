@@ -273,16 +273,45 @@ export const FounderAlertsCenter: React.FC<FounderAlertsCenterProps> = ({
     : null;
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Sovereign Header */}
-      <div className="p-4 rounded-2xl bg-[#0F0F12] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E5DFD5] space-y-1">
-        <h3 className="text-xs font-black text-white light:text-[#171513] font-serif uppercase tracking-wider flex items-center gap-2">
-          <CrownIcon className="w-4 h-4 text-[#D4AF37] light:text-[#8C7322]" />
-          <span>Centre de Commandement & Distribution Intelligent (Command Center Phase C6.1)</span>
-        </h3>
-        <p className="text-[11px] text-gray-400 light:text-[#57524D]">
-          Supervisez l'Intelligence Engine AfriSOS, évaluez la géo-éligibilité, les indices de pertinence et lancez les simulations de Dry Run avant diffusion souveraine.
+      {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DE COMMANDEMENT & ALERTES */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <CrownIcon className="w-6 h-6 text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  SÉCURITÉ & IA
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  PHASE C6.1 • SMART DISTRIBUTION
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Centre d'Alertes & Distribution Intelligente
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={refreshAllData}
+              className="px-4 py-2.5 rounded-2xl bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span>Actualiser</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Supervisez l'Intelligence Engine AfriSOS, évaluez la géo-éligibilité en temps réel, les indices de pertinence contextuelle et lancez les simulations de Dry Run avant diffusion souveraine.
         </p>
       </div>
 

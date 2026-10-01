@@ -333,64 +333,49 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   }, [profiles]);
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#1C1A17] select-none">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Dynamic Statistics Panel */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-[#D4AF37] uppercase">ACTIVES</span>
-          <p className="text-lg font-black text-white light:text-[#1C1A17] font-mono">{totalActive}</p>
-        </div>
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-amber-500 light:text-amber-700 uppercase">EN ATTENTE</span>
-          <p className="text-lg font-black text-amber-400 light:text-amber-600 font-mono">{totalPending}</p>
-        </div>
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-orange-400 light:text-orange-600 uppercase">EN PAUSE</span>
-          <p className="text-lg font-black text-orange-300 light:text-orange-600 font-mono">{totalPaused}</p>
-        </div>
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-rose-500 light:text-rose-600 uppercase">SUSPENDUES</span>
-          <p className="text-lg font-black text-rose-400 light:text-rose-600 font-mono">{totalSuspended}</p>
-        </div>
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-gray-400 light:text-[#78716A] uppercase">RÉVOQUÉES</span>
-          <p className="text-lg font-black text-gray-400 light:text-[#78716A] font-mono">{totalRevoked}</p>
-        </div>
-        <div className="p-3 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-gray-800 text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase">ZONES COUVERTES</span>
-          <p className="text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono">{totalUniqueZones}</p>
-        </div>
-      </div>
-
-      {/* Header & Main Navigation Tabs */}
-      <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-gray-800 space-y-3 shadow-sm transition-colors">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-          <div>
-            <span className="text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
-              <Crown className="w-3.5 h-3.5" />
-              <span>COMMANDEMENT OPÉRATIONNEL SUPRÊME</span>
-            </span>
-            <h3 className="text-base font-black text-[#1C1A17] dark:text-white font-serif mt-0.5">
-              Sentinel Command Center
-            </h3>
+      {/* 1. EN-TÊTE SOUVERAIN DU SENTINEL COMMAND CENTER */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs shrink-0">
+              <ShieldCheck className="w-6 h-6 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                  PÔLE 2 · SÉCURITÉ & SENTINELLES
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  COMMANDEMENT SUPRÊME
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+                Sentinel Command Center
+              </h1>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">
+                Gestion des effectifs de sentinelles, examen des candidatures, suivi en direct des rondes et attributions de zones.
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
             <div className="relative flex-1 md:w-64">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Rechercher par nom, matricule ou zone..."
+                placeholder="Rechercher nom, matricule ou zone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-700 text-xs text-[#1C1A17] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-700 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
               />
             </div>
 
             <button
               onClick={() => setShowCreateModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-extrabold text-xs flex items-center gap-1.5 transition-all shadow min-h-[44px]"
+              className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#F5D061] text-black font-black text-xs flex items-center gap-1.5 transition-all shadow min-h-[44px] cursor-pointer active:scale-95"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Créer Sentinelle</span>
@@ -399,58 +384,89 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap p-1 rounded-2xl bg-[#FAF7F0] dark:bg-black/80 border border-[#E2DCD2] dark:border-gray-800 text-xs gap-1">
-          <button
-            onClick={() => setActiveTab('roster')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'roster' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Réseau Sentinelles ({profiles.length})</span>
-          </button>
+        {/* Ligne de séparation dorée fine */}
+        <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
+      </div>
 
-          <button
-            onClick={() => setActiveTab('applications')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'applications' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>Candidatures ({pendingApps.length})</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('activity')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'activity' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Activité du Réseau</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('audit')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'audit' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Journal d'Audit</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('config')}
-            className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'config' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
-            }`}
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Seuils & Règles</span>
-          </button>
+      {/* 2. STATISTIQUES DYNAMIQUES DU RÉSEAU */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-emerald-500/40 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase">ACTIVES</span>
+          <p className="text-xl font-black text-[#171513] dark:text-white font-mono">{totalActive}</p>
         </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-amber-500/40 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 uppercase">EN ATTENTE</span>
+          <p className="text-xl font-black text-amber-700 dark:text-amber-400 font-mono">{totalPending}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-orange-500/40 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-orange-700 dark:text-orange-400 uppercase">EN PAUSE</span>
+          <p className="text-xl font-black text-orange-700 dark:text-orange-400 font-mono">{totalPaused}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-rose-500/40 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-rose-700 dark:text-rose-400 uppercase">SUSPENDUES</span>
+          <p className="text-xl font-black text-rose-700 dark:text-rose-400 font-mono">{totalSuspended}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-gray-400/40 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-[#57524D] dark:text-gray-400 uppercase">RÉVOQUÉES</span>
+          <p className="text-xl font-black text-[#57524D] dark:text-gray-400 font-mono">{totalRevoked}</p>
+        </div>
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 text-center space-y-0.5 shadow-sm">
+          <span className="text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] uppercase">ZONES COUVERTES</span>
+          <p className="text-xl font-black text-[#8A6A12] dark:text-[#D4AF37] font-mono">{totalUniqueZones}</p>
+        </div>
+      </div>
+
+      {/* 3. NAVIGATION TABS */}
+      <div className="flex flex-wrap p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/80 border border-[#E5E0D5] dark:border-gray-800 text-xs gap-1.5 shadow-sm">
+        <button
+          onClick={() => setActiveTab('roster')}
+          className={`px-4 py-2.5 rounded-xl font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] cursor-pointer ${
+            activeTab === 'roster' ? 'bg-[#D4AF37] text-black font-black shadow-md' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Réseau Sentinelles ({profiles.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('applications')}
+          className={`px-4 py-2.5 rounded-xl font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] cursor-pointer ${
+            activeTab === 'applications' ? 'bg-[#D4AF37] text-black font-black shadow-md' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <UserCheck className="w-3.5 h-3.5" />
+          <span>Candidatures ({pendingApps.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('activity')}
+          className={`px-4 py-2.5 rounded-xl font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] cursor-pointer ${
+            activeTab === 'activity' ? 'bg-[#D4AF37] text-black font-black shadow-md' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5" />
+          <span>Activité du Réseau</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('audit')}
+          className={`px-4 py-2.5 rounded-xl font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] cursor-pointer ${
+            activeTab === 'audit' ? 'bg-[#D4AF37] text-black font-black shadow-md' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>Journal d'Audit</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('config')}
+          className={`px-4 py-2.5 rounded-xl font-mono font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] cursor-pointer ${
+            activeTab === 'config' ? 'bg-[#D4AF37] text-black font-black shadow-md' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'
+          }`}
+        >
+          <Shield className="w-3.5 h-3.5" />
+          <span>Seuils & Règles</span>
+        </button>
       </div>
 
       {/* TAB A: ROSTER */}

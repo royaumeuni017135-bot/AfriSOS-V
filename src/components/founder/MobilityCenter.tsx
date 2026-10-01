@@ -75,34 +75,41 @@ export const MobilityCenter: React.FC<MobilityCenterProps> = ({ incidents }) => 
   };
 
   return (
-    <div className="space-y-6 text-[#171513] dark:text-white">
+    <div className="space-y-6 text-[#171513] dark:text-white select-none">
       
-      {/* Header */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
-            <Compass className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-serif font-black text-[#A98720] dark:text-[#D4AF37] uppercase tracking-wider">
-                TRAJET & MOBILITÉ INTELLIGENTE
-              </h2>
-              <span className="text-[10px] bg-[#D4AF37]/20 text-[#A98720] dark:text-[#D4AF37] font-bold px-2 py-0.5 rounded border border-[#D4AF37]/30">
-                PHASE B6
-              </span>
+      {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DE MOBILITÉ & CORRIDORS */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <Compass className="w-6 h-6 text-[#D4AF37]" />
             </div>
-            <p className="text-xs text-[#6B6661] dark:text-gray-400">
-              Surveillance télémétrique agrégée, corridors de sécurité et métriques décisionnelles.
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  TERRITOIRE & MOBILITÉ
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  PHASE B6 • CORRIDORS SÉCURISÉS
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Centre de Mobilité Intelligente
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-1.5 rounded-2xl border border-emerald-300 dark:border-emerald-800/60 font-bold shrink-0 self-start md:self-auto">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Données Privées Anonymisées</span>
           </div>
         </div>
 
-        {/* Privacy badge */}
-        <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
-          <Lock className="w-3.5 h-3.5" />
-          <span className="font-bold">Données Privées Anonymisées</span>
-        </div>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Surveillance télémétrique agrégée, corridors de sécurité routière et analyse des flux de transport pour sécuriser les déplacements citoyens dans toutes les métropoles.
+        </p>
       </div>
 
       {/* KPI Cards */}

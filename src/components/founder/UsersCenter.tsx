@@ -150,32 +150,39 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   });
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white">
       
-      {/* Header & Status Bar */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#D4AF37]" />
-                <span>Annuaire & Contrôle des Utilisateurs ({usersList.length})</span>
-              </h3>
-              <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold flex items-center gap-1 ${
-                isLiveConnected 
-                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' 
-                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${isLiveConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                {isLiveConnected ? 'Firestore En Direct' : 'Mode Résilient / Démo'}
-              </span>
+      {/* 1. EN-TÊTE SOUVERAIN DE L'ANNUAIRE CITOYEN */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs shrink-0">
+              <Users className="w-6 h-6 animate-pulse" />
             </div>
-            <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-1">
-              Synchronisation temps réel avec la collection Firestore <code className="text-[#A98720] dark:text-[#D4AF37]">/users</code>. Les sanctions et statuts sont enregistrés de manière persistante.
-            </p>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                  PÔLE 4 · ÉCOSYSTÈME & UTILISATEURS
+                </span>
+                <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full font-extrabold flex items-center gap-1.5 ${
+                  isLiveConnected 
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30' 
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30'
+                }`}>
+                  <span className={`w-2 h-2 rounded-full ${isLiveConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                  {isLiveConnected ? 'FIRESTORE CONNECTÉ' : 'MODE RÉSILIENT'}
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+                Annuaire & Contrôle des Utilisateurs
+              </h1>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">
+                Supervision des comptes citoyens, attribution des privilèges et sanctions de sécurité persistantes.
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
             <div className="relative flex-1 sm:w-64">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -183,38 +190,43 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                 placeholder="Rechercher nom, email ou ID..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
               />
             </div>
           </div>
         </div>
 
-        {/* Filters bar */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80">
-          <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400 font-bold uppercase">Rôles :</span>
+        {/* Ligne de séparation dorée fine */}
+        <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
+      </div>
+
+      {/* 2. FILTRES */}
+      <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 font-extrabold uppercase">Rôles :</span>
           {['ALL', 'FOUNDER', 'ADMIN', 'MODERATOR', 'SENTINEL', 'USER'].map((r) => (
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
                 roleFilter === r
-                  ? 'bg-[#D4AF37] text-black shadow-xs font-extrabold'
-                  : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
+                  ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                  : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
               }`}
             >
               {r === 'ALL' ? 'Tous' : r}
             </button>
           ))}
 
-          <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400 font-bold uppercase ml-2">Statut :</span>
+          <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 font-extrabold uppercase ml-3">Statut :</span>
           {['ALL', 'ACTIVE', 'SUSPENDED'].map((s) => (
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
-              className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
                 statusFilter === s
-                  ? 'bg-[#D4AF37] text-black shadow-xs font-extrabold'
-                  : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
+                  ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                  : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
               }`}
             >
               {s === 'ALL' ? 'Tous' : s === 'ACTIVE' ? 'Actifs' : 'Suspendus'}

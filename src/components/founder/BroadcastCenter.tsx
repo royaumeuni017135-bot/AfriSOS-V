@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Radio, ShieldCheck } from 'lucide-react';
+import { Radio, ShieldCheck, Send } from 'lucide-react';
 import { CITY_PRESETS } from '../../data/mockData';
 
 interface BroadcastCenterProps {
@@ -25,87 +25,113 @@ export const BroadcastCenter: React.FC<BroadcastCenterProps> = ({
   };
 
   return (
-    <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-b from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F0E6] border-2 border-[#D4AF37]/50 space-y-5 max-w-2xl mx-auto shadow-2xl animate-in fade-in duration-200 text-[#171513] dark:text-white">
-      <div className="flex items-center gap-2 text-[#D4AF37] light:text-[#A98720]">
-        <Radio className="w-6 h-6 animate-pulse" />
-        <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">
-          Émetteur de Décrets et Alertes du Fondateur
-        </h2>
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none max-w-4xl mx-auto">
+      
+      {/* 1. EN-TÊTE SOUVERAIN DE L'ÉMETTEUR DE DÉCRETS */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs shrink-0">
+              <Radio className="w-6 h-6 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                  PÔLE 1 · GOUVERNANCE & DÉCRETS
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  DIFFUSION INSTANTANÉE
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+                Émetteur de Décrets & Directives
+              </h1>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">
+                Promulgation de directives impériales et d'alertes majeures répercutées instantanément sur l'espace citoyen.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Ligne de séparation dorée fine */}
+        <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
-      <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
-        Promulguez des directives impériales ou des alertes d'urgence transmises instantanément à toutes les boîtes de réception de la communauté AfriSOS.
-      </p>
-
+      {/* SUCCESS BANNER */}
       {broadcastSentSuccess && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 light:text-emerald-800 text-xs font-bold flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 light:text-emerald-700" />
-          <span>Décret promulgué avec succès à travers tout le réseau !</span>
+        <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2.5 shadow-sm">
+          <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Décret souverain promulgué avec succès à travers l'ensemble du réseau !</span>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <label className="text-xs font-mono font-bold text-gray-300 light:text-[#2B2620]">Titre du Décret / Alerte</label>
-          <input
-            type="text"
-            placeholder="Ex: Alerte de Sécurité Majeure - Abidjan"
-            value={broadcastTitle}
-            onChange={(e) => setBroadcastTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
-            required
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* 2. FORMULAIRE DU DÉCRET */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/40 shadow-sm dark:shadow-md space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-mono font-bold text-gray-300 light:text-[#2B2620]">Ville Cible</label>
-            <select
-              value={broadcastTargetCity}
-              onChange={(e) => setBroadcastTargetCity(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
-            >
-              <option value="all" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🌍 Toutes les Villes (Réseau Global)</option>
-              {CITY_PRESETS.map((c) => (
-                <option key={c.id} value={c.id} className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">{c.flag} {c.name}</option>
-              ))}
-            </select>
+            <label className="text-xs font-mono font-extrabold text-[#57524D] dark:text-gray-300 uppercase">Titre du Décret / Alerte</label>
+            <input
+              type="text"
+              placeholder="Ex: Alerte de Vigilance Majeure — Région Abidjan"
+              value={broadcastTitle}
+              onChange={(e) => setBroadcastTitle(e.target.value)}
+              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white placeholder-[#8C867E] dark:placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono font-extrabold text-[#57524D] dark:text-gray-300 uppercase">Territoire Cible</label>
+              <select
+                value={broadcastTargetCity}
+                onChange={(e) => setBroadcastTargetCity(e.target.value)}
+                className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px] cursor-pointer"
+              >
+                <option value="all">🌍 Toutes les Villes (Réseau Global)</option>
+                {CITY_PRESETS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.flag} {c.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono font-extrabold text-[#57524D] dark:text-gray-300 uppercase">Type de Directive</label>
+              <select
+                value={broadcastType}
+                onChange={(e) => setBroadcastType(e.target.value as any)}
+                className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px] cursor-pointer"
+              >
+                <option value="alert">🚨 Alerte Critique</option>
+                <option value="system">⚡ Note Système</option>
+                <option value="community">🛡️ Communauté</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-mono font-bold text-gray-300 light:text-[#2B2620]">Type de Directive</label>
-            <select
-              value={broadcastType}
-              onChange={(e) => setBroadcastType(e.target.value as any)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] focus:outline-none font-mono min-h-[44px]"
-            >
-              <option value="alert" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🚨 Alerte Critique</option>
-              <option value="system" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">⚡ Note Système</option>
-              <option value="community" className="bg-[#1A1A1A] light:bg-[#FFFFFF] text-[#171513] dark:text-white">🛡️ Communauté</option>
-            </select>
+            <label className="text-xs font-mono font-extrabold text-[#57524D] dark:text-gray-300 uppercase">Corps du Message Officiel</label>
+            <textarea
+              rows={4}
+              placeholder="Saisissez le texte officiel de la directive souveraine..."
+              value={broadcastMessage}
+              onChange={(e) => setBroadcastMessage(e.target.value)}
+              className="w-full px-4 py-3 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white placeholder-[#8C867E] dark:placeholder-gray-500 focus:border-[#D4AF37] focus:outline-none resize-none"
+              required
+            />
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-mono font-bold text-gray-300 light:text-[#2B2620]">Message Officiel</label>
-          <textarea
-            rows={4}
-            placeholder="Saisissez le texte officiel du décret..."
-            value={broadcastMessage}
-            onChange={(e) => setBroadcastMessage(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#78716C] focus:border-[#D4AF37] focus:outline-none resize-none"
-            required
-          />
-        </div>
+          <button
+            type="submit"
+            className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer min-h-[46px]"
+          >
+            <Send className="w-4 h-4 text-black" />
+            <span>Promulguer le Décret Souverain</span>
+          </button>
+        </form>
+      </div>
 
-        <button
-          type="submit"
-          className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-xl hover:brightness-110 active:scale-[0.99] transition-all"
-        >
-          <Radio className="w-4 h-4" />
-          <span>Promulguer le Décret Souverain</span>
-        </button>
-      </form>
     </div>
   );
 };

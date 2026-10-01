@@ -68,59 +68,76 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
   );
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Header & City Selector */}
-      <div className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
-        <div>
-          <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
-            <Globe className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
-            <span>Console de Géosurveillance Opérationnelle</span>
-          </h3>
-          <p className="text-[11px] text-gray-400 light:text-[#57524D]">
-            Supervisez en temps réel le maillage spatial : Sentinelles, Zones assignées, Alertes et Missions en cours.
-          </p>
+      {/* 1. EN-TÊTE SOUVERAIN DE LA GÉOSURVEILLANCE OPÉRATIONNELLE */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <Globe className="w-6 h-6 text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  TERRITOIRE & MOBILITÉ
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  CONSOLE SPATIALE & SENTINELLES
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Console de Géosurveillance Opérationnelle
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {CITY_PRESETS.map((city) => (
+              <button
+                key={city.id}
+                onClick={() => setSelectedCity(city)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                  selectedCity.id === city.id
+                    ? 'bg-[#D4AF37] text-black font-extrabold shadow-sm'
+                    : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white border border-[#E5E0D5] dark:border-gray-800'
+                }`}
+              >
+                <span>{city.flag}</span>
+                <span>{city.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {CITY_PRESETS.map((city) => (
-            <button
-              key={city.id}
-              onClick={() => setSelectedCity(city)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                selectedCity.id === city.id
-                  ? 'bg-[#D4AF37] text-black font-extrabold'
-                  : 'bg-gray-900 light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E5E0D5]'
-              }`}
-            >
-              <span>{city.flag}</span>
-              <span>{city.name}</span>
-            </button>
-          ))}
-        </div>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Supervisez en temps réel le maillage spatial : Sentinelles, Zones assignées, Alertes et Missions en cours d'intervention sur le continent.
+        </p>
       </div>
 
       {/* Control Map Simulation Mode (Sovereign vs. Citizen view) */}
-      <div className="p-3.5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
+      <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
         <div className="space-y-0.5">
-          <div className="flex items-center gap-1.5 font-bold text-xs text-[#D4AF37] light:text-[#A98720]">
+          <div className="flex items-center gap-1.5 font-bold text-xs text-amber-600 dark:text-[#D4AF37]">
             <Shield className="w-4 h-4" />
             <span>MODE DE RESTRICTION CARTOGRAPHIQUE</span>
           </div>
-          <p className="text-[10.5px] text-gray-400 light:text-[#57524D]">
+          <p className="text-[10.5px] text-[#6B6661] dark:text-gray-400">
             {mapMode === 'FOUNDER' 
               ? "🌐 MODE SOUVERAIN (FOUNDER) : Accès total sans restriction. Toutes les zones et alertes sont visibles."
               : "🔒 APERÇU UTILISATEUR : Restitue fidèlement le blocage des territoires fermés (LOCKED) avec cadenas et masquage."
             }
           </p>
         </div>
-        <div className="flex bg-black/40 light:bg-[#F7F4EC] p-1 rounded-2xl border border-white/5 light:border-[#E5E0D5] gap-1 shrink-0 w-full sm:w-auto">
+        <div className="flex bg-[#FAF7F0] dark:bg-black/40 p-1 rounded-2xl border border-[#E5E0D5] dark:border-white/5 gap-1 shrink-0 w-full sm:w-auto">
           <button
             onClick={() => setMapMode('FOUNDER')}
             className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
               mapMode === 'FOUNDER'
                 ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             Carte Fondateur 👑
@@ -130,7 +147,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
             className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
               mapMode === 'USER'
                 ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             Vue Utilisateur 👤

@@ -78,10 +78,47 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
   });
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white">
       
+      {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DES URGENCES */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-rose-600 dark:text-rose-400 shadow-2xs shrink-0">
+              <AlertOctagon className="w-6 h-6 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                  PÔLE 2 · SÉCURITÉ & URGENCES
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                  CANAL PRIORITAIRE ACTIF
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+                Incidents d'Urgence & SOS Intelligent
+              </h1>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">
+                Supervision directe des appels d'urgence SOS, télémétrie batterie/réseau et certification des incidents critiques.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+            <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-xs font-mono font-bold text-rose-600 dark:text-rose-400">
+              {sosAlerts.length} SOS en cours • {filtered.length} Incidents
+            </span>
+          </div>
+        </div>
+
+        {/* Ligne de séparation dorée fine */}
+        <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
+      </div>
+
       {/* Tab Selector: Incidents vs SOS Intelligence */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800">
+      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
         <button
           onClick={() => setActiveTab('sos')}
           className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${

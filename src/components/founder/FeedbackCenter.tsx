@@ -120,31 +120,49 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-white light:text-[#1C1A17]">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Header Banner */}
-      <div className="p-4 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-        <div>
-          <h3 className="text-xs font-black text-white light:text-[#1C1A17] font-serif uppercase tracking-wider flex items-center gap-2">
-            <span className="text-xl">🛠️</span>
-            <span>Retours Utilisateurs (Bugs & Recommandations)</span>
-          </h3>
-          <p className="text-[11px] text-gray-400 light:text-[#6B645C] mt-0.5">
-            Registre technique et produit des signalements citoyens certifiés
-          </p>
+      {/* 1. EN-TÊTE SOUVERAIN DES RETOURS CITOYENS */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-red-600 dark:text-red-400 shadow-2xs shrink-0">
+              <Bug className="w-6 h-6 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                  PÔLE 4 · ÉCOSYSTÈME & RETOURS
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+                  FEEDBACK CENTRAL
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+                Retours Utilisateurs (Bugs & Suggestions)
+              </h1>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">
+                Registre technique et produit des signalements d'anomalies et recommandations citoyennes.
+              </p>
+            </div>
+          </div>
+
+          <button 
+            onClick={loadData}
+            className="px-4 py-2.5 rounded-2xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-2 text-xs font-mono font-bold cursor-pointer shrink-0 active:scale-95 shadow-2xs"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Actualiser</span>
+          </button>
         </div>
 
-        <button 
-          onClick={loadData}
-          className="p-2 rounded-xl bg-white dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] hover:text-[#171513] dark:hover:text-white transition-colors flex items-center gap-1.5 text-xs font-mono cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Actualiser</span>
-        </button>
+        {/* Ligne de séparation dorée fine */}
+        <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
       {/* Segmented Control - BUGS vs RECOMMANDATIONS */}
-      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800">
+      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
         <button
           onClick={() => {
             setActiveTab('bugs');

@@ -87,47 +87,52 @@ export const FounderMaintenanceCenter: React.FC = () => {
   };
 
   return (
-    <div className="w-full space-y-6 transition-colors">
+    <div className="w-full space-y-6 transition-colors text-[#171513] dark:text-white select-none">
       
-      {/* HEADER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-[#D4AF37]/30 p-5 rounded-3xl shadow-sm dark:shadow-xl transition-colors">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-500 dark:text-amber-400 shrink-0 shadow-sm">
-            <Wrench className="w-7 h-7" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                Source Unique de Vérité
-              </span>
-              <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
-                Synchronisé avec le Déploiement
-              </span>
+      {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DE MAINTENANCE */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <Wrench className="w-6 h-6 text-[#D4AF37]" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-black font-serif tracking-tight text-[#171513] dark:text-white">
-              Centre de Maintenance des Modules
-            </h1>
-            <p className="text-xs text-[#57524D] dark:text-gray-300 mt-0.5">
-              Basculez instantanément les modules et sous-modules en mode maintenance (inaccessibles aux citoyens, accessibles au Fondateur).
-            </p>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  GOUVERNANCE & DÉPLOIEMENT
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  SOURCE UNIQUE DE VÉRITÉ
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Centre de Maintenance des Modules
+              </h2>
+            </div>
+          </div>
+
+          {/* STATS QUICK BADGES */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="px-3.5 py-2 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-center shadow-xs">
+              <div className="text-[9px] font-mono text-[#8C867E] dark:text-gray-400 uppercase">Actifs</div>
+              <div className="text-sm font-black font-mono text-emerald-600 dark:text-green-400">{stats.active}</div>
+            </div>
+            <div className="px-3.5 py-2 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-center shadow-xs">
+              <div className="text-[9px] font-mono text-[#8C867E] dark:text-gray-400 uppercase">Maintenance</div>
+              <div className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{stats.maintenance}</div>
+            </div>
+            <div className="px-3.5 py-2 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-center shadow-xs">
+              <div className="text-[9px] font-mono text-[#8C867E] dark:text-gray-400 uppercase">Total</div>
+              <div className="text-sm font-black font-mono text-[#171513] dark:text-white">{stats.total}</div>
+            </div>
           </div>
         </div>
 
-        {/* STATS QUICK BADGES */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
-            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Actifs</div>
-            <div className="text-sm font-black font-mono text-emerald-600 dark:text-green-400">{stats.active}</div>
-          </div>
-          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
-            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Maintenance</div>
-            <div className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{stats.maintenance}</div>
-          </div>
-          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
-            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Total</div>
-            <div className="text-sm font-black font-mono text-[#171513] dark:text-white">{stats.total}</div>
-          </div>
-        </div>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Basculez instantanément les modules et sous-modules en mode maintenance (inaccessibles aux citoyens, avec conservation de l'accès souverain pour le Fondateur).
+        </p>
       </div>
 
       {/* SUCCESS NOTIFICATION */}

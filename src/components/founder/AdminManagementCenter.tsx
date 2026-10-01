@@ -162,42 +162,47 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Header Banner */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#121216] dark:via-[#0A0A0C] dark:to-[#050507] border border-[#D4AF37]/30 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#8A6A12] font-mono text-[10px] font-bold uppercase">
-              The Throne • Contrôle Souverain
-            </span>
-            <span className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">
-              Autorité Suprême : <strong className="text-[#171513] dark:text-white">{currentUser.email}</strong>
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Firestore /adminPermissions
-            </span>
+      {/* 1. EN-TÊTE SOUVERAIN DE LA GESTION DES ADMINISTRATEURS */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  GOUVERNANCE & DÉPLOIEMENT
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  AUTORITÉ SUPRÊME : {currentUser.email}
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Gestion des Administrateurs & Délégations
+              </h2>
+            </div>
           </div>
-          <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif tracking-wide flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
-            <span>Gestion des Administrateurs & Délégations</span>
-          </h2>
-          <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 max-w-2xl">
-            Attribuez des délégations granulaires aux administrateurs de confiance. Le Fondateur conserve l'autorité absolue. Toutes les modifications sont synchronisées de manière permanente dans Firestore.
-          </p>
+
+          <button
+            onClick={() => {
+              setTargetUserId(`usr_${Math.floor(1000 + Math.random() * 9000)}`);
+              setIsPromoteModalOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-xs flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Nommer un administrateur</span>
+          </button>
         </div>
 
-        <button
-          onClick={() => {
-            setTargetUserId(`usr_${Math.floor(1000 + Math.random() * 9000)}`);
-            setIsPromoteModalOpen(true);
-          }}
-          className="px-4 py-2.5 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-black font-extrabold text-xs flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Nommer un administrateur</span>
-        </button>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Attribuez des délégations granulaires aux administrateurs de confiance. Le Fondateur conserve l'autorité absolue. Toutes les modifications sont synchronisées de manière permanente dans Firestore.
+        </p>
       </div>
 
       {/* Tabs */}

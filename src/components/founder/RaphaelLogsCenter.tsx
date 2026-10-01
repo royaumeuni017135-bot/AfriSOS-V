@@ -140,30 +140,45 @@ export const RaphaelLogsCenter: React.FC<RaphaelLogsCenterProps> = ({ triggerQui
   const availableCities = Array.from(new Set(logs.map(l => l.selectedCity).filter(Boolean))) as string[];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
-      {/* Header Banner */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#0A0A0A] dark:to-[#171513] border border-sky-300 dark:border-sky-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Bot className="w-6 h-6 text-sky-600 dark:text-sky-400" />
-            <h2 className="text-lg font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
-              Journal d'Observabilité Raphaël (IA & Copilote)
-            </h2>
+      {/* 1. EN-TÊTE SOUVERAIN DU JOURNAL D'OBSERVABILITÉ RAPHAËL */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500/20 to-sky-600/10 border border-sky-500/40 flex items-center justify-center shrink-0 shadow-inner">
+              <Bot className="w-6 h-6 text-sky-600 dark:text-sky-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 rounded-full border border-sky-300 dark:border-sky-800">
+                  IA & SÉCURITÉ
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  OBSERVABILITÉ COGNITIVE
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Journal d'Observabilité Raphaël
+              </h2>
+            </div>
           </div>
-          <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-xl">
-            Surveillez en temps réel tous les échanges entre les citoyens et l'intelligence artificielle Raphaël. Filtrez par ville, utilisateur ou signalements à vérifier.
-          </p>
+
+          <button
+            onClick={fetchLogs}
+            disabled={loading}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-stone-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shrink-0 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>Actualiser les flux</span>
+          </button>
         </div>
 
-        <button
-          onClick={fetchLogs}
-          disabled={loading}
-          className="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-stone-950 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-lg shrink-0 disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          <span>Actualiser les flux</span>
-        </button>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Surveillez en temps réel tous les échanges entre les citoyens et l'intelligence artificielle Raphaël. Filtrez par ville, utilisateur ou signalements d'urgence automatique pour garantir l'éthique et la souveraineté des réponses.
+        </p>
       </div>
 
       {/* Filter Controls Bar */}

@@ -221,44 +221,54 @@ export const IntelligenceCenter: React.FC = () => {
   }, [computedSituations, realSituations]);
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-white font-sans pb-20">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white font-sans pb-20 select-none">
       
-      {/* Intelligence Center Header */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1A1A1A] via-[#0E0E0E] to-[#000000] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F0E6] border-2 border-[#D4AF37]/50 space-y-3 shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-          <Cpu className="w-40 h-40 text-[#D4AF37] light:text-[#A98720]" />
-        </div>
-
-        <div className="relative z-10 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-[#D4AF37] light:text-[#A98720]">
-              <Cpu className="w-5 h-5 animate-pulse" />
-              <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
-                The Throne — Intelligence Center
-              </h3>
+      {/* 1. EN-TÊTE SOUVERAIN DE L'INTELLIGENCE CENTER */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <Cpu className="w-6 h-6 text-[#D4AF37] animate-pulse" />
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#8A6A12] text-[10px] font-mono font-bold">
-              MOTEUR ACTIF • {ENGINE_VERSION}
-            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  SÉCURITÉ & IA
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  THE THRONE • MOTEUR ACTIF {ENGINE_VERSION}
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Centre d'Intelligence Algorithmique
+              </h2>
+            </div>
           </div>
 
-          <p className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
-            Supervision du Fondateur des algorithmes d'intelligence souveraine, d'anti-spam, de séparation risque/confiance et d'auditabilité d'AfriSOS.
-          </p>
+          <span className="px-3 py-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-mono font-bold shrink-0 self-start md:self-auto">
+            MOTEUR ACTIF • {ENGINE_VERSION}
+          </span>
+        </div>
 
-          {/* Sub Navigation Tabs */}
-          <div className="flex flex-wrap items-center gap-2 border-t border-gray-800/80 light:border-[#E5E0D5] pt-3">
-            <button
-              onClick={() => setActiveSubTab('situations')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
-                activeSubTab === 'situations'
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A] light:bg-[#F7F4EC] text-gray-400 light:text-[#57524D] border-gray-800 light:border-[#E5E0D5] hover:border-gray-700'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Situations ({activeSituationsList.length})</span>
-            </button>
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Supervision du Fondateur des algorithmes d'intelligence souveraine, d'anti-spam, de séparation risque/confiance et d'auditabilité d'AfriSOS.
+        </p>
+
+        {/* Sub Navigation Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E0D5] dark:border-gray-800/80 pt-3">
+          <button
+            onClick={() => setActiveSubTab('situations')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border cursor-pointer ${
+              activeSubTab === 'situations'
+                ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm font-black'
+                : 'bg-[#FAF7F0] dark:bg-[#0A0A0A] text-[#6B6661] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:border-gray-400'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Situations ({activeSituationsList.length})</span>
+          </button>
 
             <button
               onClick={() => setActiveSubTab('diagnostics')}
@@ -296,7 +306,6 @@ export const IntelligenceCenter: React.FC = () => {
               <span>Index de Confiance des Sources</span>
             </button>
           </div>
-        </div>
       </div>
 
       {activeSubTab === 'situations' && (

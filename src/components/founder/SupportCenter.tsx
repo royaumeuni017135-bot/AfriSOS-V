@@ -154,29 +154,44 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   };
 
   return (
-    <div className="space-y-4 animate-in fade-in duration-200 text-[#171513] dark:text-[#F5F1E6] select-none">
+    <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-[#F5F1E6] select-none">
       
-      {/* 1. Header & Sélecteur souverain des 3 volets */}
-      <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-[#D4AF37]" />
-              <span>Centre de Support & Traitement Citoyen</span>
-            </h3>
-            <p className="text-[11px] text-[#6B6661] dark:text-gray-400 mt-0.5">
-              Distinction stricte entre messagerie humaine, rapports de bugs et recommandations citoyennes.
-            </p>
+      {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DE SUPPORT & TRAITEMENT CITOYEN */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <MessageSquare className="w-6 h-6 text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] uppercase tracking-widest font-black text-amber-600 dark:text-[#D4AF37] bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-300 dark:border-amber-800">
+                  ÉCOSYSTÈME & FINANCES
+                </span>
+                <span className="text-[10px] uppercase font-bold text-[#8C867E] dark:text-gray-400">
+                  RELATIONS CITOYENNES & SUPPORT
+                </span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-[#171513] dark:text-white mt-0.5">
+                Centre de Support & Traitement Citoyen
+              </h2>
+            </div>
           </div>
 
           <button
             onClick={refreshData}
-            className="px-3.5 py-2 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 hover:bg-[#EFECE3] dark:hover:bg-gray-800 text-[#171513] dark:text-gray-300 text-xs font-mono font-bold flex items-center gap-1.5 border border-[#E5E0D5] dark:border-gray-800 transition-colors shrink-0 cursor-pointer"
+            className="px-4 py-2.5 rounded-2xl bg-[#FAF7F0] dark:bg-black border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-[#171513] dark:text-white text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Actualiser</span>
+            <span>Actualiser les flux</span>
           </button>
         </div>
+
+        <div className="h-px bg-gradient-to-r from-[#D4AF37]/40 via-[#D4AF37]/10 to-transparent" />
+
+        <p className="text-xs text-[#6B6661] dark:text-gray-400 max-w-2xl leading-relaxed">
+          Distinction stricte et traitement souverain entre les messages directs des citoyens, les signalements de bugs applicatifs et les recommandations d'améliorations.
+        </p>
 
         {/* 3 Onglets Souverains */}
         <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80">
