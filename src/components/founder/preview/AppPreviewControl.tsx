@@ -35,7 +35,8 @@ import {
   AlertOctagon, 
   ExternalLink,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  X
 } from 'lucide-react';
 import { useModuleRegistry } from '../../../context/ModuleRegistryContext';
 import { ModuleStatus, SystemModuleConfig, ModuleCategory } from '../../../types/moduleRegistry';
@@ -91,6 +92,7 @@ export const AppPreviewControl: React.FC = () => {
   // Selected state
   const [selectedPageId, setSelectedPageId] = useState<string>('report');
   const [selectedElementId, setSelectedElementId] = useState<string>('report');
+  const [isInspectorModalOpen, setIsInspectorModalOpen] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'founder' | 'citizen'>('founder');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [isSaving, setIsSaving] = useState(false);
@@ -288,41 +290,41 @@ export const AppPreviewControl: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 text-white max-w-7xl mx-auto">
+    <div className="space-y-6 text-[#171513] dark:text-white max-w-7xl mx-auto select-none">
       
       {/* 1. Header & Live Indicator */}
-      <div className="bg-gradient-to-r from-gray-900 via-gray-900/90 to-black border border-gray-800 rounded-2xl p-5 shadow-2xl">
+      <div className="bg-white dark:bg-gradient-to-r dark:from-gray-900 dark:via-gray-900/90 dark:to-black border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[#D4AF37]" />
-              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
+              <Layers className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
                 Miroir Structurel & Contrôle de Déploiement
               </span>
             </div>
-            <h2 className="text-xl md:text-2xl font-black text-white mt-1">
+            <h2 className="text-xl md:text-2xl font-black text-[#171513] dark:text-white mt-1 font-serif">
               Architecture & Gouvernance des Modules AfriSOS
             </h2>
-            <p className="text-xs text-gray-400 mt-1 max-w-3xl">
+            <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 max-w-3xl leading-relaxed">
               Inspectez et activez/désactivez en temps réel chaque page, section, zone fonctionnelle et bouton de l'application sans rechargement.
             </p>
           </div>
 
           {/* Quick Global Stats */}
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="px-3 py-1.5 rounded-xl bg-gray-800/80 border border-gray-700 text-gray-300">
-              Total : <strong className="text-white">{stats.total}</strong>
+            <span className="px-3 py-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-800/80 border border-[#E5E0D5] dark:border-gray-700 text-[#57524D] dark:text-gray-300">
+              Total : <strong className="text-[#171513] dark:text-white">{stats.total}</strong>
             </span>
-            <span className="px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-600/40 text-emerald-300">
+            <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-600/40 text-emerald-800 dark:text-emerald-300 font-bold">
               Actifs : <strong>{stats.active}</strong>
             </span>
-            <span className="px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-600/40 text-rose-300">
+            <span className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-600/40 text-rose-800 dark:text-rose-300 font-bold">
               Verrouillés : <strong>{stats.inactive}</strong>
             </span>
-            <span className="px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-600/40 text-amber-300">
+            <span className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-600/40 text-amber-800 dark:text-amber-300 font-bold">
               Maintenance : <strong>{stats.maintenance}</strong>
             </span>
-            <span className="px-3 py-1.5 rounded-xl bg-yellow-950/60 border border-yellow-600/40 text-yellow-300">
+            <span className="px-3 py-1.5 rounded-xl bg-yellow-50 dark:bg-yellow-950/60 border border-yellow-300 dark:border-yellow-600/40 text-yellow-800 dark:text-yellow-300 font-bold">
               Bientôt : <strong>{stats.comingSoon}</strong>
             </span>
           </div>
@@ -330,24 +332,24 @@ export const AppPreviewControl: React.FC = () => {
 
         {/* Action toast message */}
         {actionMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-emerald-950/50 border border-emerald-500/50 text-emerald-200 text-xs font-mono flex items-center justify-between animate-fadeIn">
+          <div className="mt-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-200 text-xs font-mono flex items-center justify-between animate-fadeIn">
             <span>{actionMessage}</span>
-            <span className="text-[10px] text-emerald-400 font-bold">Synchronisé Firestore ✓</span>
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Synchronisé Firestore ✓</span>
           </div>
         )}
       </div>
 
       {/* 2. Top Navigation Bar: Perspective View Mode & Category Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0C101A] border border-gray-800 p-3 rounded-2xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 p-3 rounded-2xl shadow-xs">
         
         {/* View Mode Toggle: Mode Fondateur vs Mode Citoyen */}
-        <div className="flex items-center gap-2 bg-gray-900/90 p-1 rounded-xl border border-gray-800">
+        <div className="flex items-center gap-2 bg-[#FAF7F0] dark:bg-gray-900/90 p-1 rounded-xl border border-[#E5E0D5] dark:border-gray-800">
           <button
             onClick={() => setViewMode('founder')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               viewMode === 'founder'
-                ? 'bg-[#D4AF37] text-black shadow-md'
-                : 'text-gray-400 hover:text-white'
+                ? 'bg-[#D4AF37] text-black shadow-md font-black'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -356,10 +358,10 @@ export const AppPreviewControl: React.FC = () => {
 
           <button
             onClick={() => setViewMode('citizen')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               viewMode === 'citizen'
                 ? 'bg-emerald-500 text-black shadow-md font-black'
-                : 'text-gray-400 hover:text-white'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -384,10 +386,10 @@ export const AppPreviewControl: React.FC = () => {
             <button
               key={cat.id}
               onClick={() => setCategoryFilter(cat.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors shrink-0 ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors shrink-0 cursor-pointer ${
                 categoryFilter === cat.id
-                  ? 'bg-gray-700 text-white border border-gray-600'
-                  : 'bg-gray-900/50 text-gray-400 hover:text-gray-200 border border-gray-800/60'
+                  ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                  : 'bg-[#FAF7F0] dark:bg-gray-900/50 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-gray-200 border border-[#E5E0D5] dark:border-gray-800/60'
               }`}
             >
               {cat.label}
@@ -405,17 +407,17 @@ export const AppPreviewControl: React.FC = () => {
         <div className="lg:col-span-7 space-y-4">
           
           {/* Horizontal Page Tabs Selector */}
-          <div className="bg-[#0C101A] border border-gray-800 rounded-2xl p-3">
+          <div className="bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-3.5 shadow-xs">
             <div 
               onClick={() => setIsPageSelectorOpen(!isPageSelectorOpen)}
-              className="text-[10px] font-mono uppercase font-bold text-gray-400 px-1 flex items-center justify-between cursor-pointer select-none py-1 hover:text-white transition-colors"
+              className="text-[10px] font-mono uppercase font-bold text-[#57524D] dark:text-gray-400 px-1 flex items-center justify-between cursor-pointer select-none py-1 hover:text-[#171513] dark:hover:text-white transition-colors"
             >
               <div className="flex items-center gap-2 truncate pr-2">
                 <span>Sélectionner une page réelle ({filteredPages.length}) :</span>
-                <span className="text-[#D4AF37] truncate">Route : /{selectedPageConfig.route}</span>
+                <span className="text-[#8A6A12] dark:text-[#D4AF37] font-black truncate">Route : /{selectedPageConfig.route}</span>
               </div>
-              <div className="flex items-center gap-1.5 text-[#D4AF37] shrink-0 bg-[#D4AF37]/10 px-2 py-1 rounded-lg border border-[#D4AF37]/30">
-                <span className="text-[9px]">{isPageSelectorOpen ? 'Replier' : 'Déplier'}</span>
+              <div className="flex items-center gap-1.5 text-[#8A6A12] dark:text-[#D4AF37] shrink-0 bg-[#D4AF37]/10 px-2 py-1 rounded-lg border border-[#D4AF37]/30">
+                <span className="text-[9px] font-bold">{isPageSelectorOpen ? 'Replier' : 'Déplier'}</span>
                 {isPageSelectorOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </div>
             </div>
@@ -423,81 +425,81 @@ export const AppPreviewControl: React.FC = () => {
             {isPageSelectorOpen && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 animate-in fade-in duration-200">
                 {filteredPages.map(page => {
-                const pageCfg = getModuleConfig(page.id);
-                const isSelected = selectedPageId === page.id;
-                const isLocked = isElementLocked(page.id);
-                const isVisible = isElementCitizenVisible(page.id);
-                const PageIcon = page.icon;
+                  const pageCfg = getModuleConfig(page.id);
+                  const isSelected = selectedPageId === page.id;
+                  const isLocked = isElementLocked(page.id);
+                  const isVisible = isElementCitizenVisible(page.id);
+                  const PageIcon = page.icon;
 
-                // In citizen view mode, if the page is completely hidden/inactive, we adjust styling
-                if (viewMode === 'citizen' && !isVisible) {
-                  return null; // Omit completely in Citizen mode with NO empty space
-                }
+                  if (viewMode === 'citizen' && !isVisible) {
+                    return null;
+                  }
 
-                return (
-                  <button
-                    key={page.id}
-                    onClick={() => {
-                      setSelectedPageId(page.id);
-                      setSelectedElementId(page.id);
-                    }}
-                    className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between ${
-                      isSelected
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-white shadow-lg ring-1 ring-[#D4AF37]/50'
-                        : isLocked
-                        ? 'bg-rose-950/20 border-rose-900/50 text-rose-300 hover:border-rose-700'
-                        : 'bg-gray-900/70 border-gray-800 text-gray-300 hover:border-gray-700 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <div className="flex items-center gap-1.5 truncate">
-                        <PageIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#D4AF37]' : isLocked ? 'text-rose-400' : 'text-gray-400'}`} />
-                        <span className="text-xs font-bold truncate">{page.name}</span>
+                  return (
+                    <button
+                      key={page.id}
+                      onClick={() => {
+                        setSelectedPageId(page.id);
+                        setSelectedElementId(page.id);
+                        setIsInspectorModalOpen(true);
+                      }}
+                      className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white shadow-md ring-1 ring-[#D4AF37]/50'
+                          : isLocked
+                          ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900/50 text-rose-800 dark:text-rose-300 hover:border-rose-500'
+                          : 'bg-[#FAF7F0] dark:bg-gray-900/70 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-300 hover:border-[#D4AF37]/50 hover:text-[#171513] dark:hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-1.5">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <PageIcon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#8A6A12] dark:text-[#D4AF37]' : isLocked ? 'text-rose-500' : 'text-gray-500 dark:text-gray-400'}`} />
+                          <span className="text-xs font-bold truncate">{page.name}</span>
+                        </div>
+                        {isLocked && <Lock className="w-3 h-3 text-rose-500 shrink-0" />}
                       </div>
-                      {isLocked && <Lock className="w-3 h-3 text-rose-400 shrink-0" />}
-                    </div>
 
-                    <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono">
-                      <span>/{page.route}</span>
-                      <span>{pageCfg.childrenIds?.length || 0} sub</span>
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center justify-between text-[10px] text-[#8C867E] dark:text-gray-400 font-mono">
+                        <span>/{page.route}</span>
+                        <span>{pageCfg.childrenIds?.length || 0} sub</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
 
           {/* SKELETON WIREFRAME MIRROR OF THE SELECTED PAGE */}
-          <div className="bg-[#0A0D14] border border-gray-800 rounded-2xl p-5 shadow-2xl space-y-4">
+          <div className="bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-xs space-y-4">
             
             {/* Mirror Header: Title & Identity of the inspected page */}
             <div className={`p-4 rounded-xl border transition-all ${
               selectedElementId === selectedPageConfig.id
                 ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
                 : isElementLocked(selectedPageConfig.id)
-                ? 'bg-rose-950/30 border-rose-600/50'
-                : 'bg-gray-900/80 border-gray-800'
+                ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-600/50'
+                : 'bg-[#FAF7F0] dark:bg-gray-900/80 border-[#E5E0D5] dark:border-gray-800'
             }`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-gray-800 text-gray-300 border border-gray-700 font-bold">
+                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border border-[#E5E0D5] dark:border-gray-700 font-bold">
                       Page Principale
                     </span>
-                    <span className="text-xs text-gray-400 font-mono">
+                    <span className="text-xs text-[#8C867E] dark:text-gray-400 font-mono">
                       Route: /{selectedPageConfig.route} • Composant: {selectedPageConfig.componentName}
                     </span>
                   </div>
-                  <h3 className="text-base font-black text-white mt-1 flex items-center gap-2">
+                  <h3 className="text-base font-black text-[#171513] dark:text-white mt-1 flex items-center gap-2">
                     {selectedPageConfig.name}
                     {isElementLocked(selectedPageConfig.id) && (
-                      <span className="text-xs text-rose-400 font-mono font-bold flex items-center gap-1">
+                      <span className="text-xs text-rose-600 dark:text-rose-400 font-mono font-bold flex items-center gap-1">
                         <Lock className="w-3.5 h-3.5" /> VERROUILLÉ
                       </span>
                     )}
                   </h3>
-                  <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-[#57524D] dark:text-gray-400 mt-0.5 leading-relaxed">
                     {selectedPageConfig.description}
                   </p>
                 </div>
@@ -505,15 +507,14 @@ export const AppPreviewControl: React.FC = () => {
                 <div className="flex items-center gap-2 shrink-0">
                   {renderStatusBadge(selectedPageConfig.status, selectedPageConfig.isCitizenVisible)}
                   <button
-                    onClick={() => setSelectedElementId(selectedPageConfig.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
-                      selectedElementId === selectedPageConfig.id
-                        ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                        : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'
-                    }`}
+                    onClick={() => {
+                      setSelectedElementId(selectedPageConfig.id);
+                      setIsInspectorModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 bg-[#D4AF37] text-black border-[#D4AF37] shadow-xs cursor-pointer active:scale-95"
                   >
-                    <Sliders className="w-3 h-3" />
-                    <span>Contrôler la Page</span>
+                    <Sliders className="w-3.5 h-3.5" />
+                    <span>Contrôler en Pop-up</span>
                   </button>
                 </div>
               </div>
@@ -521,11 +522,11 @@ export const AppPreviewControl: React.FC = () => {
 
             {/* In Citizen View Mode: If Page is locked/inactive, show warning banner */}
             {viewMode === 'citizen' && isElementLocked(selectedPageConfig.id) && (
-              <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-600/60 text-rose-200 text-xs flex items-center gap-3">
-                <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+              <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-600/60 text-rose-800 dark:text-rose-200 text-xs flex items-center gap-3">
+                <ShieldAlert className="w-5 h-5 text-rose-500 shrink-0" />
                 <div>
                   <strong className="block font-bold">Page Temporairement Inaccessible (Verrouillée)</strong>
-                  <p className="text-[11px] text-rose-300/80 mt-0.5">
+                  <p className="text-[11px] text-rose-700/80 dark:text-rose-300/80 mt-0.5">
                     Cette page a été verrouillée par le commandement central. Les citoyens voient un écran de sécurité restreint.
                   </p>
                 </div>
@@ -534,11 +535,11 @@ export const AppPreviewControl: React.FC = () => {
 
             {/* In Citizen View Mode: If Page is in maintenance, show maintenance banner */}
             {viewMode === 'citizen' && selectedPageConfig.status === 'MAINTENANCE' && (
-              <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-600/60 text-amber-200 text-xs flex items-center gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-600/60 text-amber-800 dark:text-amber-200 text-xs flex items-center gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
                 <div>
                   <strong className="block font-bold">Page en Maintenance Technique</strong>
-                  <p className="text-[11px] text-amber-300/80 mt-0.5">
+                  <p className="text-[11px] text-amber-700/80 dark:text-amber-300/80 mt-0.5">
                     {selectedPageConfig.maintenanceMessage || 'Mise à niveau opérationnelle en cours. Accès temporairement suspendu.'}
                   </p>
                 </div>
@@ -547,11 +548,11 @@ export const AppPreviewControl: React.FC = () => {
 
             {/* In Citizen View Mode: If Page is Coming Soon */}
             {viewMode === 'citizen' && selectedPageConfig.status === 'COMING_SOON' && (
-              <div className="p-4 rounded-xl bg-yellow-950/40 border border-yellow-600/60 text-yellow-200 text-xs flex items-center gap-3">
-                <Sparkles className="w-5 h-5 text-yellow-400 shrink-0" />
+              <div className="p-4 rounded-xl bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-300 dark:border-yellow-600/60 text-yellow-800 dark:text-yellow-200 text-xs flex items-center gap-3">
+                <Sparkles className="w-5 h-5 text-yellow-500 shrink-0" />
                 <div>
                   <strong className="block font-bold">Fonctionnalité Bientôt Disponible</strong>
-                  <p className="text-[11px] text-yellow-300/80 mt-0.5">
+                  <p className="text-[11px] text-yellow-700/80 dark:text-yellow-300/80 mt-0.5">
                     {selectedPageConfig.comingSoonMessage || 'Ce service est en cours de déploiement progressif sur votre zone.'}
                   </p>
                 </div>
@@ -560,19 +561,19 @@ export const AppPreviewControl: React.FC = () => {
 
             {/* HIERARCHICAL STRUCTURAL BLUEPRINT / SKELETON ZONES */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between text-xs font-mono font-bold text-gray-400 border-b border-gray-800 pb-2">
-                <span className="flex items-center gap-1.5 text-[#D4AF37]">
+              <div className="flex items-center justify-between text-xs font-mono font-bold text-[#57524D] dark:text-gray-400 border-b border-[#E5E0D5] dark:border-gray-800 pb-2">
+                <span className="flex items-center gap-1.5 text-[#8A6A12] dark:text-[#D4AF37]">
                   <Layers className="w-3.5 h-3.5" />
                   Zones Fonctionnelles & Sous-Modules Déclarés ({pageChildren.length})
                 </span>
-                <span className="text-[10px] text-gray-500">
-                  Cliquez sur un élément pour modifier son statut
+                <span className="text-[10px] text-[#8C867E] dark:text-gray-500">
+                  Cliquez pour ouvrir la pop-up de contrôle
                 </span>
               </div>
 
               {pageChildren.length === 0 ? (
-                <div className="p-6 rounded-xl bg-gray-900/40 border border-dashed border-gray-800 text-center text-xs text-gray-400">
-                  <Info className="w-4 h-4 mx-auto text-gray-500 mb-1" />
+                <div className="p-6 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/40 border border-dashed border-[#E5E0D5] dark:border-gray-800 text-center text-xs text-[#57524D] dark:text-gray-400">
+                  <Info className="w-4 h-4 mx-auto text-[#8A6A12] dark:text-[#D4AF37] mb-1" />
                   Cette page est un composant unitaire sans sous-modules enfants déclarés. Son état est contrôlé au niveau global de la page.
                 </div>
               ) : (
@@ -582,45 +583,47 @@ export const AppPreviewControl: React.FC = () => {
                     const isChildLocked = isElementLocked(child.id);
                     const isChildCitizenVisible = isElementCitizenVisible(child.id);
 
-                    // In Citizen Mode: If child is completely hidden or inactive (and parent inactive), omit cleanly
                     if (viewMode === 'citizen' && !isChildCitizenVisible) {
-                      return null; // Omit with zero empty space
+                      return null;
                     }
 
                     return (
                       <div
                         key={child.id}
-                        onClick={() => setSelectedElementId(child.id)}
+                        onClick={() => {
+                          setSelectedElementId(child.id);
+                          setIsInspectorModalOpen(true);
+                        }}
                         className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                           isChildSelected
                             ? 'bg-[#D4AF37]/15 border-[#D4AF37] ring-1 ring-[#D4AF37]/50 shadow-md'
                             : isChildLocked
-                            ? 'bg-rose-950/20 border-rose-800/40 hover:border-rose-600'
-                            : 'bg-gray-900/60 border-gray-800 hover:border-gray-700 hover:bg-gray-900/90'
+                            ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800/40 hover:border-rose-500'
+                            : 'bg-[#FAF7F0] dark:bg-gray-900/60 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50 hover:bg-white dark:hover:bg-gray-900/90'
                         }`}
                       >
                         {/* Element Identity & Structure */}
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-black/40 text-gray-400 border border-gray-800">
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-black/40 text-[#57524D] dark:text-gray-400 border border-[#E5E0D5] dark:border-gray-800">
                               Zone #{index + 1}
                             </span>
-                            <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5">
                               {child.name}
                               {child.isRequiredForParent && (
-                                <span className="text-[9px] font-mono text-[#D4AF37] uppercase font-black" title="Fonctionnalité indispensable protégée">
+                                <span className="text-[9px] font-mono text-[#8A6A12] dark:text-[#D4AF37] uppercase font-black" title="Fonctionnalité indispensable protégée">
                                   [Essentiel]
                                 </span>
                               )}
                             </span>
                           </div>
 
-                          <p className="text-xs text-gray-400 leading-snug">
+                          <p className="text-xs text-[#57524D] dark:text-gray-400 leading-snug">
                             {child.shortDescription || child.description}
                           </p>
 
                           {/* Technical identifier */}
-                          <div className="flex items-center gap-2 text-[10px] font-mono text-gray-500">
+                          <div className="flex items-center gap-2 text-[10px] font-mono text-[#8C867E] dark:text-gray-500">
                             <span>ID: {child.id}</span>
                             <span>•</span>
                             <span>Dépendances: {child.dependencies?.join(', ') || 'Aucune'}</span>
@@ -633,7 +636,7 @@ export const AppPreviewControl: React.FC = () => {
                           <div className={`p-1.5 rounded-lg border transition-colors ${
                             isChildSelected
                               ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                              : 'bg-gray-800 text-gray-400 border-gray-700'
+                              : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-700'
                           }`}>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </div>
@@ -653,54 +656,54 @@ export const AppPreviewControl: React.FC = () => {
         {/* ==================================================================== */}
         <div className="lg:col-span-5 space-y-4">
           
-          <div className="bg-[#0C101A] border border-gray-800 rounded-2xl p-5 shadow-2xl space-y-5 sticky top-4">
+          <div className="bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl space-y-5 sticky top-4">
             
             {/* Dock Header: Selected Element Identity */}
-            <div className="border-b border-gray-800/80 pb-4">
+            <div className="border-b border-[#E5E0D5] dark:border-gray-800/80 pb-4">
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-[#D4AF37]" />
-                  <span className="text-[10px] font-mono uppercase font-black tracking-wider text-[#D4AF37]">
+                  <Sliders className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+                  <span className="text-[10px] font-mono uppercase font-black tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
                     Panneau de Contrôle Associé
                   </span>
                 </div>
                 {renderStatusBadge(selectedConfig.status, selectedConfig.isCitizenVisible)}
               </div>
 
-              <h3 className="text-base font-black text-white">
+              <h3 className="text-base font-black text-[#171513] dark:text-white">
                 {selectedConfig.name}
               </h3>
               
               {/* Hierarchy Breadcrumb */}
               {parentOfSelected ? (
-                <div className="mt-1 flex items-center gap-1.5 text-xs text-gray-400">
-                  <span className="text-gray-500">Module Parent :</span>
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-[#57524D] dark:text-gray-400">
+                  <span className="text-[#8C867E] dark:text-gray-500">Module Parent :</span>
                   <button
                     onClick={() => {
                       setSelectedPageId(parentOfSelected.id);
                       setSelectedElementId(parentOfSelected.id);
                     }}
-                    className="text-[#D4AF37] hover:underline font-bold flex items-center gap-1"
+                    className="text-[#8A6A12] dark:text-[#D4AF37] hover:underline font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <span>{parentOfSelected.name}</span>
                     <ExternalLink className="w-3 h-3" />
                   </button>
                 </div>
               ) : (
-                <div className="mt-1 text-xs text-emerald-400 font-mono flex items-center gap-1">
+                <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-400 font-mono flex items-center gap-1">
                   <Layers className="w-3 h-3" />
                   <span>Module Parent Principal ({pageChildren.length} sous-zones déclarées)</span>
                 </div>
               )}
 
-              <p className="text-xs text-gray-400 mt-2 leading-relaxed">
+              <p className="text-xs text-[#57524D] dark:text-gray-400 mt-2 leading-relaxed">
                 {selectedConfig.description || selectedConfig.shortDescription}
               </p>
             </div>
 
-            {/* 1. Operational Status Switch (ACTIF, INACTIF, MAINTENANCE, BIENTÔT DISPONIBLE) */}
+            {/* 1. Operational Status Switch */}
             <div className="space-y-2">
-              <label className="text-xs font-mono font-bold text-gray-300 uppercase block">
+              <label className="text-xs font-mono font-bold text-[#57524D] dark:text-gray-300 uppercase block">
                 Modifier le Statut Opérationnel :
               </label>
 
@@ -717,28 +720,28 @@ export const AppPreviewControl: React.FC = () => {
                       key={st.status}
                       disabled={isSaving}
                       onClick={() => handleStatusChange(selectedConfig.id, st.status)}
-                      className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between ${
+                      className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between cursor-pointer ${
                         isCurrent
-                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-white shadow-md'
-                          : 'bg-gray-900/60 border-gray-800 text-gray-400 hover:text-white hover:border-gray-700'
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-md'
+                          : 'bg-[#FAF7F0] dark:bg-gray-900/60 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/40'
                       }`}
                     >
                       <div className="flex items-center justify-between w-full mb-1">
                         <span className="text-xs font-bold">{st.label}</span>
-                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#D4AF37]" />}
+                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />}
                       </div>
-                      <span className="text-[10px] text-gray-400">{st.desc}</span>
+                      <span className="text-[10px] text-[#8C867E] dark:text-gray-400">{st.desc}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* 2. Citizen Visibility Switch (AFFICHÉ / MASQUÉ) */}
-            <div className="p-3.5 rounded-xl bg-gray-900/80 border border-gray-800 flex items-center justify-between">
+            {/* 2. Citizen Visibility Switch */}
+            <div className="p-3.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/80 border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
               <div>
-                <span className="text-xs font-bold text-white block">Visibilité Citoyenne</span>
-                <span className="text-[11px] text-gray-400 block">
+                <span className="text-xs font-bold text-[#171513] dark:text-white block">Visibilité Citoyenne</span>
+                <span className="text-[11px] text-[#57524D] dark:text-gray-400 block">
                   {selectedConfig.isCitizenVisible !== false
                     ? 'Visible pour les citoyens sur l\'interface'
                     : 'Masqué complètement (sans espace vide)'}
@@ -748,10 +751,10 @@ export const AppPreviewControl: React.FC = () => {
               <button
                 disabled={isSaving}
                 onClick={() => handleVisibilityToggle(selectedConfig.id, selectedConfig.isCitizenVisible !== false)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                   selectedConfig.isCitizenVisible !== false
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
-                    : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                    : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border-[#E5E0D5] dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'
                 }`}
               >
                 {selectedConfig.isCitizenVisible !== false ? 'Affiché' : 'Masqué'}
@@ -759,20 +762,20 @@ export const AppPreviewControl: React.FC = () => {
             </div>
 
             {/* 3. Parent / Child Rules & Hierarchy Inspector */}
-            <div className="p-4 rounded-xl bg-[#080B11] border border-gray-800/80 space-y-3">
-              <span className="text-[11px] font-mono uppercase font-black text-gray-400 flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <div className="p-4 rounded-xl bg-[#FAF7F0] dark:bg-[#080B11] border border-[#E5E0D5] dark:border-gray-800/80 space-y-3">
+              <span className="text-[11px] font-mono uppercase font-black text-[#57524D] dark:text-gray-400 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
                 Règles de Cohérence & Héritage
               </span>
 
               {/* If element is an essential child */}
               {selectedConfig.isRequiredForParent && (
-                <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-600/40 text-[11px] text-emerald-200 space-y-1">
+                <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-600/40 text-[11px] text-emerald-800 dark:text-emerald-200 space-y-1">
                   <div className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     Fonctionnalité indispensable protégée
                   </div>
-                  <p className="text-[10px] text-emerald-300/80 leading-normal">
+                  <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 leading-normal">
                     Cette fonctionnalité est essentielle au module parent "{parentOfSelected?.name}". Elle reste active tant que le parent est ouvert.
                   </p>
                 </div>
@@ -780,44 +783,44 @@ export const AppPreviewControl: React.FC = () => {
 
               {/* If parent is inactive, explain automatic child inaccessibility */}
               {parentOfSelected && parentOfSelected.status === 'INACTIVE' && (
-                <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-600/40 text-[11px] text-rose-200 space-y-1">
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-600/40 text-[11px] text-rose-800 dark:text-rose-200 space-y-1">
                   <div className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     Inaccessibilité citoyenne héritée
                   </div>
-                  <p className="text-[10px] text-rose-300/80 leading-normal">
+                  <p className="text-[10px] text-rose-700/80 dark:text-rose-300/80 leading-normal">
                     Le module parent "{parentOfSelected.name}" est actuellement inactif. Cet élément hérite automatiquement de l'inaccessibilité sans écraser sa propre configuration.
                   </p>
                 </div>
               )}
 
               {/* Technical Details */}
-              <div className="space-y-1 text-[11px] text-gray-400 font-mono">
+              <div className="space-y-1.5 text-[11px] text-[#57524D] dark:text-gray-400 font-mono">
                 <div className="flex justify-between">
-                  <span className="text-gray-500">ID Module :</span>
-                  <span className="text-white">{selectedConfig.id}</span>
+                  <span className="text-[#8C867E] dark:text-gray-500">ID Module :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.id}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Composant Réel :</span>
-                  <span className="text-white">{selectedConfig.componentName}</span>
+                  <span className="text-[#8C867E] dark:text-gray-500">Composant Réel :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.componentName}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Catégorie :</span>
-                  <span className="text-white">{selectedConfig.category}</span>
+                  <span className="text-[#8C867E] dark:text-gray-500">Catégorie :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.category}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Dernière MaJ :</span>
-                  <span className="text-gray-400">{new Date(selectedConfig.updatedAt).toLocaleTimeString()}</span>
+                  <span className="text-[#8C867E] dark:text-gray-500">Dernière MaJ :</span>
+                  <span className="text-[#57524D] dark:text-gray-400">{new Date(selectedConfig.updatedAt).toLocaleTimeString()}</span>
                 </div>
               </div>
             </div>
 
             {/* 4. Reset to default button */}
-            <div className="pt-2 flex items-center justify-between border-t border-gray-800/80">
+            <div className="pt-2 flex items-center justify-between border-t border-[#E5E0D5] dark:border-gray-800/80">
               <button
                 disabled={isSaving}
                 onClick={() => handleReset(selectedConfig.id)}
-                className="text-xs font-bold text-gray-400 hover:text-white flex items-center gap-1.5 transition-colors"
+                className="text-xs font-bold text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Rétablir configuration usine</span>
@@ -827,7 +830,7 @@ export const AppPreviewControl: React.FC = () => {
                 <button
                   disabled={isSaving}
                   onClick={handleResetAll}
-                  className="text-[10px] font-mono text-rose-400 hover:text-rose-300 hover:underline"
+                  className="text-[10px] font-mono text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:underline cursor-pointer"
                 >
                   Tout Réinitialiser
                 </button>
@@ -838,6 +841,136 @@ export const AppPreviewControl: React.FC = () => {
         </div>
 
       </div>
+
+      {/* POP-UP MODAL OVERLAY INSPECTOR FOR INSTANT ZERO-SCROLL CONFIGURATION */}
+      {isInspectorModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div 
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0C101A] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
+            role="dialog"
+            aria-modal="true"
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E0D5] dark:border-gray-800 pb-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+                  <span className="text-[10px] font-mono uppercase font-black tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">
+                    Contrôle de Déploiement Souverain
+                  </span>
+                </div>
+                <h3 className="text-lg font-black font-serif text-[#171513] dark:text-white truncate">
+                  {selectedConfig.name}
+                </h3>
+                <p className="text-xs text-[#57524D] dark:text-gray-400">
+                  {selectedConfig.description || selectedConfig.shortDescription}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsInspectorModalOpen(false)}
+                className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-white/5 text-gray-400 hover:text-[#171513] dark:hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Status Switcher in Modal */}
+            <div className="space-y-2">
+              <label className="text-xs font-mono font-bold text-[#57524D] dark:text-gray-300 uppercase block">
+                Modifier le Statut Opérationnel :
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { status: 'ACTIVE' as ModuleStatus, label: 'Actif', desc: 'Déployé normalement' },
+                  { status: 'INACTIVE' as ModuleStatus, label: 'Verrouillé', desc: 'Bloqué côté citoyen' },
+                  { status: 'MAINTENANCE' as ModuleStatus, label: 'Maintenance', desc: 'Message technique' },
+                  { status: 'COMING_SOON' as ModuleStatus, label: 'Bientôt Dispo', desc: 'Indicateur d\'arrivée' },
+                ].map((st) => {
+                  const isCurrent = selectedConfig.status === st.status;
+                  return (
+                    <button
+                      key={st.status}
+                      disabled={isSaving}
+                      onClick={() => handleStatusChange(selectedConfig.id, st.status)}
+                      className={`p-3 rounded-xl text-left transition-all border flex flex-col justify-between cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-md ring-1 ring-[#D4AF37]'
+                          : 'bg-[#FAF7F0] dark:bg-gray-900/60 border-[#E5E0D5] dark:border-gray-800 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white hover:border-[#D4AF37]/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full mb-1">
+                        <span className="text-xs font-bold">{st.label}</span>
+                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />}
+                      </div>
+                      <span className="text-[10px] text-[#8C867E] dark:text-gray-400">{st.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Visibility Toggle in Modal */}
+            <div className="p-3.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/80 border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-bold text-[#171513] dark:text-white block">Visibilité Citoyenne</span>
+                <span className="text-[11px] text-[#57524D] dark:text-gray-400 block">
+                  {selectedConfig.isCitizenVisible !== false ? 'Affiché normalement' : 'Totalement masqué'}
+                </span>
+              </div>
+
+              <button
+                disabled={isSaving}
+                onClick={() => handleVisibilityToggle(selectedConfig.id, selectedConfig.isCitizenVisible !== false)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  selectedConfig.isCitizenVisible !== false
+                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 font-bold'
+                    : 'bg-white dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border-[#E5E0D5] dark:border-gray-700'
+                }`}
+              >
+                {selectedConfig.isCitizenVisible !== false ? '👁️ Affiché' : '🙈 Masqué'}
+              </button>
+            </div>
+
+            {/* Rules of Coherence in Modal */}
+            <div className="p-4 rounded-xl bg-[#FAF7F0] dark:bg-[#080B11] border border-[#E5E0D5] dark:border-gray-800/80 space-y-2.5">
+              <span className="text-[11px] font-mono uppercase font-black text-[#57524D] dark:text-gray-400 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
+                Règles de Cohérence & Héritage
+              </span>
+
+              <div className="space-y-1.5 text-[11px] text-[#57524D] dark:text-gray-400 font-mono">
+                <div className="flex justify-between">
+                  <span className="text-[#8C867E] dark:text-gray-500">ID Module :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.id}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#8C867E] dark:text-gray-500">Composant Réel :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.componentName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#8C867E] dark:text-gray-500">Catégorie :</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedConfig.category}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Close Button in Modal */}
+            <div className="pt-2 border-t border-[#E5E0D5] dark:border-gray-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsInspectorModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl bg-[#D4AF37] text-black font-mono font-black text-xs hover:bg-amber-400 transition-colors cursor-pointer shadow-md"
+              >
+                Fermer la pop-up
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

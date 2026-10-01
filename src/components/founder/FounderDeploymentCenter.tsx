@@ -1568,27 +1568,27 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         const hasParent = moduleNavStack.length > 1;
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
             <div 
-              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#0A0D18] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-white light:text-[#171513] animate-in zoom-in-95 duration-200"
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0A0D18] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
               role="dialog"
               aria-modal="true"
             >
               {/* Modal Header */}
-              <div className="flex items-start justify-between gap-3 border-b border-gray-800 light:border-[#E5E0D5] pb-4">
+              <div className="flex items-start justify-between gap-3 border-b border-[#E5E0D5] dark:border-gray-800 pb-4">
                 <div className="space-y-1.5 min-w-0">
                   {hasParent && (
                     <button
                       type="button"
                       onClick={() => setModuleNavStack(prev => prev.slice(0, -1))}
-                      className="flex items-center gap-1.5 text-[#D4AF37] text-xs font-bold font-mono uppercase hover:underline"
+                      className="flex items-center gap-1.5 text-[#8A6A12] dark:text-[#D4AF37] text-xs font-bold font-mono uppercase hover:underline cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>Retour au module parent</span>
                     </button>
                   )}
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30">
+                    <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
                       {activeModalModule.category}
                     </span>
                     {getModuleStatusBadge(draft.status)}
@@ -1596,7 +1596,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                   <h3 className="text-lg font-black font-serif text-[#171513] dark:text-white truncate">
                     {activeModalModule.name}
                   </h3>
-                  <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed">
+                  <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
                     {activeModalModule.description || activeModalModule.shortDescription}
                   </p>
                 </div>
@@ -1604,7 +1604,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                 <button
                   type="button"
                   onClick={() => setSelectedModuleForModal(null)}
-                  className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-[#171513] dark:hover:text-white shrink-0"
+                  className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-white/5 text-gray-400 hover:text-[#171513] dark:hover:text-white shrink-0 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1613,16 +1613,16 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               {/* Modal Body: Configurations */}
               <div className="space-y-4">
                 {/* Citizen Visibility Control */}
-                <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2">
+                <div className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                      {draft.isCitizenVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-amber-400" />}
+                    <label className="text-xs font-mono font-black uppercase text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1.5">
+                      {draft.isCitizenVisible !== false ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-amber-500" />}
                       <span>Visibilité Citoyenne :</span>
                     </label>
                     <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                       draft.isCitizenVisible !== false
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-800 dark:text-amber-400 border border-amber-500/30'
                     }`}>
                       {draft.isCitizenVisible !== false ? '👁 AFFICHÉ' : '🙈 MASQUÉ'}
                     </span>
@@ -1631,10 +1631,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                     <button
                       type="button"
                       onClick={() => handleToggleModuleVisibility(activeModalModule, true)}
-                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] cursor-pointer ${
                         draft.isCitizenVisible !== false
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 ring-1 ring-emerald-500'
-                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                          ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/50 ring-1 ring-emerald-500'
+                          : 'bg-white dark:bg-white/5 hover:bg-gray-100 text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800'
                       }`}
                     >
                       <Eye className="w-4 h-4" />
@@ -1643,10 +1643,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                     <button
                       type="button"
                       onClick={() => handleToggleModuleVisibility(activeModalModule, false)}
-                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] ${
+                      className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all min-h-[40px] cursor-pointer ${
                         draft.isCitizenVisible === false
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 ring-1 ring-amber-500'
-                          : 'bg-white/5 hover:bg-white/10 text-gray-400 border-gray-800'
+                          ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/50 ring-1 ring-amber-500'
+                          : 'bg-white dark:bg-white/5 hover:bg-gray-100 text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800'
                       }`}
                     >
                       <EyeOff className="w-4 h-4" />
@@ -1657,7 +1657,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
 
                 {/* Status Selector */}
                 <div className="space-y-2">
-                  <label className="text-xs font-mono font-black uppercase text-gray-400 light:text-[#6B6661] block">
+                  <label className="text-xs font-mono font-black uppercase text-[#57524D] dark:text-gray-400 block">
                     Statut Opérationnel du Module :
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1674,10 +1674,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                               [activeModalModule.id]: { ...draft, status: opt.status, isCitizenVisible: opt.status === 'ACTIVE' || opt.status === 'COMING_SOON' || opt.status === 'MAINTENANCE' }
                             }));
                           }}
-                          className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all ${
+                          className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
                             isSelected
                               ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
-                              : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
+                              : 'bg-[#FAF7F0] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/40'
                           }`}
                         >
                           <div className={`p-2 rounded-xl ${opt.bg} ${opt.color}`}>
@@ -1687,7 +1687,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                             <span className={`text-xs font-bold block ${isSelected ? opt.color : 'text-[#171513] dark:text-white'}`}>
                               {opt.label}
                             </span>
-                            <span className="text-[10px] text-gray-400 block truncate">
+                            <span className="text-[10px] text-[#57524D] dark:text-gray-400 block truncate">
                               {opt.desc}
                             </span>
                           </div>
