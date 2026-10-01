@@ -2,7 +2,7 @@
 @import "tailwindcss";
 
 @custom-variant light (&:where(.light, .light *));
-@custom-variant dark (&:where(.dark, .dark *, html:not(.light), html:not(.light) *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   /* Design Tokens — AfriSOS Official Visual Identity (Noir Premium / Ivoire Premium) */

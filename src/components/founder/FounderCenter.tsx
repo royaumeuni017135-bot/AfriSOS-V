@@ -31,6 +31,7 @@ import { SupportCenter } from './SupportCenter';
 import { AdminManagementCenter } from './AdminManagementCenter';
 import { FounderDeploymentCenter } from './FounderDeploymentCenter';
 import { FounderMaintenanceCenter } from './FounderMaintenanceCenter';
+import { ViewScrollContainer } from '../Navigation/ViewScrollContainer';
 import { AppPreviewControl } from './preview/AppPreviewControl';
 import { LiveCommandCenter } from './LiveCommandCenter';
 import { FounderTerritoryCenter } from './territory/FounderTerritoryCenter';
@@ -38,6 +39,7 @@ import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
 import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 import { RaphaelEngineCenter } from './RaphaelEngineCenter';
+import { FounderSecurityModal } from './FounderSecurityModal';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
@@ -47,18 +49,21 @@ interface FounderCenterProps {
   initialTab?: FounderTab;
   initialDeploymentTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
   appOnly?: boolean;
+  onOpenSecurity?: () => void;
 }
 
 export const FounderCenter: React.FC<FounderCenterProps> = ({ 
   onBack,
   initialTab = 'overview',
   initialDeploymentTab = 'preview',
-  appOnly = false
+  appOnly = false,
+  onOpenSecurity
 }) => {
   const { user, firebaseUser, loading, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
+  const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
 
   useEffect(() => {
     if (initialTab) {
@@ -84,17 +89,50 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   // Global Crisis Mode
   const [globalCrisisMode, setGlobalCrisisMode] = useState(false);
 
-  // Founder Theme State (Light by default, official) with localStorage persistence
+  // Founder Theme State (Light by default, official high-tech premium) with localStorage persistence
   const [founderTheme, setFounderTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('afrisos_founder_theme');
     if (saved === 'dark' || saved === 'light') return saved;
     return 'light';
   });
 
+  // Sync documentElement on mount & theme change
+  useEffect(() => {
+    const root = document.documentElement;
+    const previousTheme = root.classList.contains('dark') ? 'dark' : 'light';
+
+    if (founderTheme === 'light') {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
+
+    return () => {
+      // Restore citizen theme on leaving Founder dashboard
+      if (previousTheme === 'dark') {
+        root.classList.add('dark');
+        root.classList.remove('light');
+      } else {
+        root.classList.add('light');
+        root.classList.remove('dark');
+      }
+    };
+  }, [founderTheme]);
+
   const toggleFounderTheme = () => {
     const next = founderTheme === 'light' ? 'dark' : 'light';
     setFounderTheme(next);
     localStorage.setItem('afrisos_founder_theme', next);
+    const root = document.documentElement;
+    if (next === 'light') {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
   };
 
   // Territoire ciblé pour synchronisation cartographique
@@ -292,6 +330,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           signOutUser(onBack);
         }}
         onBack={onBack}
+        onOpenSecurity={onOpenSecurity || (() => setInternalSecurityModalOpen(true))}
       />
 
       {/* Quick Action Alert Banner */}
@@ -311,10 +350,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         pendingSentinelsCount={pendingSentinelsCount}
       />
 
-      {/* MAIN WORKSPACE VIEW AREA */}
-      <main className="flex-1 w-full max-w-full min-w-0 overflow-y-auto overflow-x-hidden touch-pan-y p-3 sm:p-6 space-y-6 max-w-7xl mx-auto scroll-smooth pb-24 md:pb-6">
+      {/* MAIN WORKSPACE VIEW AREA WITH INDEPENDENT ANDROID-FIRST SCROLL CONTAINERS */}
+      <div className="flex-1 w-full min-h-0 relative overflow-hidden">
         
-        {activeTab === 'overview' && (
+        <ViewScrollContainer viewKey="founder-overview" isActive={activeTab === 'overview'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FounderOverview 
             incidents={incidents}
             cityStatus={cityStatus}
@@ -324,28 +363,28 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             onNavigateTab={(tab) => setActiveTab(tab)}
             sentinelsList={sentinelsList}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'command' && (
+        <ViewScrollContainer viewKey="founder-command" isActive={activeTab === 'command'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <LiveCommandCenter 
             incidents={incidents}
             globalCrisisMode={globalCrisisMode}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'engine' && (
+        <ViewScrollContainer viewKey="founder-engine" isActive={activeTab === 'engine'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <RaphaelEngineCenter />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'deployment' && (
+        <ViewScrollContainer viewKey="founder-deployment" isActive={activeTab === 'deployment'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FounderDeploymentCenter initialCenterTab={initialDeploymentTab} />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'maintenance' && (
+        <ViewScrollContainer viewKey="founder-maintenance" isActive={activeTab === 'maintenance'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FounderMaintenanceCenter />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'territory' && (
+        <ViewScrollContainer viewKey="founder-territory" isActive={activeTab === 'territory'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FounderTerritoryCenter 
             user={user}
             onOpenMap={(node) => {
@@ -353,30 +392,30 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
               setActiveTab('map');
             }}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'emergency' && (
+        <ViewScrollContainer viewKey="founder-emergency" isActive={activeTab === 'emergency'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <EmergencyCenter 
             incidents={incidents}
             setIncidents={setIncidents}
             addAuditLog={addAuditLog}
             triggerQuickAction={triggerQuickAction}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'sentinels' && (
+        <ViewScrollContainer viewKey="founder-sentinels" isActive={activeTab === 'sentinels'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <SentinelCenter 
             sentinelsList={sentinelsList}
             grantFounderBadgeToSentinel={grantFounderBadgeToSentinel}
             triggerQuickAction={triggerQuickAction}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'users' && (
+        <ViewScrollContainer viewKey="founder-users" isActive={activeTab === 'users'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <UsersCenter triggerQuickAction={triggerQuickAction} />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'administrators' && (
+        <ViewScrollContainer viewKey="founder-administrators" isActive={activeTab === 'administrators'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <AdminManagementCenter 
             currentUser={{ 
               id: user.id || 'founder_primary', 
@@ -386,24 +425,24 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             }} 
             triggerQuickAction={triggerQuickAction} 
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'moderation' && (
+        <ViewScrollContainer viewKey="founder-moderation" isActive={activeTab === 'moderation'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <ModerationCenter 
             incidents={incidents}
             onCertifyIncident={handleCertifyIncident}
             onArchiveIncident={handleArchiveIncident}
             triggerQuickAction={triggerQuickAction}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'intelligence' && (
+        <ViewScrollContainer viewKey="founder-intelligence" isActive={activeTab === 'intelligence'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <ErrorBoundary fallbackTitle="Intelligence Center Fondateur">
             <IntelligenceCenter />
           </ErrorBoundary>
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'map' && (
+        <ViewScrollContainer viewKey="founder-map" isActive={activeTab === 'map'} padding={false} className="h-full w-full pb-20 md:pb-0" scrollable={false}>
           <FounderMapCenter 
             incidents={incidents}
             user={user}
@@ -411,28 +450,28 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             onVoteIncident={handleVoteOnMap}
             onShareIncident={() => {}}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'business' && (
+        <ViewScrollContainer viewKey="founder-business" isActive={activeTab === 'business'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <BusinessCenter triggerQuickAction={triggerQuickAction} />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'system' && (
+        <ViewScrollContainer viewKey="founder-system" isActive={activeTab === 'system'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <SystemCenter 
             auditLogs={auditLogs}
             addAuditLog={addAuditLog}
             triggerQuickAction={triggerQuickAction}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'alerts' && (
+        <ViewScrollContainer viewKey="founder-alerts" isActive={activeTab === 'alerts'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FounderAlertsCenter 
             incidents={incidents}
             globalCrisisMode={globalCrisisMode}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'broadcast' && (
+        <ViewScrollContainer viewKey="founder-broadcast" isActive={activeTab === 'broadcast'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <BroadcastCenter
             onSendBroadcast={(title, message, targetCity, type) => {
               addNotification({
@@ -451,39 +490,47 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             }}
             broadcastSentSuccess={broadcastSentSuccess}
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'mobility' && (
+        <ViewScrollContainer viewKey="founder-mobility" isActive={activeTab === 'mobility'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <MobilityCenter incidents={incidents} />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'support' && (
+        <ViewScrollContainer viewKey="founder-support" isActive={activeTab === 'support'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <SupportCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'feedback' && (
+        <ViewScrollContainer viewKey="founder-feedback" isActive={activeTab === 'feedback'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FeedbackCenter 
             currentUser={user} 
             triggerQuickAction={triggerQuickAction} 
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'finance' && (
+        <ViewScrollContainer viewKey="founder-finance" isActive={activeTab === 'finance'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FinanceCenter 
             onAddAuditLog={addAuditLog} 
           />
-        )}
+        </ViewScrollContainer>
 
-        {activeTab === 'raphael-logs' && (
+        <ViewScrollContainer viewKey="founder-raphael-logs" isActive={activeTab === 'raphael-logs'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <RaphaelLogsCenter 
             triggerQuickAction={triggerQuickAction} 
           />
-        )}
+        </ViewScrollContainer>
 
-      </main>
+      </div>
+
+      {/* Security Modal (Passcode change & Biometrics) */}
+      {!onOpenSecurity && (
+        <FounderSecurityModal 
+          isOpen={internalSecurityModalOpen} 
+          onClose={() => setInternalSecurityModalOpen(false)} 
+        />
+      )}
 
     </div>
   );

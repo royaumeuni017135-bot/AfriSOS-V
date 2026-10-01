@@ -1,11 +1,13 @@
-const CACHE_NAME = 'afrisos-founder-v1.0.0';
+const CACHE_NAME = 'afrisos-founder-v1.1.0';
 const ASSETS_TO_CACHE = [
   '/The_Throne_Of_Sylvester_Founder',
   '/index.html',
   '/founder-manifest.json',
-  '/branding/afrisos-symbol.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/icons/founder-admin.svg',
+  '/icons/founder-admin-192.png',
+  '/icons/founder-admin-512.png',
+  '/icons/founder-admin-maskable-192.png',
+  '/icons/founder-admin-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

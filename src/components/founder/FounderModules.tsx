@@ -30,7 +30,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   return (
     <>
       {/* MOBILE COMPACT MODULE INDICATOR BAR (< md) - ZERO HORIZONTAL OVERFLOW */}
-      <div className="md:hidden w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-3 py-2 shrink-0 flex items-center justify-between">
+      <div className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#080B12] border-b border-[#E5E0D5] dark:border-gray-800/80 px-3 py-2 shrink-0 flex items-center justify-between transition-colors">
         <div className="flex items-center gap-2 min-w-0">
           {(() => {
             const currentMod = FOUNDER_MODULES.find(m => m.id === activeTab) || FOUNDER_MODULES[0];
@@ -40,10 +40,10 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               <>
                 <Icon className="w-4 h-4 shrink-0" style={{ color: currentMod.colorHex }} />
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-black font-mono text-white light:text-[#171513] truncate">
+                  <span className="text-xs font-black font-mono text-[#171513] dark:text-white truncate">
                     {currentMod.label}
                   </span>
-                  <span className="text-[9px] text-[#D4AF37] font-mono uppercase tracking-wider hidden xs:inline truncate">
+                  <span className="text-[9px] text-[#8A6A12] dark:text-[#D4AF37] font-mono uppercase tracking-wider hidden xs:inline truncate">
                     • {currentMod.categoryLabel}
                   </span>
                   {Boolean(badgeCount > 0) && (
@@ -59,7 +59,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         <button
           type="button"
           onClick={() => setIsPlusMenuOpen(true)}
-          className="px-2.5 py-1 rounded-xl bg-gray-900 light:bg-[#EFEAE1] border border-gray-800 light:border-[#E2DCD2] text-xs font-mono text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+          className="px-2.5 py-1 rounded-xl bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
         >
           <MoreHorizontal className="w-3.5 h-3.5" />
           <span>Modules</span>
@@ -67,7 +67,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       </div>
 
       {/* DESKTOP CATEGORIZED MODULE NAVIGATION BAR (md+) */}
-      <div className="hidden md:flex w-full bg-[#080B12] light:bg-[#F9F6F0] border-b border-gray-800/80 light:border-[#E2DCD2] px-2 sm:px-3 py-2 shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+      <div className="hidden md:flex w-full bg-[#FAF7F0] dark:bg-[#080B12] border-b border-[#E5E0D5] dark:border-gray-800/80 px-2 sm:px-3 py-2 shrink-0 flex-wrap items-center gap-1.5 sm:gap-2 transition-colors">
         {FOUNDER_MODULES.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -80,7 +80,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               className={`py-1.5 px-2.5 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative ${
                 isActive 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
-                  : 'text-gray-300 light:text-[#4A453E] hover:text-white light:hover:text-[#171513] hover:bg-gray-800/60 light:hover:bg-[#EFEAE1] border border-transparent light:border-[#E8E2D8]'
+                  : 'text-[#4A453E] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-gray-800/60 border border-[#E8E2D8] dark:border-transparent'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-black' : ''}`} style={{ color: isActive ? '#000000' : tab.colorHex }} />
@@ -98,7 +98,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       </div>
 
       {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080B12]/95 light:bg-[#FFFFFF]/95 backdrop-blur-lg border-t border-[#D4AF37]/30 light:border-[#E5E0D5] px-2 py-1.5 flex items-center justify-around shadow-lg light:shadow-sm">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-lg border-t border-[#E5E0D5] dark:border-[#D4AF37]/30 px-2 py-1.5 flex items-center justify-around shadow-lg transition-colors">
         
         {/* 1. Vue (Overview) */}
         <button
@@ -109,8 +109,8 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           }}
           className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
             activeTab === 'overview' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+              ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+              : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
           }`}
         >
           <Crown className="w-5 h-5" />

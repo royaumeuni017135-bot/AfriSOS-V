@@ -105,13 +105,24 @@ function MainAppContent() {
       if (manifestLink) {
         manifestLink.setAttribute('href', '/founder-manifest.json');
       }
-      document.title = "Secure Admin Portal";
+      const appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+      if (appleTouchIcon) {
+        appleTouchIcon.setAttribute('href', '/icons/founder-admin-192.png');
+      }
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeColorMeta) {
+        themeColorMeta.setAttribute('content', '#070A0F');
+      }
+      document.title = "AfriSOS — Sentinel Admin";
     } else {
       const manifestLink = document.querySelector('link[rel="manifest"]');
       if (manifestLink) {
         manifestLink.setAttribute('href', '/manifest.json');
       }
-      // Note: Full title may be updated by other logic, but this ensures manifest restoration
+      const appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+      if (appleTouchIcon) {
+        appleTouchIcon.setAttribute('href', '/icons/apple-touch-icon.png');
+      }
     }
 
     try {
@@ -527,6 +538,8 @@ function MainAppContent() {
   };
 
   const closeFounderDashboard = () => {
+    setIsFounderRoute(false);
+    window.history.pushState({}, '', '/');
     setFounderInitialTab('overview');
     navigateBack();
   };
@@ -647,7 +660,15 @@ function MainAppContent() {
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE
   if (isFounderRoute) {
-    return <FounderStandalonePage />;
+    return (
+      <FounderStandalonePage 
+        onBack={closeFounderDashboard}
+        initialTab={founderInitialTab}
+        initialDeploymentTab={founderInitialDeploymentTab}
+        skipAnimation={false}
+        appOnly={founderAppOnlyMode}
+      />
+    );
   }
 
   // Handle Voting (Require Auth for guest)

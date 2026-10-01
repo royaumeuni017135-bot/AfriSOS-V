@@ -357,34 +357,34 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           <span className="text-[9px] font-mono font-bold text-gray-400 light:text-[#78716A] uppercase">RÉVOQUÉES</span>
           <p className="text-lg font-black text-gray-400 light:text-[#78716A] font-mono">{totalRevoked}</p>
         </div>
-        <div className="p-3 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] text-center space-y-0.5 shadow-sm">
-          <span className="text-[9px] font-mono font-bold text-emerald-400 light:text-emerald-700 uppercase">ZONES COUVERTES</span>
-          <p className="text-lg font-black text-emerald-400 light:text-emerald-700 font-mono">{totalUniqueZones}</p>
+        <div className="p-3 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-gray-800 text-center space-y-0.5 shadow-sm">
+          <span className="text-[9px] font-mono font-bold text-emerald-700 dark:text-emerald-400 uppercase">ZONES COUVERTES</span>
+          <p className="text-lg font-black text-emerald-700 dark:text-emerald-400 font-mono">{totalUniqueZones}</p>
         </div>
       </div>
 
       {/* Header & Main Navigation Tabs */}
-      <div className="p-4 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] space-y-3 shadow-sm">
+      <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-gray-800 space-y-3 shadow-sm transition-colors">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div>
-            <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" />
               <span>COMMANDEMENT OPÉRATIONNEL SUPRÊME</span>
             </span>
-            <h3 className="text-base font-black text-white light:text-[#1C1A17] font-serif mt-0.5">
+            <h3 className="text-base font-black text-[#1C1A17] dark:text-white font-serif mt-0.5">
               Sentinel Command Center
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
             <div className="relative flex-1 md:w-64">
-              <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Rechercher par nom, matricule ou zone..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-gray-900 light:bg-[#FAF7F0] border border-gray-700 light:border-[#E2DCD2] text-xs text-white light:text-[#1C1A17] placeholder-gray-500 light:placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-700 text-xs text-[#1C1A17] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] focus:outline-none min-h-[44px]"
               />
             </div>
 
@@ -400,11 +400,11 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap p-1 rounded-2xl bg-black/80 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E2DCD2] text-xs gap-1">
+        <div className="flex flex-wrap p-1 rounded-2xl bg-[#FAF7F0] dark:bg-black/80 border border-[#E2DCD2] dark:border-gray-800 text-xs gap-1">
           <button
             onClick={() => setActiveTab('roster')}
             className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'roster' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
+              activeTab === 'roster' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -414,7 +414,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           <button
             onClick={() => setActiveTab('applications')}
             className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'applications' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
+              activeTab === 'applications' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -424,7 +424,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           <button
             onClick={() => setActiveTab('activity')}
             className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'activity' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
+              activeTab === 'activity' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
@@ -434,7 +434,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
           <button
             onClick={() => setActiveTab('audit')}
             className={`px-3.5 py-2.5 rounded-xl font-bold transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[40px] ${
-              activeTab === 'audit' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-gray-400 light:text-[#6B645C] hover:text-white light:hover:text-[#1C1A17]'
+              activeTab === 'audit' ? 'bg-[#D4AF37] text-black font-extrabold shadow' : 'text-[#6B645C] hover:text-[#1C1A17] dark:text-gray-400 dark:hover:text-white'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />

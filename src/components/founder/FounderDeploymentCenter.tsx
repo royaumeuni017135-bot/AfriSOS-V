@@ -936,31 +936,31 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       )}
 
       {/* 3. HERO OVERVIEW HEADER & STATS */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-b from-[#101426] via-[#0A0D18] to-[#080B12] light:from-[#F5F0E6] light:to-[#FFFFFF] border border-[#D4AF37]/40 shadow-xl space-y-4">
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-b from-[#FAF7F0] via-white to-white dark:from-[#101426] dark:via-[#0A0D18] dark:to-[#080B12] border border-[#E5E0D5] dark:border-[#D4AF37]/40 shadow-sm dark:shadow-xl space-y-4 transition-colors">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
+              <div className="p-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37]">
                 <Crown className="w-4 h-4" />
               </div>
-              <span className="text-[11px] font-mono font-black uppercase text-[#D4AF37] tracking-wider">
+              <span className="text-[11px] font-mono font-black uppercase text-[#8A6A12] dark:text-[#D4AF37] tracking-wider">
                 Console Souveraine de Commandement
               </span>
             </div>
             <h2 className="text-base sm:text-lg font-black font-serif text-[#171513] dark:text-white">
               Centre de Déploiement & Registre Opérationnel
             </h2>
-            <p className="text-xs text-gray-400 light:text-[#6B6661] leading-relaxed max-w-2xl">
+            <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed max-w-2xl">
               Contrôle granulaire et temps réel de l'activation des modules AfriSOS, déploiement des pays et traçabilité immuable des actions.
             </p>
           </div>
 
           <div className="hidden sm:flex flex-col items-end shrink-0 space-y-1">
-            <span className="text-[10px] font-mono text-gray-400">État de synchronisation :</span>
+            <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">État de synchronisation :</span>
             <span className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
               savingId 
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse' 
-                : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40 animate-pulse' 
+                : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
             }`}>
               {savingId ? '🔄 Synchronisation...' : '🟢 Synchronisé (Firestore)'}
             </span>
@@ -968,58 +968,58 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         </div>
 
         {/* STATS CHIPS BAR */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-gray-800/80 light:border-[#E5E0D5]">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80">
           <div className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-400">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Actifs</span>
             </div>
-            <span className="text-sm font-mono font-black text-emerald-300">{stats.active}</span>
+            <span className="text-sm font-mono font-black text-emerald-800 dark:text-emerald-300">{stats.active}</span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/25 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-rose-400">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-rose-700 dark:text-rose-400">
               <Ban className="w-3.5 h-3.5" />
               <span>Désactivés</span>
             </div>
-            <span className="text-sm font-mono font-black text-rose-300">{stats.inactive}</span>
+            <span className="text-sm font-mono font-black text-rose-800 dark:text-rose-300">{stats.inactive}</span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-amber-400">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-amber-700 dark:text-amber-400">
               <Wrench className="w-3.5 h-3.5" />
               <span>Maintenance</span>
             </div>
-            <span className="text-sm font-mono font-black text-amber-300">{stats.maintenance}</span>
+            <span className="text-sm font-mono font-black text-amber-800 dark:text-amber-300">{stats.maintenance}</span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/25 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-[#D4AF37]">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Bientôt</span>
             </div>
-            <span className="text-sm font-mono font-black text-[#FFE58F]">{stats.comingSoon}</span>
+            <span className="text-sm font-mono font-black text-[#8A6A12] dark:text-[#FFE58F]">{stats.comingSoon}</span>
           </div>
 
           <div className="p-2.5 rounded-2xl bg-blue-500/10 border border-blue-500/25 flex items-center justify-between col-span-2 sm:col-span-1">
-            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-blue-400">
+            <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-blue-700 dark:text-blue-400">
               <Globe className="w-3.5 h-3.5" />
               <span>Territoires</span>
             </div>
-            <span className="text-sm font-mono font-black text-blue-300">{countriesList.length}</span>
+            <span className="text-sm font-mono font-black text-blue-800 dark:text-blue-300">{countriesList.length}</span>
           </div>
         </div>
       </div>
 
       {/* 4. TABS NAVIGATION */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#0A0D18] light:bg-[#F5F2EB] border border-gray-800/80 light:border-[#E5E0D5] pb-1 sm:pb-1.5">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white dark:bg-[#0A0D18] border border-[#E5E0D5] dark:border-gray-800/80 pb-1 sm:pb-1.5 shadow-2xs transition-colors">
         <button
           type="button"
           onClick={() => setActiveCenterTab('preview')}
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'preview'
               ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
+              : 'text-[#57524D] hover:text-[#171513] dark:text-gray-400 dark:hover:text-white'
           }`}
         >
           <Smartphone className="w-4 h-4" />
@@ -1032,7 +1032,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
             activeCenterTab === 'modules'
               ? 'bg-[#D4AF37] text-black shadow-md'
-              : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
+              : 'text-[#57524D] hover:text-[#171513] dark:text-gray-400 dark:hover:text-white'
           }`}
         >
           <Layers className="w-4 h-4" />

@@ -87,27 +87,27 @@ export const FounderMaintenanceCenter: React.FC = () => {
   };
 
   return (
-    <div className="w-full min-h-screen bg-[#050508] light:bg-[#FAF7F2] text-white light:text-[#171513] p-4 sm:p-6 lg:p-8 space-y-6 pb-24 transition-colors">
+    <div className="w-full space-y-6 transition-colors">
       
       {/* HEADER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#0A0D14] light:bg-[#FFFFFF] border border-[#D4AF37]/30 light:border-[#E2DCD2] p-5 rounded-3xl shadow-xl">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#0A0D14] border border-[#E2DCD2] dark:border-[#D4AF37]/30 p-5 rounded-3xl shadow-sm dark:shadow-xl transition-colors">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 shadow-lg">
-            <Wrench className="w-7 h-7 animate-pulse" />
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-500 dark:text-amber-400 shrink-0 shadow-sm">
+            <Wrench className="w-7 h-7" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
                 Source Unique de Vérité
               </span>
-              <span className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">
+              <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
                 Synchronisé avec le Déploiement
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black font-serif tracking-tight text-white light:text-[#171513]">
+            <h1 className="text-xl sm:text-2xl font-black font-serif tracking-tight text-[#171513] dark:text-white">
               Centre de Maintenance des Modules
             </h1>
-            <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5">
+            <p className="text-xs text-[#57524D] dark:text-gray-300 mt-0.5">
               Basculez instantanément les modules et sous-modules en mode maintenance (inaccessibles aux citoyens, accessibles au Fondateur).
             </p>
           </div>
@@ -115,17 +115,17 @@ export const FounderMaintenanceCenter: React.FC = () => {
 
         {/* STATS QUICK BADGES */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
-            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Actifs</div>
-            <div className="text-sm font-black font-mono text-green-400">{stats.active}</div>
+          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
+            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Actifs</div>
+            <div className="text-sm font-black font-mono text-emerald-600 dark:text-green-400">{stats.active}</div>
           </div>
-          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
-            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Maintenance</div>
-            <div className="text-sm font-black font-mono text-amber-400">{stats.maintenance}</div>
+          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
+            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Maintenance</div>
+            <div className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">{stats.maintenance}</div>
           </div>
-          <div className="px-3 py-2 rounded-2xl bg-black/40 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-center">
-            <div className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">Total</div>
-            <div className="text-sm font-black font-mono text-white light:text-[#171513]">{stats.total}</div>
+          <div className="px-3 py-2 rounded-2xl bg-[#F5F2EB] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 text-center">
+            <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">Total</div>
+            <div className="text-sm font-black font-mono text-[#171513] dark:text-white">{stats.total}</div>
           </div>
         </div>
       </div>
@@ -139,7 +139,7 @@ export const FounderMaintenanceCenter: React.FC = () => {
       )}
 
       {/* SEARCH & FILTERS BAR */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] p-3 rounded-2xl">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#080B12] border border-[#E2DCD2] dark:border-gray-800 p-3 rounded-2xl shadow-2xs">
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
@@ -147,7 +147,7 @@ export const FounderMaintenanceCenter: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Rechercher un module ou sous-module..."
-            className="w-full bg-black/40 light:bg-[#FAF7F2] border border-gray-800 light:border-[#E2DCD2] rounded-xl pl-9 pr-3 py-2 text-xs text-white light:text-[#171513] placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
+            className="w-full bg-[#FAF7F2] dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800 rounded-xl pl-9 pr-3 py-2 text-xs text-[#171513] dark:text-white placeholder-gray-500 focus:outline-none focus:border-[#D4AF37]"
           />
         </div>
 
@@ -159,7 +159,7 @@ export const FounderMaintenanceCenter: React.FC = () => {
               className={`px-3 py-1.5 rounded-xl font-mono text-[11px] font-bold transition-all whitespace-nowrap cursor-pointer ${
                 statusFilter === st
                   ? 'bg-[#D4AF37] text-black shadow-md'
-                  : 'bg-black/40 light:bg-[#F5F2EB] text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-gray-800 light:border-[#E2DCD2]'
+                  : 'bg-[#F5F2EB] dark:bg-black/40 text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white border border-[#E2DCD2] dark:border-gray-800'
               }`}
             >
               {st === 'ALL' ? 'Tous' : st}
@@ -171,10 +171,10 @@ export const FounderMaintenanceCenter: React.FC = () => {
       {/* ACCORDION MODULES LIST */}
       <div className="space-y-3">
         {parentModules.length === 0 ? (
-          <div className="p-12 text-center bg-[#080B12] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] rounded-3xl">
-            <Wrench className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-            <h3 className="text-sm font-bold text-gray-300 light:text-[#171513]">Aucun module trouvé</h3>
-            <p className="text-xs text-gray-500 mt-1">Essayez de modifier vos filtres ou votre recherche.</p>
+          <div className="p-12 text-center bg-white dark:bg-[#080B12] border border-[#E2DCD2] dark:border-gray-800 rounded-3xl">
+            <Wrench className="w-10 h-10 text-gray-400 dark:text-gray-600 mx-auto mb-3" />
+            <h3 className="text-sm font-bold text-[#171513] dark:text-gray-300">Aucun module trouvé</h3>
+            <p className="text-xs text-[#57524D] dark:text-gray-500 mt-1">Essayez de modifier vos filtres ou votre recherche.</p>
           </div>
         ) : (
           parentModules.map((mod) => {
@@ -183,19 +183,19 @@ export const FounderMaintenanceCenter: React.FC = () => {
             const isMaintenance = mod.status === 'MAINTENANCE';
             const isUpdating = updatingId === mod.id;
 
-            let badgeStyle = 'bg-green-500/15 text-green-400 border-green-500/30';
-            if (mod.status === 'MAINTENANCE') badgeStyle = 'bg-amber-500/20 text-amber-400 border-amber-500/40 animate-pulse';
-            if (mod.status === 'INACTIVE') badgeStyle = 'bg-red-500/15 text-red-400 border-red-500/30';
-            if (mod.status === 'COMING_SOON') badgeStyle = 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/40';
-            if (mod.status === 'HIDDEN') badgeStyle = 'bg-gray-700/40 text-gray-300 border-gray-600';
+            let badgeStyle = 'bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/30';
+            if (mod.status === 'MAINTENANCE') badgeStyle = 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/40 animate-pulse';
+            if (mod.status === 'INACTIVE') badgeStyle = 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30';
+            if (mod.status === 'COMING_SOON') badgeStyle = 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40';
+            if (mod.status === 'HIDDEN') badgeStyle = 'bg-gray-200 dark:bg-gray-700/40 text-[#57524D] dark:text-gray-300 border-gray-300 dark:border-gray-600';
 
             return (
               <div 
                 key={mod.id}
-                className={`bg-[#080B12] light:bg-[#FFFFFF] border rounded-2xl transition-all shadow-md overflow-hidden ${
+                className={`bg-white dark:bg-[#080B12] border rounded-2xl transition-all shadow-sm dark:shadow-md overflow-hidden ${
                   isMaintenance 
-                    ? 'border-amber-500/50 bg-amber-950/10 light:bg-amber-50/50' 
-                    : 'border-gray-800 light:border-[#E2DCD2]'
+                    ? 'border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/10' 
+                    : 'border-[#E2DCD2] dark:border-gray-800'
                 }`}
               >
                 {/* Accordion Header */}
@@ -203,26 +203,26 @@ export const FounderMaintenanceCenter: React.FC = () => {
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
                       isMaintenance 
-                        ? 'bg-amber-500/20 border-amber-500/40 text-amber-400' 
-                        : 'bg-gray-900 light:bg-[#F5F2EB] border-gray-800 light:border-[#E2DCD2] text-[#D4AF37]'
+                        ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 dark:text-amber-400' 
+                        : 'bg-[#F5F2EB] dark:bg-gray-900 border-[#E2DCD2] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37]'
                     }`}>
                       <Wrench className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm sm:text-base font-black font-serif text-white light:text-[#171513] truncate">
+                        <h3 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white truncate">
                           {mod.name}
                         </h3>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase border ${badgeStyle}`}>
                           {mod.status}
                         </span>
                         {children.length > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-gray-800 light:bg-[#EAE5DC] text-gray-300 light:text-[#57524D]">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#EAE5DC] dark:bg-gray-800 text-[#57524D] dark:text-gray-300">
                             {children.length} sous-module{children.length > 1 ? 's' : ''}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-gray-400 light:text-[#57524D] truncate mt-0.5">
+                      <p className="text-xs text-[#57524D] dark:text-gray-400 truncate mt-0.5">
                         {mod.description || `ID technique : ${mod.id}`}
                       </p>
                     </div>
@@ -247,7 +247,7 @@ export const FounderMaintenanceCenter: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => toggleExpand(mod.id)}
-                      className="p-2 rounded-xl bg-gray-900 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E2DCD2] text-gray-300 light:text-[#171513] hover:text-white transition-all cursor-pointer"
+                      className="p-2 rounded-xl bg-[#F5F2EB] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-300 hover:text-[#D4AF37] transition-all cursor-pointer"
                     >
                       {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                     </button>
@@ -256,19 +256,19 @@ export const FounderMaintenanceCenter: React.FC = () => {
 
                 {/* Accordion Body (Expanded details & submodules) */}
                 {isExpanded && (
-                  <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-gray-800/80 light:border-[#E2DCD2] bg-black/30 light:bg-[#FAF7F2] space-y-4 animate-in fade-in duration-200">
+                  <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-[#E2DCD2] dark:border-gray-800/80 bg-[#FAF7F2] dark:bg-black/30 space-y-4 animate-in fade-in duration-200">
                     
                     {/* Detailed status control & message */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-mono text-gray-400 light:text-[#78716C] font-bold">
+                        <label className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 font-bold">
                           Statut Opérationnel Précis
                         </label>
                         <select
                           value={mod.status}
                           disabled={isUpdating}
                           onChange={(e) => handleStatusChange(mod.id, e.target.value as ModuleStatus)}
-                          className="w-full bg-black/60 light:bg-white border border-gray-700 light:border-[#E2DCD2] text-white light:text-[#171513] font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
+                          className="w-full bg-white dark:bg-black/60 border border-[#E2DCD2] dark:border-gray-700 text-[#171513] dark:text-white font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
                         >
                           <option value="ACTIVE">🟢 ACTIF (Opérationnel)</option>
                           <option value="MAINTENANCE">🔧 EN MAINTENANCE (Bloqué citoyens)</option>
@@ -280,14 +280,14 @@ export const FounderMaintenanceCenter: React.FC = () => {
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-mono text-gray-400 light:text-[#78716C] font-bold">
+                        <label className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 font-bold">
                           Message de Maintenance affiché aux Citoyens
                         </label>
                         <input
                           type="text"
                           defaultValue={mod.maintenanceMessage || 'Nos équipes effectuent une mise à niveau pour améliorer la fiabilité.'}
                           onBlur={(e) => updateModule(mod.id, { maintenanceMessage: e.target.value })}
-                          className="w-full bg-black/60 light:bg-white border border-gray-700 light:border-[#E2DCD2] text-white light:text-[#171513] font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
+                          className="w-full bg-white dark:bg-black/60 border border-[#E2DCD2] dark:border-gray-700 text-[#171513] dark:text-white font-mono text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-[#D4AF37]"
                           placeholder="Message personnalisé..."
                         />
                       </div>
@@ -295,8 +295,8 @@ export const FounderMaintenanceCenter: React.FC = () => {
 
                     {/* Submodules list if any */}
                     {children.length > 0 && (
-                      <div className="space-y-2 pt-3 border-t border-gray-800/60 light:border-[#E2DCD2]">
-                        <h4 className="text-xs font-mono text-[#D4AF37] font-bold uppercase tracking-wider">
+                      <div className="space-y-2 pt-3 border-t border-[#E2DCD2] dark:border-gray-800/60">
+                        <h4 className="text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold uppercase tracking-wider">
                           Sous-modules associés ({children.length})
                         </h4>
                         <div className="grid grid-cols-1 gap-2">
@@ -305,15 +305,15 @@ export const FounderMaintenanceCenter: React.FC = () => {
                             return (
                               <div 
                                 key={sub.id}
-                                className="flex items-center justify-between p-3 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-[#E2DCD2]"
+                                className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-black/40 border border-[#E2DCD2] dark:border-gray-800"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <div className={`w-2 h-2 rounded-full ${subIsMaintenance ? 'bg-amber-400' : sub.status === 'ACTIVE' ? 'bg-green-400' : 'bg-red-400'}`} />
                                   <div className="min-w-0">
-                                    <span className="text-xs font-bold text-white light:text-[#171513] truncate block">
+                                    <span className="text-xs font-bold text-[#171513] dark:text-white truncate block">
                                       {sub.name}
                                     </span>
-                                    <span className="text-[10px] font-mono text-gray-400 light:text-[#78716C]">
+                                    <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
                                       {sub.id} • {sub.status}
                                     </span>
                                   </div>

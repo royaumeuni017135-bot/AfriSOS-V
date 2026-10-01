@@ -2488,6 +2488,19 @@ async function startServer() {
     next();
   });
 
+  app.get("/founder-manifest.json", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    next();
+  });
+
+  app.get("/founder-sw.js", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/javascript");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Service-Worker-Allowed", "/The_Throne_Of_Sylvester_Founder");
+    next();
+  });
+
   // 2. Vite Middleware / Static Serving
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({

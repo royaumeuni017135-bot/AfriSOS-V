@@ -211,12 +211,12 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       {/* ========================================================================= */}
       <div 
         id="founder-cockpit-header"
-        className="p-4 sm:p-6 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 light:border-[#D4AF37]/40 shadow-xl relative overflow-hidden space-y-4"
+        className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/40 dark:border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 text-[#171513] dark:text-white transition-colors"
         style={{
           boxShadow: '0 10px 30px -10px rgba(212, 175, 55, 0.15)'
         }}
       >
-        <div className="absolute top-0 right-0 w-72 h-72 bg-[#D4AF37]/10 light:bg-[#D4AF37]/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-72 h-72 bg-[#D4AF37]/10 dark:bg-[#D4AF37]/5 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           
@@ -234,10 +234,10 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-black text-[#171513] dark:text-white uppercase tracking-widest bg-[#D4AF37]/20 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
+                <span className="text-[10px] font-mono font-black text-[#8A6A12] dark:text-white uppercase tracking-widest bg-[#D4AF37]/20 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">
                   AFRISOS · CENTRE DE PILOTAGE
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400 light:text-emerald-700 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
+                <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
                   <span>●</span> ACCÈS SOUVERAIN VÉRIFIÉ
                 </span>
               </div>
@@ -246,25 +246,25 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                 Bonjour, {founderDisplayName}
               </h1>
 
-              <p className="text-xs text-gray-400 light:text-[#57524D] flex items-center gap-1.5 flex-wrap">
-                <span className="font-semibold text-[#D4AF37] light:text-[#A98720]">Trône du Fondateur.</span>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 flex items-center gap-1.5 flex-wrap">
+                <span className="font-semibold text-[#8A6A12] dark:text-[#D4AF37]">Trône du Fondateur.</span>
                 <span className="text-[11px]">• {modulesList.length} modules référencés dynamiquement au registre.</span>
               </p>
             </div>
           </div>
 
           {/* SOUVEREIGN CLOCK & DATE */}
-          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center border-t md:border-t-0 border-gray-800 light:border-[#E5E0D5] pt-3 md:pt-0 gap-1 shrink-0">
+          <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center border-t md:border-t-0 border-[#E5E0D5] dark:border-gray-800 pt-3 md:pt-0 gap-1 shrink-0">
             <div className="text-left md:text-right font-mono">
-              <span className="text-[9.5px] text-gray-400 light:text-[#57524D] block uppercase font-bold flex items-center gap-1 md:justify-end">
+              <span className="text-[9.5px] text-[#57524D] dark:text-gray-400 block uppercase font-bold flex items-center gap-1 md:justify-end">
                 <Clock className="w-3 h-3 text-[#D4AF37]" />
                 HORLOGE SOUVERAINE
               </span>
-              <span className="text-base sm:text-xl font-black text-[#D4AF37] light:text-[#171513] tracking-wider block">
+              <span className="text-base sm:text-xl font-black text-[#8A6A12] dark:text-[#D4AF37] tracking-wider block">
                 {currentTime || '--:--:--'}
               </span>
             </div>
-            <span className="text-[11px] font-mono text-gray-400 light:text-[#57524D] capitalize">
+            <span className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 capitalize">
               {currentDate}
             </span>
           </div>
@@ -277,18 +277,18 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       {/* ========================================================================= */}
       <div 
         id="founder-system-status"
-        className="p-4 sm:p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-md space-y-3"
+        className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-sm dark:shadow-md space-y-3 transition-colors"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720]">
+            <div className="p-1.5 rounded-xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37]">
               <Layers className="w-4 h-4" />
             </div>
             <h2 className="text-xs sm:text-sm font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
               État Global du Système
             </h2>
           </div>
-          <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-700 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
+          <span className="text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
             🟢 Registre Actif ({modulesList.length} modules)
           </span>
         </div>
@@ -296,84 +296,84 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
           {/* 1. Modules Actifs */}
           <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-emerald-400 light:text-emerald-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Actifs</span>
             </div>
-            <p className="text-lg font-mono font-black text-emerald-300 light:text-emerald-800">{stats.active}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Opérationnels</span>
+            <p className="text-lg font-mono font-black text-emerald-800 dark:text-emerald-300">{stats.active}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Opérationnels</span>
           </div>
 
           {/* 2. Modules Masqués */}
           <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-rose-400 light:text-rose-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-rose-700 dark:text-rose-400">
               <EyeOff className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Masqués</span>
             </div>
-            <p className="text-lg font-mono font-black text-rose-300 light:text-rose-800">{hiddenModulesCount}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Retirés de l'UI</span>
+            <p className="text-lg font-mono font-black text-rose-800 dark:text-rose-300">{hiddenModulesCount}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Retirés de l'UI</span>
           </div>
 
           {/* 3. Maintenance */}
           <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-amber-400 light:text-amber-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-amber-700 dark:text-amber-400">
               <Wrench className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Maintenance</span>
             </div>
-            <p className="text-lg font-mono font-black text-amber-300 light:text-amber-800">{stats.maintenance}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">En travaux</span>
+            <p className="text-lg font-mono font-black text-amber-800 dark:text-amber-300">{stats.maintenance}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">En travaux</span>
           </div>
 
           {/* 4. À venir */}
           <div className="p-3 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">À Venir</span>
             </div>
-            <p className="text-lg font-mono font-black text-[#FFE58F] light:text-[#8A6A12]">{stats.comingSoon}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">En prépa</span>
+            <p className="text-lg font-mono font-black text-[#8A6A12] dark:text-[#FFE58F]">{stats.comingSoon}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">En prépa</span>
           </div>
 
           {/* 5. Incidents Critiques */}
           <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-red-400 light:text-red-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-red-700 dark:text-red-400">
               <AlertOctagon className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">SOS Critiques</span>
             </div>
-            <p className="text-lg font-mono font-black text-red-300 light:text-red-800">{criticalIncidentsCount}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Urgence max</span>
+            <p className="text-lg font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Urgence max</span>
           </div>
 
           {/* 6. Signalements en attente */}
           <div className="p-3 rounded-2xl bg-orange-500/10 border border-orange-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-orange-400 light:text-orange-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-orange-700 dark:text-orange-400">
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Signalements</span>
             </div>
-            <p className="text-lg font-mono font-black text-orange-300 light:text-orange-800">{incidents.length}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Total reçus</span>
+            <p className="text-lg font-mono font-black text-orange-800 dark:text-orange-300">{incidents.length}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Total reçus</span>
           </div>
 
           {/* 7. Sentinelles */}
           <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-indigo-400 light:text-indigo-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-indigo-700 dark:text-indigo-400">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Sentinelles</span>
             </div>
-            <p className="text-lg font-mono font-black text-indigo-300 light:text-indigo-800">
-              {activeSentinelsCount > 0 ? activeSentinelsCount : 'Donnée indisponible'}
+            <p className="text-lg font-mono font-black text-indigo-800 dark:text-indigo-300">
+              {activeSentinelsCount > 0 ? activeSentinelsCount : 'Non défini'}
             </p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Veilleurs</span>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Veilleurs</span>
           </div>
 
           {/* 8. Territoires */}
           <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/25 space-y-1">
-            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-blue-400 light:text-blue-700">
+            <div className="flex items-center gap-1 text-[10.5px] font-mono font-bold text-blue-700 dark:text-blue-400">
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Territoires</span>
             </div>
-            <p className="text-lg font-mono font-black text-blue-300 light:text-blue-800">{countriesList.length}</p>
-            <span className="text-[9px] text-gray-400 light:text-[#57524D] block truncate">Pays au registre</span>
+            <p className="text-lg font-mono font-black text-blue-800 dark:text-blue-300">{countriesList.length}</p>
+            <span className="text-[9px] text-[#57524D] dark:text-gray-400 block truncate">Pays au registre</span>
           </div>
         </div>
       </div>
@@ -388,19 +388,19 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white uppercase tracking-wide flex items-center gap-2">
-              <Crown className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+              <Crown className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
               <span>Pilotage Opérationnel AfriSOS</span>
             </h2>
-            <p className="text-xs text-gray-400 light:text-[#57524D]">
+            <p className="text-xs text-[#57524D] dark:text-gray-400">
               Sélectionnez un centre spécialisé pour piloter le système en temps réel.
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigateTab('deployment')}
-            className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#171513] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold flex items-center gap-1.5 transition-all min-h-[44px]"
+            className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] hover:bg-[#D4AF37]/25 text-xs font-mono font-bold flex items-center gap-1.5 transition-all min-h-[44px]"
           >
-            <Rocket className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" />
+            <Rocket className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
             <span className="hidden sm:inline">Registre & Déploiement</span>
           </button>
         </div>
@@ -414,19 +414,19 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                 type="button"
                 id={`founder-btn-nav-${card.id}`}
                 onClick={() => onNavigateTab(card.id)}
-                className="p-3.5 rounded-2xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37] hover:shadow-lg transition-all text-left flex items-start justify-between gap-3 group min-h-[76px]"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] hover:shadow-md transition-all text-left flex items-start justify-between gap-3 group min-h-[76px]"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="p-2.5 rounded-xl bg-[#0E0E12] light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] light:text-[#A98720] group-hover:scale-105 group-hover:bg-[#D4AF37]/20 transition-all shrink-0">
+                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-[#0E0E12] border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] group-hover:scale-105 group-hover:bg-[#D4AF37]/20 transition-all shrink-0">
                     <Icon className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-xs font-bold text-[#171513] dark:text-white group-hover:text-[#D4AF37] light:group-hover:text-[#A98720] transition-colors truncate">
+                      <h3 className="text-xs font-bold text-[#171513] dark:text-white group-hover:text-[#8A6A12] dark:group-hover:text-[#D4AF37] transition-colors truncate">
                         {card.title}
                       </h3>
                     </div>
-                    <p className="text-[10.5px] text-gray-400 light:text-[#57524D] line-clamp-2">
+                    <p className="text-[10.5px] text-[#57524D] dark:text-gray-400 line-clamp-2">
                       {card.description}
                     </p>
                   </div>
@@ -435,15 +435,15 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
                 <div className="shrink-0 flex flex-col items-end gap-1">
                   {card.badge && (
                     <span className={`text-[9px] font-mono font-black px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                      card.badgeVariant === 'danger' ? 'bg-red-500/15 text-red-400 light:text-red-700 border-red-500/30' :
-                      card.badgeVariant === 'warning' ? 'bg-amber-500/15 text-amber-400 light:text-amber-700 border-amber-500/30' :
-                      card.badgeVariant === 'emerald' ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-700 border-emerald-500/30' :
-                      'bg-[#D4AF37]/20 text-[#FFE58F] light:text-[#8A6A12] border-[#D4AF37]/40'
+                      card.badgeVariant === 'danger' ? 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30' :
+                      card.badgeVariant === 'warning' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' :
+                      card.badgeVariant === 'emerald' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' :
+                      'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#FFE58F] border-[#D4AF37]/40'
                     }`}>
                       {card.badge}
                     </span>
                   )}
-                  <ChevronRight className="w-4 h-4 text-gray-400 light:text-gray-500 group-hover:text-[#D4AF37] group-hover:translate-x-0.5 transition-all mt-auto" />
+                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#D4AF37] group-hover:translate-x-0.5 transition-all mt-auto" />
                 </div>
               </button>
             );
@@ -456,22 +456,22 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       {/* ========================================================================= */}
       <div 
         id="founder-incidents-summary"
-        className="p-4 sm:p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-md"
+        className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-sm transition-colors"
       >
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
           <div>
             <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
-              <AlertOctagon className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+              <AlertOctagon className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
               <span>Vigilance & Incidents Réseau</span>
             </h3>
-            <p className="text-[11px] text-gray-400 light:text-[#57524D]">
+            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
               Synthèse opérationnelle des déclarations et de la criticité du réseau.
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigateTab('emergency')}
-            className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-1 min-h-[44px]"
+            className="text-xs font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] hover:underline flex items-center gap-1 min-h-[44px]"
           >
             <span>Ouvrir Incidents & SOS ({incidents.length})</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -479,15 +479,15 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
 
         {incidents.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-[#0E0E12] light:bg-[#F7F4EC] border border-gray-800 light:border-[#E5E0D5] flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 light:text-emerald-700 border border-emerald-500/20 shrink-0">
+          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-[#0E0E12] border border-[#E5E0D5] dark:border-gray-800 flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
               <Check className="w-4 h-4" />
             </div>
             <div className="space-y-0.5">
               <h4 className="text-xs font-bold text-[#171513] dark:text-white">
                 Aucun incident actif en base
               </h4>
-              <p className="text-[11px] text-gray-400 light:text-[#57524D]">
+              <p className="text-[11px] text-[#57524D] dark:text-gray-400">
                 Le réseau ne signale aucun incident critique actuellement.
               </p>
             </div>
@@ -496,18 +496,18 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
           <div className="space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-red-400 light:text-red-700">Critiques :</span>
-                <span className="text-sm font-mono font-black text-red-300 light:text-red-800">{criticalIncidentsCount}</span>
+                <span className="text-xs font-mono font-bold text-red-700 dark:text-red-400">Critiques :</span>
+                <span className="text-sm font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</span>
               </div>
               <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-amber-400 light:text-amber-700">Majeurs / Modérés :</span>
-                <span className="text-sm font-mono font-black text-amber-300 light:text-amber-800">
+                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">Majeurs / Modérés :</span>
+                <span className="text-sm font-mono font-black text-amber-800 dark:text-amber-300">
                   {incidents.filter(i => i.severity === 'eleve' || i.severity === 'modere').length}
                 </span>
               </div>
               <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-blue-400 light:text-blue-700">Total signalements :</span>
-                <span className="text-sm font-mono font-black text-blue-300 light:text-blue-800">{incidents.length}</span>
+                <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">Total signalements :</span>
+                <span className="text-sm font-mono font-black text-blue-800 dark:text-blue-300">{incidents.length}</span>
               </div>
             </div>
           </div>
@@ -522,38 +522,38 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         className="grid grid-cols-1 md:grid-cols-2 gap-4"
       >
         {/* SYNCHRONISATION DU REGISTRE */}
-        <div className="p-4 sm:p-5 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-md space-y-2.5">
+        <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 shadow-sm space-y-2.5 transition-colors">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Server className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+              <Server className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
               <h4 className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider font-mono">
                 Synchronisation Registre
               </h4>
             </div>
             <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
               modulesLoading
-                ? 'bg-amber-500/15 text-amber-300 light:text-amber-700 border-amber-500/30 animate-pulse'
-                : 'bg-emerald-500/15 text-emerald-300 light:text-emerald-700 border-emerald-500/30'
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 animate-pulse'
+                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
             }`}>
-              {modulesLoading ? '🔄 Synchronisation en cours...' : '🟢 Synchronisé (Firestore & Local)'}
+              {modulesLoading ? '🔄 Synchronisation...' : '🟢 Synchronisé'}
             </span>
           </div>
 
-          <p className="text-xs text-gray-400 light:text-[#57524D] leading-relaxed">
+          <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
             État persistant des modules et territoires partagé en temps réel avec tous les nœuds connectés de la plateforme AfriSOS.
           </p>
         </div>
 
         {/* MODE ALERTE CRITIQUE DE SESSION */}
-        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#161D2A] to-[#0D121B] light:from-[#F7F4EC] light:to-[#FFFFFF] border-2 border-[#D4AF37] flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md">
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#FAF7F0] to-[#FFFFFF] dark:from-[#161D2A] dark:to-[#0D121B] border-2 border-[#D4AF37] flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm dark:shadow-md transition-colors">
           <div className="space-y-0.5 text-center sm:text-left">
             <div className="flex items-center justify-center sm:justify-start gap-2">
-              <Zap className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" />
+              <Zap className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
               <h4 className="text-xs font-black text-[#171513] dark:text-white font-serif">
                 Mode Alerte Critique (Session)
               </h4>
             </div>
-            <p className="text-[11px] text-gray-400 light:text-[#57524D]">
+            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
               Bascule la session en état d'alerte visuel immédiat.
             </p>
           </div>

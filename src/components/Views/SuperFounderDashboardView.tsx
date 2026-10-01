@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { FounderCenter } from '../founder/FounderCenter';
-import { FounderEntryAnimation } from '../founder/FounderEntryAnimation';
+import React from 'react';
+import { FounderStandalonePage } from '../founder/FounderStandalonePage';
 import { FounderTab } from '../founder/founderTypes';
 
 interface SuperFounderDashboardViewProps {
@@ -18,17 +17,12 @@ export const SuperFounderDashboardView: React.FC<SuperFounderDashboardViewProps>
   skipAnimation = false,
   appOnly = false
 }) => {
-  const [hasEntered, setHasEntered] = useState<boolean>(skipAnimation);
-
-  if (!hasEntered && !skipAnimation) {
-    return <FounderEntryAnimation onComplete={() => setHasEntered(true)} />;
-  }
-
   return (
-    <FounderCenter 
-      onBack={onBack} 
+    <FounderStandalonePage 
+      onBack={onBack}
       initialTab={initialTab}
       initialDeploymentTab={initialDeploymentTab}
+      skipAnimation={skipAnimation}
       appOnly={appOnly}
     />
   );
