@@ -14,6 +14,7 @@ interface FounderHeaderProps {
   onSignOut?: () => void;
   onBack: () => void;
   onOpenSecurity?: () => void;
+  hideBackButton?: boolean;
 }
 
 export const FounderHeader: React.FC<FounderHeaderProps> = ({
@@ -25,7 +26,8 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   founderTheme,
   toggleFounderTheme,
   onBack,
-  onOpenSecurity
+  onOpenSecurity,
+  hideBackButton = false
 }) => {
   return (
     <header className="w-full bg-white dark:bg-[#0C0F17] border-b border-[#E5E0D5] dark:border-[#D4AF37]/40 px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-sm dark:shadow-md z-30 transition-colors">
@@ -120,16 +122,18 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           )}
         </button>
 
-        {/* Retour Button */}
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] hover:brightness-105 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0 min-h-[44px]"
-        >
-          <ArrowLeft className="w-4 h-4 text-black shrink-0" />
-          <span className="hidden sm:inline font-black">Retour à AfriSOS</span>
-          <span className="sm:hidden font-black">Retour</span>
-        </button>
+        {/* Retour Button (Hidden in deployment center so it can be at the very bottom of the page) */}
+        {!hideBackButton && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] hover:brightness-105 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0 min-h-[44px] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-black shrink-0" />
+            <span className="hidden sm:inline font-black">Retour à AfriSOS</span>
+            <span className="sm:hidden font-black">Retour</span>
+          </button>
+        )}
       </div>
     </header>
   );
