@@ -293,7 +293,7 @@ export const AppPreviewControl: React.FC = () => {
     <div className="space-y-6 text-[#171513] dark:text-white max-w-7xl mx-auto select-none">
       
       {/* 1. Header & Live Indicator */}
-      <div className="bg-white dark:bg-gradient-to-r dark:from-gray-900 dark:via-gray-900/90 dark:to-black border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl">
+      <div className="bg-[#FAF7F0] dark:bg-gradient-to-r dark:from-gray-900 dark:via-gray-900/90 dark:to-black border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -340,7 +340,7 @@ export const AppPreviewControl: React.FC = () => {
       </div>
 
       {/* 2. Top Navigation Bar: Perspective View Mode & Category Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 p-3 rounded-2xl shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF7F0] dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 p-3 rounded-2xl shadow-xs">
         
         {/* View Mode Toggle: Mode Fondateur vs Mode Citoyen */}
         <div className="flex items-center gap-2 bg-[#FAF7F0] dark:bg-gray-900/90 p-1 rounded-xl border border-[#E5E0D5] dark:border-gray-800">
@@ -407,7 +407,7 @@ export const AppPreviewControl: React.FC = () => {
         <div className="lg:col-span-7 space-y-4">
           
           {/* Horizontal Page Tabs Selector */}
-          <div className="bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-3.5 shadow-xs">
+          <div className="bg-[#FAF7F0] dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-3.5 shadow-xs">
             <div 
               onClick={() => setIsPageSelectorOpen(!isPageSelectorOpen)}
               className="text-[10px] font-mono uppercase font-bold text-[#57524D] dark:text-gray-400 px-1 flex items-center justify-between cursor-pointer select-none py-1 hover:text-[#171513] dark:hover:text-white transition-colors"
@@ -471,7 +471,7 @@ export const AppPreviewControl: React.FC = () => {
           </div>
 
           {/* SKELETON WIREFRAME MIRROR OF THE SELECTED PAGE */}
-          <div className="bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="bg-[#FAF7F0] dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-xs space-y-4">
             
             {/* Mirror Header: Title & Identity of the inspected page */}
             <div className={`p-4 rounded-xl border transition-all ${
@@ -656,7 +656,7 @@ export const AppPreviewControl: React.FC = () => {
         {/* ==================================================================== */}
         <div className="lg:col-span-5 space-y-4">
           
-          <div className="bg-white dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl space-y-5 sticky top-4">
+          <div className="bg-[#FAF7F0] dark:bg-[#0C101A] border border-[#E5E0D5] dark:border-gray-800 rounded-2xl p-5 shadow-sm dark:shadow-2xl space-y-5 sticky top-4">
             
             {/* Dock Header: Selected Element Identity */}
             <div className="border-b border-[#E5E0D5] dark:border-gray-800/80 pb-4">
@@ -846,7 +846,7 @@ export const AppPreviewControl: React.FC = () => {
       {isInspectorModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div 
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0C101A] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#FAF7F0] dark:bg-[#0C101A] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
             role="dialog"
             aria-modal="true"
           >

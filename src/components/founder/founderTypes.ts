@@ -22,7 +22,8 @@ export type FounderTab =
   | 'maintenance'
   | 'territory'
   | 'feedback'
-  | 'raphael-logs';
+  | 'raphael-logs'
+  | 'poles';
 
 export interface AuditLog {
   id: string;

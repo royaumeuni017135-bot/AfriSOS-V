@@ -208,59 +208,60 @@ export const FounderMaintenanceCenter: React.FC = () => {
                     : 'border-[#E5E0D5] dark:border-gray-800'
                 }`}
               >
-                <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div 
                     onClick={() => setSelectedModuleForModal(mod)}
-                    className="flex items-center gap-3.5 min-w-0 flex-1 cursor-pointer"
+                    className="flex items-start gap-3.5 min-w-0 flex-1 cursor-pointer"
                   >
-                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                    <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border mt-0.5 ${
                       isMaintenance 
                         ? 'bg-amber-500/20 border-amber-500/40 text-amber-600 dark:text-amber-400' 
                         : 'bg-[#FAF7F0] dark:bg-gray-900 border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37]'
                     }`}>
                       <Wrench className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white truncate hover:text-[#D4AF37] transition-colors">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
+                        <h3 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white hover:text-[#D4AF37] transition-colors leading-normal break-words">
                           {mod.name}
                         </h3>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase border ${badgeStyle}`}>
-                          {mod.status}
-                        </span>
-                        {children.length > 0 && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#FAF7F0] dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border border-[#E5E0D5] dark:border-gray-700">
-                            {children.length} sous-module{children.length > 1 ? 's' : ''}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase border shrink-0 ${badgeStyle}`}>
+                            {mod.status}
                           </span>
-                        )}
+                          {children.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#FAF7F0] dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border border-[#E5E0D5] dark:border-gray-700 shrink-0">
+                              {children.length} sous-module{children.length > 1 ? 's' : ''}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs text-[#57524D] dark:text-gray-400 truncate mt-0.5">
+                      <p className="text-xs text-[#57524D] dark:text-gray-400 mt-1 leading-normal">
                         {mod.description || `ID technique : ${mod.id}`}
                       </p>
                     </div>
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 border-t border-[#E5E0D5]/50 dark:border-gray-800/50 pt-3 sm:pt-0 sm:border-0 justify-between sm:justify-start">
                     <button
                       type="button"
                       disabled={isUpdating}
                       onClick={() => handleToggleMaintenance(mod)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-mono font-black flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                      className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-mono font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 min-h-[44px] ${
                         isMaintenance
                           ? 'bg-green-600 hover:bg-green-500 text-white shadow-xs'
                           : 'bg-amber-500 hover:bg-amber-400 text-black shadow-xs'
                       }`}
                     >
                       <Power className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">{isMaintenance ? 'Remettre Actif' : 'Mettre en Maintenance'}</span>
-                      <span className="sm:hidden">{isMaintenance ? 'Actif' : 'Maint.'}</span>
+                      <span>{isMaintenance ? 'Remettre Actif' : 'Mettre en Maintenance'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setSelectedModuleForModal(mod)}
-                      className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-gray-300 hover:text-[#D4AF37] hover:border-[#D4AF37] transition-all cursor-pointer"
+                      className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-gray-300 hover:text-[#D4AF37] hover:border-[#D4AF37] transition-all cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
                       title="Configurer dans la pop-up modale"
                     >
                       <ChevronRight className="w-4 h-4 text-[#D4AF37]" />

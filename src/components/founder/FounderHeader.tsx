@@ -33,31 +33,31 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   const isBackHidden = hideBackButton || activeTab === 'deployment';
 
   return (
-    <header className="w-full bg-white dark:bg-[#0C0F17] border-b border-[#E5E0D5] dark:border-[#D4AF37]/40 px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between shrink-0 shadow-sm dark:shadow-md z-30 transition-colors">
+    <header className="w-full bg-white dark:bg-[#0C0F17] border-b border-[#E5E0D5] dark:border-[#D4AF37]/40 px-3.5 sm:px-6 py-3 flex items-center justify-between shrink-0 shadow-sm dark:shadow-md z-30 transition-colors">
       {/* Brand & Identity (No decorative crown, title naturally adjacent to logo) */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 mr-2">
-        <div className="p-1 sm:p-1.5 rounded-lg bg-[#FAF7F0] dark:bg-[#3A3A3A] border border-[#E5E0D5] dark:border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
+      <div className="flex items-center gap-3 sm:gap-4 min-w-0 mr-3">
+        <div className="p-1.5 sm:p-2 rounded-lg bg-[#FAF7F0] dark:bg-[#3A3A3A] border border-[#E5E0D5] dark:border-white/10 flex items-center justify-center shrink-0 shadow-2xs">
           <AfriSOSLogo variant="symbol" size="sm" />
         </div>
 
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase truncate">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase whitespace-nowrap">
               AfriSOS — Centre Fondateur
             </h1>
-            <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1">
+            <span className="px-2 sm:px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1.5 whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 inline-block" />
               <span>ACCÈS SOUVERAIN VÉRIFIÉ</span>
             </span>
           </div>
-          <p className="hidden sm:block text-[9px] sm:text-[10px] text-[#57524D] dark:text-gray-400 font-mono font-medium truncate">
+          <p className="hidden sm:block text-[9px] sm:text-[10px] text-[#57524D] dark:text-gray-400 font-mono font-medium whitespace-nowrap mt-0.5">
             Centre de pilotage opérationnel & déploiement
           </p>
         </div>
       </div>
 
       {/* Action Controls (All strictly functional, >=44px touch targets on Android) */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
           type="button"
@@ -124,19 +124,6 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             <span className="w-2 h-2 rounded-full bg-red-500 absolute top-1 right-1 ring-2 ring-white dark:ring-[#0C0F17] animate-pulse" />
           )}
         </button>
-
-        {/* Retour Button (Strictly hidden in deployment center so it can be at the very bottom of the page) */}
-        {!isBackHidden && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] hover:brightness-105 text-black font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0 min-h-[44px] cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 text-black shrink-0" />
-            <span className="hidden sm:inline font-black">Retour à AfriSOS</span>
-            <span className="sm:hidden font-black">Retour</span>
-          </button>
-        )}
       </div>
     </header>
   );

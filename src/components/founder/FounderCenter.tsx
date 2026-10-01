@@ -16,6 +16,7 @@ import { FounderHeader } from './FounderHeader';
 import { FounderModulesNav } from './FounderModules';
 
 import { FounderOverview } from './FounderOverview';
+import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
 import { BusinessCenter } from './BusinessCenter';
@@ -359,6 +360,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         criticalIncidentsCount={criticalIncidentsCount}
         pendingModerationCount={pendingModerationCount}
         pendingSentinelsCount={pendingSentinelsCount}
+        onBack={onBack}
       />
 
       {/* MAIN WORKSPACE VIEW AREA WITH INDEPENDENT ANDROID-FIRST SCROLL CONTAINERS */}
@@ -533,6 +535,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         <ViewScrollContainer viewKey="founder-raphael-logs" isActive={activeTab === 'raphael-logs'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <RaphaelLogsCenter 
             triggerQuickAction={triggerQuickAction} 
+          />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-poles" isActive={activeTab === 'poles'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <FounderPolesView 
+            incidents={incidents}
+            sentinelsList={sentinelsList}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onBackToOverview={() => setActiveTab('overview')}
           />
         </ViewScrollContainer>
 

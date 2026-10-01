@@ -889,14 +889,14 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               <button
                 type="button"
                 onClick={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
-                className="p-2 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-gray-400 hover:text-[#171513] dark:hover:text-white"
+                className="p-2 rounded-xl bg-[#F5F2EB] dark:bg-white/5 text-gray-400 hover:text-[#171513] dark:hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] space-y-2 text-xs">
-              <p className="text-gray-300 light:text-[#4A453E] leading-relaxed">
+            <div className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border-[#E5E0D5] dark:border-gray-800 space-y-2 text-xs">
+              <p className="text-[#4A453E] dark:text-gray-300 leading-relaxed">
                 {confirmDialog.message}
               </p>
               {confirmDialog.warning && (
@@ -911,7 +911,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               <button
                 type="button"
                 onClick={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
-                className="flex-1 py-3 px-4 rounded-2xl bg-white/5 light:bg-[#F5F2EB] border border-white/10 light:border-[#E5E0D5] text-xs font-mono font-bold text-gray-300 light:text-[#6B6661] hover:bg-white/10 min-h-[44px]"
+                className="flex-1 py-3 px-4 rounded-2xl bg-[#F5F2EB] dark:bg-white/5 border-[#E5E0D5] dark:border-white/10 text-xs font-mono font-bold text-[#6B6661] dark:text-gray-300 hover:bg-white/10 min-h-[44px]"
               >
                 ANNULER
               </button>
@@ -1014,7 +1014,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       </div>
 
       {/* 4. TABS NAVIGATION */}
-      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white dark:bg-[#0A0D18] border border-[#E5E0D5] dark:border-gray-800/80 pb-1 sm:pb-1.5 shadow-2xs transition-colors">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-[#0A0D18] border border-[#E5E0D5] dark:border-gray-800/80 pb-1 sm:pb-1.5 shadow-2xs transition-colors">
         <button
           type="button"
           onClick={() => setActiveCenterTab('preview')}
@@ -1242,7 +1242,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                   className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold whitespace-nowrap transition-all ${
                     selectedStatusFilter === st.id
                       ? 'bg-[#D4AF37] text-black font-black shadow-sm'
-                      : 'bg-white/5 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
+                      : 'bg-[#FAF7F0] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800 text-[#6B6661] dark:text-gray-400'
                   }`}
                 >
                   {st.label}
@@ -1263,7 +1263,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                     className={`px-2.5 py-1 rounded-xl text-[10px] font-mono flex items-center gap-1.5 whitespace-nowrap transition-all ${
                       isSelected
                         ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40 font-bold'
-                        : 'bg-white/5 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-gray-400'
+                        : 'bg-[#FAF7F0] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800/80 text-gray-500 dark:text-gray-400'
                     }`}
                   >
                     <Icon className="w-3 h-3" />
@@ -1298,7 +1298,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                 return (
                   <div
                     key={mod.id}
-                    className="rounded-3xl border bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
+                    className="rounded-3xl border bg-white dark:bg-[#080B12] border-[#E5E0D5] dark:border-gray-800/80 hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
                   >
                     <button
                       type="button"
@@ -1308,10 +1308,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                           setModuleDrafts(prev => ({ ...prev, [mod.id]: { ...mod } }));
                         }
                       }}
-                      className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] light:hover:bg-black/[0.01] transition-colors"
+                      className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-black/[0.01] dark:hover:bg-white/[0.02] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="p-2.5 rounded-2xl bg-white/5 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shrink-0">
+                        <div className="p-2.5 rounded-2xl bg-[#F5F2EB] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] shrink-0">
                           <ModIcon className="w-4 h-4" />
                         </div>
 
@@ -1320,11 +1320,11 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                             <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white truncate">
                               {mod.name}
                             </h3>
-                            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-md bg-white/5 light:bg-[#E5E0D5] text-gray-400 light:text-[#6B6661] uppercase">
+                            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-md bg-[#E5E0D5] dark:bg-white/5 text-[#6B6661] dark:text-gray-400 uppercase">
                               {mod.category}
                             </span>
                           </div>
-                          <p className="text-[11px] text-gray-400 light:text-[#6B6661] truncate max-w-md mt-0.5">
+                          <p className="text-[11px] text-[#6B6661] dark:text-gray-400 truncate max-w-md mt-0.5">
                             {mod.shortDescription}
                           </p>
                         </div>
@@ -1341,7 +1341,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                             {mod.isCitizenVisible !== false ? '👁️ AFFICHÉ' : '🙈 MASQUÉ'}
                           </span>
                         </div>
-                        <div className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37]">
+                        <div className="p-1.5 rounded-xl bg-[#F5F2EB] dark:bg-white/5 text-[#D4AF37]">
                           <ChevronRight className="w-3.5 h-3.5" />
                         </div>
                       </div>
@@ -1424,7 +1424,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
               return (
                 <div
                   key={country.code}
-                  className="rounded-3xl border bg-[#080B12] light:bg-[#FFFFFF] border-gray-800/80 light:border-[#E5E0D5] hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
+                  className="rounded-3xl border bg-white dark:bg-[#080B12] border-[#E5E0D5] dark:border-gray-800/80 hover:border-[#D4AF37]/40 shadow-sm transition-all overflow-hidden"
                 >
                   <button
                     type="button"
@@ -1434,10 +1434,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                         setCountryDrafts(prev => ({ ...prev, [country.code]: { ...country } }));
                       }
                     }}
-                    className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-white/[0.02] light:hover:bg-black/[0.01] transition-colors"
+                    className="w-full p-3.5 sm:p-4 text-left flex items-center justify-between gap-3 hover:bg-black/[0.01] dark:hover:bg-white/[0.02] transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-2.5 rounded-2xl bg-white/5 light:bg-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shrink-0">
+                      <div className="p-2.5 rounded-2xl bg-[#F5F2EB] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] shrink-0">
                         <Globe className="w-4 h-4" />
                       </div>
 
@@ -1466,7 +1466,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                         </span>
                       )}
                       {getCountryStatusBadge(country.status)}
-                      <div className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F2EB] text-[#D4AF37]">
+                      <div className="p-1.5 rounded-xl bg-[#F5F2EB] dark:bg-white/5 text-[#D4AF37]">
                         <ChevronRight className="w-3.5 h-3.5" />
                       </div>
                     </div>
@@ -1570,7 +1570,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
             <div 
-              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0A0D18] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FAF7F0] dark:bg-[#0A0D18] border-2 border-[#D4AF37]/50 rounded-3xl p-6 shadow-2xl space-y-5 text-[#171513] dark:text-white animate-in zoom-in-95 duration-200"
               role="dialog"
               aria-modal="true"
             >
@@ -1897,7 +1897,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                           className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all ${
                             isSelected
                               ? `${opt.bg} ${opt.border} ring-1 ring-[#D4AF37]`
-                              : 'bg-white/5 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5]'
+                              : 'bg-[#FAF7F0] dark:bg-white/5 border-[#E5E0D5] dark:border-gray-800'
                           }`}
                         >
                           <div className={`p-2 rounded-xl ${opt.bg} ${opt.color}`}>

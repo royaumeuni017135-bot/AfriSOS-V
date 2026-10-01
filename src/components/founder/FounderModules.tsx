@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X } from 'lucide-react';
+import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft } from 'lucide-react';
 import { FOUNDER_MODULES } from './founderModules';
 import { FounderTab } from './founderTypes';
 
@@ -9,6 +9,7 @@ interface FounderModulesProps {
   criticalIncidentsCount: number;
   pendingModerationCount: number;
   pendingSentinelsCount: number;
+  onBack?: () => void;
 }
 
 export const FounderModulesNav: React.FC<FounderModulesProps> = ({
@@ -16,7 +17,8 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   setActiveTab,
   criticalIncidentsCount,
   pendingModerationCount,
-  pendingSentinelsCount
+  pendingSentinelsCount,
+  onBack
 }) => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
 
@@ -56,18 +58,58 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             );
           })()}
         </div>
-        <button
-          type="button"
-          onClick={() => setIsPlusMenuOpen(true)}
-          className="px-2.5 py-1 rounded-xl bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
-        >
-          <MoreHorizontal className="w-3.5 h-3.5" />
-          <span>Modules</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {activeTab === 'poles' ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className="px-2.5 py-1 rounded-xl bg-[#D4AF37] text-black text-xs font-mono font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-black" />
+              <span>Accueil</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveTab('poles')}
+              className="px-2.5 py-1 rounded-xl bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+            >
+              <span>Pôles</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsPlusMenuOpen(true)}
+            className="px-2.5 py-1 rounded-xl bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+          >
+            <MoreHorizontal className="w-3.5 h-3.5" />
+            <span>Modules</span>
+          </button>
+        </div>
       </div>
 
       {/* DESKTOP CATEGORIZED MODULE NAVIGATION BAR (md+) */}
       <div className="hidden md:flex w-full bg-[#FAF7F0] dark:bg-[#080B12] border-b border-[#E5E0D5] dark:border-gray-800/80 px-2 sm:px-3 py-2 shrink-0 flex-wrap items-center gap-1.5 sm:gap-2 transition-colors">
+        {activeTab === 'poles' ? (
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className="py-1.5 px-3 rounded-xl font-mono text-[11px] sm:text-xs font-black bg-[#D4AF37] text-black shadow-md flex items-center gap-1.5 shrink-0 transition-all scale-[1.02] cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 text-black" />
+            <span>Accueil</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveTab('poles')}
+            className="py-1.5 px-3 rounded-xl font-mono text-[11px] sm:text-xs font-black text-[#8A6A12] dark:text-[#D4AF37] hover:text-white hover:bg-gray-800/60 border border-[#E8E2D8] dark:border-transparent flex items-center gap-1.5 shrink-0 transition-all cursor-pointer bg-[#EFEAE1] dark:bg-white/5"
+          >
+            <span>🧭 Pôles</span>
+          </button>
+        )}
+
         {FOUNDER_MODULES.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -240,6 +282,21 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   </button>
                 );
               })}
+            </div>
+
+            {/* Large full-width gold Back Button inside Plus modules drawer */}
+            <div className="pt-4 pb-2 border-t border-gray-800 light:border-[#E2DCD2] mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPlusMenuOpen(false);
+                  if (onBack) onBack();
+                }}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#D4AF37]/10 transition-all active:scale-95 cursor-pointer min-h-[44px]"
+              >
+                <ArrowLeft className="w-4 h-4 text-black shrink-0" />
+                <span>Retour à l'application AfriSOS</span>
+              </button>
             </div>
           </div>
         </div>
