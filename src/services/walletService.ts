@@ -273,6 +273,47 @@ export async function purchaseSentinelPassWithWallet(
   }
 }
 
+/**
+ * Achat d'un abonnement Business (Chauffeur, Pro, Enterprise) via le Wallet.
+ */
+export async function purchasePlanWithWallet(
+  userId: string,
+  planId: string,
+  period: 'monthly' | 'yearly',
+  idempotencyKey: string
+): Promise<{ success: boolean; error?: string; newBalance?: number }> {
+  if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session expirée.' };
+
+    const res = await fetch('/api/wallet/spend', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        type: 'PLAN_SUBSCRIPTION',
+        itemId: planId,
+        period,
+        idempotencyKey
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || "Échec de l'abonnement sécurisé." };
+    }
+
+    return { success: true, newBalance: data.newBalance };
+  } catch (error: any) {
+    console.error('[WalletService] Plan purchase error:', error);
+    return { success: false, error: `Erreur réseau : ${error.message}` };
+  }
+}
+
 // ----------------------------------------------------
 // RECHARGE ET TOPUP (FIRESTORE)
 // ----------------------------------------------------

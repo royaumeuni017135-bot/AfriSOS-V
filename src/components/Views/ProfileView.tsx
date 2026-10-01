@@ -54,6 +54,8 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { getOrCreateWallet } from '../../services/walletService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
+import { useSentinelPass } from '../../hooks/useSentinelPass';
+import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -111,6 +113,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const pubsSub = useSubFeature('profile_my_publications');
   const favoritesSub = useSubFeature('profile_favorites');
   const accountSub = useSubFeature('profile_account_settings');
+  const sentinelPass = useSentinelPass();
   
   const [isInitializing, setIsInitializing] = useState(true);
   useEffect(() => {
@@ -895,6 +898,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <h1 className="text-base font-black text-gray-900 dark:text-white font-serif truncate">
                 {user.name}
               </h1>
+              {sentinelPass.active && (
+                <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-[8px] font-black uppercase shadow-sm flex items-center gap-1">
+                  <ShieldCheck className="w-2.5 h-2.5" /> Pass Sentinelle
+                </span>
+              )}
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25 shrink-0">
                 {isGuest ? 'Mode Invité' : `${user.points} XP`}
               </span>
@@ -1009,6 +1017,66 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
 
       </div>
+
+        {/* Digital Sentinel Card (Pass Sentinelle Advantage) */}
+        {sentinelPass.active && (
+          <div className="p-4 rounded-3xl bg-gradient-to-br from-[#1A160A] via-[#0E0E0E] to-[#121008] border border-[#D4AF37]/50 shadow-2xl relative overflow-hidden group">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-[#D4AF37]/10 rounded-full blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-700" />
+            
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
+                  <Crown className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-[#D4AF37] uppercase tracking-wider font-mono">Carte Sentinelle Numérique</h3>
+                  <p className="text-[9px] text-gray-400 uppercase font-bold tracking-widest">ID Certifié AfriSOS</p>
+                </div>
+              </div>
+              <div className="w-12 h-12 bg-white p-1 rounded-lg shadow-inner">
+                <img 
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/verify-pass?uid=' + user.id)}`} 
+                  alt="QR Code de vérification" 
+                  className="w-full h-full"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 relative z-10">
+              <div className="flex justify-between items-end border-b border-white/10 pb-2">
+                <div>
+                  <span className="text-[8px] text-gray-500 uppercase font-black block">Titulaire du Pass</span>
+                  <span className="text-sm font-serif font-black text-white">{user.name}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[8px] text-gray-500 uppercase font-black block">Statut</span>
+                  <span className="text-[10px] font-black text-emerald-400 uppercase">Vérifié & Actif</span>
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center text-[10px]">
+                <div className="flex items-center gap-1.5 text-gray-400">
+                  <Clock className="w-3 h-3" />
+                  <span>Expire le : {sentinelPass.expiresAt ? new Date(sentinelPass.expiresAt).toLocaleDateString('fr-FR') : 'N/A'}</span>
+                </div>
+                <div className="px-2 py-0.5 rounded bg-[#D4AF37]/20 text-[#D4AF37] font-mono font-bold">
+                  S-PASS-{user.id.slice(-6).toUpperCase()}
+                </div>
+              </div>
+            </div>
+            
+            <div className="mt-4 pt-3 border-t border-white/5 flex items-center gap-2">
+              <div className="flex -space-x-1.5">
+                {[1,2,3].map(i => (
+                  <div key={i} className="w-4 h-4 rounded-full bg-[#D4AF37]/30 border border-[#D4AF37]/50 flex items-center justify-center">
+                    <Check className="w-2.5 h-2.5 text-[#D4AF37]" />
+                  </div>
+                ))}
+              </div>
+              <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider">Avantages de zone activés</span>
+            </div>
+          </div>
+        )}
 
       {/* 2. SÉCURITÉ DU COMPTE : INFORMATIONS PUBLIQUES VS PRIVÉES */}
       <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/85 shadow-sm space-y-4">

@@ -308,6 +308,41 @@ export class SubscriptionService {
   }
 
   /**
+   * Abonnement temps réel au Pass Sentinelle de l'utilisateur
+   */
+  static subscribeSentinelPass(
+    userId: string,
+    callback: (pass: any | null) => void
+  ): Unsubscribe {
+    if (!db || !userId) {
+      callback(null);
+      return () => {};
+    }
+
+    try {
+      const passRef = doc(db, 'users', userId, 'sentinelPass', 'current');
+      return onSnapshot(
+        passRef,
+        (snapshot) => {
+          if (snapshot.exists()) {
+            callback(snapshot.data());
+          } else {
+            callback(null);
+          }
+        },
+        (err) => {
+          console.warn('[SubscriptionService] Erreur listener sentinelPass:', err);
+          callback(null);
+        }
+      );
+    } catch (e) {
+      console.warn('[SubscriptionService] Erreur attachement listener sentinelPass:', e);
+      callback(null);
+      return () => {};
+    }
+  }
+
+  /**
    * Désactivation / Annulation d'un abonnement actif (Réservé au Fondateur)
    */
   static async cancelSubscription(

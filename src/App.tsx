@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
@@ -181,9 +182,12 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
+  );
+  const [isVerifyPassRoute, setIsVerifyPassRoute] = useState(
+    window.location.pathname.startsWith('/verify-pass')
   );
   const [isSharedPositionRoute, setIsSharedPositionRoute] = useState(
     window.location.pathname.startsWith('/position-partagee')
@@ -344,6 +348,11 @@ function MainAppContent() {
       setIsFounderRoute(false);
     }
 
+    if (window.location.pathname.startsWith('/verify-pass')) {
+      window.history.pushState({}, '', '/');
+      setIsVerifyPassRoute(false);
+    }
+
     const currentState = navStack[navStack.length - 1];
     const wasFromDrawer = currentState?.fromDrawer;
 
@@ -435,6 +444,7 @@ function MainAppContent() {
   useEffect(() => {
     const handlePopState = () => {
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
+      setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));
       setIsSharedPositionRoute(window.location.pathname.startsWith('/position-partagee'));
       navigateBack();
     };
@@ -792,6 +802,19 @@ function MainAppContent() {
               refreshAppData();
             }} />
           </ModuleStatusGuard>
+        </div>
+      )}
+
+      {/* SENTINEL PASS VERIFICATION ROUTE (/verify-pass/{userId}) */}
+      {isVerifyPassRoute && (
+        <div className="fixed inset-0 z-50 bg-[#0A0A0A]">
+           <SentinelPassVerificationView 
+             onBack={() => {
+                window.history.pushState({}, '', '/');
+                setIsVerifyPassRoute(false);
+                refreshAppData();
+             }}
+           />
         </div>
       )}
 

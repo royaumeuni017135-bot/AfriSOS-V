@@ -58,6 +58,7 @@ export interface Incident {
   authorPseudo?: string;
   authorAvatar?: string;
   authorLevel: SentinelleLevel;
+  authorHasPass?: boolean;
   mediaUrl?: string;
   distanceKm?: number;
   confidenceScore?: number; // 0 - 100

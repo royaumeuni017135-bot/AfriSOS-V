@@ -29,6 +29,7 @@ import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { LocationService } from '../../services/LocationService';
 import { NotificationService } from '../../services/NotificationService';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { OfflineReportQueue, QueuedReportPayload } from '../../services/OfflineReportQueue';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
@@ -87,6 +88,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const witnessTypeSub = useSubFeature('report_field_witness_type');
   const incidentTimeSub = useSubFeature('report_field_incident_time');
   const proximityHelpSub = useSubFeature('report_field_proximity_help');
+  const sentinelPass = useSentinelPass();
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState('');
   const [addressName, setAddressName] = useState('');
@@ -546,7 +548,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           district: district
         },
         severity,
-        mediaUrl: finalMediaUrl
+        mediaUrl: finalMediaUrl,
+        authorHasPass: sentinelPass.active
       };
 
       // CHECK NETWORK CONNECTIVITY

@@ -10,14 +10,15 @@ export interface SentinelPassInfo {
 export const SENTINEL_PASS_CONFIG: SentinelPassInfo = {
   id: 'SENTINEL_PASS',
   name: 'Pass Sentinelle & Privilèges',
-  priceXof: 5000,
-  durationDays: 90,
-  currency: 'FCFA',
+  priceXof: 3000,
+  durationDays: 30,
+  currency: 'XOF',
   features: [
-    'Badge officiel "Sentinelle Pass" doré',
-    'Signalements citoyens mis en avant sur la carte',
-    'Rayon étendu de détection des alertes (50 km)',
-    'Notifications SMS prioritaires incluses',
-    'Accès prioritaire aux missions de vérification'
+    'Badge officiel "Sentinelle Pass" certifié',
+    'Carte Sentinelle Numérique avec QR Code',
+    'Bouton "Alerter mon quartier" exclusif',
+    'Rapport Hebdomadaire de Zone personnalisé',
+    'Alertes SMS Prioritaires (Gratuit)',
+    'Signalements citoyens mis en avant'
   ]
 };

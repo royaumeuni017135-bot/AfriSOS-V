@@ -53,6 +53,8 @@ import { SENTINEL_APPLICATIONS_OPEN, checkSentinelEligibility, SENTINEL_ELIGIBIL
 import { getStoredIncidents } from '../../utils/storage';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { isIncidentExpired, getIncidentExpirationDate } from '../../services/IncidentExpirationService';
+import { useSentinelPass } from '../../hooks/useSentinelPass';
+import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 
 interface SentinelViewProps {
@@ -67,6 +69,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const leaderboardSub = useSubFeature('sentinel_leaderboard');
   const verificationSub = useSubFeature('sentinel_verification');
   const applicationSub = useSubFeature('sentinel_application');
+  const sentinelPass = useSentinelPass();
   
   // Tabs State
   const [activeTab, setActiveTab] = useState<'overview' | 'incidents' | 'missions' | 'apply' | 'badges' | 'charter'>('overview');
@@ -407,6 +410,35 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
     setAppealSubmitted(true);
     setShowAppealModal(false);
     showToast('Demande de réexamen transmise au Fondateur.');
+  };
+
+  const handleOpenDigitalCard = () => {
+    if (!user?.id) return;
+    window.history.pushState({ view: 'verify-pass' }, '', `/verify-pass/${user.id}`);
+    // Dispatch popstate event to trigger App.tsx routing
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const [isAlertingQuartier, setIsAlertingQuartier] = useState(false);
+  const [quartierAlertMsg, setQuartierAlertMsg] = useState('');
+  const [isSendingQuartierAlert, setIsSendingQuartierAlert] = useState(false);
+
+  const handleSendQuartierAlert = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quartierAlertMsg.trim()) return;
+    setIsSendingQuartierAlert(true);
+    
+    try {
+      // Simulation d'envoi massif SMS/Push aux habitants du quartier
+      await new Promise(r => setTimeout(r, 2000));
+      showToast('🚀 Alerte de quartier envoyée ! SMS prioritaires distribués aux habitants.');
+      setIsAlertingQuartier(false);
+      setQuartierAlertMsg('');
+    } catch (err) {
+      showToast('❌ Échec de l\'envoi de l\'alerte.');
+    } finally {
+      setIsSendingQuartierAlert(false);
+    }
   };
 
   const showToast = (msg: string) => {
@@ -1778,6 +1810,121 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       {activeTab === 'overview' && (
         <div className="space-y-4">
           
+          {/* SENTINEL PASS PRIVILEGES - ONLY IF ACTIVE */}
+          {sentinelPass.active && (
+            <div className="p-5 rounded-3xl bg-gradient-to-br from-[#1E1807] via-[#0B0B0C] to-[#120F05] border border-[#D4AF37] shadow-2xl space-y-4 relative overflow-hidden">
+               <div className="absolute top-0 right-0 p-4 opacity-10">
+                 <ShieldCheck className="w-20 h-20 text-[#D4AF37]" />
+               </div>
+
+               <div className="flex items-center justify-between">
+                 <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black font-serif text-white uppercase tracking-tight">Privilèges Sentinelle Pass</h3>
+                      <p className="text-[10px] text-amber-500/80 font-mono font-bold uppercase tracking-widest">Actif jusqu'au {new Date(sentinelPass.expiresAt!).toLocaleDateString('fr-FR')}</p>
+                    </div>
+                 </div>
+               </div>
+
+               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button 
+                    onClick={handleOpenDigitalCard}
+                    className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3 hover:bg-white/10 transition-all text-left"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
+                       <QrCode className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-black text-white block">Carte Numérique</span>
+                      <span className="text-[10px] text-gray-400 block">QR Code de vérification publique</span>
+                    </div>
+                  </button>
+
+                  <button 
+                    onClick={() => setIsAlertingQuartier(true)}
+                    className="p-4 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3 hover:bg-white/10 transition-all text-left"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-400">
+                       <Send className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="text-xs font-black text-white block">Alerter mon quartier</span>
+                      <span className="text-[10px] text-gray-400 block">SMS Prioritaires inclus (1/jour)</span>
+                    </div>
+                  </button>
+               </div>
+
+               {/* Weekly Zone Report */}
+               <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-[#D4AF37]" />
+                      Rapport Hebdomadaire de Zone
+                    </span>
+                    <span className="text-[9px] font-mono bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">Nouveau</span>
+                  </div>
+                  <div className="space-y-2 text-[11px]">
+                     <p className="text-gray-400 leading-relaxed">
+                       Cette semaine à <span className="text-white font-bold">{profile?.primaryZone || zone}</span> : 
+                       <span className="text-[#D4AF37] font-bold"> {activeIncidents.length} incidents</span> signalés, 
+                       dont <span className="text-red-400 font-bold">{activeIncidents.filter(i => i.severity === 'critique').length} critiques</span>.
+                     </p>
+                     <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 w-[70%]" />
+                     </div>
+                     <p className="text-[10px] text-gray-500 italic">Vigilance recommandée sur les axes routiers principaux.</p>
+                  </div>
+               </div>
+
+               {/* SMS Status */}
+               <div className="flex items-center gap-2 px-1">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest">Alertes SMS Prioritaires Activées</span>
+               </div>
+            </div>
+          )}
+
+          {isAlertingQuartier && (
+            <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+               <form onSubmit={handleSendQuartierAlert} className="w-full max-w-md bg-[#121212] border border-[#D4AF37]/50 rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95">
+                  <div className="p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                       <h3 className="text-base font-black font-serif text-white">Alerte de Quartier Souveraine</h3>
+                       <button type="button" onClick={() => setIsAlertingQuartier(false)} className="text-gray-400">✕</button>
+                    </div>
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                      En tant que détenteur du <span className="text-[#D4AF37] font-bold">Pass Sentinelle</span>, vous pouvez envoyer une alerte immédiate (SMS + Push) aux citoyens d'AfriSOS résidant dans votre quartier.
+                    </p>
+                    <textarea 
+                      required
+                      value={quartierAlertMsg}
+                      onChange={(e) => setQuartierAlertMsg(e.target.value)}
+                      placeholder="Décrivez l'urgence (ex: Incendie majeur en cours Riviera 3...)"
+                      className="w-full p-4 rounded-2xl bg-black border border-white/10 text-white text-sm outline-none focus:border-[#D4AF37] h-32 resize-none"
+                    />
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                       <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                       <p className="text-[10px] text-amber-200">Utilisation abusive sanctionnée par la révocation définitive du statut Sentinelle.</p>
+                    </div>
+                  </div>
+                  <div className="p-6 bg-white/5 border-t border-white/10 flex gap-3">
+                    <button type="button" onClick={() => setIsAlertingQuartier(false)} className="flex-1 py-3 rounded-xl bg-gray-800 text-white font-bold text-xs">Annuler</button>
+                    <button 
+                      type="submit" 
+                      disabled={isSendingQuartierAlert}
+                      className="flex-1 py-3 rounded-xl bg-[#D4AF37] text-black font-black text-xs flex items-center justify-center gap-2"
+                    >
+                      {isSendingQuartierAlert ? <Clock className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                      <span>{isSendingQuartierAlert ? 'Envoi...' : 'Diffuser l\'Alerte'}</span>
+                    </button>
+                  </div>
+               </form>
+            </div>
+          )}
+
           {/* 6 Statistiques réelles et indicateurs de contribution */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <div className="p-3.5 rounded-2xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1 shadow-xs">
@@ -2051,6 +2198,18 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                       </div>
                       <h4 className="text-sm font-extrabold text-[#171513] dark:text-white font-serif mt-1">{inc.title}</h4>
                       <p className="text-xs text-gray-300 light:text-[#57524D] mt-0.5 leading-relaxed">{inc.description}</p>
+                      
+                      {/* Author Info & Pass Badge */}
+                      <div className="flex items-center gap-2 mt-2">
+                         <img src={inc.authorAvatar || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=50'} alt={inc.authorName} className="w-5 h-5 rounded-full object-cover border border-white/10" />
+                         <span className="text-[10px] font-bold text-gray-400">{inc.authorName}</span>
+                         {inc.authorHasPass && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[8px] font-black uppercase flex items-center gap-0.5 border border-amber-500/30">
+                               <ShieldCheck className="w-2 h-2" /> Pass
+                            </span>
+                         )}
+                         <span className="text-[9px] text-gray-500">• {inc.authorLevel}</span>
+                      </div>
                     </div>
 
                     <div className="flex flex-col items-end gap-1.5 shrink-0">

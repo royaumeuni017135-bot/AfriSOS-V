@@ -155,7 +155,12 @@ const SERVER_SHOP_SERVICES: Record<string, { price: number; name: string }> = {
   SERVICE_EMERGENCY_ASSIST: { price: 2000, name: 'Assistance Chauffeur SOS Express' }
 };
 
-const SERVER_SENTINEL_PASS = { price: 5000, durationDays: 90 };
+const SERVER_SENTINEL_PASS = { price: 3000, durationDays: 30 };
+const SERVER_BUSINESS_PLANS: Record<string, { priceMonthlyXof: number; priceYearlyXof: number }> = {
+  PREMIUM_CHAUFFEUR: { priceMonthlyXof: 3000, priceYearlyXof: 30000 },
+  PRO: { priceMonthlyXof: 10000, priceYearlyXof: 100000 },
+  ENTERPRISE: { priceMonthlyXof: 45000, priceYearlyXof: 450000 }
+};
 
 app.post("/api/wallet/spend", async (req, res) => {
   if (!adminDb) {
@@ -201,7 +206,13 @@ app.post("/api/wallet/spend", async (req, res) => {
       } else if (type === 'SENTINEL_PASS') {
         price = SERVER_SENTINEL_PASS.price;
         durationDays = SERVER_SENTINEL_PASS.durationDays;
-        description = "Achat Pass Sentinelle & Privilèges (90j)";
+        description = "Achat Pass Sentinelle & Privilèges (30j)";
+      } else if (type === 'PLAN_SUBSCRIPTION') {
+        const planKey = itemId;
+        const planInfo = SERVER_BUSINESS_PLANS[planKey];
+        if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
+        price = billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        description = `Abonnement ${planKey} (${billingPeriod})`;
       } else {
         throw new Error("Type de dépense inconnu.");
       }
@@ -242,7 +253,7 @@ app.post("/api/wallet/spend", async (req, res) => {
       }, { merge: true });
 
       const ledgerId = `cld_spend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const ledgerType = type === 'FAMILY_PLAN' ? 'FAMILY_UPGRADE' : type === 'SHOP_SERVICE' ? 'SERVICE_PAYMENT' : 'PASS_PAYMENT';
+      const ledgerType = type === 'FAMILY_PLAN' ? 'FAMILY_UPGRADE' : type === 'SHOP_SERVICE' ? 'SERVICE_PAYMENT' : type === 'PLAN_SUBSCRIPTION' ? 'PLAN_PURCHASE' : 'PASS_PAYMENT';
       const ledgerEntry = {
         id: ledgerId,
         userId: uid,
@@ -301,6 +312,35 @@ app.post("/api/wallet/spend", async (req, res) => {
           updatedAt: now.toISOString()
         };
         transaction.set(adminDb.collection("users").doc(uid).collection("sentinelPass").doc("current"), passData);
+      } else if (type === 'PLAN_SUBSCRIPTION') {
+        const subRef = adminDb.collection("subscriptions").doc(uid);
+        const subSnap = await transaction.get(subRef);
+        
+        let startedAt = now.toISOString();
+        let currentExpiresAt = now.getTime();
+        
+        if (subSnap.exists) {
+          const subData = subSnap.data();
+          if (subData.planId === itemId && subData.status === 'active' && new Date(subData.expiresAt).getTime() > now.getTime()) {
+             // Prolongation
+             startedAt = subData.startedAt;
+             currentExpiresAt = new Date(subData.expiresAt).getTime();
+          }
+        }
+        
+        const newExpiresAt = new Date(currentExpiresAt + durationDays * 24 * 60 * 60 * 1000).toISOString();
+        
+        const subscriptionData = {
+          userId: uid,
+          planId: itemId,
+          billingPeriod,
+          status: 'active',
+          startedAt,
+          expiresAt: newExpiresAt,
+          transactionId: ledgerId,
+          updatedAt: now.toISOString()
+        };
+        transaction.set(subRef, subscriptionData);
       }
 
       transaction.set(idempotencyRef, { usedAt: new Date().toISOString(), userId: uid });

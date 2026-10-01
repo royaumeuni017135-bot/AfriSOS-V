@@ -19,7 +19,8 @@ import {
   SubscriptionPlanId,
   UserPlan,
   SubscriptionRequest,
-  SubscriptionPaymentMethod
+  SubscriptionPaymentMethod,
+  AfriSOSCreditAccount
 } from '../types';
 import { BUSINESS_PLANS, formatXof } from '../config/businessPlans';
 import {
@@ -31,8 +32,14 @@ import {
   logAnalyticsEvent
 } from '../services/businessService';
 import { SubscriptionService } from '../services/SubscriptionService';
+import { 
+  subscribeToCreditAccount, 
+  purchasePlanWithWallet 
+} from '../services/walletService';
 import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
+import { useSentinelPass } from '../hooks/useSentinelPass';
+import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
 
 const ESTIMATED_VERIFICATION_HOURS = 2;
 
@@ -50,6 +57,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const plansSub = useSubFeature('monetization_plans');
   const sentinelPassSub = useSubFeature('monetization_sentinel_pass');
+  const sentinelPass = useSentinelPass();
 
   const [userPlan, setUserPlan] = useState<UserPlan>(getStoredUserPlan());
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
@@ -62,6 +70,14 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const [creditAccount, setCreditAccount] = useState<AfriSOSCreditAccount | null>(null);
+
+  useEffect(() => {
+    if (!firebaseUser?.uid) return;
+    const unsub = subscribeToCreditAccount(firebaseUser.uid, setCreditAccount);
+    return () => unsub();
+  }, [firebaseUser?.uid]);
 
   // Real-time payment methods configuration and user requests
   const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(() =>
@@ -160,7 +176,11 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       return;
     }
 
-    if (!confirm("Voulez-vous acquérir le Pass Sentinelle & Privilèges (5 000 FCFA pour 90 jours) prélevé sur votre compte crédit AfriSOS ?")) {
+    const confirmMsg = sentinelPass.active 
+      ? `Voulez-vous renouveler votre Pass Sentinelle & Privilèges (${SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours supplémentaires) prélevé sur votre compte crédit AfriSOS ?`
+      : `Voulez-vous acquérir le Pass Sentinelle & Privilèges (${SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours) prélevé sur votre compte crédit AfriSOS ?`;
+
+    if (!confirm(confirmMsg)) {
       return;
     }
 
@@ -181,7 +201,9 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setSuccessMessage("Félicitations ! Votre Pass Sentinelle & Privilèges est désormais actif pour 90 jours.");
+        setSuccessMessage(sentinelPass.active 
+          ? "Félicitations ! Votre Pass Sentinelle a été renouvelé avec succès." 
+          : "Félicitations ! Votre Pass Sentinelle & Privilèges est désormais actif.");
         if (onPlanChanged) onPlanChanged();
         setTimeout(() => setSuccessMessage(null), 5000);
       } else {
@@ -189,6 +211,44 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       }
     } catch (err: any) {
       alert(`Erreur réseau : ${err.message || err}`);
+    }
+  };
+
+  const handleConfirmWalletPayment = async () => {
+    if (!selectedPlanForCheckout || !firebaseUser?.uid) return;
+    setCheckoutError(null);
+    setIsSubmitting(true);
+
+    const plan = BUSINESS_PLANS[selectedPlanForCheckout];
+    const price = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
+
+    if (!creditAccount || creditAccount.availableCredits < price) {
+      setCheckoutError(`Solde insuffisant. Votre solde actuel est de ${creditAccount?.availableCredits.toLocaleString() || 0} XOF.`);
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      const idempotencyKey = `plan_${firebaseUser.uid}_${selectedPlanForCheckout}_${billingPeriod}_${Date.now()}`;
+      const res = await purchasePlanWithWallet(
+        firebaseUser.uid,
+        selectedPlanForCheckout,
+        billingPeriod,
+        idempotencyKey
+      );
+
+      if (res.success) {
+        setSuccessMessage(`Félicitations ! Votre abonnement ${plan.name} est désormais actif.`);
+        setSelectedPlanForCheckout(null);
+        if (onPlanChanged) onPlanChanged();
+        setTimeout(() => setSuccessMessage(null), 5000);
+      } else {
+        setCheckoutError(res.error || "Une erreur est survenue lors du paiement.");
+      }
+    } catch (err: any) {
+      setCheckoutError(err.message || "Erreur réseau.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -383,174 +443,80 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
             </button>
           </div>
 
-          {/* Manual Checkout Modal Overlay / Section */}
+          {/* Wallet Checkout Section */}
           {selectedPlanForCheckout ? (
-            <form
-              onSubmit={handleSubmitSubscriptionRequest}
-              className="p-4 rounded-2xl bg-[#121212] light:bg-[#FFFDF8] border border-[#D4AF37] light:border-[#D4AF37] space-y-4 shadow-lg animate-in fade-in"
-            >
-              <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-2.5">
-                <h3 className="text-xs font-black uppercase text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                  <Zap className="w-4 h-4" /> Demande d'Abonnement {BUSINESS_PLANS[selectedPlanForCheckout].name}
+            <div className="p-5 rounded-3xl bg-[#121212] light:bg-[#FFFDF8] border border-[#D4AF37] space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between border-b border-white/10 light:border-[#E5E0D5] pb-3">
+                <h3 className="text-sm font-black uppercase text-[#D4AF37] light:text-[#A98720] flex items-center gap-2">
+                  <Zap className="w-5 h-5" /> Confirmation d'Abonnement
                 </h3>
                 <button
                   type="button"
                   onClick={handleCancelCheckout}
-                  className="text-xs text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] font-bold cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center text-gray-400 hover:text-white"
                 >
-                  Annuler
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Price Tag */}
-              <div className="p-3 rounded-xl bg-black/40 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5]">
-                <span className="text-[10px] font-mono text-gray-400 uppercase tracking-wider block font-bold">
-                  Montant à régler
-                </span>
-                <span className="text-lg font-serif font-black text-[#D4AF37] light:text-[#A98720]">
-                  {formatXof(
-                    billingPeriod === 'monthly'
-                      ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof
-                      : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-black/40 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] space-y-1">
+                  <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">Plan sélectionné</span>
+                  <div className="text-lg font-serif font-black text-white light:text-[#171513]">
+                    {BUSINESS_PLANS[selectedPlanForCheckout].name}
+                  </div>
+                  <div className="text-xl font-black text-[#D4AF37] light:text-[#A98720]">
+                    {formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}
+                    <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'}</span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-between">
+                   <div>
+                      <span className="text-[10px] text-gray-400 uppercase font-bold block">Votre Solde Wallet</span>
+                      <span className="text-lg font-black text-white">
+                        {creditAccount?.availableCredits.toLocaleString('fr-FR') || 0} <span className="text-xs">XOF</span>
+                      </span>
+                   </div>
+                   <button 
+                     onClick={() => { onClose(); /* Could open wallet here */ }}
+                     className="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px] font-black uppercase text-[#D4AF37]"
+                   >
+                     Recharger
+                   </button>
+                </div>
+
+                {checkoutError && (
+                  <div className="p-3.5 rounded-xl bg-red-950/80 light:bg-red-50 border border-red-500/50 text-red-300 light:text-red-800 text-xs flex items-center gap-2.5 shadow-lg animate-in shake-x">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <span className="font-semibold">{checkoutError}</span>
+                  </div>
+                )}
+
+                <button
+                  onClick={handleConfirmWalletPayment}
+                  disabled={isSubmitting}
+                  className={`w-full min-h-[50px] py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all active:scale-95 ${
+                    isSubmitting
+                      ? 'bg-gray-800 text-gray-500 cursor-wait'
+                      : 'bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] hover:brightness-110'
+                  }`}
+                >
+                  {isSubmitting ? (
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="w-5 h-5" />
                   )}
-                </span>
-                <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'}</span>
-              </div>
-
-              {/* Error Message */}
-              {checkoutError && (
-                <div className="p-3 rounded-xl bg-red-950/80 light:bg-red-50 border border-red-500/50 text-red-300 light:text-red-800 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-                  <span>{checkoutError}</span>
-                </div>
-              )}
-
-              {/* Payment Methods Selector */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-gray-300 light:text-[#171513] block">
-                  1. Choisissez le mode de paiement Mobile Money :
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('wave')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                      selectedPaymentMethod === 'wave'
-                        ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 light:bg-cyan-50 light:text-cyan-900 ring-1 ring-cyan-400'
-                        : 'bg-black/30 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-gray-800'
-                    }`}
-                  >
-                    <span>🌊</span> <span>Wave</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('orange_money')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                      selectedPaymentMethod === 'orange_money'
-                        ? 'bg-orange-500/20 border-orange-400 text-orange-300 light:bg-orange-50 light:text-orange-900 ring-1 ring-orange-400'
-                        : 'bg-black/30 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-gray-800'
-                    }`}
-                  >
-                    <span>🍊</span> <span>Orange Money</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('mtn_momo')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                      selectedPaymentMethod === 'mtn_momo'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-300 light:bg-amber-50 light:text-amber-900 ring-1 ring-amber-400'
-                        : 'bg-black/30 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-gray-800'
-                    }`}
-                  >
-                    <span>🟡</span> <span>MTN MoMo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('moov_money')}
-                    className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                      selectedPaymentMethod === 'moov_money'
-                        ? 'bg-blue-500/20 border-blue-400 text-blue-300 light:bg-blue-50 light:text-blue-900 ring-1 ring-blue-400'
-                        : 'bg-black/30 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-gray-800'
-                    }`}
-                  >
-                    <span>🔹</span> <span>Moov Money</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Payment Instruction Banner with Official Number from systemPaymentMethods */}
-              {isSelectedMethodUsable ? (
-                <div className="p-3.5 rounded-xl bg-[#D4AF37]/10 light:bg-[#F7F4EC] border border-[#D4AF37]/40 text-xs space-y-1">
-                  <div className="flex items-center gap-2 text-[#D4AF37] light:text-[#A98720] font-black uppercase text-[10px] tracking-wider">
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>Instructions de transfert Mobile Money</span>
-                  </div>
-                  <p className="text-gray-200 light:text-gray-900 text-xs leading-relaxed">
-                    Effectuez le dépôt de <strong className="text-[#D4AF37] light:text-[#A98720] font-mono">{formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}</strong> au numéro officiel AfriSOS :
-                  </p>
-                  <div className="p-2 rounded-lg bg-black/60 light:bg-white border border-[#D4AF37]/30 text-center font-mono font-black text-sm text-[#D4AF37] light:text-[#A98720]">
-                    {activeMethodConfig.phoneNumber} ({activeMethodConfig.name || 'AfriSOS'})
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 text-amber-300 light:text-amber-900 text-xs flex items-center gap-2 font-semibold">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>Moyen de paiement momentanément indisponible</span>
-                </div>
-              )}
-
-              {/* Input Fields */}
-              <div className="space-y-3 pt-1">
-                <div>
-                  <label className="text-xs font-bold text-gray-300 light:text-[#171513] block mb-1">
-                    2. Numéro Mobile Money utilisé pour le transfert :
-                  </label>
-                  <input
-                    type="tel"
-                    value={payerPhone}
-                    onChange={(e) => setPayerPhone(e.target.value)}
-                    placeholder="+225 0700000000"
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 light:bg-white border border-white/15 light:border-[#E5E0D5] text-xs font-mono text-white light:text-black focus:border-[#D4AF37] outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-gray-300 light:text-[#171513] block mb-1">
-                    3. Référence / ID de transaction SMS (obligatoire) :
-                  </label>
-                  <input
-                    type="text"
-                    value={transactionRef}
-                    onChange={(e) => setTransactionRef(e.target.value)}
-                    placeholder="Ex: TXN123456789 ou MP240..."
-                    required
-                    minLength={3}
-                    maxLength={64}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 light:bg-white border border-white/15 light:border-[#E5E0D5] text-xs font-mono text-white light:text-black focus:border-[#D4AF37] outline-none"
-                  />
-                  <span className="text-[10px] text-gray-400 light:text-[#57524D] mt-1 block">
-                    Entrez la référence exacte reçue par SMS de votre opérateur après le transfert.
+                  <span>
+                    {isSubmitting ? 'Paiement sécurisé en cours...' : "Confirmer le paiement et s'abonner"}
                   </span>
-                </div>
-              </div>
+                </button>
 
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={!isSelectedMethodUsable || isSubmitting}
-                className={`w-full min-h-[44px] py-3 rounded-xl font-black text-xs flex items-center justify-center gap-2 shadow transition-all cursor-pointer ${
-                  !isSelectedMethodUsable || isSubmitting
-                    ? 'bg-gray-800 text-gray-500 border border-gray-700/50 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] hover:brightness-105 active:scale-[0.98]'
-                }`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>
-                  {isSubmitting ? 'Envoi en cours...' : "J'ai payé — Envoyer la demande d'abonnement"}
-                </span>
-              </button>
-            </form>
+                <p className="text-[10px] text-gray-500 text-center px-4 leading-relaxed">
+                  Le montant sera débité de votre solde AfriSOS. L'abonnement est actif immédiatement après la transaction.
+                </p>
+              </div>
+            </div>
           ) : (
             /* Plans List */
             <div>
@@ -582,20 +548,29 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-serif font-black text-[#D4AF37] flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4" /> Pass Sentinelle & Privilèges
+                          {sentinelPass.active && (
+                            <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[8px] uppercase">ACTIF</span>
+                          )}
                         </span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                          5 000 FCFA
+                          {SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF
                         </span>
                       </div>
                       <p className="text-xs text-gray-300">
-                        Accès prioritaire aux missions de vérification, insignes dorés et privilèges sentinelles.
+                        Accès prioritaire aux missions de vérification, insignes dorés et privilèges sentinelles pour {SENTINEL_PASS_CONFIG.durationDays} jours.
                       </p>
                       <button
                         onClick={handleSentinelPassCheckout}
                         className="w-full min-h-[44px] py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all cursor-pointer"
                       >
-                        <Sparkles className="w-3.5 h-3.5" /> En savoir plus sur le Pass Sentinelle
+                        <Sparkles className="w-3.5 h-3.5" /> 
+                        {sentinelPass.active ? 'Prolonger mon Pass' : 'Acquérir le Pass Sentinelle'}
                       </button>
+                      {sentinelPass.active && sentinelPass.expiresAt && (
+                        <p className="text-[9px] text-gray-400 text-center">
+                          Expire le : {new Date(sentinelPass.expiresAt).toLocaleDateString('fr-FR')}
+                        </p>
+                      )}
                     </div>
                   )}
 
