@@ -439,6 +439,40 @@
       },
       "required": ["id", "userId", "type", "amount", "currency", "status", "createdAt"]
     },
+    "walletAppConfig": {
+      "title": "WalletAppConfig",
+      "description": "Global wallet parameters including min/max topup limits and quick amounts configurable by Founder",
+      "type": "object",
+      "properties": {
+        "minTopupAmount": {
+          "type": "number",
+          "description": "Minimum allowed topup amount in XOF (default 500)"
+        },
+        "maxTopupAmount": {
+          "type": "number",
+          "description": "Maximum allowed topup amount in XOF"
+        },
+        "quickTopupAmounts": {
+          "type": "array",
+          "description": "Quick proposed recharge amounts in XOF"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["XOF"],
+          "description": "Currency code"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of last configuration update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Founder email who updated the configuration"
+        }
+      },
+      "required": ["minTopupAmount", "maxTopupAmount", "quickTopupAmounts", "currency"]
+    },
     "creditTopup": {
       "title": "CreditTopupRequest",
       "description": "Prepaid credit topup request via Mobile Money pending Founder validation",
@@ -460,9 +494,21 @@
           "type": "string",
           "description": "User mobile phone number"
         },
+        "senderPhone": {
+          "type": "string",
+          "description": "Mobile Money sender phone number"
+        },
+        "accountName": {
+          "type": "string",
+          "description": "Mobile Money sender account display name"
+        },
         "amount": {
           "type": "number",
           "description": "Recharge amount requested in XOF"
+        },
+        "validatedAmount": {
+          "type": "number",
+          "description": "Actual amount validated and credited by the Founder"
         },
         "currency": {
           "type": "string",
@@ -477,6 +523,14 @@
         "operatorReference": {
           "type": "string",
           "description": "Operator transaction SMS reference"
+        },
+        "transferTimestamp": {
+          "type": "string",
+          "description": "Date and time of the actual transfer"
+        },
+        "proofMediaUrl": {
+          "type": "string",
+          "description": "R2 URL of payment receipt / transfer screenshot"
         },
         "status": {
           "type": "string",
@@ -758,6 +812,10 @@
     "/systemModules/{moduleId}": {
       "schema": "#/entities/systemModule",
       "description": "Dynamic module registry and deployment statuses controlled by the Super Founder"
+    },
+    "/appConfig/{configId}": {
+      "schema": "#/entities/walletAppConfig",
+      "description": "Global application configuration documents including wallet parameters"
     },
     "/creditAccounts/{userId}": {
       "schema": "#/entities/creditAccount",

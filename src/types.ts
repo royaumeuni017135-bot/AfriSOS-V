@@ -687,11 +687,14 @@ export interface CreditLedgerEntry {
   userId: string;
   type: CreditMovementType;
   amount: number;
+  declaredAmount?: number;
   currency: 'XOF';
   relatedEntityId?: string;
   operatorReference?: string;
   status: CreditLedgerStatus;
   validatedBy?: string;
+  reason?: string;
+  isManualCredit?: boolean;
   createdAt: string;
 }
 
@@ -699,15 +702,30 @@ export interface CreditLedgerEntry {
  * Demande de recharge de crédit prépayé AfriSOS (Mobile Money).
  * Enregistrée dans Firestore sous /creditTopups/{topupId}.
  */
+export interface WalletAppConfig {
+  id?: string;
+  minTopupAmount: number;
+  maxTopupAmount: number;
+  quickTopupAmounts: number[];
+  currency: 'XOF';
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface CreditTopupRequest {
   id: string;
   userId: string;
   userName?: string;
   userPhone?: string;
+  senderPhone?: string;
+  accountName?: string;
   amount: number;
+  validatedAmount?: number;
   currency: 'XOF';
   method: PaymentMethodType;
   operatorReference: string;
+  transferTimestamp?: string;
+  proofMediaUrl?: string;
   status: 'PENDING' | 'VALIDATED' | 'REJECTED';
   createdAt: string;
   validatedAt?: string;

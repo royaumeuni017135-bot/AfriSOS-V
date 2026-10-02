@@ -3,7 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import fs from "fs";
 import webpush from "web-push";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import cron from "node-cron";
 import dotenv from "dotenv";
 
@@ -17,7 +17,19 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { SERVER_VERSION } from "./src/config/appVersion";
+function getServerVersion(): string {
+  try {
+    const versionFile = path.join(process.cwd(), "public", "version.json");
+    if (fs.existsSync(versionFile)) {
+      const data = JSON.parse(fs.readFileSync(versionFile, "utf-8"));
+      if (data && typeof data.version === "string") return data.version;
+    }
+  } catch {
+    // Fallback silencieux
+  }
+  return "0.9.0";
+}
+const SERVER_VERSION = getServerVersion();
 
 // Initialize Firebase Admin with Service Account if provided or fallback to project configuration
 let adminDb: Firestore | null = null;
@@ -70,9 +82,70 @@ if (!adminDb) {
 }
 
 const app = express();
-const PORT = 3000;
+app.set("trust proxy", 1);
+const PORT = Number(process.env.PORT) || 3000;
+
+// ==================== STRICT CORS CONFIGURATION ====================
+// Seuls localhost et l'origine de production APP_ORIGIN sont autorisés
+const ALLOWED_ORIGINS = new Set<string>([
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:5173",
+]);
+
+if (process.env.APP_ORIGIN) {
+  process.env.APP_ORIGIN.split(',').forEach((orig) => {
+    const trimmed = orig.trim();
+    if (trimmed) ALLOWED_ORIGINS.add(trimmed);
+  });
+}
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    const isAllowed = ALLOWED_ORIGINS.has(origin) || isLocalhost;
+    if (isAllowed) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+    }
+  }
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
 
 app.use(express.json({ limit: "1mb" }));
+
+// ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
+app.get("/api/health", (_req, res) => {
+  return res.json({
+    status: "ok",
+    service: "AfriSOS Territorial Intelligence Server (Node.js/Express)",
+    version: SERVER_VERSION,
+    timestamp: new Date().toISOString(),
+    firebaseAdminInitialized: Boolean(adminDb && adminAuth),
+    envStatus: {
+      FIREBASE_SERVICE_ACCOUNT: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT?.trim()),
+      FOUNDER_EMAIL: Boolean(process.env.FOUNDER_EMAIL?.trim()),
+      SUPER_FOUNDER_EMAIL: Boolean(process.env.SUPER_FOUNDER_EMAIL?.trim()),
+      ENGINE_ENCRYPTION_SECRET: Boolean(process.env.ENGINE_ENCRYPTION_SECRET?.trim()),
+      VAPID_PUBLIC_KEY: Boolean(process.env.VAPID_PUBLIC_KEY?.trim()),
+      VAPID_PRIVATE_KEY: Boolean(process.env.VAPID_PRIVATE_KEY?.trim()),
+      VAPID_SUBJECT: Boolean(process.env.VAPID_SUBJECT?.trim()),
+      CLOUDFLARE_R2_ACCOUNT_ID: Boolean(process.env.CLOUDFLARE_R2_ACCOUNT_ID?.trim()),
+      CLOUDFLARE_R2_ACCESS_KEY_ID: Boolean(process.env.CLOUDFLARE_R2_ACCESS_KEY_ID?.trim()),
+      CLOUDFLARE_R2_SECRET_ACCESS_KEY: Boolean(process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim()),
+      CLOUDFLARE_R2_BUCKET_NAME: Boolean(process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim()),
+      GEMINI_API_KEY: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      APP_ORIGIN: Boolean(process.env.APP_ORIGIN?.trim())
+    }
+  });
+});
 
 // Fonction d'assainissement automatique de la collection /sentinel_dispatches
 async function cleanupTestDispatches(): Promise<number> {
@@ -442,12 +515,176 @@ app.post("/api/admin/commissions", async (req, res) => {
   }
 });
 
+// ----------------------------------------------------
+// WALLET SOUVERAIN & RECHARGE MOBILE MONEY
+// ----------------------------------------------------
+
+app.post("/api/wallet/topup-request", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "Non autorisé: Authentification requise." });
+  }
+
+  const {
+    amount,
+    method,
+    senderPhone,
+    accountName,
+    transferTimestamp,
+    operatorReference,
+    proofMediaUrl,
+    userName
+  } = req.body || {};
+
+  // 1. Validation de la présence des champs obligatoires
+  if (
+    amount === undefined ||
+    !method ||
+    !senderPhone ||
+    !accountName ||
+    !transferTimestamp ||
+    !operatorReference ||
+    !proofMediaUrl
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "Tous les champs sont obligatoires (montant, réseau, numéro émetteur, nom du compte, date/heure, référence et capture d'écran)."
+    });
+  }
+
+  // 2. Récupération dynamique des bornes depuis la collection Firestore appConfig/wallet
+  let minTopupAmount = 500;
+  let maxTopupAmount = 500000;
+  try {
+    const configSnap = await adminDb.collection("appConfig").doc("wallet").get();
+    if (configSnap.exists) {
+      const cfg = configSnap.data();
+      if (typeof cfg?.minTopupAmount === 'number' && cfg.minTopupAmount > 0) {
+        minTopupAmount = cfg.minTopupAmount;
+      }
+      if (typeof cfg?.maxTopupAmount === 'number' && cfg.maxTopupAmount > 0) {
+        maxTopupAmount = cfg.maxTopupAmount;
+      }
+    }
+  } catch (cfgErr) {
+    console.warn("[Topup Config Warning]: Could not fetch appConfig/wallet, using defaults:", cfgErr);
+  }
+
+  // Validation stricte du montant contre les bornes de la configuration
+  const parsedAmount = Number(amount);
+  if (!Number.isFinite(parsedAmount) || parsedAmount < minTopupAmount || parsedAmount > maxTopupAmount) {
+    return res.status(400).json({
+      success: false,
+      error: `Le montant de recharge doit être compris entre ${minTopupAmount.toLocaleString('fr-FR')} et ${maxTopupAmount.toLocaleString('fr-FR')} XOF.`
+    });
+  }
+
+  // 3. Validation de l'opérateur / réseau
+  const validMethods = ['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'];
+  if (!validMethods.includes(method)) {
+    return res.status(400).json({
+      success: false,
+      error: "Réseau Mobile Money invalide."
+    });
+  }
+
+  // 4. Validation de la date et heure du transfert (pas dans le futur, pas plus de 72h dans le passé)
+  const transferDate = new Date(transferTimestamp);
+  if (isNaN(transferDate.getTime())) {
+    return res.status(400).json({
+      success: false,
+      error: "Date et heure du transfert invalides."
+    });
+  }
+  const now = Date.now();
+  const transferTime = transferDate.getTime();
+  // Tolérance de 5 minutes pour d'éventuels décalages d'horloge
+  if (transferTime > now + 5 * 60 * 1000) {
+    return res.status(400).json({
+      success: false,
+      error: "La date et l'heure du transfert ne peuvent pas être dans le futur."
+    });
+  }
+  const maxPastAge = 72 * 60 * 60 * 1000; // 72 heures
+  if (now - transferTime > maxPastAge) {
+    return res.status(400).json({
+      success: false,
+      error: "La date du transfert ne peut pas dater de plus de 72 heures."
+    });
+  }
+
+  // 5. Normalisation stricte de la référence (majuscules, sans espaces)
+  const normalizedReference = String(operatorReference).trim().toUpperCase().replace(/\s+/g, '');
+  if (!normalizedReference || normalizedReference.length < 3) {
+    return res.status(400).json({
+      success: false,
+      error: "Référence de transaction trop courte ou invalide."
+    });
+  }
+
+  try {
+    const topupId = `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    // Exécution transactionnelle de l'unicité et de la limite de 3 PENDING
+    const result = await adminDb.runTransaction(async (transaction) => {
+      // Vérifier si la référence a déjà été utilisée pour le même réseau
+      const existingRefQuery = adminDb.collection("creditTopups")
+        .where("method", "==", method)
+        .where("operatorReference", "==", normalizedReference);
+      
+      const existingRefSnap = await transaction.get(existingRefQuery);
+      if (!existingRefSnap.empty) {
+        throw new Error("Cette référence de transaction a déjà été utilisée pour ce réseau.");
+      }
+
+      // Vérifier le quota de 3 demandes PENDING maximum par compte
+      const userPendingQuery = adminDb.collection("creditTopups")
+        .where("userId", "==", authUser.uid)
+        .where("status", "==", "PENDING");
+      
+      const userPendingSnap = await transaction.get(userPendingQuery);
+      if (userPendingSnap.size >= 3) {
+        throw new Error("Vous avez déjà 3 demandes de recharge en attente de validation. Veuillez patienter avant d'en soumettre une nouvelle.");
+      }
+
+      const newTopupDoc = {
+        id: topupId,
+        userId: authUser.uid,
+        userName: String(userName || authUser.email || "Citoyen AfriSOS").trim(),
+        userPhone: String(senderPhone).trim(),
+        senderPhone: String(senderPhone).trim(),
+        accountName: String(accountName).trim(),
+        amount: parsedAmount,
+        currency: "XOF",
+        method,
+        operatorReference: normalizedReference,
+        transferTimestamp: transferDate.toISOString(),
+        proofMediaUrl: String(proofMediaUrl).trim(),
+        status: "PENDING",
+        createdAt: new Date().toISOString()
+      };
+
+      transaction.set(adminDb.collection("creditTopups").doc(topupId), newTopupDoc);
+      return { success: true, topupId };
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    console.error("[Topup Request Error]:", err);
+    return res.status(400).json({ success: false, error: err.message || "Erreur lors de l'enregistrement de la recharge." });
+  }
+});
+
 app.post("/api/admin/wallet/validate-topup", async (req, res) => {
   const auth = await verifyFounderAuth(req);
   if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
 
-  const { requestId, approved, rejectionReason } = req.body;
+  const { requestId, approved, rejectionReason, validatedAmount } = req.body;
   if (!requestId) return res.status(400).json({ success: false, error: "ID de requête manquant." });
+
+  if (!approved && (!rejectionReason || !rejectionReason.trim())) {
+    return res.status(400).json({ success: false, error: "Le motif du refus est obligatoire." });
+  }
 
   try {
     const result = await adminDb.runTransaction(async (transaction) => {
@@ -461,16 +698,19 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
       if (!approved) {
         transaction.update(topupRef, {
           status: 'REJECTED',
-          rejectionReason: rejectionReason || "Refusé par le Fondateur.",
+          rejectionReason: String(rejectionReason).trim(),
           validatedAt: new Date().toISOString(),
           validatedBy: auth.email
         });
-        return { success: true, message: "Recharge refusée." };
+        return { success: true, message: "Recharge refusée avec motif." };
       }
 
-      // Process approval
+      // Process approval: montant validé par le Fondateur (modifiable)
       const uid = topupData.userId;
-      const amount = topupData.amount;
+      const parsedValidatedAmount = Number(validatedAmount);
+      const finalAmount = (Number.isFinite(parsedValidatedAmount) && parsedValidatedAmount > 0) 
+        ? parsedValidatedAmount 
+        : topupData.amount;
 
       const accountRef = adminDb.collection("creditAccounts").doc(uid);
       const accountSnap = await transaction.get(accountRef);
@@ -480,7 +720,7 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
 
       transaction.set(accountRef, {
         userId: uid,
-        availableCredits: currentAvailable + amount,
+        availableCredits: currentAvailable + finalAmount,
         heldCredits: currentHeld,
         currency: 'XOF',
         updatedAt: new Date().toISOString(),
@@ -492,7 +732,8 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
         id: ledgerId,
         userId: uid,
         type: 'TOPUP',
-        amount: amount,
+        amount: finalAmount,
+        declaredAmount: topupData.amount,
         currency: 'XOF',
         relatedEntityId: requestId,
         operatorReference: topupData.operatorReference,
@@ -503,17 +744,150 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
 
       transaction.update(topupRef, {
         status: 'VALIDATED',
+        validatedAmount: finalAmount,
         validatedAt: new Date().toISOString(),
         validatedBy: auth.email
       });
 
-      return { success: true, message: "Recharge validée avec succès." };
+      return { success: true, message: `Recharge validée : +${finalAmount.toLocaleString('fr-FR')} XOF crédités.` };
     });
 
     return res.json(result);
   } catch (err: any) {
     console.error("[Topup Validation Error]:", err);
     return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/admin/wallet/manual-credit", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+
+  const { targetUserId, amount, reason } = req.body;
+  if (!targetUserId || typeof targetUserId !== 'string' || !targetUserId.trim()) {
+    return res.status(400).json({ success: false, error: "Identifiant utilisateur (UID) manquant." });
+  }
+
+  const parsedAmount = Number(amount);
+  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+    return res.status(400).json({ success: false, error: "Le montant de crédit doit être supérieur à 0 XOF." });
+  }
+
+  if (!reason || typeof reason !== 'string' || !reason.trim()) {
+    return res.status(400).json({ success: false, error: "Le motif du crédit manuel est obligatoire pour la traçabilité comptable." });
+  }
+
+  const cleanUid = targetUserId.trim();
+  const cleanReason = reason.trim();
+
+  try {
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const accountRef = adminDb.collection("creditAccounts").doc(cleanUid);
+      const accountSnap = await transaction.get(accountRef);
+
+      const currentAvailable = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
+      const currentHeld = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
+      const newAvailable = currentAvailable + parsedAmount;
+
+      transaction.set(accountRef, {
+        userId: cleanUid,
+        availableCredits: newAvailable,
+        heldCredits: currentHeld,
+        currency: 'XOF',
+        updatedAt: new Date().toISOString(),
+        lastManualCreditAt: new Date().toISOString()
+      }, { merge: true });
+
+      const ledgerId = `cld_man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
+        id: ledgerId,
+        userId: cleanUid,
+        type: 'TOPUP',
+        amount: parsedAmount,
+        currency: 'XOF',
+        status: 'VALIDATED',
+        reason: cleanReason,
+        isManualCredit: true,
+        validatedBy: `Crédit Manuel Fondateur (${auth.email})`,
+        createdAt: new Date().toISOString()
+      });
+
+      // Audit log entry
+      const auditLogId = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      transaction.set(adminDb.collection("deploymentAuditLogs").doc(auditLogId), {
+        id: auditLogId,
+        targetType: 'SYSTEM',
+        targetId: cleanUid,
+        action: `Crédit manuel de +${parsedAmount.toLocaleString('fr-FR')} XOF accordé au compte ${cleanUid}. Motif : ${cleanReason}`,
+        performedBy: auth.email,
+        timestamp: new Date().toISOString(),
+        category: 'security'
+      });
+
+      return {
+        success: true,
+        newBalance: newAvailable,
+        message: `Crédit manuel de ${parsedAmount.toLocaleString('fr-FR')} XOF effectué avec succès.`
+      };
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    console.error("[Manual Credit Error]:", err);
+    return res.status(400).json({ success: false, error: err.message || "Erreur lors du crédit manuel." });
+  }
+});
+
+app.post("/api/admin/wallet/update-config", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+
+  const { minTopupAmount, maxTopupAmount, quickTopupAmounts } = req.body || {};
+
+  const minAmt = Number(minTopupAmount);
+  const maxAmt = Number(maxTopupAmount);
+
+  if (!Number.isFinite(minAmt) || minAmt <= 0) {
+    return res.status(400).json({ success: false, error: "Le montant minimum doit être supérieur à 0 XOF." });
+  }
+
+  if (!Number.isFinite(maxAmt) || maxAmt < minAmt) {
+    return res.status(400).json({ success: false, error: "Le montant maximum doit être supérieur ou égal au montant minimum." });
+  }
+
+  const quickAmounts = Array.isArray(quickTopupAmounts) && quickTopupAmounts.length > 0
+    ? quickTopupAmounts.map(Number).filter(n => Number.isFinite(n) && n > 0)
+    : [1000, 2000, 5000, 10000];
+
+  try {
+    const now = new Date().toISOString();
+    const configData = {
+      minTopupAmount: minAmt,
+      maxTopupAmount: maxAmt,
+      quickTopupAmounts: quickAmounts,
+      currency: "XOF",
+      updatedAt: now,
+      updatedBy: auth.email
+    };
+
+    await adminDb.collection("appConfig").doc("wallet").set(configData, { merge: true });
+
+    // Tracé dans les logs d'audit de déploiement
+    const auditLogId = `audit_cfg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    await adminDb.collection("deploymentAuditLogs").doc(auditLogId).set({
+      id: auditLogId,
+      targetType: 'SYSTEM',
+      targetId: 'wallet_config',
+      action: `Mise à jour configuration Wallet : Min ${minAmt.toLocaleString('fr-FR')} XOF, Max ${maxAmt.toLocaleString('fr-FR')} XOF, Montants rapides [${quickAmounts.join(', ')}].`,
+      performedBy: auth.email,
+      timestamp: now,
+      category: 'system'
+    });
+
+    return res.json({ success: true, config: configData, message: "Configuration du Wallet mise à jour avec succès." });
+  } catch (err: any) {
+    console.error("[Wallet Config Update Error]:", err);
+    return res.status(400).json({ success: false, error: err.message || "Erreur lors de la mise à jour de la configuration." });
   }
 });
 
@@ -1093,6 +1467,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "publications/images",
   "publications/videos",
   "identity/sentinel-applications",
+  "wallet/proofs",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -1455,13 +1830,13 @@ const copilotRateLimiter = rateLimit({
   max: 10, // Maximum 10 requêtes par minute
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { ip: false },
   keyGenerator: (req) => {
     const userId = req.body?.userId && typeof req.body.userId === "string" ? req.body.userId.trim() : null;
     if (userId) return `copilot_${userId}`;
     const authHeader = req.headers.authorization;
     if (authHeader) return `copilot_${authHeader}`;
-    return `copilot_${req.ip}`;
+    const ip = ipKeyGenerator(req.ip || "");
+    return `copilot_${ip}`;
   },
   handler: (_req, res) => {
     res.status(429).json({
@@ -1476,11 +1851,11 @@ const uploadRateLimiter = rateLimit({
   max: 5, // Maximum 5 uploads par minute
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { ip: false },
   keyGenerator: (req) => {
     const authHeader = req.headers.authorization;
     if (authHeader) return `upload_${authHeader}`;
-    return `upload_${req.ip}`;
+    const ip = ipKeyGenerator(req.ip || "");
+    return `upload_${ip}`;
   },
   handler: (_req, res) => {
     res.status(429).json({

@@ -344,6 +344,16 @@ service cloud.firestore {
     }
 
     // ========================================================
+    // CONFIGURATION DE L'APPLICATION (APP CONFIG)
+    // ========================================================
+    match /appConfig/{configId} {
+      // Lecture libre pour tous les utilisateurs (chargement des limites de recharge, etc.)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    // ========================================================
     // SYSTÈME DE CRÉDIT PRÉPAYÉ SOUVERAIN AFRISOS
     // ========================================================
 
@@ -365,18 +375,10 @@ service cloud.firestore {
     // Demandes de recharge Mobile Money
     match /creditTopups/{topupId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      
-      // Un utilisateur authentifié peut uniquement créer une demande avec statut STRICTEMENT PENDING
-      allow create: if isAuthenticated() &&
-                    request.resource.data.userId == request.auth.uid &&
-                    request.resource.data.status == 'PENDING' &&
-                    request.resource.data.amount is number &&
-                    request.resource.data.amount > 0 &&
-                    request.resource.data.currency == 'XOF';
-                    
+      // Création directe client STRICTEMENT interdite : toutes les demandes passent obligatoirement par /api/wallet/topup-request
+      allow create: if isFounder();
       // Seul le Fondateur peut valider ou rejeter une demande de recharge
-      allow update: if isFounder();
-      allow delete: if isFounder();
+      allow update, delete: if isFounder();
     }
 
     // ========================================================

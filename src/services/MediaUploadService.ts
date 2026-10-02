@@ -6,7 +6,8 @@ export type R2Folder =
   | 'reports/videos' 
   | 'publications/images' 
   | 'publications/videos'
-  | 'identity/sentinel-applications';
+  | 'identity/sentinel-applications'
+  | 'wallet/proofs';
 
 export interface UploadResult {
   success: boolean;

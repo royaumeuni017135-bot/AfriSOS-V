@@ -8,7 +8,8 @@ import {
   PurchasedService, 
   AfriSOSCreditAccount,
   CreditLedgerEntry,
-  CreditTopupRequest
+  CreditTopupRequest,
+  WalletAppConfig
 } from '../types';
 import { SERVICES_CATALOG } from '../config/servicesCatalog';
 import { getStoredUserPlan } from './businessService';
@@ -26,6 +27,76 @@ import {
 } from 'firebase/firestore';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+
+export const DEFAULT_WALLET_CONFIG: WalletAppConfig = {
+  minTopupAmount: 500,
+  maxTopupAmount: 500000,
+  quickTopupAmounts: [1000, 2000, 5000, 10000],
+  currency: 'XOF'
+};
+
+/**
+ * Récupère la configuration globale du Wallet depuis Firestore appConfig/wallet.
+ */
+export async function getWalletConfigFromFirestore(): Promise<WalletAppConfig> {
+  try {
+    const configRef = doc(db, 'appConfig', 'wallet');
+    const snap = await getDoc(configRef);
+    if (snap.exists()) {
+      return { ...DEFAULT_WALLET_CONFIG, ...snap.data() } as WalletAppConfig;
+    }
+  } catch (error) {
+    console.warn('[WalletService] Erreur lecture appConfig/wallet, utilisation configuration par défaut:', error);
+  }
+  return DEFAULT_WALLET_CONFIG;
+}
+
+/**
+ * Écoute en temps réel la configuration globale du Wallet.
+ */
+export function subscribeToWalletConfig(callback: (config: WalletAppConfig) => void): () => void {
+  const configRef = doc(db, 'appConfig', 'wallet');
+  return onSnapshot(configRef, (snap) => {
+    if (snap.exists()) {
+      callback({ ...DEFAULT_WALLET_CONFIG, ...snap.data() } as WalletAppConfig);
+    } else {
+      callback(DEFAULT_WALLET_CONFIG);
+    }
+  }, (error) => {
+    console.warn('[WalletService] Erreur abonnement appConfig/wallet:', error);
+    callback(DEFAULT_WALLET_CONFIG);
+  });
+}
+
+/**
+ * Met à jour la configuration globale du Wallet via l'endpoint sécurisé Fondateur.
+ */
+export async function saveWalletConfig(
+  config: Partial<WalletAppConfig>
+): Promise<{ success: boolean; error?: string; config?: WalletAppConfig }> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session Fondateur requise.' };
+
+    const res = await fetch('/api/admin/wallet/update-config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(config)
+    });
+
+    const data = await res.json();
+    return {
+      success: data.success,
+      error: data.error,
+      config: data.config
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
 
 // ----------------------------------------------------
 // FONCTIONS DE LECTURE (SOURCE DE VÉRITÉ : FIRESTORE)
@@ -319,7 +390,7 @@ export async function purchasePlanWithWallet(
 // ----------------------------------------------------
 
 /**
- * Crée une demande officielle de recharge dans Firestore.
+ * Crée une demande officielle de recharge via l'endpoint sécurisé /api/wallet/topup-request.
  */
 export async function createTopupRequestInFirestore(
   userId: string,
@@ -327,40 +398,49 @@ export async function createTopupRequestInFirestore(
   method: PaymentMethodType,
   phoneNumber: string,
   operatorReference: string,
-  userName?: string
+  userName?: string,
+  accountName?: string,
+  transferTimestamp?: string,
+  proofMediaUrl?: string
 ): Promise<{ success: boolean; error?: string; topupId?: string }> {
-  if (amount <= 0) return { success: false, error: 'Montant invalide.' };
-  if (!operatorReference.trim()) return { success: false, error: 'Référence requise.' };
-
-  const topupId = `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const now = new Date().toISOString();
-
-  const newTopup: CreditTopupRequest = {
-    id: topupId,
-    userId,
-    userName: userName || 'Citoyen AfriSOS',
-    userPhone: phoneNumber,
-    amount,
-    currency: 'XOF',
-    method,
-    operatorReference: operatorReference.trim().toUpperCase(),
-    status: 'PENDING',
-    createdAt: now
-  };
+  if (amount < 500 || amount > 500000) return { success: false, error: 'Le montant doit être compris entre 500 et 500 000 XOF.' };
+  if (!operatorReference.trim()) return { success: false, error: 'Référence de transaction requise.' };
+  if (!phoneNumber.trim()) return { success: false, error: 'Numéro émetteur requis.' };
+  if (!accountName?.trim()) return { success: false, error: 'Nom du compte Mobile Money requis.' };
+  if (!transferTimestamp?.trim()) return { success: false, error: 'Date et heure du transfert requises.' };
+  if (!proofMediaUrl?.trim()) return { success: false, error: "Capture d'écran du paiement requise." };
 
   try {
-    // Vérification d'idempotence simple via une query Firestore (préventif)
-    const q = query(collection(db, 'creditTopups'), where('operatorReference', '==', newTopup.operatorReference));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      return { success: false, error: 'Cette référence de paiement a déjà été soumise.' };
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session expirée. Veuillez vous reconnecter.' };
+
+    const res = await fetch('/api/wallet/topup-request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        amount,
+        method,
+        senderPhone: phoneNumber.trim(),
+        accountName: accountName.trim(),
+        transferTimestamp: transferTimestamp.trim(),
+        operatorReference: operatorReference.trim().toUpperCase(),
+        proofMediaUrl: proofMediaUrl.trim(),
+        userName: userName || 'Citoyen AfriSOS'
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || 'Échec de la soumission de la recharge.' };
     }
 
-    await setDoc(doc(db, 'creditTopups', topupId), newTopup);
-    return { success: true, topupId };
+    return { success: true, topupId: data.topupId };
   } catch (error: any) {
-    console.error('[WalletService] Topup error:', error);
-    return { success: false, error: error.message };
+    console.error('[WalletService] Topup submission error:', error);
+    return { success: false, error: error.message || 'Erreur réseau lors de la soumission.' };
   }
 }
 
@@ -422,8 +502,9 @@ export function subscribeToGlobalLedger(callback: (entries: CreditLedgerEntry[])
 export async function validateTopup(
   requestId: string,
   approved: boolean,
-  rejectionReason?: string
-): Promise<{ success: boolean; error?: string }> {
+  rejectionReason?: string,
+  validatedAmount?: number
+): Promise<{ success: boolean; error?: string; message?: string }> {
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Non authentifié.' };
@@ -437,12 +518,50 @@ export async function validateTopup(
       body: JSON.stringify({
         requestId,
         approved,
-        rejectionReason
+        rejectionReason,
+        validatedAmount
       })
     });
 
     const data = await res.json();
-    return { success: data.success, error: data.error };
+    return { success: data.success, error: data.error, message: data.message };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Crédit manuel souverain par le Fondateur.
+ */
+export async function requestManualCredit(
+  targetUserId: string,
+  amount: number,
+  reason: string
+): Promise<{ success: boolean; error?: string; newBalance?: number; message?: string }> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session Fondateur expirée.' };
+
+    const res = await fetch('/api/admin/wallet/manual-credit', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        targetUserId: targetUserId.trim(),
+        amount,
+        reason: reason.trim()
+      })
+    });
+
+    const data = await res.json();
+    return {
+      success: data.success,
+      error: data.error,
+      newBalance: data.newBalance,
+      message: data.message
+    };
   } catch (error: any) {
     return { success: false, error: error.message };
   }
