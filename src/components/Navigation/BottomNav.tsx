@@ -29,7 +29,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showAlerts = isModuleVisible('alerts', 'nav');
 
   return (
-    <nav className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-lg bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-xl border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-2 px-6 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)]">
+    <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-3rem)] max-w-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-xl border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)]">
       {/* Menu popup Founder pour Territoires & Carte */}
       {showFounderMenu && isSuperFounder && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
@@ -59,7 +59,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         </div>
       )}
 
-      <div className="flex items-center justify-around w-full max-w-lg mx-auto relative h-14">
+      <div className="flex items-center justify-around w-full max-w-md mx-auto relative h-12">
 
         {/* 1. Accueil */}
         {showHome && (

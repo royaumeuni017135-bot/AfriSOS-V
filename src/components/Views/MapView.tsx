@@ -1366,7 +1366,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {!hasSelectedItem && (
             <>
               {/* Pill de territoire compact en bas à gauche */}
-              <div className="absolute bottom-5 left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
+              <div className="absolute bottom-[100px] left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
                 <button
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
@@ -1381,7 +1381,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* Panneau d'informations territoriales complètes (Affiché uniquement au clic) */}
               {showTerritoryDetails && (
-                <div className="absolute bottom-[68px] left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
+                <div className="absolute bottom-[148px] left-3 z-[450] max-w-[280px] xs:max-w-xs p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2 animate-in fade-in">
                   <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5 font-bold text-[10.5px] text-[#D4AF37] light:text-[#A98720] font-mono">
                     <div className="flex items-center gap-1 min-w-0">
                       <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
@@ -1533,7 +1533,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[85vh] overflow-y-auto overscroll-contain"
+          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
         >
           {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -1712,7 +1712,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedAlert && (
         <div 
           id="map-selected-alert-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1788,7 +1788,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSOS && (
         <div 
           id="map-selected-sos-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1881,7 +1881,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-3 left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[100px] left-3 right-3 z-[400] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -1992,7 +1992,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* 5. FICHE DÉTAILLÉE DU TERRITOIRE SÉLECTIONNÉ (OPEN / LOCKED) */}
       {selectedTerritoryNode && (
-        <div className="absolute bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
+        <div className="absolute bottom-[100px] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[420] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
           <div className="flex items-start justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
