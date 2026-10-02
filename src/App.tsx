@@ -239,6 +239,7 @@ function MainAppContent() {
   // Data state
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
   const [unreadCommunicationsCount, setUnreadCommunicationsCount] = useState(0);
 
@@ -254,6 +255,7 @@ function MainAppContent() {
   const refreshAppData = () => {
     setIncidents(getStoredIncidents(firebaseUser?.uid || auth?.currentUser?.uid));
     setAlerts(AlertRepository.getAll());
+    setPublications(PublicationRepository.getAll());
     const notifs = getStoredNotifications();
     setUnreadNotifsCount(notifs.filter(n => !n.read).length);
   };
