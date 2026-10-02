@@ -92,7 +92,7 @@ interface HomeViewProps {
   onShareIncident: (incident: Incident) => void;
 }
 
-export type FeedFilter = 'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE';
+export type FeedFilter = 'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED';
 
 type VigilanceItemType = 'ALERT' | 'INCIDENT' | 'PUBLICATION';
 
@@ -264,7 +264,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     let isMounted = true;
     const loadPubs = () => {
       try {
-        const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
+        const allowed = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
         if (isMounted) {
           setPublications(allowed);
           setSelectedCommentPub(prev => {
@@ -286,7 +286,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       isMounted = false;
       unsubscribe();
     };
-  }, [user.id, user.email]);
+  }, [user.id, user.email, incidents, firebaseUser?.uid]);
 
   // 2. Souscription aux alertes en temps réel
   useEffect(() => {
@@ -329,7 +329,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [alerts, selectedCity]);
 
   // 4. Flux unifié (utilisant le hook partagé)
-  const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity);
+  const currentUid = firebaseUser?.uid || user.id;
+  const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: true });
 
   const criticalCityAlertsCount = useMemo(() => {
     const nowMs = Date.now();
@@ -344,7 +345,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }).length;
   }, [cityAlerts]);
 
-  const totalCriticalCount = criticalIncidents.length + criticalCityAlertsCount;
+  const totalCriticalCount = useMemo(() => {
+    const coveredIncidentIds = new Set<string>();
+    (cityAlerts || []).forEach(a => {
+      if (a.status !== 'RESOLVED' && a.status !== 'EXPIRED' && a.status !== 'CANCELLED') {
+        if (Array.isArray(a.sourceEventIds)) {
+          a.sourceEventIds.forEach(id => coveredIncidentIds.add(id));
+        }
+      }
+    });
+    const uniqueCriticalIncidents = criticalIncidents.filter(inc => !coveredIncidentIds.has(inc.id));
+    return uniqueCriticalIncidents.length + criticalCityAlertsCount;
+  }, [criticalIncidents, cityAlerts, criticalCityAlertsCount]);
 
   const generalRisk = useMemo(() => {
     return calculateGeneralRisk(cityIncidents);
@@ -379,16 +391,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' || (item.itemType === 'INCIDENT' && Boolean(item.incidentData?.mediaUrl)));
       case 'SAVED':
         return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' && item.publicationData && savedPubIds.includes(item.publicationData.id));
-      case 'MINE':
-        return unifiedFeedItems.filter(item => {
-          if (item.itemType === 'PUBLICATION' && item.publicationData) {
-            return Boolean(firebaseUser && item.publicationData.authorId === firebaseUser.uid) || item.publicationData.authorId === user.id;
-          }
-          if (item.itemType === 'INCIDENT' && item.incidentData) {
-            return Boolean(firebaseUser && item.incidentData.authorId === firebaseUser.uid) || item.incidentData.authorId === user.id;
-          }
-          return false;
-        });
       case 'ALL':
       default:
         return unifiedFeedItems;
@@ -402,18 +404,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
       publications: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' || (i.itemType === 'INCIDENT' && Boolean(i.incidentData?.mediaUrl))).length,
       emergencies: unifiedFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical).length,
       nearby: unifiedFeedItems.filter(i => i.isNearby).length,
-      saved: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedPubIds.includes(i.publicationData.id)).length,
-      mine: unifiedFeedItems.filter(i => {
-        if (i.itemType === 'PUBLICATION' && i.publicationData) {
-          return Boolean(firebaseUser && i.publicationData.authorId === firebaseUser.uid) || i.publicationData.authorId === user.id;
-        }
-        if (i.itemType === 'INCIDENT' && i.incidentData) {
-          return Boolean(firebaseUser && i.incidentData.authorId === firebaseUser.uid) || i.incidentData.authorId === user.id;
-        }
-        return false;
-      }).length
+      saved: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedPubIds.includes(i.publicationData.id)).length
     };
-  }, [unifiedFeedItems, savedPubIds, firebaseUser, user.id]);
+  }, [unifiedFeedItems, savedPubIds]);
 
   // Gestion des fichiers photo/vidéo pour la publication rapide
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {

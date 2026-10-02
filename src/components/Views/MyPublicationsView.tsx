@@ -1,0 +1,191 @@
+import React, { useState, useMemo } from 'react';
+import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
+import { Incident, Alert, CitizenPublication, CityPreset, SentinelleUser, CitizenPublicationLocation } from '../../types';
+import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { FeedCard } from '../shared/FeedCard';
+import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
+import { User, Bookmark } from 'lucide-react';
+import { groupFeedItemsByDate, FeedItemGroup } from './PublicationsView';
+
+interface MyPublicationsViewProps {
+  user: SentinelleUser;
+  firebaseUser?: any;
+  selectedCity: CityPreset;
+  incidents: Incident[];
+  alerts: Alert[];
+  publications: CitizenPublication[];
+  onBack: () => void;
+  onOpenMap?: (location: CitizenPublicationLocation, publicationId?: string) => void;
+  onShare?: (pub: CitizenPublication) => void;
+  onDelete?: (pubId: string) => void;
+  onEdit?: (pub: CitizenPublication) => void;
+}
+
+export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
+  user,
+  firebaseUser,
+  selectedCity,
+  incidents,
+  alerts,
+  publications,
+  onBack,
+  onOpenMap,
+  onShare,
+  onDelete,
+  onEdit
+}) => {
+  const currentUid = firebaseUser?.uid || user.id;
+  const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid);
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
+
+  // Filtrer uniquement les publications et incidents de l'utilisateur connecté
+  const myItems = useMemo(() => {
+    return feedItems.filter(i => {
+      const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
+      return authorId === currentUid;
+    });
+  }, [feedItems, currentUid]);
+
+  // Répartition des dates pour le calendrier
+  const myPublicationsDates = useMemo<Record<string, number>>(() => {
+    const countsMap: Record<string, number> = {};
+    myItems.forEach(i => {
+      const d = new Date(i.timestamp);
+      if (!isNaN(d.getTime())) {
+        const key = formatDateToKey(d);
+        countsMap[key] = (countsMap[key] || 0) + 1;
+      }
+    });
+    return countsMap;
+  }, [myItems]);
+
+  const filteredItems = useMemo(() => {
+    if (!calendarSelectedDate) return myItems;
+    return myItems.filter(i => {
+      const d = new Date(i.timestamp);
+      if (isNaN(d.getTime())) return false;
+      return formatDateToKey(d) === calendarSelectedDate;
+    });
+  }, [myItems, calendarSelectedDate]);
+
+  const groupedGroups = useMemo(() => {
+    return groupFeedItemsByDate(filteredItems);
+  }, [filteredItems]);
+
+  const savedIds = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('afrisos_favorites_v1');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  return (
+    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-150" id="my-publications-view-root">
+      {/* 1. Header dédié */}
+      <header className="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center gap-3">
+          <AndroidBackButton onBack={onBack} />
+          <div>
+            <h1 className="text-base font-serif font-black uppercase text-gray-900 dark:text-white tracking-wide">
+              Mes Publications & Signalements
+            </h1>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              Historique personnel de vos contributions terrain ({myItems.length})
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {/* Calendrier de filtrage personnel */}
+      <DatePickerCalendar
+        selectedDate={calendarSelectedDate}
+        onSelectDate={setCalendarSelectedDate}
+        highlightedDates={myPublicationsDates}
+        title="Calendrier de mes contributions"
+        subtitle={
+          calendarSelectedDate
+            ? `Filtre actif : ${formatKeyToHuman(calendarSelectedDate)}`
+            : "Sélectionnez un jour pour consulter vos archives"
+        }
+      />
+
+      {filteredItems.length === 0 ? (
+        <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
+          <span className="text-3xl block">📂</span>
+          <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+            {calendarSelectedDate
+              ? `Aucune publication le ${formatKeyToHuman(calendarSelectedDate)}`
+              : 'Vous n\'avez encore partagé aucune publication.'}
+          </h3>
+          <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
+            {calendarSelectedDate
+              ? 'Aucune de vos publications n\'a été enregistrée à cette date dans les archives.'
+              : 'Prenez une photo ou vidéo sur le terrain via le bouton central pour alerter et informer votre communauté.'}
+          </p>
+          {calendarSelectedDate && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setCalendarSelectedDate(null)}
+                className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#C29F30] text-black font-black text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
+              >
+                Voir toutes mes publications
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        groupedGroups.map((group: FeedItemGroup) => (
+          <section key={group.id} className="space-y-3">
+            <div className="sticky top-14 z-10 py-1 px-3 rounded-xl bg-gray-100/90 dark:bg-[#121212]/90 backdrop-blur-md border border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
+              <span>📅 {group.label}</span>
+              <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10">
+                {group.items.length} contribution{group.items.length > 1 ? 's' : ''}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {group.items.map((item) => {
+                const pub: CitizenPublication = item.publicationData || {
+                  id: item.id,
+                  caption: item.content,
+                  mediaType: item.mediaType || 'PHOTO',
+                  mediaUrl: item.mediaUrl || '',
+                  location: { lat: 0, lng: 0, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
+                  status: item.status === 'RESOLVED' ? 'EXPIRED' : 'ACTIVE',
+                  authorId: currentUid,
+                  authorName: user.name,
+                  authorAvatar: user.avatar,
+                  authorLevel: user.level,
+                  createdAt: item.timestamp,
+                  likesCount: item.likesCount || 0,
+                  likedBy: item.likedBy || [],
+                  commentsCount: item.commentsCount || 0,
+                  comments: item.comments || []
+                };
+
+                return (
+                  <FeedCard
+                    key={item.id}
+                    publication={pub}
+                    currentUser={user}
+                    firebaseUser={firebaseUser}
+                    isSaved={savedIds.includes(pub.id)}
+                    onOpenComments={() => {}}
+                    onShare={() => onShare && onShare(pub)}
+                    onToggleSave={() => {}}
+                    onOpenMap={onOpenMap}
+                    onDelete={onDelete ? () => onDelete(pub.id) : undefined}
+                    onEdit={onEdit}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))
+      )}
+    </div>
+  );
+};

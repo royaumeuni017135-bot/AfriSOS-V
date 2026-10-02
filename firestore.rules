@@ -142,7 +142,13 @@ service cloud.firestore {
       allow get, list: if true;
       allow create: if isFounder() || (
         isAuthenticated() && 
-        isValidAlert(request.resource.data)
+        isValidAlert(request.resource.data) &&
+        (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "ADMIN" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SENTINEL" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SENIOR_SENTINEL" ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "LEAD_SENTINEL"
+        )
       );
       allow update: if isFounder() || (
         isAuthenticated() &&

@@ -165,6 +165,7 @@ export interface SentinelEligibilityConfig {
   betaSentinelsThreshold: number;
   forceStrictRule: boolean;
   disableStrictRule: boolean;
+  minValidationThreshold: number;
 }
 
 export const DEFAULT_SENTINEL_CONFIG: SentinelEligibilityConfig = {
@@ -174,7 +175,8 @@ export const DEFAULT_SENTINEL_CONFIG: SentinelEligibilityConfig = {
   minAccountAgeDays: 15,
   betaSentinelsThreshold: 5,
   forceStrictRule: false,
-  disableStrictRule: false
+  disableStrictRule: false,
+  minValidationThreshold: 15
 };
 
 export class SentinelService {
@@ -210,7 +212,8 @@ export class SentinelService {
           minAccountAgeDays: typeof data.minAccountAgeDays === 'number' ? data.minAccountAgeDays : fallback.minAccountAgeDays,
           betaSentinelsThreshold: typeof data.betaSentinelsThreshold === 'number' ? data.betaSentinelsThreshold : fallback.betaSentinelsThreshold,
           forceStrictRule: typeof data.forceStrictRule === 'boolean' ? data.forceStrictRule : fallback.forceStrictRule,
-          disableStrictRule: typeof data.disableStrictRule === 'boolean' ? data.disableStrictRule : fallback.disableStrictRule
+          disableStrictRule: typeof data.disableStrictRule === 'boolean' ? data.disableStrictRule : fallback.disableStrictRule,
+          minValidationThreshold: typeof data.minValidationThreshold === 'number' ? data.minValidationThreshold : fallback.minValidationThreshold
         };
         localStorage.setItem('afrisos_sentinel_config_v1', JSON.stringify(config));
         return config;

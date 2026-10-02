@@ -30,6 +30,7 @@ import { SettingsView } from './components/Views/SettingsView';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
+import { MyPublicationsView } from './components/Views/MyPublicationsView';
 import { ExpiredView } from './components/Views/ExpiredView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
@@ -182,7 +183,7 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
   );
@@ -196,7 +197,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -287,7 +288,25 @@ function MainAppContent() {
     return activeOfficialAlerts.filter(a => a.severity === 'critique' || a.severity === 'eleve').length;
   }, [activeOfficialAlerts]);
 
-  const headerCriticalAlertsCount = criticalIncidentsCount + criticalOfficialAlertsCount;
+  const headerCriticalAlertsCount = useMemo(() => {
+    const coveredIncidentIds = new Set<string>();
+    activeOfficialAlerts.forEach(a => {
+      if (Array.isArray(a.sourceEventIds)) {
+        a.sourceEventIds.forEach(id => coveredIncidentIds.add(id));
+      }
+    });
+    
+    const uniqueCriticalIncidentsCount = cityIncidents.filter(inc => {
+      if (isIncidentExpired(inc)) return false;
+      const isCritical = inc.severity === 'critique' || inc.type === 'incendie' || (inc.confirmationsCount || 0) >= 3;
+      return isCritical && !coveredIncidentIds.has(inc.id);
+    }).length;
+
+    const criticalAlertsCount = activeOfficialAlerts.filter(a => a.severity === 'critique' || a.severity === 'eleve').length;
+    
+    return uniqueCriticalIncidentsCount + criticalAlertsCount;
+  }, [cityIncidents, activeOfficialAlerts]);
+
   const headerActiveAlertsCount = activeOfficialAlerts.length;
 
   // Push a new navigation state
@@ -1191,6 +1210,27 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Mes Publications (Page dédiée) */}
+        {secondaryView === 'my-publications' && (
+          <ViewScrollContainer viewKey="sec_my_publications" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <ModuleStatusGuard moduleId="profile" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <MyPublicationsView
+                user={user}
+                firebaseUser={firebaseUser}
+                selectedCity={selectedCity}
+                incidents={incidents}
+                alerts={alerts}
+                publications={publications}
+                onBack={navigateBack}
+                onOpenMap={(loc, pubId) => handleOpenMapForPublication(loc, pubId)}
+                onShare={(pub) => handleSharePublication(pub)}
+                onDelete={(pubId) => handleDeletePublication(pubId)}
+                onEdit={(pub) => handleEditPublication(pub)}
+              />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
         {/* Secondary View: Alertes & Publications Expirées (Archive en lecture seule) */}
         {secondaryView === 'expired' && (
           <ViewScrollContainer viewKey="sec_expired" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
@@ -1388,8 +1428,7 @@ function MainAppContent() {
                 onOpenWallet={() => changeView('wallet')}
                 onOpenFamily={() => changeView('family')}
                 onOpenMyPublications={() => {
-                  setPublicationsInitialFilter('MINE');
-                  changeView('publications');
+                  changeView('my-publications');
                 }}
                 onBack={navigateBack}
                 openEditMode={openProfileEditRequested}

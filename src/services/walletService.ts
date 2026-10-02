@@ -162,8 +162,7 @@ export async function getCreditHistoryFromFirestore(userId: string): Promise<Cre
     const ledgerRef = collection(db, 'creditLedger');
     const q = query(
       ledgerRef,
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc')
+      where('userId', '==', userId)
     );
 
     const snap = await getDocs(q);
@@ -171,7 +170,7 @@ export async function getCreditHistoryFromFirestore(userId: string): Promise<Cre
     snap.forEach(d => {
       entries.push(d.data() as CreditLedgerEntry);
     });
-
+    entries.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     return entries;
   } catch (error) {
     console.error('[AfriSOS Credit] Erreur lecture Grand Livre Firestore:', error);
@@ -188,8 +187,7 @@ export function subscribeToCreditHistory(userId: string, callback: (entries: Cre
   const ledgerRef = collection(db, 'creditLedger');
   const q = query(
     ledgerRef,
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc')
+    where('userId', '==', userId)
   );
 
   return onSnapshot(q, (snap) => {
@@ -197,9 +195,11 @@ export function subscribeToCreditHistory(userId: string, callback: (entries: Cre
     snap.forEach(d => {
       entries.push(d.data() as CreditLedgerEntry);
     });
+    entries.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     callback(entries);
   }, (error) => {
     console.error('[AfriSOS Credit] History subscription error:', error);
+    callback([]);
   });
 }
 
@@ -237,7 +237,8 @@ export function subscribeToPurchasedServices(userId: string, callback: (services
     });
     callback(services);
   }, (error) => {
-    console.error('[AfriSOS Services] Subscription error:', error);
+    console.warn('[AfriSOS Services] Subscription info/permission:', error?.message || error);
+    callback([]);
   });
 }
 
@@ -452,14 +453,17 @@ export function subscribeToTopupRequests(userId: string, callback: (requests: Cr
   
   const q = query(
     collection(db, 'creditTopups'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc')
+    where('userId', '==', userId)
   );
 
   return onSnapshot(q, (snap) => {
     const reqs: CreditTopupRequest[] = [];
     snap.forEach(d => reqs.push(d.data() as CreditTopupRequest));
+    reqs.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
     callback(reqs);
+  }, (error) => {
+    console.error('[AfriSOS Credit] Topup requests subscription error:', error);
+    callback([]);
   });
 }
 

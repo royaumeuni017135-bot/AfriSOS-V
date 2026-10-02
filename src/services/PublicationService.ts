@@ -1,8 +1,10 @@
-import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput } from '../types';
+import { CitizenPublication, CitizenPublicationComment, CitizenPublicationStatus, CreatePublicationInput, Incident } from '../types';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { calculateDistanceKm } from '../data/locations';
 import { auth } from '../config/firebase';
 import { generateStablePublicPseudo } from '../utils/publicIdentity';
+import { OfflineReportQueue } from './OfflineReportQueue';
+import { calculatePublicationExpiresAt } from '../config/expirationConfig';
 
 export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
@@ -17,6 +19,97 @@ export class PublicationService {
   static isFounder(email?: string): boolean {
     if (!email) return false;
     return email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL;
+  }
+
+  /**
+   * Source de vérité unique unifiée partagée entre HomeView et PublicationsView ("Voir tout")
+   */
+  static getUnifiedPublications(
+    user: any,
+    firebaseUser: any,
+    incidents: Incident[]
+  ): CitizenPublication[] {
+    const allowed = this.getPublicationsForUser(user.id, user.email);
+    const offlineQueued = OfflineReportQueue.getQueuedReports ? OfflineReportQueue.getQueuedReports() : [];
+    
+    const pendingOfflinePubs: CitizenPublication[] = offlineQueued
+      .filter((q: any) => q.itemType === 'PUBLICATION' && (q.authorId === user.id || (firebaseUser?.uid && q.authorId === firebaseUser.uid)))
+      .map((q: any) => ({
+        id: q.reportKey,
+        authorId: q.authorId || user.id,
+        authorName: q.authorName || user.name,
+        authorAvatar: q.authorAvatar || user.avatar,
+        authorLevel: q.authorLevel || user.level,
+        caption: q.description,
+        mediaType: q.mediaType || 'PHOTO',
+        mediaUrl: q.mediaUrl || '',
+        createdAt: q.queuedAt,
+        location: {
+          city: q.location.city,
+          district: q.location.district || q.location.city,
+          zone: q.location.city,
+          addressName: q.location.addressName,
+          lat: q.location.lat,
+          lng: q.location.lng,
+          latitude: q.location.lat,
+          longitude: q.location.lng,
+          isGpsConfirmed: true
+        },
+        status: 'PUBLISHED' as const,
+        deliveryStatus: 'sending' as const,
+        visibility: 'PUBLIC' as const,
+        reportCount: 0,
+        reportedBy: [],
+        likesCount: 0,
+        likedBy: [],
+        commentsCount: 0,
+        comments: [],
+        emergencyEventId: q.emergencyEventId,
+        emergencyTitle: q.emergencyTitle
+      }));
+
+    const incidentPubs: CitizenPublication[] = (incidents || [])
+      .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
+      .map(inc => ({
+        id: inc.id,
+        authorId: inc.authorId || user.id,
+        authorName: inc.authorName || 'Citoyen AfriSOS',
+        authorAvatar: inc.authorAvatar,
+        authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
+        caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
+        mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' as const : 'PHOTO' as const,
+        mediaUrl: inc.mediaUrl,
+        createdAt: inc.createdAt,
+        location: inc.location ? {
+          city: inc.location.city,
+          district: inc.location.district || '',
+          zone: inc.location.city,
+          addressName: inc.location.addressName || '',
+          lat: inc.location.lat,
+          lng: inc.location.lng,
+          latitude: inc.location.lat,
+          longitude: inc.location.lng,
+          isGpsConfirmed: true
+        } : undefined,
+        status: 'PUBLISHED' as const,
+        deliveryStatus: 'sent' as const,
+        visibility: 'PUBLIC' as const,
+        reportCount: 0,
+        reportedBy: [],
+        likesCount: 0,
+        likedBy: [],
+        commentsCount: 0,
+        comments: [],
+        emergencyEventId: inc.id,
+        emergencyTitle: inc.title
+      }));
+
+    const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs];
+    return merged.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
   }
 
   /**

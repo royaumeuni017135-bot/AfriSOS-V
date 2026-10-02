@@ -1,28 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useUnifiedFeed } from '../../hooks/useUnifiedFeed';
+import { useUnifiedFeed, sortFeedItems } from '../../hooks/useUnifiedFeed';
 import { 
-  Camera, 
-  Video, 
-  Send, 
   MapPin, 
-  Share2, 
   Bookmark,
   ShieldAlert, 
-  Trash2, 
   X, 
-  Check, 
   Clock, 
-  MessageSquare, 
-  Maximize2, 
-  AlertCircle, 
-  Eye, 
-  EyeOff, 
-  Navigation, 
-  ThumbsUp,
-  User,
-  Sparkles,
-  AlertTriangle,
-  RefreshCw
 } from 'lucide-react';
 import { 
   Alert,
@@ -39,21 +22,15 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
-import { formatTimeAgo } from '../../utils/storage';
-import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
-import { CommentButton } from '../publications/CommentButton';
 import { FeedCard } from '../shared/FeedCard';
-import { MediaUploadService } from '../../services/MediaUploadService';
-import { OfflineReportQueue } from '../../services/OfflineReportQueue';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
-import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
-import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
+import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 
-export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE' | 'EXPIRED';
+export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED';
 
 export interface FeedItemGroup {
   id: string;
@@ -129,16 +106,7 @@ export function groupFeedItemsByDate(
   const sortedGroups = Array.from(groupsMap.values()).sort((a, b) => b.dayTimestamp - a.dayTimestamp);
 
   for (const group of sortedGroups) {
-    group.items.sort((a, b) => {
-      const isTermA = a.status === 'RESOLVED';
-      const isTermB = b.status === 'RESOLVED';
-      if (isTermA && !isTermB) return 1;
-      if (!isTermA && isTermB) return -1;
-
-      const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
-      const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
-      return timeB - timeA;
-    });
+    group.items.sort(sortFeedItems);
   }
 
   return sortedGroups;
@@ -169,8 +137,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const feedSub = useSubFeature('publications_feed');
-  const photoSub = useSubFeature('publications_photo');
-  const videoSub = useSubFeature('publications_video');
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
@@ -185,35 +151,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   }, [incidents, selectedCity]);
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity);
-
-  // Gestion du compositeur compact Android-first (PHOTO ou VIDÉO uniquement)
-  const [isComposerOpen, setIsComposerOpen] = useState(false);
-  const [composerMediaType, setComposerMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
-  const [caption, setCaption] = useState('');
-  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
-
-  // Localisation de la publication
-  const [isLocating, setIsLocating] = useState(false);
-  const [gpsErrorMsg, setGpsErrorMsg] = useState<string | null>(null);
-  const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<CitizenPublicationLocation>({
-    city: selectedCity.name,
-    district: '',
-    zone: selectedCity.name,
-    addressName: '',
-    lat: selectedCity.lat,
-    lng: selectedCity.lng,
-    latitude: selectedCity.lat,
-    longitude: selectedCity.lng,
-    isGpsConfirmed: false
-  });
-
-  const [selectedEmergencyId, setSelectedEmergencyId] = useState<string>('');
-  const [selectedMediaFile, setSelectedMediaFile] = useState<File | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const currentUid = firebaseUser?.uid || user.id;
+  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: true });
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
   const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);
@@ -228,108 +167,35 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // Modale d'agrandissement d'image
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
-  const [composerMediaAspectRatio, setComposerMediaAspectRatio] = useState<number | null>(null);
 
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [retryingPubId, setRetryingPubId] = useState<string | null>(null);
 
-  // Références d'input fichier pour photo et vidéo (Galerie et Caméra)
-  const photoGalleryInputRef = useRef<HTMLInputElement>(null);
-  const photoCameraInputRef = useRef<HTMLInputElement>(null);
-  const videoGalleryInputRef = useRef<HTMLInputElement>(null);
-  const videoCameraInputRef = useRef<HTMLInputElement>(null);
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
   const isSuperFounder = useMemo(() => {
     return PublicationService.isFounder(user.email);
   }, [user.email]);
 
+  const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<CitizenPublicationLocation>({
+    city: selectedCity.name,
+    district: '',
+    zone: selectedCity.name,
+    addressName: '',
+    lat: selectedCity.lat,
+    lng: selectedCity.lng,
+    latitude: selectedCity.lat,
+    longitude: selectedCity.lng,
+    isGpsConfirmed: false
+  });
+
   // Souscription aux publications
   useEffect(() => {
     const loadPublications = () => {
-      const allowed = PublicationService.getPublicationsForUser(user.id, user.email);
-
-      // Récupération des publications locales en attente d'envoi hors-ligne pour l'utilisateur actuel
       const currentUid = firebaseUser?.uid || user.id;
-      const offlineQueued = OfflineReportQueue.getQueuedReports();
-      const pendingOfflinePubs: CitizenPublication[] = offlineQueued
-        .filter(q => q.itemType === 'PUBLICATION' && (q.authorId === user.id || (firebaseUser?.uid && q.authorId === firebaseUser.uid)))
-        .map(q => ({
-          id: q.reportKey,
-          authorId: q.authorId || user.id,
-          authorName: q.authorName || user.name,
-          authorAvatar: q.authorAvatar || user.avatar,
-          authorLevel: q.authorLevel || user.level,
-          caption: q.description,
-          mediaType: q.mediaType || 'PHOTO',
-          mediaUrl: q.mediaUrl || '',
-          createdAt: q.queuedAt,
-          location: {
-            city: q.location.city,
-            district: q.location.district || q.location.city,
-            zone: q.location.city,
-            addressName: q.location.addressName,
-            lat: q.location.lat,
-            lng: q.location.lng,
-            latitude: q.location.lat,
-            longitude: q.location.lng,
-            isGpsConfirmed: true
-          },
-          status: 'PUBLISHED',
-          deliveryStatus: 'sending',
-          visibility: 'PUBLIC',
-          reportCount: 0,
-          reportedBy: [],
-          likesCount: 0,
-          likedBy: [],
-          commentsCount: 0,
-          comments: [],
-          emergencyEventId: q.emergencyEventId,
-          emergencyTitle: q.emergencyTitle
-        }));
-
-      // Intégrer également les signalements terrain avec photo/vidéo (ex: route bloquée) pour un fil 100% complet
-      const incidentPubs: CitizenPublication[] = (incidents || [])
-        .filter(inc => inc.mediaUrl && !allowed.some(p => p.id === inc.id))
-        .map(inc => ({
-          id: inc.id,
-          authorId: inc.authorId || user.id,
-          authorName: inc.authorName || 'Citoyen AfriSOS',
-          authorAvatar: inc.authorAvatar,
-          authorLevel: inc.authorLevel || 'Sentinelle Citoyenne',
-          caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
-          mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
-          mediaUrl: inc.mediaUrl,
-          createdAt: inc.createdAt,
-          location: inc.location ? {
-            city: inc.location.city,
-            district: inc.location.district,
-            zone: inc.location.city,
-            addressName: inc.location.addressName,
-            lat: inc.location.lat,
-            lng: inc.location.lng,
-            latitude: inc.location.lat,
-            longitude: inc.location.lng,
-            isGpsConfirmed: true
-          } : undefined,
-          status: 'PUBLISHED',
-          deliveryStatus: 'sent',
-          visibility: 'PUBLIC',
-          reportCount: 0,
-          reportedBy: [],
-          likesCount: 0,
-          likedBy: [],
-          commentsCount: 0,
-          comments: [],
-          emergencyEventId: inc.id,
-          emergencyTitle: inc.title
-        }));
-
-      const merged = [...pendingOfflinePubs, ...allowed, ...incidentPubs].sort((a, b) => {
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeB - timeA;
-      });
+      const merged = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
 
       setPublications(merged);
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
@@ -404,274 +270,18 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     }, 2800);
   };
 
-  // Déclencheur du compositeur (Strictement PHOTO ou VIDÉO)
-  const handleOpenComposer = (type: 'PHOTO' | 'VIDEO', source: 'DIRECT' | 'CAMERA' | 'GALLERY' = 'DIRECT') => {
-    if (isGuest || !firebaseUser) {
-      triggerAuthRequiredModal("Pour publier une photo ou vidéo sur le fil citoyen, vous devez vous connecter avec votre compte Google.");
-      return;
-    }
-
-    setComposerMediaType(type);
-    setIsComposerOpen(true);
-    setSubmitError(null);
-    setSubmitSuccess(false);
-
-    if (type === 'PHOTO') {
-      if (source === 'CAMERA') {
-        photoCameraInputRef.current?.click();
-      } else {
-        photoGalleryInputRef.current?.click();
-      }
-    } else if (type === 'VIDEO') {
-      if (source === 'CAMERA') {
-        videoCameraInputRef.current?.click();
-      } else {
-        videoGalleryInputRef.current?.click();
-      }
-    }
-  };
-
-  // Nettoyage de l'Object URL à la fermeture / annulation
-  useEffect(() => {
-    return () => {
-      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
-        URL.revokeObjectURL(mediaPreview);
-      }
-    };
-  }, [mediaPreview, composerMediaType]);
-
-  // Sélection d'une photo depuis l'appareil
-  const handlePhotoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
-        URL.revokeObjectURL(mediaPreview);
-      }
-      setComposerMediaAspectRatio(null);
-      setSelectedMediaFile(file);
-      setComposerMediaType('PHOTO');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setMediaPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  // Sélection d'une vidéo depuis l'appareil
-  const handleVideoFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
-        URL.revokeObjectURL(mediaPreview);
-      }
-      setComposerMediaAspectRatio(null);
-      setSelectedMediaFile(file);
-      setComposerMediaType('VIDEO');
-      const videoBlobUrl = URL.createObjectURL(file);
-      setMediaPreview(videoBlobUrl);
-    }
-  };
-
-  const handleCancelComposer = () => {
-    if (mediaPreview && composerMediaType === 'VIDEO' && mediaPreview.startsWith('blob:')) {
-      URL.revokeObjectURL(mediaPreview);
-    }
-    setIsComposerOpen(false);
-    setCaption('');
-    setMediaPreview(null);
-    setComposerMediaAspectRatio(null);
-    setSelectedMediaFile(null);
-    setSelectedEmergencyId('');
-    setSubmitError(null);
-    setSubmitSuccess(false);
-    setGpsErrorMsg(null);
-  };
-
-  // Localisation GPS réelle pour la publication
-  const handleGeolocate = () => {
-    if (!navigator.geolocation) {
-      setGpsErrorMsg('La géolocalisation n\'est pas supportée par cet appareil.');
-      return;
-    }
-
-    setIsLocating(true);
-    setGpsErrorMsg(null);
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        setSelectedLocation(prev => ({
-          ...prev,
-          lat: latitude,
-          lng: longitude,
-          latitude,
-          longitude,
-          addressName: `Position GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-          isGpsConfirmed: true
-        }));
-        setIsLocating(false);
-        showToast('Localisation GPS détectée avec succès.');
-      },
-      (err) => {
-        setIsLocating(false);
-        setGpsErrorMsg('Impossible de déterminer la position. Activez le GPS ou choisissez sur la carte.');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
-    );
-  };
-
-  const handleSubmitPublication = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSubmitting) return;
-
-    if (!mediaPreview && !selectedMediaFile) {
-      setSubmitError('Une photo ou une vidéo est obligatoire. Sélectionnez un média pour publier.');
-      return;
-    }
-
-    if (!selectedLocation.isGpsConfirmed || !selectedLocation.district || selectedLocation.district.trim() === '') {
-      setSubmitError("Veuillez localiser explicitement votre publication sur le terrain (en activant le GPS, en recherchant un lieu, ou en choisissant un point sur la carte) avant de publier.");
-      return;
-    }
-
-    if (isGuest || !firebaseUser) {
-      triggerAuthRequiredModal("Pour partager un témoignage citoyen, vous devez vous connecter avec votre compte Google.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setSubmitError(null);
-
-    const linkedIncident = incidents.find(i => i.id === selectedEmergencyId);
-
-    // GESTION MODE HORS-LIGNE
-    if (!navigator.onLine) {
-      const pubReportKey = `pub_off_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      await OfflineReportQueue.enqueueReport({
-        reportKey: pubReportKey,
-        itemType: 'PUBLICATION',
-        type: 'autre',
-        title: `Témoignage ${composerMediaType}`,
-        description: caption.trim() || `Témoignage citoyen ${composerMediaType} à ${selectedLocation.district || selectedCity.name}`,
-        location: {
-          lat: selectedLocation.lat,
-          lng: selectedLocation.lng,
-          addressName: selectedLocation.addressName || selectedCity.name,
-          city: selectedLocation.city || selectedCity.name,
-          district: selectedLocation.district || selectedCity.name
-        },
-        severity: 'faible',
-        mediaType: composerMediaType,
-        authorId: firebaseUser?.uid || user.id,
-        authorName: user.name,
-        authorAvatar: user.avatar,
-        authorLevel: user.level,
-        emergencyEventId: linkedIncident?.id,
-        emergencyTitle: linkedIncident?.title,
-        queuedAt: new Date().toISOString()
-      }, selectedMediaFile);
-
-      setSubmitSuccess(true);
-      showToast('📶 Publication enregistrée hors-ligne ! Elle sera envoyée dès le retour du réseau.');
-      setTimeout(() => handleCancelComposer(), 1200);
-      setIsSubmitting(false);
-      return;
-    }
-
-    try {
-      const authUser = await waitForAuthenticatedUser(12000);
-      await authUser.getIdToken(true);
-
-      if (!selectedMediaFile) {
-        throw new Error("Aucun média sélectionné.");
-      }
-
-      console.log(`[PUBLICATIONS_VIEW] UPLOAD_START: ${selectedMediaFile.name} (${selectedMediaFile.size} bytes)`);
-      const folder = composerMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
-      
-      const uploadResult = await MediaUploadService.uploadFile(
-        selectedMediaFile, 
-        folder,
-        (statusText) => {
-          setSubmitError(null);
-          // Réutilisation de l'affichage de statut utilisateur
-          console.log('[PUBLICATIONS_UPLOAD_PROGRESS]', statusText);
-        }
-      );
-
-      if (!uploadResult.success || !uploadResult.mediaUrl) {
-        throw new Error(uploadResult.error || "Échec du transfert média vers R2.");
-      }
-
-      const finalMediaUrl = uploadResult.mediaUrl;
-      if (composerMediaType === 'VIDEO') {
-        console.log('[VIDEO] FIRESTORE_SAVE');
-      } else {
-        console.log('[MEDIA] FIRESTORE_SAVE');
-      }
-
-      const res = await PublicationService.createPublication({
-        authorId: firebaseUser?.uid || authUser?.uid || auth?.currentUser?.uid || user.id,
-        authorName: user.name,
-        authorAvatar: user.avatar,
-        authorLevel: user.level,
-        caption: caption.trim(),
-        mediaType: composerMediaType,
-        mediaUrl: finalMediaUrl,
-        location: {
-          city: selectedLocation.city || selectedCity.name,
-          district: selectedLocation.district || selectedCity.districts?.[0] || selectedCity.name,
-          zone: selectedLocation.zone || selectedCity.name,
-          addressName: selectedLocation.addressName || selectedCity.name,
-          lat: selectedLocation.lat,
-          lng: selectedLocation.lng,
-          latitude: selectedLocation.lat,
-          longitude: selectedLocation.lng,
-          isGpsConfirmed: Boolean(selectedLocation.isGpsConfirmed)
-        },
-        emergencyEventId: linkedIncident?.id,
-        emergencyTitle: linkedIncident?.title
-      });
-
-      if (!res.success) {
-        throw new Error(res.error || "Erreur lors de l'enregistrement de la publication.");
-      }
-
-      if (composerMediaType === 'VIDEO') {
-        console.log('[VIDEO] COMPLETE');
-      } else {
-        console.log('[MEDIA] COMPLETE');
-      }
-      setSubmitSuccess(true);
-      showToast('Publication citoyenne partagée et synchronisée !');
-
-      setTimeout(() => {
-        handleCancelComposer();
-      }, 700);
-
-    } catch (err: any) {
-      console.error("[DIAGNOSTIC] [ERROR] handleSubmitPublication failed:", err);
-      setSubmitError(err.message || 'Une erreur inattendue est survenue.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   // Gestion des réessais pour les publications en échec
-  const [retryingPubId, setRetryingPubId] = useState<string | null>(null);
-
   const handleRetryPublish = async (pubId: string) => {
     setRetryingPubId(pubId);
     try {
       const res = await PublicationService.retryPublication(pubId);
       if (res.success) {
-        showToast('✅ Publication synchronisée avec succès !');
+        setToastMessage('✅ Publication synchronisée avec succès !');
       } else {
-        showToast(res.error || "Échec de l'envoi.");
+        setToastMessage(res.error || "Échec de l'envoi.");
       }
     } catch (e: any) {
-      showToast(e?.message || "Erreur lors de la nouvelle tentative.");
+      setToastMessage(e?.message || "Erreur lors de la nouvelle tentative.");
     } finally {
       setRetryingPubId(null);
     }
@@ -878,20 +488,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
       case 'SAVED':
         return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
-      case 'MINE': {
-        const mine = allFeedItems.filter(i => {
-          const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
-          return authorId === firebaseUser?.uid || authorId === user.id;
-        });
-        if (calendarSelectedDate) {
-          return mine.filter(i => {
-            const d = new Date(i.timestamp);
-            if (isNaN(d.getTime())) return false;
-            return formatDateToKey(d) === calendarSelectedDate;
-          });
-        }
-        return mine;
-      }
+
       case 'EMERGENCIES':
         return allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical);
       case 'EXPIRED':
@@ -1017,10 +614,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           <AndroidBackButton onClick={onBack} label="Retour" />
           <div className="min-w-0">
             <h1 className="text-base font-black font-serif text-gray-900 dark:text-white uppercase tracking-wider truncate">
-              Publications Citoyennes
+              Flux Communautaire
             </h1>
             <p className="text-[10px] text-gray-600 dark:text-gray-400 truncate">
-              Fil communautaire en direct • {selectedCity.name}
+              Fil d'actualité en direct • {selectedCity.name}
             </p>
           </div>
         </div>
@@ -1039,357 +636,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         )}
       </header>
 
-      {/* -------------------------------------------------- */}
-      {/* 2. BANNIÈRE PÉDAGOGIQUE                            */}
-      {/* -------------------------------------------------- */}
-      <div 
-        id="publications-info-banner"
-        className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs flex items-start gap-2.5"
-      >
-        <AlertCircle className="w-4 h-4 text-amber-700 dark:text-[#D4AF37] shrink-0 mt-0.5" />
-        <div className="text-[11px] text-[#171513] dark:text-gray-200 leading-relaxed">
-          <span className="font-bold text-amber-800 dark:text-[#D4AF37]">Information & Témoignage : </span>
-          Ce fil sert à partager observations, conditions routières et événements locaux. Une publication citoyenne <strong className="text-[#171513] dark:text-white">n'est pas un SOS</strong>. En cas de détresse vitale immédiate, utilisez le bouton 🚨 SOS.
-        </div>
-      </div>
-
-      {/* -------------------------------------------------- */}
-      {/* 3. COMPOSITEUR COMPACT ANDROID-FIRST               */}
-      {/* -------------------------------------------------- */}
-      <div 
-        id="publications-composer-card"
-        className="p-3.5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/90 shadow-sm space-y-3"
-      >
-        {/* Entête du compositeur */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-base">📸</span>
-            <span className="text-xs font-bold font-serif text-gray-900 dark:text-white uppercase tracking-wider">
-              Partager un Témoignage
-            </span>
-          </div>
-          <span className="text-[10px] text-gray-600 dark:text-gray-400 font-medium">
-            Photo ou Vidéo obligatoire
-          </span>
-        </div>
-
-        {/* Inputs cachés pour Photo & Vidéo */}
-        <input 
-          type="file" 
-          ref={photoGalleryInputRef} 
-          accept="image/*" 
-          className="hidden" 
-          onChange={handlePhotoFileSelected} 
-        />
-        <input 
-          type="file" 
-          ref={photoCameraInputRef} 
-          accept="image/*" 
-          capture="environment" 
-          className="hidden" 
-          onChange={handlePhotoFileSelected} 
-        />
-        <input 
-          type="file" 
-          ref={videoGalleryInputRef} 
-          accept="video/*" 
-          className="hidden" 
-          onChange={handleVideoFileSelected} 
-        />
-        <input 
-          type="file" 
-          ref={videoCameraInputRef} 
-          accept="video/*" 
-          capture="environment" 
-          className="hidden" 
-          onChange={handleVideoFileSelected} 
-        />
-
-        {/* Deux boutons d'action d'ouverture : Photo et Vidéo */}
-        {(photoSub.visible || videoSub.visible) && (
-          <div className="flex gap-2">
-            {photoSub.visible && (
-              <button
-                type="button"
-                id="composer-photo-btn"
-                disabled={!photoSub.active}
-                onClick={() => photoSub.active && handleOpenComposer('PHOTO', 'GALLERY')}
-                className={`flex-1 py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all min-h-[48px] ${
-                  !photoSub.active
-                    ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-400 opacity-50 cursor-not-allowed'
-                    : composerMediaType === 'PHOTO' && isComposerOpen
-                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm active:scale-95'
-                    : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200 active:scale-95'
-                }`}
-                title={!photoSub.active ? 'Publication de photo désactivée par le Fondateur' : undefined}
-              >
-                <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="truncate">{!photoSub.active ? '📷 Photo Désactivée' : '📷 Ajouter Photo'}</span>
-              </button>
-            )}
-
-            {videoSub.visible && (
-              <button
-                type="button"
-                id="composer-video-btn"
-                disabled={!videoSub.active}
-                onClick={() => videoSub.active && handleOpenComposer('VIDEO', 'GALLERY')}
-                className={`flex-1 py-3 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all min-h-[48px] ${
-                  !videoSub.active
-                    ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/10 text-gray-400 opacity-50 cursor-not-allowed'
-                    : composerMediaType === 'VIDEO' && isComposerOpen
-                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-gray-900 dark:text-white shadow-sm active:scale-95'
-                    : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-800 dark:text-gray-200 active:scale-95'
-                }`}
-                title={!videoSub.active ? 'Publication de vidéo désactivée par le Fondateur' : undefined}
-              >
-                <Video className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                <span className="truncate">{!videoSub.active ? '🎥 Vidéo Désactivée' : '🎥 Ajouter Vidéo'}</span>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Formulaire complet développé si un média est sélectionné ou en cours d'édition */}
-        {isComposerOpen && (
-          <form onSubmit={handleSubmitPublication} className="space-y-3 pt-2 border-t border-gray-200 dark:border-gray-800">
-            
-            {/* Options Source : Caméra directe ou Galerie */}
-            {!mediaPreview && (
-              <div className="p-3 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-gray-800/80 space-y-2 animate-in fade-in duration-150">
-                <span className="text-[11px] font-bold text-gray-800 dark:text-gray-200">
-                  Choisir la source pour {composerMediaType === 'PHOTO' ? 'la Photo' : 'la Vidéo'} :
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (composerMediaType === 'PHOTO') photoCameraInputRef.current?.click();
-                      else videoCameraInputRef.current?.click();
-                    }}
-                    className="py-2.5 px-2 rounded-xl bg-white dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-[11px] font-bold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 shadow-xs"
-                  >
-                    <span>📸</span>
-                    <span>Prendre en direct</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (composerMediaType === 'PHOTO') photoGalleryInputRef.current?.click();
-                      else videoGalleryInputRef.current?.click();
-                    }}
-                    className="py-2.5 px-2 rounded-xl bg-white dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-[11px] font-bold text-gray-900 dark:text-white flex items-center justify-center gap-1.5 min-h-[44px] active:scale-95 shadow-xs"
-                  >
-                    <span>🖼️</span>
-                    <span>Choisir galerie</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Aperçu du Média sélectionné */}
-            {mediaPreview && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>{composerMediaType === 'PHOTO' ? 'Photo sélectionnée' : 'Vidéo sélectionnée'}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMediaPreview(null);
-                      setSelectedMediaFile(null);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/20 border border-gray-300 dark:border-white/10 text-[10px] font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1 min-h-[36px]"
-                  >
-                    <X className="w-3 h-3" />
-                    <span>Changer</span>
-                  </button>
-                </div>
-
-                <div 
-                  className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black flex items-center justify-center w-full transition-all mx-auto min-h-[220px]"
-                  style={{
-                    aspectRatio: composerMediaAspectRatio ? `${composerMediaAspectRatio}` : undefined,
-                    minHeight: composerMediaAspectRatio ? undefined : '220px',
-                    maxHeight: '80vh',
-                  }}
-                >
-                  {composerMediaType === 'PHOTO' ? (
-                    <img 
-                      src={mediaPreview} 
-                      alt="Aperçu publication" 
-                      onLoad={(e) => {
-                        const img = e.currentTarget;
-                        if (img.naturalWidth && img.naturalHeight) {
-                          setComposerMediaAspectRatio(img.naturalWidth / img.naturalHeight);
-                        }
-                      }}
-                      className="w-full max-h-[80vh] object-contain mx-auto" 
-                    />
-                  ) : (
-                    <video 
-                      src={mediaPreview} 
-                      controls 
-                      playsInline
-                      muted
-                      preload="auto"
-                      controlsList="nodownload"
-                      onLoadedMetadata={(e) => {
-                        const vid = e.currentTarget;
-                        if (vid.videoWidth && vid.videoHeight) {
-                          setComposerMediaAspectRatio(vid.videoWidth / vid.videoHeight);
-                        }
-                      }}
-                      className="w-full max-h-[80vh] object-contain mx-auto bg-black my-auto" 
-                    >
-                      <source src={mediaPreview} type={selectedMediaFile?.type || 'video/mp4'} />
-                      Votre navigateur ne supporte pas la lecture de cette vidéo.
-                    </video>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Description (facultative) */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-[10px] font-mono font-bold uppercase text-gray-600 dark:text-gray-400">
-                  Description / Témoignage (facultatif)
-                </label>
-                <span className="text-[10px] text-gray-500 font-mono">
-                  {caption.length}/600
-                </span>
-              </div>
-              <textarea
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-                placeholder="Décrivez ce que vous observez (ex: route inondée, circulation bloquée, feu maîtrisé...)"
-                rows={2}
-                maxLength={600}
-                className="w-full p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white placeholder-gray-500 focus:border-[#D4AF37] outline-none resize-none leading-relaxed transition-all"
-              />
-            </div>
-
-            {/* Localisation précise */}
-            <div className="space-y-2 pt-2 border-t border-gray-200 dark:border-gray-800">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-amber-700 dark:text-[#D4AF37]" />
-                  <span>Localisation de l'événement</span>
-                </span>
-                {selectedLocation.isGpsConfirmed && (
-                  <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold">
-                    ✓ GPS vérifié
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={handleGeolocate}
-                  disabled={isLocating}
-                  className="py-2.5 px-3 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
-                >
-                  <Navigation className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>{isLocating ? 'Détection...' : 'Ma position GPS'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsMapPickerOpen(true)}
-                  className="py-2.5 px-3 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center justify-center gap-1.5 transition-all active:scale-95 min-h-[44px]"
-                >
-                  <MapPin className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-                  <span>Choisir sur carte</span>
-                </button>
-              </div>
-
-              {gpsErrorMsg && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{gpsErrorMsg}</span>
-                </div>
-              )}
-
-              {/* Adresse retenue */}
-              <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-[11px] space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-900 dark:text-white truncate">
-                    {selectedLocation.addressName || selectedLocation.district || selectedCity.name}
-                  </span>
-                  <span className="font-mono text-[10px] text-amber-700 dark:text-[#D4AF37] shrink-0">
-                    {selectedLocation.city || selectedCity.name}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Rattachement optionnel à un incident ou alerte active */}
-            {incidents && incidents.length > 0 && (
-              <div className="space-y-1 pt-1">
-                <label className="text-[10px] font-mono font-bold uppercase text-gray-600 dark:text-gray-400">
-                  Rattacher à une alerte en cours (optionnel)
-                </label>
-                <select
-                  value={selectedEmergencyId}
-                  onChange={(e) => setSelectedEmergencyId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-gray-900 dark:text-white focus:border-[#D4AF37] outline-none min-h-[44px]"
-                >
-                  <option value="">Aucune urgence liée (Publication générale)</option>
-                  {incidents.filter(i => IncidentRepository.isDemoMode() || !isMockIncident(i)).slice(0, 10).map((inc) => (
-                    <option key={inc.id} value={inc.id}>
-                      🚨 {inc.title} ({inc.location.district || inc.location.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {submitError && (
-              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-bold">
-                ⚠️ {submitError}
-              </div>
-            )}
-
-            {/* Actions : [ Annuler ] [ Publier ] */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleCancelComposer}
-                className="py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border border-gray-300 dark:border-white/10 text-gray-800 dark:text-gray-200 font-bold text-xs flex items-center justify-center min-h-[46px]"
-              >
-                Annuler
-              </button>
-
-              <button
-                type="submit"
-                disabled={isSubmitting || (!mediaPreview && !selectedMediaFile)}
-                className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[46px]"
-              >
-                {isSubmitting ? (
-                  <span className="flex items-center gap-2">
-                    <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                    <span>Envoi et sécurisation...</span>
-                  </span>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Publier</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-
-      {/* -------------------------------------------------- */}
-      {/* 4. BARRE DE FILTRES THÉMATIQUES                    */}
-      {/* -------------------------------------------------- */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
+      {/* 2. FILTRES DE CONTENU (Android First - Horizontaux) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs" id="publications-filters">
         <button
           type="button"
           onClick={() => setFilter('ALL')}
@@ -1403,24 +651,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           {counts.all > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
               {counts.all}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilter('MINE')}
-          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
-            filter === 'MINE'
-              ? 'bg-[#D4AF37] text-black shadow-sm'
-              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
-          }`}
-        >
-          <User className="w-3.5 h-3.5" />
-          <span>Mes publications</span>
-          {counts.mine > 0 && counts.mine < counts.all && (
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/10">
-              {counts.mine}
             </span>
           )}
         </button>
@@ -1529,55 +759,21 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </div>
           )}
 
-          {/* Navigation Calendrier : affichée en haut quand le filtre "Mes publications" est actif */}
-          {filter === 'MINE' && (
-            <DatePickerCalendar
-              selectedDate={calendarSelectedDate}
-              onSelectDate={setCalendarSelectedDate}
-              highlightedDates={myPublicationsDates}
-              title="Calendrier de mes publications"
-              subtitle={
-                calendarSelectedDate
-                  ? `Filtre actif : ${formatKeyToHuman(calendarSelectedDate)}`
-                  : "Sélectionnez un jour pour filtrer vos publications"
-              }
-            />
-          )}
-
         {filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-              {filter === 'MINE' 
-                ? calendarSelectedDate
-                  ? `Aucune publication le ${formatKeyToHuman(calendarSelectedDate)}`
-                  : 'Vous n\'avez encore partagé aucune publication.' 
-                : filter === 'SAVED'
+              {filter === 'SAVED'
                 ? 'Aucune publication enregistrée dans vos favoris.'
                 : filter === 'EXPIRED'
                 ? 'Aucun élément expiré enregistré.'
                 : 'Aucune publication citoyenne pour le moment.'}
             </h3>
             <p className="text-xs text-gray-600 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
-              {filter === 'MINE'
-                ? calendarSelectedDate
-                  ? 'Aucune de vos publications n\'a été enregistrée à cette date dans les archives.'
-                  : 'Prenez une photo ou vidéo sur le terrain pour alerter et informer votre communauté.'
-                : filter === 'EXPIRED'
+              {filter === 'EXPIRED'
                 ? 'Les alertes et incidents résolus ou ayant dépassé leur durée de vie apparaissent ici.'
                 : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
-            {filter === 'MINE' && calendarSelectedDate && (
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setCalendarSelectedDate(null)}
-                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#C29F30] text-black font-black text-xs transition-all active:scale-95 cursor-pointer min-h-[40px]"
-                >
-                  Voir toutes mes publications
-                </button>
-              </div>
-            )}
           </div>
         ) : (
           groupedFeedItems.map((group) => (
@@ -1627,6 +823,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                           setZoomMediaType(type);
                         }}
                         onRetryPublish={handleRetryPublish}
+                        hideShare={true}
                       />
                     );
                   }
@@ -1703,34 +900,13 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       </div>
       )}
 
-      {/* -------------------------------------------------- */}
       {/* 6. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL (Android & Web) */}
-      {/* -------------------------------------------------- */}
       <CommentsBottomSheet
         isOpen={Boolean(commentModalPub)}
         publication={commentModalPub}
         onClose={() => setCommentModalPub(null)}
         onLikeToggle={handleToggleLike}
       />
-
-      {/* -------------------------------------------------- */}
-      {/* 7. MODALE DE CHOIX DE LOCALISATION SUR CARTE       */}
-      {/* -------------------------------------------------- */}
-      <LocationMapPickerModal
-        isOpen={isMapPickerOpen}
-        selectedCity={selectedCity}
-        initialLocation={selectedLocation}
-        onClose={() => setIsMapPickerOpen(false)}
-        onConfirm={(loc) => {
-          setSelectedLocation(loc);
-          setIsMapPickerOpen(false);
-          showToast(`Position définie : ${loc.addressName}`);
-        }}
-      />
-
-      {/* -------------------------------------------------- */}
-      {/* 8. MODALE DE SIGNALEMENT CITOYEN                   */}
-      {/* -------------------------------------------------- */}
       {reportingPubId && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
           <div className="w-full max-w-sm bg-white dark:bg-[#0A0A0A] border border-gray-300 dark:border-gray-800 rounded-3xl p-5 space-y-4 shadow-2xl">

@@ -2029,7 +2029,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
 
     // Validation stricte de la taille maximale du fichier R2
     const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
-    const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 Mo
+    const MAX_VIDEO_BYTES = 10 * 1024 * 1024; // 10 Mo (Seuil réduit pour forcer la compression)
     const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
 
     if (!isNaN(declaredSize) && declaredSize > 0) {

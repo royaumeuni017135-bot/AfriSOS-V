@@ -55,6 +55,7 @@ export interface FeedCardProps {
   onZoomMedia?: (url: string, type: 'PHOTO' | 'VIDEO') => void;
   onRetryPublish?: (pubId: string) => void;
   triggerAuthRequiredModal?: (msg?: string) => void;
+  hideShare?: boolean;
 }
 
 export const FeedCard: React.FC<FeedCardProps> = ({
@@ -78,7 +79,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   onFounderStatusChange,
   onZoomMedia,
   onRetryPublish,
-  triggerAuthRequiredModal
+  triggerAuthRequiredModal,
+  hideShare = false
 }) => {
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -95,6 +97,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editCaption, setEditCaption] = useState<string>(pub.caption || '');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  // État pour "Voir plus" sur le texte de précision
+  const [isExpanded, setIsExpanded] = useState(false);
+  const MAX_CAPTION_LINES = 3;
 
   // Notification Copier le lien
   const [isCopied, setIsCopied] = useState(false);
@@ -461,9 +467,19 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {/* 3. Texte descriptif de la publication */}
       {pub.caption && (
-        <p className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal">
-          {pub.caption}
-        </p>
+        <div className="space-y-1">
+          <p className={`text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal ${!isExpanded ? 'line-clamp-3' : ''}`}>
+            {pub.caption}
+          </p>
+          {pub.caption.split('\n').length > MAX_CAPTION_LINES || pub.caption.length > 150 ? (
+            <button 
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="text-[10px] font-bold text-[#D4AF37] hover:underline transition-all"
+            >
+              {isExpanded ? 'Voir moins' : 'Voir plus'}
+            </button>
+          ) : null}
+        </div>
       )}
 
       {/* Badge Situation Actuelle */}
@@ -520,8 +536,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'PHOTO')}
           className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
           style={{
-            aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
-            maxHeight: '80vh',
+            aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
+            maxHeight: '450px',
           }}
         >
           <img
@@ -534,7 +550,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
               }
             }}
-            className="w-full h-full max-h-[80vh] object-contain group-hover:scale-[1.01] transition-transform duration-200"
+            className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-200"
             onError={(e) => {
               console.warn('Image loading error:', pub.mediaUrl);
               e.currentTarget.onerror = null;
@@ -552,8 +568,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         <div 
           className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black group w-full flex items-center justify-center transition-all mx-auto"
           style={{
-            aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
-            maxHeight: '80vh',
+            aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
+            maxHeight: '450px',
           }}
         >
           <video
@@ -570,7 +586,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               }
             }}
             onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
-            className="w-full h-full max-h-[80vh] object-contain bg-black rounded-2xl"
+            className="w-full h-full object-cover bg-black rounded-2xl"
           >
             Votre navigateur ne supporte pas la lecture de cette vidéo.
           </video>
@@ -686,18 +702,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 role="menu"
               >
                 {/* ↗️ Partager */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    onShare(pub);
-                  }}
-                  className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
-                  role="menuitem"
-                >
-                  <Share2 className="w-4 h-4 text-blue-500" />
-                  <span>Partager</span>
-                </button>
+                {!hideShare && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onShare(pub);
+                    }}
+                    className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
+                    role="menuitem"
+                  >
+                    <Share2 className="w-4 h-4 text-blue-500" />
+                    <span>Partager</span>
+                  </button>
+                )}
 
                 {/* 🔖 Enregistrer / Retirer des favoris */}
                 <button

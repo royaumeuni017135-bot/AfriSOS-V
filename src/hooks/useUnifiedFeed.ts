@@ -40,6 +40,25 @@ export interface UnifiedFeedResult {
 }
 
 /**
+ * Calcul du score de priorité unifié pour le tri.
+ */
+export function getPriorityScore(item: VigilanceFeedItem): number {
+  const severity = item.incidentData?.severity || (item.publicationData as any)?.severity || (item.isCritical ? 'critique' : 'faible');
+  const type = (item.incidentData?.type || (item.publicationData as any)?.type || '').toLowerCase();
+  
+  if (severity === 'critique' || item.isCritical || type === 'incendie' || type === 'agression') {
+    return 4; // Critique / Urgent
+  }
+  if (severity === 'eleve' || type === 'accident' || type === 'danger') {
+    return 3; // Élevé / Incident majeur
+  }
+  if (severity === 'modere' || type === 'perturbation' || type === 'travaux' || type === 'panne') {
+    return 2; // Modéré / Perturbation
+  }
+  return 1; // Faible ou simple publication
+}
+
+/**
  * Valide et convertit une chaîne en date ISO standardisée.
  * Retourne null si la date est corrompue ou invalide.
  */
@@ -73,11 +92,35 @@ export function safeTimeAgo(isoString: string): string {
   }
 }
 
+export function sortFeedItems(a: VigilanceFeedItem, b: VigilanceFeedItem): number {
+  // 1. Terminé / Résolu à la fin
+  const isResolvedA = a.status === 'RESOLVED' || a.incidentData?.confidenceStatus === 'resolu' || a.publicationData?.currentStatus === 'termine';
+  const isResolvedB = b.status === 'RESOLVED' || b.incidentData?.confidenceStatus === 'resolu' || b.publicationData?.currentStatus === 'termine';
+  
+  if (isResolvedA && !isResolvedB) return 1;
+  if (!isResolvedA && isResolvedB) return -1;
+
+  // 2. Score par type / gravité
+  const scoreA = getPriorityScore(a);
+  const scoreB = getPriorityScore(b);
+
+  if (scoreA !== scoreB) {
+    return scoreB - scoreA; // Plus haute priorité en premier
+  }
+
+  // 3. Tri par date décroissante (plus récent en premier)
+  const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+  const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+  return timeB - timeA;
+}
+
 export const useUnifiedFeed = (
   alerts: Alert[],
   incidents: Incident[],
   publications: CitizenPublication[],
-  selectedCity: CityPreset
+  selectedCity: CityPreset,
+  currentUserId?: string,
+  options?: { excludeMine?: boolean }
 ): UnifiedFeedResult => {
   return useMemo(() => {
     const demoMode = IncidentRepository.isDemoMode();
@@ -103,7 +146,17 @@ export const useUnifiedFeed = (
     // A. D'abord les publications citoyennes (qui contiennent les médias terrain vérifiés)
     publications.forEach((pub) => {
       if (pub.status === 'REMOVED' || pub.status === 'HIDDEN') return;
-      if (isPublicationExpired(pub, incidents)) return;
+
+      const isAuthor = Boolean(currentUserId && pub.authorId === currentUserId);
+      
+      // Option pour exclure ses propres publications du fil public
+      if (options?.excludeMine && isAuthor) return;
+
+      const isExpired = isPublicationExpired(pub, incidents) || pub.currentStatus === 'termine';
+
+      // Si expiré/résolu mais pas l'auteur, on masque dans le fil par défaut (ALL)
+      if (isExpired && !isAuthor) return;
+
       const validDate = parseValidDate(pub.createdAt);
       if (!validDate) return; // Exclusion des documents sans date valide
 
@@ -121,10 +174,10 @@ export const useUnifiedFeed = (
         timeAgo: safeTimeAgo(validDate),
         title: pub.caption || (pub.mediaType === 'PHOTO' ? 'Photo citoyenne' : 'Vidéo citoyenne'),
         content: pub.caption || '',
-        badgeLabel: pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE',
-        badgeType: 'info',
-        status: 'ACTIVE',
-        isCritical,
+        badgeLabel: isExpired ? '✅ TERMINÉ / RÉSOLU' : (pub.mediaType === 'PHOTO' ? '📷 PHOTO CITOYENNE' : '🎥 VIDÉO CITOYENNE'),
+        badgeType: isExpired ? 'info' : 'info',
+        status: isExpired ? 'RESOLVED' : 'ACTIVE',
+        isCritical: isExpired ? false : isCritical,
         isNearby: true,
         locationName: pub.location?.addressName || pub.location?.district || selectedCity.name,
         authorId: pub.authorId,
@@ -143,7 +196,16 @@ export const useUnifiedFeed = (
 
     // B. Ensuite les incidents réels de terrain (en éliminant strictement les doublons et les expirés)
     validCityIncidents.forEach((inc) => {
-      if (isIncidentExpired(inc)) return;
+      const isAuthor = Boolean(currentUserId && inc.authorId === currentUserId);
+
+      // Option pour exclure ses propres signalements du fil public
+      if (options?.excludeMine && isAuthor) return;
+
+      const isExpired = isIncidentExpired(inc) || inc.currentStatus === 'termine';
+
+      // Si expiré/résolu mais pas l'auteur, on masque
+      if (isExpired && !isAuthor) return;
+
       if (seenIncidentIds.has(inc.id) || seenFeedIds.has(inc.id)) return; // Déjà présent via une publication
 
       const validDate = parseValidDate(inc.createdAt);
@@ -151,13 +213,16 @@ export const useUnifiedFeed = (
 
       seenFeedIds.add(inc.id);
 
-      const isResolved = inc.confidenceStatus === 'resolu';
+      const isResolved = inc.confidenceStatus === 'resolu' || isExpired;
       const isConfirmed = inc.confidenceStatus === 'confirme';
       const isCritical = inc.severity === 'critique' || inc.type === 'incendie' || (inc.confirmationsCount || 0) >= 3;
 
       let badgeLabel = '🟡 SIGNALEMENT EN COURS';
       let badgeType: 'critical' | 'warning' | 'info' = 'warning';
-      if (isConfirmed) {
+      if (isResolved) {
+        badgeLabel = '✅ INCIDENT TERMINÉ';
+        badgeType = 'info';
+      } else if (isConfirmed) {
         badgeLabel = '🔴 INCIDENT CONFIRMÉ';
         badgeType = 'critical';
       } else if (inc.confidenceStatus === 'peu_fiable') {
@@ -175,7 +240,7 @@ export const useUnifiedFeed = (
         badgeLabel,
         badgeType,
         status: isResolved ? 'RESOLVED' : 'ACTIVE',
-        isCritical,
+        isCritical: isResolved ? false : isCritical,
         isNearby: true,
         locationName: `${inc.location.addressName} (${inc.location.district || inc.location.city})`,
         authorId: inc.authorId,
@@ -189,21 +254,12 @@ export const useUnifiedFeed = (
       });
     });
 
-    // C. Tri rigoureux par date décroissante (plus récents en haut, résolus en bas)
-    feedItems.sort((a, b) => {
-      const isTermA = a.status === 'RESOLVED';
-      const isTermB = b.status === 'RESOLVED';
-      if (isTermA && !isTermB) return 1;
-      if (!isTermA && isTermB) return -1;
-
-      const timeA = new Date(a.timestamp).getTime();
-      const timeB = new Date(b.timestamp).getTime();
-      return timeB - timeA;
-    });
+    // C. Tri unifié et rigoureux par type/criticité puis par date décroissante
+    feedItems.sort(sortFeedItems);
 
     return {
       feedItems,
       criticalIncidents
     };
-  }, [alerts, incidents, publications, selectedCity]);
+  }, [alerts, incidents, publications, selectedCity, currentUserId, options?.excludeMine]);
 };

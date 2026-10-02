@@ -134,11 +134,20 @@ export function useHeaderSync(): HeaderSyncData {
           (a) => a.severity === 'critique' || a.severity === 'eleve'
         );
 
+        // Deduplicate: find incident IDs that are already covered by active alerts
+        const coveredIncidentIds = new Set<string>();
+        activeList.forEach(a => {
+          if (Array.isArray(a.sourceEventIds)) {
+            a.sourceEventIds.forEach(id => coveredIncidentIds.add(id));
+          }
+        });
+
         let criticalIncidentsCount = 0;
         try {
           const activeIncidents = IncidentRepository.getActive();
           criticalIncidentsCount = activeIncidents.filter(inc => {
             if (isIncidentExpired(inc)) return false;
+            if (coveredIncidentIds.has(inc.id)) return false;
             return inc.severity === 'critique' || inc.type === 'incendie' || (inc.confirmationsCount || 0) >= 3;
           }).length;
         } catch {

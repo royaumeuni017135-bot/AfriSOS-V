@@ -248,13 +248,7 @@ export interface AddIncidentResult {
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
 
-  // 1. Calculate points
-  let pointsEarned = 20; // +20 base for report
-  if (newIncidentData.mediaUrl) {
-    pointsEarned += 10; // +10 photo / video
-  }
-
-  // 2. Create Incident
+  // 1. Create Incident
   const nowIso = new Date().toISOString();
   const initialExpiresAt = calculateInitialExpiresAt(nowIso, newIncidentData.type);
 
@@ -287,13 +281,15 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
   }
 
   // 3. Apply points & calculate level up
-  const levelUpResult = applyPointsToUser(currentUser, pointsEarned);
+  // [CORRECTION POINT 7] Aucune XP à la publication. Les XP sont donnés après validation.
+  const pointsEarned = 0;
+  const levelUpResult = applyPointsToUser(currentUser, 0);
 
   // 4. Update user total reports
   let updatedUser: SentinelleUser = {
     ...levelUpResult.updatedUser,
     totalReports: currentUser.totalReports + 1,
-    trustScore: Math.min(100, currentUser.trustScore + 2)
+    trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
   };
 
   // 5. Evaluate Badges
@@ -306,8 +302,8 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
 
   // 6. Notifications
   NotificationRepository.add({
-    title: `🎉 +${pointsEarned} XP ! Signalement publié`,
-    message: `Votre signalement "${newIncident.title}" est en ligne. La communauté confirme la situation.`,
+    title: `Signalement publié`,
+    message: `Votre signalement "${newIncident.title}" est en ligne. Il sera validé par la communauté.`,
     type: 'community',
     incidentId: newIncident.id,
     iconName: 'PlusCircle'
@@ -365,6 +361,11 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   const updated = incidents.map((inc) => {
     if (inc.id !== incidentId) return inc;
 
+    // [CORRECTION POINT 7] Un utilisateur ne peut pas valider sa propre publication
+    if (inc.authorId === userId && voteType === 'confirm') {
+      throw new Error("Vous ne pouvez pas valider votre propre signalement.");
+    }
+
     let newConfirms = inc.confirmationsCount;
     let newContests = inc.contestationsCount;
 
@@ -397,7 +398,8 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
 
       if (voteType === 'confirm') {
         newConfirms += 1;
-        pointsEarned = 5; // +5 points pour confirmation utile
+        // [CORRECTION POINT 7] Pas de XP immédiat pour le vote
+        pointsEarned = 0; 
         if (!confirmerIds.includes(userId)) {
           confirmerIds.push(userId);
         }
@@ -513,6 +515,28 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
   // Update author stats if vote is confirm
   if (targetIncident && voteType === 'confirm' && newUserVote === 'confirm') {
     const authorId = targetIncident.authorId;
+    const config = SentinelService.getCachedConfig();
+    const threshold = config.minValidationThreshold || 15;
+
+    // [CORRECTION POINT 7] Attribution des XP à l'auteur après seuil de validation humaine
+    if (authorId && authorId !== userId && targetIncident.confirmationsCount === threshold) {
+      try {
+        const authorRef = doc(db, 'users', authorId);
+        getDoc(authorRef).then(snap => {
+          if (snap.exists()) {
+            const authorData = snap.data() as SentinelleUser;
+            const xpBonus = 50; 
+            const levelResult = applyPointsToUser(authorData, xpBonus);
+            setDoc(authorRef, { 
+              points: levelResult.updatedUser.points,
+              level: levelResult.updatedUser.level,
+              badgeTitle: levelResult.updatedUser.badgeTitle
+            }, { merge: true }).catch(() => {});
+          }
+        }).catch(() => {});
+      } catch {}
+    }
+
     // Only increment author's usefulIncidentsCount if ANOTHER user confirmed it (community validation)
     if (authorId && authorId !== userId) {
       const storedUser = UserRepository.get();
@@ -605,7 +629,6 @@ export async function resolveIncident(incidentId: string, resolvedByUserId?: str
         ...inc,
         confidenceStatus: 'resolu' as const,
         intelligenceStatus: 'RESOLVED' as const,
-        expiresAt: nowIso,
         updatedAt: nowIso
       };
       return target;
@@ -620,7 +643,6 @@ export async function resolveIncident(incidentId: string, resolvedByUserId?: str
       await IncidentRepository.update(incidentId, {
         confidenceStatus: 'resolu',
         intelligenceStatus: 'RESOLVED',
-        expiresAt: nowIso,
         updatedAt: nowIso
       });
     } catch (e) {
@@ -654,7 +676,6 @@ export async function updateIncidentSituationStatus(
   if (isFinished) {
     updates.confidenceStatus = 'resolu';
     updates.intelligenceStatus = 'RESOLVED';
-    updates.expiresAt = nowIso;
   }
 
   // Également mettre à jour la publication citoyenne associée dans PublicationRepository

@@ -36,8 +36,6 @@ export function getIncidentExpirationDate(incident: Incident): Date {
  */
 export function isIncidentExpired(incident: Incident): boolean {
   if (
-    incident.confidenceStatus === 'resolu' || 
-    incident.intelligenceStatus === 'RESOLVED' || 
     incident.intelligenceStatus === 'EXPIRED'
   ) {
     return true;

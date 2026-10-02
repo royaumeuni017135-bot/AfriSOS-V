@@ -34,7 +34,8 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
-const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB
+const MAX_VIDEO_SIZE = 10 * 1024 * 1024; // 10 MB (Seuil réduit pour AfriSOS)
+const MAX_VIDEO_DURATION_SEC = 30; // 30 secondes max
 
 export class MediaUploadService {
   /**
@@ -123,13 +124,16 @@ export class MediaUploadService {
         }
       } else if (initialContentType.startsWith('video/')) {
         try {
-          console.log('[MEDIA] Encodage et compression vidéo en cours (max 720p, 1.5 Mbps)...');
+          // [CORRECTION POINT 6] Compression vidéo avant envoi
+          console.log('[MEDIA] Encodage et compression vidéo en cours (max 720p, 1.2 Mbps)...');
           onProgress?.('Compression vidéo en cours...', 0);
           processedFile = await this.compressVideo(file, (percent) => {
-            console.log(`[VIDEO_COMPRESS_PROGRESS] ${percent}%`);
             onProgress?.(`Compression vidéo (${percent}%)...`, Math.round(percent * 0.5));
           });
-          console.log('[MEDIA] Traitement vidéo terminé.');
+          
+          if (processedFile.size > MAX_VIDEO_SIZE) {
+             console.warn('[MEDIA] Vidéo toujours trop grande après compression.');
+          }
         } catch (e) {
           console.warn('[MEDIA] Échec compression vidéo, utilisation du fichier original:', e);
           processedFile = file;
@@ -369,7 +373,13 @@ export class MediaUploadService {
         try {
           const originalWidth = video.videoWidth || 1280;
           const originalHeight = video.videoHeight || 720;
-          const duration = video.duration || 0;
+          let duration = video.duration || 0;
+
+          // [CORRECTION POINT 6] Limite de durée
+          if (duration > MAX_VIDEO_DURATION_SEC) {
+            console.warn(`[MEDIA] Vidéo trop longue (${duration}s), limitation à ${MAX_VIDEO_DURATION_SEC}s`);
+            duration = MAX_VIDEO_DURATION_SEC;
+          }
 
           // Redimensionnement vers max 1280x720 en préservant le ratio d'aspect
           let targetWidth = originalWidth;
@@ -407,7 +417,7 @@ export class MediaUploadService {
 
           const recorder = new MediaRecorder(canvasStream, {
             mimeType: selectedMimeType,
-            videoBitsPerSecond: 1500000 // 1.5 Mbps bitrate
+            videoBitsPerSecond: 1200000 // 1.2 Mbps bitrate pour viser < 5Mo/30s
           });
 
           const chunks: Blob[] = [];
