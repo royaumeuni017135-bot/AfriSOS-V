@@ -54,7 +54,8 @@ import {
   Incident, 
   CityPreset, 
   SentinelleUser,
-  CitizenPublicationLocation
+  CitizenPublicationLocation,
+  CitizenPublication
 } from './types';
 
 import { CITY_PRESETS } from './data/mockData';
@@ -214,6 +215,12 @@ function MainAppContent() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
 
   const openDrawer = () => {
     window.history.pushState({ modal: 'drawer' }, '');
@@ -772,6 +779,42 @@ function MainAppContent() {
     }
   };
 
+  const handleSharePublication = async (pub: CitizenPublication) => {
+    const shareText = `[AfriSOS] Témoignage de ${pub.authorName} à ${pub.location?.city || selectedCity.name} : "${pub.caption}"`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'AfriSOS Vigilance',
+          text: shareText,
+          url: window.location.href
+        });
+        showToast('Lien partagé.');
+      } catch (err) {}
+    } else {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        showToast('Texte copié.');
+      } catch {
+        showToast('Partage indisponible.');
+      }
+    }
+  };
+
+  const handleDeletePublication = (pubId: string) => {
+    if (!window.confirm('Voulez-vous supprimer définitivement cette publication ?')) return;
+    const res = PublicationService.deletePublication(pubId, user.id, user.email);
+    if (res.success) {
+      showToast('Publication supprimée.');
+      refreshAppData();
+    } else {
+      showToast(res.error || 'Suppression impossible.');
+    }
+  };
+
+  const handleEditPublication = (pub: CitizenPublication) => {
+    showToast('L\'édition des publications arrive bientôt.');
+  };
+
   // Initial Auth Loading state check to avoid flashing interface
   if (loading || !minSplashDone) {
     return <SessionLoadingScreen />;
@@ -791,6 +834,13 @@ function MainAppContent() {
 
   return (
     <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
+      
+      {/* TOAST GLOBAL */}
+      {toastMessage && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+          <span>{toastMessage}</span>
+        </div>
+      )}
       
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
       {window.location.pathname === '/pwa-diagnostic' && (
@@ -924,10 +974,8 @@ function MainAppContent() {
           (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
-            activeTab === 'report' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
-            activeTab === 'profile' ||
             secondaryView === 'sentinel'
           ) ? (
             <BottomNav

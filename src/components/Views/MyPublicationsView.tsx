@@ -104,6 +104,8 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
         onSelectDate={setCalendarSelectedDate}
         highlightedDates={myPublicationsDates}
         title="Calendrier de mes contributions"
+        collapsible={true}
+        defaultExpanded={false}
         subtitle={
           calendarSelectedDate
             ? `Filtre actif : ${formatKeyToHuman(calendarSelectedDate)}`

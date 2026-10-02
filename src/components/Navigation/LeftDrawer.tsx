@@ -155,7 +155,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
       {/* 2. Left Slide-out Panel (Occupies ~82% of screen width, max 320px) */}
       <aside 
-        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden animate-in slide-in-from-left duration-300 ease-out text-[#171513] dark:text-white"
+        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden rounded-tr-lg rounded-br-lg animate-in slide-in-from-left duration-300 ease-out text-[#171513] dark:text-white"
         aria-label="Menu principal"
       >
         

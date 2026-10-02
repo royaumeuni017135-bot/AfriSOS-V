@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin } from 'lucide-react';
+import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
@@ -21,6 +21,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 }) => {
   const { isModuleVisible } = useModuleRegistry();
   const [showFounderMenu, setShowFounderMenu] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const showHome = isModuleVisible('home', 'nav');
   const showMap = isModuleVisible('map', 'nav');
@@ -29,129 +30,88 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showAlerts = isModuleVisible('alerts', 'nav');
 
   return (
-    <nav className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-3rem)] max-w-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-xl border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)]">
-      {/* Menu popup Founder pour Territoires & Carte */}
-      {showFounderMenu && isSuperFounder && (
+    <div className={`fixed bottom-0 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
+      
+      {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
+      {!isCollapsed && showFounderMenu && isSuperFounder && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
+          {/* ... (keep existing founder menu) ... */}
           <div className="text-[10px] font-mono text-[#D4AF37] px-2 py-1 uppercase font-black border-b border-gray-800 light:border-gray-200">
             Centre de Contrôle Founder
           </div>
-          <button
-            onClick={() => {
-              setShowFounderMenu(false);
-              onTabChange('report');
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors"
-          >
+          <button onClick={() => { setShowFounderMenu(false); onTabChange('report'); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
             <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
             <span>Publier un signalement</span>
           </button>
-          <button
-            onClick={() => {
-              setShowFounderMenu(false);
-              if (onOpenFounderTerritory) onOpenFounderTerritory();
-            }}
-            className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors"
-          >
+          <button onClick={() => { setShowFounderMenu(false); if (onOpenFounderTerritory) onOpenFounderTerritory(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
             <MapPin className="w-4 h-4 text-[#D4AF37]" />
             <span>Territoires & Carte</span>
           </button>
         </div>
       )}
 
-      <div className="flex items-center justify-around w-full max-w-md mx-auto relative h-12">
-
-        {/* 1. Accueil */}
-        {showHome && (
-          <button
-            onClick={() => onTabChange('home')}
-            className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
-              activeTab === 'home'
-                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
-            }`}
-          >
-            <Home className={`w-5 h-5 ${activeTab === 'home' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-            <span className="text-[10px] mt-1 font-medium">Accueil</span>
-          </button>
-        )}
-
-        {/* 2. Carte */}
-        {showMap && (
-          <button
-            onClick={() => onTabChange('map')}
-            className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
-              activeTab === 'map'
-                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
-            }`}
-          >
-            <Map className={`w-5 h-5 ${activeTab === 'map' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-            <span className="text-[10px] mt-1 font-medium">Carte</span>
-          </button>
-        )}
-
-        {/* 3. Signaler (Elevated Center Button) */}
-        {showReport && (
-          <div className="relative -top-5 flex flex-col items-center">
-            <button
-              onClick={() => {
-                if (isSuperFounder) {
-                  setShowFounderMenu(prev => !prev);
-                } else {
-                  onTabChange('report');
-                }
-              }}
-              className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${
-                activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''
-              }`}
-              title="Publier un signalement"
-            >
-              <PlusCircle className="w-8 h-8 stroke-[2.2]" />
+      {/* Barre de navigation */}
+      <nav className={`w-[calc(100%-3rem)] max-w-md bg-[#050505]/95 light:bg-[#FBF9F4]/95 backdrop-blur-xl border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-6 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex'}`}>
+        <div className="flex items-center justify-around w-full max-w-md mx-auto relative h-12">
+          {/* 1. Accueil */}
+          {showHome && (
+            <button onClick={() => onTabChange('home')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'home' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+              <Home className={`w-5 h-5 ${activeTab === 'home' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+              <span className="text-[10px] mt-1 font-medium">Accueil</span>
             </button>
-            <span className={`text-[10px] font-bold -mt-0.5 ${
-              activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'
-            }`}>
-              Signaler
-            </span>
-          </div>
-        )}
-
-        {/* 4. Sentinelles */}
-        {showSentinel && (
-          <button
-            onClick={() => onTabChange('sentinel')}
-            className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${
-              activeTab === 'sentinel'
-                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
-            }`}
-          >
-            <SatelliteDish className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-            <span className="text-[10px] mt-1 font-medium">Sentinelles</span>
-          </button>
-        )}
-
-        {/* 5. Notifications */}
-        {showAlerts && (
-          <button
-            onClick={() => onTabChange('alerts')}
-            className={`flex flex-col items-center justify-center w-14 py-1 relative transition-all ${
-              activeTab === 'alerts'
-                ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold'
-                : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'
-            }`}
-          >
-            <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
-            {unreadAlertsCount > 0 && (
-              <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />
-            )}
-            <span className="text-[10px] mt-1 font-medium">Notifications</span>
-          </button>
-        )}
-
-      </div>
-    </nav>
+          )}
+          {/* 2. Carte */}
+          {showMap && (
+            <button onClick={() => onTabChange('map')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'map' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+              <Map className={`w-5 h-5 ${activeTab === 'map' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+              <span className="text-[10px] mt-1 font-medium">Carte</span>
+            </button>
+          )}
+          {/* 3. Signaler (Elevated Center Button) */}
+          {showReport && (
+            <div className="relative -top-5 flex flex-col items-center">
+              <button
+                onClick={() => {
+                  if (isSuperFounder) setShowFounderMenu(prev => !prev);
+                  else onTabChange('report');
+                }}
+                className={`flex items-center justify-center w-14 h-14 rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transform transition-all active:scale-95 hover:bg-[#E6C65A] ${activeTab === 'report' ? 'ring-2 ring-[#D4AF37] scale-105' : ''}`}
+                title="Publier un signalement"
+              >
+                <PlusCircle className="w-8 h-8 stroke-[2.2]" />
+              </button>
+              <span className={`text-[10px] font-bold -mt-0.5 ${activeTab === 'report' ? 'text-[#D4AF37] light:text-[#A98720]' : 'text-gray-300 light:text-[#171513]'}`}>
+                Signaler
+              </span>
+            </div>
+          )}
+          {/* 4. Sentinelles */}
+          {showSentinel && (
+            <button onClick={() => onTabChange('sentinel')} className={`flex flex-col items-center justify-center w-14 py-1 transition-all ${activeTab === 'sentinel' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+              <SatelliteDish className={`w-5 h-5 ${activeTab === 'sentinel' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+              <span className="text-[10px] mt-1 font-medium">Sentinelles</span>
+            </button>
+          )}
+          {/* 5. Notifications */}
+          {showAlerts && (
+            <button onClick={() => onTabChange('alerts')} className={`flex flex-col items-center justify-center w-14 py-1 relative transition-all ${activeTab === 'alerts' ? 'text-[#D4AF37] light:text-[#A98720] scale-105 font-bold' : 'text-gray-400 light:text-[#6B6661] hover:text-gray-200 light:hover:text-[#171513]'}`}>
+              <Bell className={`w-5 h-5 ${activeTab === 'alerts' ? 'stroke-[2.5]' : 'stroke-2'}`} />
+              {unreadAlertsCount > 0 && <span className="absolute top-1 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]" />}
+              <span className="text-[10px] mt-1 font-medium">Notifications</span>
+            </button>
+          )}
+        </div>
+      </nav>
+      
+      {/* Bouton de contrôle (Pliage/Dépliage) */}
+      <button
+        onClick={() => setIsCollapsed(!isCollapsed)}
+        className={`p-2.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all ${isCollapsed ? 'mb-6' : 'mb-2'}`}
+        title={isCollapsed ? "Ouvrir" : "Réduire"}
+      >
+        {isCollapsed ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+      </button>
+    </div>
   );
 };
 

@@ -196,88 +196,88 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
   }, [calendarCells]);
 
   return (
-    <div className={`p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800/80 shadow-xs space-y-3.5 ${className}`}>
+    <div className={`p-2 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800/80 shadow-xs space-y-2 ${className}`}>
       
       {/* En-tête du composant */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0">
-            <CalendarIcon className="w-4 h-4 text-[#D4AF37]" />
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <CalendarIcon className="w-3 h-3 text-[#D4AF37]" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider truncate font-serif">
+            <h3 className="text-[10px] font-black text-[#171513] dark:text-white uppercase tracking-wider truncate font-serif">
               {title}
             </h3>
             {subtitle ? (
-              <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+              <p className="text-[8px] text-gray-500 dark:text-gray-400 truncate">
                 {subtitle}
               </p>
             ) : (
-              <span className="text-[10px] text-[#A98720] dark:text-[#D4AF37] font-bold block">
-                {activeDaysThisMonthCount} jour{activeDaysThisMonthCount > 1 ? 's' : ''} d'activité ce mois-ci
+              <span className="text-[8px] text-[#A98720] dark:text-[#D4AF37] font-bold block">
+                {activeDaysThisMonthCount} jour{activeDaysThisMonthCount > 1 ? 's' : ''} d'activité
               </span>
             )}
           </div>
         </div>
 
         {/* Boutons d'action rapides */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {selectedDate && (
             <button
               onClick={handleClearSelection}
-              className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-[#A98720] dark:text-[#D4AF37] border border-amber-500/30 text-[10px] font-black flex items-center gap-1 transition-all active:scale-95 cursor-pointer min-h-[34px]"
+              className="px-1.5 py-0.5 rounded-md bg-amber-500/10 hover:bg-amber-500/20 text-[#A98720] dark:text-[#D4AF37] border border-amber-500/30 text-[8px] font-black flex items-center gap-0.5 transition-all active:scale-95 cursor-pointer min-h-[24px]"
               title="Afficher tous les jours"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>Tout voir</span>
+              <RotateCcw className="w-2 h-2" />
+              <span>Réinitialiser</span>
             </button>
           )}
 
           {collapsible && (
             <button
               onClick={() => setIsExpanded(prev => !prev)}
-              className="px-2.5 py-1.5 rounded-xl bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[10px] font-bold transition-all min-h-[34px]"
+              className="px-1.5 py-0.5 rounded-md bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-[8px] font-bold transition-all min-h-[24px]"
             >
-              {isExpanded ? 'Réduire' : 'Ouvrir'}
+              {isExpanded ? 'Réduire' : 'Calendrier'}
             </button>
           )}
         </div>
       </div>
 
       {isExpanded && (
-        <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+        <div className="space-y-1 pt-0.5 animate-in fade-in duration-200">
           
           {/* Navigation Mensuelle : Précédent / Mois Année / Suivant */}
-          <div className="flex items-center justify-between bg-[#FAF7F0] dark:bg-black/50 p-1.5 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
+          <div className="flex items-center justify-between bg-[#FAF7F0] dark:bg-black/50 p-0.5 rounded-lg border border-[#E5E0D5] dark:border-gray-800">
             <button
               onClick={handlePrevMonth}
-              className="p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors active:scale-95 cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
+              className="p-1 rounded-md hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors active:scale-95 cursor-pointer min-h-[24px] min-w-[24px] flex items-center justify-center"
               aria-label="Mois précédent"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3 h-3" />
             </button>
 
-            <div className="text-center flex items-center gap-1.5">
-              <span className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider">
+            <div className="text-center flex items-center gap-1">
+              <span className="text-[9px] font-black text-[#171513] dark:text-white uppercase tracking-wider">
                 {MONTHS_FR[month]} {year}
               </span>
             </div>
 
             <button
               onClick={handleNextMonth}
-              className="p-2 rounded-xl hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors active:scale-95 cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
+              className="p-1 rounded-md hover:bg-white dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors active:scale-95 cursor-pointer min-h-[24px] min-w-[24px] flex items-center justify-center"
               aria-label="Mois suivant"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3 h-3" />
             </button>
           </div>
 
           {/* Grille des jours de la semaine */}
-          <div className="grid grid-cols-7 gap-1 text-center">
+          <div className="grid grid-cols-7 gap-0.5 text-center">
             {DAYS_OF_WEEK.map((d) => (
               <span 
                 key={d} 
-                className="text-[10px] font-black uppercase text-gray-400 dark:text-gray-500 py-1"
+                className="text-[8px] font-black uppercase text-gray-400 dark:text-gray-500 py-0.5"
               >
                 {d}
               </span>
@@ -285,7 +285,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
           </div>
 
           {/* Grille des cellules de dates */}
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-0.5">
             {calendarCells.map((cell) => {
               const isSelected = selectedDate === cell.dateKey;
 
@@ -294,17 +294,16 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
                   key={cell.dateKey}
                   onClick={() => {
                     if (isSelected) {
-                      // Cliquer sur le jour déjà sélectionné réinitialise la vue
                       onSelectDate(null);
                     } else {
                       onSelectDate(cell.dateKey);
                     }
                   }}
-                  className={`relative flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs transition-all active:scale-95 min-h-[42px] cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center py-1 px-0.5 rounded-md text-[9px] transition-all active:scale-95 min-h-[28px] cursor-pointer ${
                     isSelected
-                      ? 'bg-[#D4AF37] text-stone-950 font-black shadow-md ring-2 ring-[#D4AF37]/50 scale-102 z-10'
+                      ? 'bg-[#D4AF37] text-stone-950 font-black shadow-sm ring-1 ring-[#D4AF37]/50 scale-102 z-10'
                       : cell.isToday
-                      ? 'bg-amber-500/10 text-[#A98720] dark:text-[#D4AF37] font-bold border border-amber-500/40'
+                      ? 'bg-amber-500/10 text-[#A98720] dark:text-[#D4AF37] font-bold border border-amber-500/30'
                       : cell.isCurrentMonth
                       ? 'text-[#171513] dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 font-medium'
                       : 'text-gray-300 dark:text-gray-700 hover:bg-gray-50 dark:hover:bg-white/5'
@@ -312,15 +311,15 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
                   aria-label={`${cell.dayNumber} ${MONTHS_FR[month]} ${year}${cell.hasItems ? `, ${cell.itemCount} élément(s)` : ''}`}
                   aria-pressed={isSelected}
                 >
-                  <span className="leading-none text-[11px]">
+                  <span className="leading-none">
                     {cell.dayNumber}
                   </span>
 
                   {/* Indicateur visuel de présence d'éléments (pastille dorée ou verte) */}
                   {cell.hasItems && (
-                    <div className="mt-1 flex items-center justify-center gap-0.5">
+                    <div className="mt-0.5 flex items-center justify-center">
                       <span 
-                        className={`w-1.5 h-1.5 rounded-full ${
+                        className={`w-0.5 h-0.5 rounded-full ${
                           isSelected 
                             ? 'bg-black' 
                             : 'bg-[#D4AF37]'
@@ -335,15 +334,15 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
 
           {/* Bannière de confirmation du filtre sélectionné */}
           {selectedDate && (
-            <div className="pt-1">
-              <div className="p-2.5 rounded-2xl bg-amber-500/10 dark:bg-[#D4AF37]/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm">🗓️</span>
+            <div className="pt-0.5">
+              <div className="p-1.5 rounded-lg bg-amber-500/5 dark:bg-[#D4AF37]/5 border border-amber-500/20 flex items-center justify-between gap-1 text-[9px]">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[10px]">🗓️</span>
                   <div className="min-w-0">
-                    <span className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-400 block leading-tight">
-                      Filtre de date actif
+                    <span className="text-[8px] uppercase font-bold text-gray-500 dark:text-gray-400 block leading-tight">
+                      Date active
                     </span>
-                    <strong className="text-xs text-[#171513] dark:text-white capitalize truncate block">
+                    <strong className="text-[9px] text-[#171513] dark:text-white capitalize truncate block">
                       {formatKeyToHuman(selectedDate)}
                     </strong>
                   </div>
@@ -351,9 +350,9 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
 
                 <button
                   onClick={handleClearSelection}
-                  className="px-2.5 py-1 rounded-xl bg-white dark:bg-black/60 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-200 text-[10px] font-bold border border-gray-200 dark:border-gray-800 transition-colors shrink-0 min-h-[32px] cursor-pointer"
+                  className="px-1.5 py-0.5 rounded-md bg-white dark:bg-black/60 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-200 text-[8px] font-bold border border-gray-200 dark:border-gray-800 transition-colors shrink-0 min-h-[20px] cursor-pointer"
                 >
-                  Effacer le filtre
+                  Effacer
                 </button>
               </div>
             </div>
