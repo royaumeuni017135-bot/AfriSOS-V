@@ -154,7 +154,14 @@ export const SOSModal: React.FC<SOSModalProps> = ({
     ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}` 
     : 'Position GPS indisponible (Activer la géolocalisation)';
   
-  const user = UserRepository.get();
+  const user = UserRepository.get() || {
+    id: auth?.currentUser?.uid || 'guest_user',
+    name: 'Citoyen Invité',
+    email: auth?.currentUser?.email || 'guest@afrisos.org',
+    role: 'CITIZEN',
+    level: 1,
+    avatar: ''
+  };
   
   const structuredMessage = `🚨 SOS AFRISOS - ALERTE D'URGENCE DE SÉCURITÉ 🚨
 
@@ -223,12 +230,17 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       });
 
       setActiveSOS(created);
-      setNoticeMessage(
-        created.status === 'RECEIVED'
-          ? "🚨 SOS ACTIF ! Alerte transmise avec succès au réseau."
-          : "📴 SOS ACTIF (HORS LIGNE) ! Alerte enregistrée localement, synchro dès retour réseau."
-      );
-      setTimeout(() => setNoticeMessage(null), 5000);
+      const isGuest = !auth?.currentUser || UserRepository.get() === null;
+      if (isGuest) {
+        setNoticeMessage("⚠️ Mode Invité : Alerte SOS sauvegardée localement. Veuillez vous connecter pour alerter la communauté, ou appeler directement un numéro ci-dessous.");
+      } else {
+        setNoticeMessage(
+          created.status === 'RECEIVED'
+            ? "🚨 SOS ACTIF ! Alerte transmise avec succès au réseau."
+            : "📴 SOS ACTIF (HORS LIGNE) ! Alerte enregistrée localement, synchro dès retour réseau."
+        );
+      }
+      setTimeout(() => setNoticeMessage(null), 6000);
     } catch (e) {
       console.error('[SOSModal] Trigger error:', e);
       setNoticeMessage("Échec du déclenchement SOS. Veuillez réessayer.");

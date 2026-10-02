@@ -179,7 +179,14 @@ export class SOSRepository {
     emergencyContactsNotified?: string[];
     customNote?: string;
   }): Promise<SOSAlertData> {
-    const user = UserRepository.get();
+    const user = UserRepository.get() || {
+      id: auth?.currentUser?.uid || 'guest_user',
+      name: 'Citoyen Invité',
+      email: auth?.currentUser?.email || 'guest@afrisos.org',
+      role: 'CITIZEN',
+      level: 1,
+      avatar: ''
+    };
     const userKey = user.id || auth?.currentUser?.uid || 'guest';
     const now = Date.now();
     const lastTime = lastSOSCreationTimes.get(userKey);
@@ -220,7 +227,7 @@ export class SOSRepository {
       userId: user.id,
       userName: user.name,
       userAvatar: user.avatar,
-      userLevel: user.level,
+      userLevel: String(user.level),
       userPhone: user.email || '',
       city: payload.cityPreset.name,
       location: hasValidGps ? {

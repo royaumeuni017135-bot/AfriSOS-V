@@ -101,9 +101,9 @@ export function getStoredTheme(): ThemeMode {
     if (raw === 'light' || raw === 'system' || raw === 'dark') {
       return raw as ThemeMode;
     }
-    return 'system';
+    return 'light';
   } catch {
-    return 'system';
+    return 'light';
   }
 }
 

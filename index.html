@@ -23,7 +23,7 @@
       // Apply persisted theme, font family, and text size immediately before render
       try {
         const storedTheme = localStorage.getItem('afrisos_theme_v1');
-        if (storedTheme === 'dark' || (!storedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        if (storedTheme === 'dark') {
           document.documentElement.classList.add('dark');
           document.documentElement.classList.remove('light');
         } else {
