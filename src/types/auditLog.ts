@@ -1,6 +1,6 @@
 export interface DeploymentAuditLog {
   id?: string;
-  targetType: 'MODULE' | 'COUNTRY' | 'SYSTEM';
+  targetType: 'MODULE' | 'COUNTRY' | 'SYSTEM' | 'SERVICE';
   targetId: string;
   targetName: string;
   action: string;

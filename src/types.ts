@@ -628,6 +628,7 @@ export interface Partner {
   availability: AvailabilityStatus;
   commissionRate?: number;
   contactPhone?: string;
+  isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -874,13 +875,29 @@ export type ServiceCategory =
   | 'ELECTRICIAN'
   | 'PLUMBER';
 
+export type ServiceCatalogStatus = 'ACTIVE' | 'COMING_SOON' | 'HIDDEN';
+
 export interface ServiceModel {
   serviceId: string;
+  id?: string;
   category: ServiceCategory;
+  catégorie?: ServiceCategory;
   name: string;
+  nom?: string;
   description: string;
   icon: string;
-  status: 'ACTIVE' | 'INACTIVE';
+  status: ServiceCatalogStatus;
+  statut?: ServiceCatalogStatus;
+  estimatedPrice: number;
+  price?: number;
+  prix?: number;
+  currency: 'XOF';
+  devise?: 'XOF';
+  commissionRate: number;
+  order: number;
+  ordre?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type ServiceRequestStatus = 

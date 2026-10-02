@@ -40,6 +40,7 @@ import { FinanceCenter } from './FinanceCenter';
 import { FeedbackCenter } from './FeedbackCenter';
 import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 import { RaphaelEngineCenter } from './RaphaelEngineCenter';
+import { FounderServicesCenter } from './FounderServicesCenter';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
@@ -387,6 +388,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         <ViewScrollContainer viewKey="founder-engine" isActive={activeTab === 'engine'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <RaphaelEngineCenter />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-services" isActive={activeTab === 'services'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <FounderServicesCenter 
+            currentUserEmail={currentUserEmail}
+            triggerQuickAction={triggerQuickAction}
+          />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-deployment" isActive={activeTab === 'deployment'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">

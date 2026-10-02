@@ -8,7 +8,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
   {
     partnerId: 'part_001',
     userId: 'user_p001',
-    businessName: 'Kouassi Towing Pro',
+    businessName: 'Kouassi Dépannage',
     displayName: 'Kouassi Remorquage & Dépannage',
     serviceCategories: ['TOWING', 'AUTO_ASSISTANCE', 'TIRE_SERVICE'],
     status: 'ACTIVE',
@@ -29,14 +29,15 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 10,
     contactPhone: '+225 07 07 01 02 03',
+    isDemo: true,
     createdAt: '2025-01-10T08:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
   {
     partnerId: 'part_002',
     userId: 'user_p002',
-    businessName: 'Abidjan Auto Dépannage 24/7',
-    displayName: 'Abidjan Auto Assistance 24/7',
+    businessName: 'Abidjan Auto Dépannage',
+    displayName: 'Abidjan Auto Assistance',
     serviceCategories: ['AUTO_ASSISTANCE', 'MECHANIC', 'BATTERY', 'TOWING'],
     status: 'ACTIVE',
     verificationStatus: 'VERIFIED',
@@ -56,13 +57,14 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 10,
     contactPhone: '+225 05 05 11 22 33',
+    isDemo: true,
     createdAt: '2025-01-12T10:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
   {
     partnerId: 'part_003',
     userId: 'user_p003',
-    businessName: 'Moto Secours Express',
+    businessName: 'Moto Secours',
     displayName: 'Moto Secours & Crevaison',
     serviceCategories: ['MOTO_ASSISTANCE', 'TIRE_SERVICE', 'FUEL'],
     status: 'ACTIVE',
@@ -83,13 +85,14 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 8,
     contactPhone: '+225 01 01 44 55 66',
+    isDemo: true,
     createdAt: '2025-02-01T09:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
   {
     partnerId: 'part_004',
     userId: 'user_p004',
-    businessName: 'Pharmacie de la République 24h',
+    businessName: 'Pharmacie de la République',
     displayName: 'Pharmacie de la République (Garde)',
     serviceCategories: ['PHARMACY', 'MEDICAL'],
     status: 'ACTIVE',
@@ -110,14 +113,15 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 5,
     contactPhone: '+225 27 20 21 22 23',
+    isDemo: true,
     createdAt: '2025-01-01T08:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
   {
     partnerId: 'part_005',
     userId: 'user_p005',
-    businessName: 'Garage Rapide Yopougon',
-    displayName: 'Mécanique Rapide Yopougon',
+    businessName: 'Garage Yopougon',
+    displayName: 'Mécanique Yopougon',
     serviceCategories: ['MECHANIC', 'BATTERY', 'ELECTRICIAN'],
     status: 'ACTIVE',
     verificationStatus: 'PENDING',
@@ -137,13 +141,14 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 10,
     contactPhone: '+225 07 44 33 22 11',
+    isDemo: true,
     createdAt: '2025-03-01T11:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
   {
     partnerId: 'part_006',
     userId: 'user_p006',
-    businessName: 'Urgence Médicale Plateau',
+    businessName: 'Assistance Médicale Plateau',
     displayName: 'Dr. Touré Assistance Médicale',
     serviceCategories: ['MEDICAL', 'EMERGENCY_ASSISTANCE'],
     status: 'ACTIVE',
@@ -164,6 +169,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'BUSY',
     commissionRate: 5,
     contactPhone: '+225 07 08 09 10 11',
+    isDemo: true,
     createdAt: '2025-01-15T08:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
@@ -171,7 +177,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     partnerId: 'part_007',
     userId: 'user_p007',
     businessName: 'Afrilock Serrurerie & Sécurité',
-    displayName: 'Serrurerie Express & Ouverture',
+    displayName: 'Serrurerie & Ouverture',
     serviceCategories: ['LOCKSMITH', 'SECURITY', 'AUTO_ASSISTANCE'],
     status: 'ACTIVE',
     verificationStatus: 'VERIFIED',
@@ -191,6 +197,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
     availability: 'AVAILABLE',
     commissionRate: 10,
     contactPhone: '+225 05 66 77 88 99',
+    isDemo: true,
     createdAt: '2025-02-10T14:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
@@ -212,6 +219,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
       city: 'Abidjan'
     },
     availability: 'AVAILABLE',
+    isDemo: true,
     createdAt: '2025-01-01T00:00:00.000Z',
     updatedAt: new Date().toISOString()
   },
@@ -233,6 +241,7 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
       city: 'Abidjan'
     },
     availability: 'OFFLINE',
+    isDemo: true,
     createdAt: '2025-01-01T00:00:00.000Z',
     updatedAt: new Date().toISOString()
   }
@@ -241,41 +250,45 @@ export const INITIAL_PARTNER_SEEDS: Partner[] = [
 export class PartnerService {
   /**
    * Fetch all partner candidates from Firestore with initial fallback
+   * includeDemo: false in production citizen matching and display
    */
-  static async getAllPartners(): Promise<Partner[]> {
-    if (!db) return INITIAL_PARTNER_SEEDS;
-    try {
-      const q = query(collection(db, PARTNERS_COLLECTION));
-      const querySnapshot = await getDocs(q);
-      const docs = querySnapshot.docs.map(doc => doc.data() as Partner);
-      
-      if (docs.length === 0) {
-        return INITIAL_PARTNER_SEEDS;
+  static async getAllPartners(includeDemo: boolean = false): Promise<Partner[]> {
+    let pool: Partner[] = INITIAL_PARTNER_SEEDS;
+    if (db) {
+      try {
+        const q = query(collection(db, PARTNERS_COLLECTION));
+        const querySnapshot = await getDocs(q);
+        const docs = querySnapshot.docs.map(doc => doc.data() as Partner);
+        
+        if (docs.length > 0) {
+          const existingIds = new Set(docs.map(d => d.partnerId));
+          const missingSeeds = INITIAL_PARTNER_SEEDS.filter(s => !existingIds.has(s.partnerId));
+          pool = [...docs, ...missingSeeds];
+        }
+      } catch (error) {
+        console.warn('[PartnerService] Firestore query error, using initial seeds:', error);
       }
-
-      // Merge Firestore docs with seed list if needed to ensure test candidates exist
-      const existingIds = new Set(docs.map(d => d.partnerId));
-      const missingSeeds = INITIAL_PARTNER_SEEDS.filter(s => !existingIds.has(s.partnerId));
-      return [...docs, ...missingSeeds];
-    } catch (error) {
-      console.warn('[PartnerService] Firestore query error, using initial seeds:', error);
-      return INITIAL_PARTNER_SEEDS;
     }
+
+    if (!includeDemo) {
+      return pool.filter(p => p.isDemo !== true);
+    }
+    return pool;
   }
 
   /**
    * Fetch partner by ID
    */
   static async getPartner(partnerId: string): Promise<Partner | null> {
-    const all = await this.getAllPartners();
+    const all = await this.getAllPartners(true);
     return all.find(p => p.partnerId === partnerId) || null;
   }
 
   /**
    * Gets active partners by categories
    */
-  static async getActivePartnersByCategories(categories: string[]): Promise<Partner[]> {
-    const all = await this.getAllPartners();
+  static async getActivePartnersByCategories(categories: string[], includeDemo: boolean = false): Promise<Partner[]> {
+    const all = await this.getAllPartners(includeDemo);
     return all.filter(p => 
       p.status === 'ACTIVE' && 
       p.serviceCategories.some(cat => categories.map(c => c.toUpperCase()).includes(cat.toUpperCase()))

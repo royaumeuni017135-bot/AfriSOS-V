@@ -1,7 +1,18 @@
-import { db } from '../config/firebase';
-import { collection, doc, setDoc, getDoc, updateDoc, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { db, auth } from '../config/firebase';
+import { 
+  collection, 
+  doc, 
+  getDoc, 
+  updateDoc, 
+  query, 
+  where, 
+  getDocs, 
+  onSnapshot, 
+  orderBy 
+} from 'firebase/firestore';
 import { ServiceRequest, ServiceRequestStatus } from '../types';
 import { NotificationService } from './NotificationService';
+import { AuditLogRepository } from '../repositories/AuditLogRepository';
 
 const REQUESTS_COLLECTION = 'serviceRequests';
 const LOCAL_STORAGE_KEY = 'afrisos_service_requests_v1';
@@ -25,37 +36,72 @@ export class ServiceRequestService {
   }
 
   /**
-   * Creates a new service request
+   * Creates a new service request via Sovereign Server Endpoint POST /api/services/request
+   * Estimated price is strictly evaluated on the server from serviceCatalog (Zero-Trust client pricing)
    */
-  static async createRequest(request: ServiceRequest): Promise<boolean> {
-    // Save to local storage first
-    const local = this.getLocalRequests();
-    const existingIndex = local.findIndex(r => r.requestId === request.requestId);
-    if (existingIndex >= 0) {
-      local[existingIndex] = request;
-    } else {
-      local.unshift(request);
-    }
-    this.saveLocalRequests(local);
-
-    // Save to Firestore if available
-    if (db) {
-      try {
-        const docRef = doc(db, REQUESTS_COLLECTION, request.requestId);
-        await setDoc(docRef, request);
-      } catch (error) {
-        console.warn('[ServiceRequestService] Firestore create warning (saved locally):', error);
+  static async createRequest(params: {
+    serviceId: string;
+    category: string;
+    urgency: string;
+    location: {
+      lat?: number;
+      lng?: number;
+      address?: string;
+      locationAvailable: boolean;
+    };
+    description?: string;
+  }): Promise<{ success: boolean; request?: ServiceRequest; error?: string }> {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        return { 
+          success: false, 
+          error: "Authentification requise pour commander un service." 
+        };
       }
+
+      const res = await fetch('/api/services/request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          serviceId: params.serviceId,
+          category: params.category,
+          urgency: params.urgency,
+          location: params.location,
+          description: params.description
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return { 
+          success: false, 
+          error: data.error || "Impossible de créer la demande de service." 
+        };
+      }
+
+      const newRequest: ServiceRequest = data.request;
+
+      // Save to local storage cache
+      const local = this.getLocalRequests();
+      local.unshift(newRequest);
+      this.saveLocalRequests(local);
+
+      // Dispatch system notification
+      NotificationService.dispatchNotification({
+        title: 'Demande d\'assistance enregistrée',
+        message: `Votre demande pour ${newRequest.category} est en recherche active d'un prestataire.`,
+        type: 'system',
+      });
+
+      return { success: true, request: newRequest };
+    } catch (err: any) {
+      console.error('[ServiceRequestService] createRequest error:', err);
+      return { success: false, error: err?.message || "Erreur de connexion au serveur." };
     }
-
-    // Dispatch system notification
-    NotificationService.dispatchNotification({
-      title: 'Nouvelle demande de service',
-      message: `Demande pour ${request.category} lancée. AfriSOS Intelligence recherche un partenaire...`,
-      type: 'system',
-    });
-
-    return true;
   }
 
   /**
@@ -98,16 +144,16 @@ export class ServiceRequestService {
 
     // 3. Status Notification Trigger
     const notificationMap: Partial<Record<ServiceRequestStatus, { title: string; msg: string }>> = {
-      MATCHED: { title: 'Partenaire Identifié', msg: 'AfriSOS Intelligence a sélectionné le meilleur partenaire.' },
-      SENT: { title: 'Demande Transmise', msg: 'Votre demande a été envoyée au partenaire.' },
-      ACCEPTED: { title: 'Demande Acceptée', msg: 'Le partenaire a accepté votre demande d\'assistance.' },
-      EN_ROUTE: { title: 'Partenaire en Route', msg: 'Votre partenaire fait route vers votre position.' },
-      ARRIVED: { title: 'Partenaire Arrivé', msg: 'Le partenaire est arrivé sur les lieux de l\'intervention.' },
+      MATCHED: { title: 'Prestataire Identifié', msg: 'AfriSOS a sélectionné un prestataire disponible.' },
+      SENT: { title: 'Demande Transmise', msg: 'Votre demande a été envoyée au prestataire.' },
+      ACCEPTED: { title: 'Demande Acceptée', msg: 'Le prestataire a accepté votre demande d\'assistance.' },
+      EN_ROUTE: { title: 'Prestataire en Route', msg: 'Votre prestataire fait route vers votre position.' },
+      ARRIVED: { title: 'Prestataire Arrivé', msg: 'Le prestataire est arrivé sur les lieux de l\'intervention.' },
       IN_PROGRESS: { title: 'Intervention en Cours', msg: 'Le service d\'assistance est en cours d\'exécution.' },
       COMPLETED: { title: 'Intervention Terminée', msg: 'Le service a été finalisé avec succès. Vous pouvez évaluer la prestation.' },
       CANCELLED: { title: 'Demande Annulée', msg: 'La demande d\'assistance a été annulée.' },
-      REJECTED: { title: 'Partenaire Indisponible', msg: 'Recherche d\'un autre partenaire compatible en cours...' },
-      EXPIRED: { title: 'Demande Expirée', msg: 'Aucun partenaire disponible n\'a pu prendre en charge la demande.' }
+      REJECTED: { title: 'Prestataire Indisponible', msg: 'Recherche d\'un autre prestataire compatible en cours...' },
+      EXPIRED: { title: 'Demande Expirée', msg: 'Aucun prestataire disponible n\'a pu prendre en charge la demande.' }
     };
 
     const notif = notificationMap[status];
@@ -120,6 +166,58 @@ export class ServiceRequestService {
     }
 
     return true;
+  }
+
+  /**
+   * Action Founder : assigne un prestataire réel et change le statut avec audit
+   */
+  static async assignPartnerAndStatusByFounder(
+    requestId: string,
+    partnerId: string,
+    newStatus: ServiceRequestStatus,
+    founderEmail: string,
+    previousStatus?: ServiceRequestStatus
+  ): Promise<boolean> {
+    if (!db) return false;
+
+    try {
+      const docRef = doc(db, REQUESTS_COLLECTION, requestId);
+      const updatedAt = new Date().toISOString();
+
+      await updateDoc(docRef, {
+        assignedPartnerId: partnerId,
+        matchedPartnerId: partnerId,
+        status: newStatus,
+        updatedAt
+      });
+
+      // Update local storage
+      const local = this.getLocalRequests();
+      const target = local.find(r => r.requestId === requestId);
+      if (target) {
+        target.assignedPartnerId = partnerId;
+        target.status = newStatus;
+        target.updatedAt = updatedAt;
+        this.saveLocalRequests(local);
+      }
+
+      // Record in deploymentAuditLogs
+      await AuditLogRepository.logDeploymentAction({
+        targetType: 'SERVICE',
+        targetId: requestId,
+        targetName: `Demande ${requestId}`,
+        action: `Assignation prestataire & statut (${newStatus})`,
+        previousValue: { status: previousStatus || 'SEARCHING', partnerId: target?.assignedPartnerId || 'aucun' },
+        newValue: { status: newStatus, partnerId },
+        founderEmail: founderEmail || 'founder',
+        details: `Le Fondateur a assigné le prestataire ${partnerId} et passé le statut à ${newStatus}.`
+      });
+
+      return true;
+    } catch (err) {
+      console.error('[ServiceRequestService] Error in assignPartnerAndStatusByFounder:', err);
+      return false;
+    }
   }
 
   /**
@@ -214,7 +312,7 @@ export class ServiceRequestService {
   }
 
   /**
-   * Subscribes to request updates (Real-time Firestore + Window Storage event listener fallback)
+   * Subscribes to single request updates (Real-time Firestore + Window Storage event listener fallback)
    */
   static subscribeToRequest(requestId: string, callback: (req: ServiceRequest | null) => void): () => void {
     const notifyLocal = () => {
@@ -256,5 +354,35 @@ export class ServiceRequestService {
       unsubscribeFs();
       window.removeEventListener('storage', storageHandler);
     };
+  }
+
+  /**
+   * Subscribes to ALL service requests in real-time (Trône Fondateur)
+   */
+  static subscribeAllRequests(callback: (requests: ServiceRequest[]) => void): () => void {
+    if (!db) {
+      callback(this.getLocalRequests());
+      return () => {};
+    }
+
+    try {
+      const q = query(collection(db, REQUESTS_COLLECTION), orderBy('createdAt', 'desc'));
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+        const reqs = snapshot.docs.map(d => ({
+          ...d.data(),
+          requestId: d.id
+        } as ServiceRequest));
+        callback(reqs);
+      }, (err) => {
+        console.warn('[ServiceRequestService] Snapshot all requests warning:', err);
+        callback(this.getLocalRequests());
+      });
+
+      return unsubscribe;
+    } catch (e) {
+      console.warn('[ServiceRequestService] Subscribe all requests error:', e);
+      callback(this.getLocalRequests());
+      return () => {};
+    }
   }
 }

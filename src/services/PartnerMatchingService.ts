@@ -93,7 +93,7 @@ export class PartnerMatchingService {
     // Assign ranking labels
     scoredMatches.forEach((m, idx) => {
       if (idx === 0) {
-        m.recommendedTag = '#1 Recommandé AfriSOS';
+        m.recommendedTag = '#1 Recommandé';
       } else if (idx === 1) {
         m.recommendedTag = '#2 Option recommandée';
       } else if (idx === 2) {
@@ -137,6 +137,11 @@ export class PartnerMatchingService {
     criteria: MatchingCriteria
   ): Partner[] {
     return candidates.filter(p => {
+      // Rule 0: Exclude demonstration partners from matching
+      if (p.isDemo) {
+        return false;
+      }
+
       // Rule 1: Exclude SUSPENDED or REJECTED
       if (p.status === 'SUSPENDED' || p.status === 'REJECTED') {
         return false;
@@ -247,13 +252,13 @@ export class PartnerMatchingService {
     let verificationScore = 20;
     if (partner.verificationStatus === 'VERIFIED') {
       verificationScore = 100;
-      explanations.push('• Partenaire certifié & vérifié AfriSOS');
+      explanations.push('• Prestataire enregistré');
     } else if (partner.verificationStatus === 'PENDING') {
       verificationScore = 45;
-      explanations.push('• Profil partenaire en cours de vérification officielle');
+      explanations.push('• Profil prestataire en cours de vérification');
     } else {
       verificationScore = 20;
-      explanations.push('• Partenaire non vérifié (vigilance standard)');
+      explanations.push('• Prestataire non vérifié (vigilance standard)');
     }
 
     // --- 4. TRUST SCORE (0-100) ---
@@ -293,7 +298,7 @@ export class PartnerMatchingService {
       
       reliabilityScore = Math.max(0, Math.min(100, Math.round(acc - cancPen + respBonus)));
       if (partner.avgResponseTimeMins !== undefined && partner.avgResponseTimeMins <= 5) {
-        explanations.push(`• Temps de réponse moyen très rapide (~${partner.avgResponseTimeMins} min)`);
+        explanations.push(`• Temps de réponse moyen estimé : ~${partner.avgResponseTimeMins} min`);
       }
     }
 

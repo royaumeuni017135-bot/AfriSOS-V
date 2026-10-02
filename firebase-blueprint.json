@@ -681,6 +681,49 @@
         "founderEmail": { "type": "string" }
       },
       "required": ["id", "version", "notes", "date", "founderEmail"]
+    },
+    "serviceCatalogItem": {
+      "title": "ServiceCatalogItem",
+      "description": "Sovereign service catalog item configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "name": { "type": "string" },
+        "nom": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "catégorie": { "type": "string" },
+        "estimatedPrice": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMING_SOON", "HIDDEN"] },
+        "commissionRate": { "type": "number" },
+        "order": { "type": "number" },
+        "icon": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "serviceId", "name", "category", "estimatedPrice", "status", "commissionRate", "order"]
+    },
+    "serviceRequest": {
+      "title": "ServiceRequest",
+      "description": "Citizen service intervention request",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "userId": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "category": { "type": "string" },
+        "urgency": { "type": "string" },
+        "status": { "type": "string" },
+        "estimatedPrice": { "type": "number" },
+        "currency": { "type": "string" },
+        "paymentStatus": { "type": "string" },
+        "assignedPartnerId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["requestId", "userId", "serviceId", "category", "status", "estimatedPrice", "createdAt"]
     }
   },
   "firestore": {
@@ -743,6 +786,14 @@
     "/appVersionRegistry/{componentId}/history/{historyId}": {
       "schema": "#/entities/appVersionHistoryEntry",
       "description": "Immutable version history for each registered software component"
+    },
+    "/serviceCatalog/{serviceId}": {
+      "schema": "#/entities/serviceCatalogItem",
+      "description": "Real-time sovereign service catalog collection managed from the Throne"
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": "#/entities/serviceRequest",
+      "description": "Citizen service requests created via server Admin SDK and managed in real-time"
     }
   }
 }

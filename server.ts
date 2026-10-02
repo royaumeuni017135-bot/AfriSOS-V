@@ -1210,6 +1210,147 @@ app.post("/api/admin/versions/publish", async (req, res) => {
 });
 
 // ========================================================
+// SOUVERAINETÉ CATALOGUE ET DEMANDES DE SERVICES (PHASE B)
+// ========================================================
+const SERVER_SERVICES_SEEDS = [
+  { id: 's_auto', nom: 'Assistance Auto', description: 'Dépannage automobile, batterie & carburant', category: 'AUTO_ASSISTANCE', price: 3000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 1, icon: 'Car' },
+  { id: 's_towing', nom: 'Remorquage & Dépannage', description: 'Remorquage plateau & treuil', category: 'TOWING', price: 10000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 12, order: 2, icon: 'Truck' },
+  { id: 's_mechanic', nom: 'Mécanicien à Domicile', description: 'Diagnostic & réparation mécanique sur place', category: 'MECHANIC', price: 5000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 3, icon: 'Wrench' },
+  { id: 's_tire', nom: 'Service Pneus & Crevaison', description: 'Réparation de pneu, gonflage & changement de roue', category: 'TIRE_SERVICE', price: 2500, currency: 'XOF', status: 'COMING_SOON', commissionRate: 8, order: 4, icon: 'Disc' },
+  { id: 's_battery', nom: 'Remplacement Batterie', description: 'Test de charge, booster 12V/24V & remplacement', category: 'BATTERY', price: 4000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 5, icon: 'Zap' },
+  { id: 's_locksmith', nom: 'Serrurerie & Ouverture', description: 'Ouverture de portière de véhicule ou domicile bloqué', category: 'LOCKSMITH', price: 4000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 6, icon: 'Key' },
+  { id: 's_moto', nom: 'Assistance Deux-Roues', description: 'Dépannage & remorquage adapté aux motos et scooters', category: 'MOTO_ASSISTANCE', price: 2000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 8, order: 7, icon: 'Bike' },
+  { id: 's_fuel', nom: 'Livraison Carburant', description: "Livraison d'urgence d'essence ou gazole sur route", category: 'FUEL', price: 2000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 8, order: 8, icon: 'Fuel' },
+  { id: 's_pharmacy', nom: 'Pharmacie de Garde', description: 'Livraison de médicaments sur ordonnance & urgence', category: 'PHARMACY', price: 1500, currency: 'XOF', status: 'COMING_SOON', commissionRate: 5, order: 9, icon: 'Cross' },
+  { id: 's_medical', nom: 'Assistance Médicale / Secours', description: "Orientation médicale & assistance d'urgence", category: 'MEDICAL', price: 5000, currency: 'XOF', status: 'HIDDEN', commissionRate: 5, order: 10, icon: 'Stethoscope' },
+  { id: 's_security', nom: 'Sécurité & Escorte', description: 'Intervention de surveillance & accompagnement', category: 'SECURITY', price: 15000, currency: 'XOF', status: 'HIDDEN', commissionRate: 15, order: 11, icon: 'Shield' },
+  { id: 's_driver', nom: 'Chauffeur Privé Sobriété', description: 'Remplacement de chauffeur sur véhicule client', category: 'DRIVER', price: 8000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 12, order: 12, icon: 'UserCheck' },
+  { id: 's_vtc', nom: 'VTC & Transport', description: 'Véhicule avec chauffeur pour transport urbain', category: 'VTC', price: 3500, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 13, icon: 'Navigation' },
+  { id: 's_electrician', nom: 'Électricien Urgence', description: "Dépannage électrique d'urgence", category: 'ELECTRICIAN', price: 5000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 14, icon: 'Zap' },
+  { id: 's_plumber', nom: 'Plomberie Urgence', description: "Intervention fuite d'eau & débouchage", category: 'PLUMBER', price: 5000, currency: 'XOF', status: 'COMING_SOON', commissionRate: 10, order: 15, icon: 'Droplet' }
+];
+
+async function seedServerServiceCatalog() {
+  if (!adminDb) return;
+  try {
+    const colRef = adminDb.collection("serviceCatalog");
+    const snap = await colRef.limit(1).get();
+    if (snap.empty) {
+      console.log("[Service Catalog] Initialisation de la collection /serviceCatalog dans Firestore...");
+      const batch = adminDb.batch();
+      for (const item of SERVER_SERVICES_SEEDS) {
+        const docRef = colRef.doc(item.id);
+        batch.set(docRef, {
+          id: item.id,
+          serviceId: item.id,
+          name: item.nom,
+          nom: item.nom,
+          description: item.description,
+          category: item.category,
+          catégorie: item.category,
+          estimatedPrice: item.price,
+          price: item.price,
+          prix: item.price,
+          currency: item.currency,
+          devise: item.currency,
+          status: item.status,
+          statut: item.status,
+          commissionRate: item.commissionRate,
+          order: item.order,
+          ordre: item.order,
+          icon: item.icon,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        });
+      }
+      await batch.commit();
+      console.log("[Service Catalog] 15 services initialisés avec succès (Sécurité & Médical en HIDDEN, autres en COMING_SOON).");
+    }
+  } catch (err: any) {
+    console.warn("[Service Catalog Seeder Warning]:", err?.message || err);
+  }
+}
+
+setTimeout(() => {
+  seedServerServiceCatalog().catch(() => {});
+}, 3000);
+
+// Endpoint de création sécurisée des demandes de service par les citoyens
+app.post("/api/services/request", async (req, res) => {
+  if (!adminDb) {
+    return res.status(503).json({ success: false, error: "Base de données non disponible." });
+  }
+
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const { serviceId, category, urgency, location, description } = req.body || {};
+  if (!serviceId || typeof serviceId !== "string" || !serviceId.trim()) {
+    return res.status(400).json({ success: false, error: "L'identifiant du service (serviceId) est requis." });
+  }
+
+  const cleanServiceId = serviceId.trim();
+
+  try {
+    // 1. Lire le service directement dans /serviceCatalog pour extraire le prix souverainement
+    const serviceDoc = await adminDb.collection("serviceCatalog").doc(cleanServiceId).get();
+    let serviceData: any = serviceDoc.exists ? serviceDoc.data() : null;
+
+    if (!serviceData) {
+      const fallbackSeed = SERVER_SERVICES_SEEDS.find(s => s.id === cleanServiceId);
+      if (fallbackSeed) {
+        serviceData = fallbackSeed;
+      } else {
+        return res.status(404).json({ success: false, error: `Service introuvable (${cleanServiceId}).` });
+      }
+    }
+
+    if (serviceData.status === 'HIDDEN' || serviceData.statut === 'HIDDEN') {
+      return res.status(400).json({ success: false, error: "Ce service n'est pas disponible actuellement." });
+    }
+
+    // Le prix estimatif est lu côté serveur exclusivement, jamais envoyé par le client
+    const estimatedPrice = Number(serviceData.estimatedPrice ?? serviceData.price ?? serviceData.prix ?? 3000);
+    const resolvedCategory = serviceData.category || serviceData.catégorie || category || 'AUTO_ASSISTANCE';
+    const cleanUrgency = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'].includes(urgency) ? urgency : 'NORMAL';
+
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const now = new Date().toISOString();
+
+    const newRequest = {
+      requestId,
+      userId: authUser.uid,
+      serviceId: cleanServiceId,
+      category: resolvedCategory,
+      description: typeof description === 'string' ? description.trim().slice(0, 500) : undefined,
+      urgency: cleanUrgency,
+      location: {
+        lat: typeof location?.lat === 'number' ? location.lat : undefined,
+        lng: typeof location?.lng === 'number' ? location.lng : undefined,
+        address: typeof location?.address === 'string' ? location.address.trim().slice(0, 200) : 'Zone non précisée',
+        locationAvailable: Boolean(location?.locationAvailable ?? (typeof location?.lat === 'number' && typeof location?.lng === 'number'))
+      },
+      status: 'SEARCHING',
+      estimatedPrice,
+      currency: 'XOF',
+      paymentStatus: 'HELD',
+      createdAt: now,
+      updatedAt: now
+    };
+
+    await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
+
+    console.log(`[Service Request] Nouvelle demande ${requestId} créée par ${authUser.uid} (${resolvedCategory}, ${estimatedPrice} XOF)`);
+    return res.json({ success: true, request: newRequest });
+  } catch (err: any) {
+    console.error("[Service Request Creation Error]:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Erreur serveur lors de la création de la demande." });
+  }
+});
+
+// ========================================================
 // TÂCHE PLANIFIÉE : EXPIRATION AUTOMATIQUE DES INCIDENTS (TOUTES LES 30 MIN)
 // ========================================================
 const SERVER_EXPIRATION_HOURS_BY_TYPE: Record<string, number> = {

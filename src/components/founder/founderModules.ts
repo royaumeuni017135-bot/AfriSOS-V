@@ -85,6 +85,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     badgeClass: 'text-sky-400 border-sky-500/30 bg-sky-500/10'
   },
   { 
+    id: 'services', 
+    label: '⚙️ Services & Prestataires', 
+    icon: Wrench, 
+    desc: 'Catalogue des 15 services, assignation & flux temps réel',
+    category: 'governance',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
+  },
+  { 
     id: 'deployment', 
     label: '🚀 Déploiement & Modules', 
     icon: Rocket, 

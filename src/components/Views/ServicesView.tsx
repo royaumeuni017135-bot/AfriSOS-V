@@ -44,10 +44,13 @@ import {
   ServiceRequest, 
   RequestUrgency,
   ServiceRequestStatus,
-  ServiceCategory
+  ServiceCategory,
+  Partner
 } from '../../types';
 import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
+import { ServiceCatalogService } from '../../services/ServiceCatalogService';
+import { PartnerService } from '../../services/PartnerService';
 import { getOrCreateWallet, purchaseWithWallet } from '../../services/walletService';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -95,6 +98,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
   const [viewState, setViewState] = useState<ViewState>('CATEGORIES');
   const [services, setServices] = useState<ServiceModel[]>([]);
+  const [realPartners, setRealPartners] = useState<Partner[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   
   // Selection & Input State
@@ -122,14 +126,27 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const userId = user?.id || 'demo_user';
 
   useEffect(() => {
-    loadServices();
+    // 1. Subscribe to real-time service catalog from Firestore
+    const unsubscribeCatalog = ServiceCatalogService.subscribeToCatalog((catalogList) => {
+      setServices(catalogList);
+    });
+
+    // 2. Fetch real active partners (excluding demo partners)
+    PartnerService.getAllPartners(false).then((p) => {
+      setRealPartners(p);
+    });
+
     checkActiveRequestAndWallet();
+
+    return () => {
+      unsubscribeCatalog();
+    };
   }, [userId]);
 
   const loadServices = async () => {
     setIsLoading(true);
-    const available = await ServiceDiscoveryService.discoverServices();
-    setServices(available);
+    const catalog = await ServiceCatalogService.getAllServices();
+    setServices(catalog);
     setIsLoading(false);
   };
 
@@ -212,7 +229,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     }
     if (!selectedService || !selectedMatch) return;
 
-    const estimatedPrice = ESTIMATED_PRICES[selectedService.category] || 3000;
+    const estimatedPrice = selectedService.estimatedPrice ?? selectedService.price ?? (ESTIMATED_PRICES[selectedService.category] || 3000);
 
     // Check Wallet Balance
     if (userWalletBalance < estimatedPrice) {
@@ -222,18 +239,13 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
     setIsLoading(true);
 
-    // Hold/Deduct via Wallet Service
+    // Hold/Deduct via Wallet Service (bouchon local)
     purchaseWithWallet(userId, estimatedPrice, `Demande d'assistance ${selectedService.name}`);
 
-    // Create Service Request
-    const candidateIds = matchingResult?.matches.map(m => m.partner.partnerId) || [selectedMatch.partner.partnerId];
-
-    const newRequest: ServiceRequest = {
-      requestId: `req_${Date.now()}`,
-      userId,
+    // Create Service Request via Secure Sovereign POST /api/services/request
+    const res = await ServiceRequestService.createRequest({
       serviceId: selectedService.serviceId,
       category: selectedService.category,
-      description: descriptionText.trim() || undefined,
       urgency,
       location: {
         lat: useGpsLocation ? 5.30966 : undefined,
@@ -241,27 +253,26 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         address: customAddress,
         locationAvailable: useGpsLocation
       },
-      status: 'SEARCHING',
-      assignedPartnerId: selectedMatch.partner.partnerId,
-      matchedPartnerId: selectedMatch.partner.partnerId,
-      partnerCandidates: candidateIds,
-      rejectedPartnerIds: [],
-      estimatedPrice,
-      paymentStatus: 'HELD',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
+      description: descriptionText.trim() || undefined
+    });
 
-    const success = await ServiceRequestService.createRequest(newRequest);
-    if (success) {
-      setActiveRequest(newRequest);
+    if (res.success && res.request) {
+      setActiveRequest(res.request);
       setViewState('SEARCHING');
 
-      // Auto transition SEARCHING -> SENT after brief search animation
-      setTimeout(async () => {
-        await ServiceRequestService.updateStatus(newRequest.requestId, 'SENT', selectedMatch.partner.partnerId);
-        setViewState('TRACKING');
-      }, 2500);
+      // Subscribe to real-time updates for this request (no simulated setTimeout)
+      ServiceRequestService.subscribeToRequest(res.request.requestId, (req) => {
+        if (req) {
+          setActiveRequest(req);
+          if (['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(req.status)) {
+            setViewState('TRACKING');
+          } else if (req.status === 'COMPLETED' && viewState !== 'EVALUATION') {
+            setViewState('EVALUATION');
+          }
+        }
+      });
+    } else {
+      alert(res.error || "Erreur lors de la création de la demande de service.");
     }
 
     // Refresh wallet balance
@@ -513,41 +524,67 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     </div>
                   ) : (
                     <div className={`grid grid-cols-1 gap-2.5 ${!catalogSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-                      {filteredServices.map((service) => {
-                        const priceEst = ESTIMATED_PRICES[service.category] || 3000;
-                        return (
-                          <button
-                            key={service.serviceId}
-                            disabled={!catalogSub.active}
-                            onClick={() => {
-                              if (!quoteSub.visible) {
-                                alert("⚠️ Le service de demande de devis est désactivé.");
-                                return;
-                              }
-                              handleCategorySelect(service);
-                            }}
-                            className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37] transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px]"
-                          >
-                            <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
-                              {getServiceIcon(service.icon)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2">
-                                <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
-                                <span className="text-[10px] font-bold text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0 font-mono">
-                                  dès {priceEst.toLocaleString()} XOF
-                                </span>
+                      {filteredServices
+                        .filter(s => s.status !== 'HIDDEN' && s.statut !== 'HIDDEN')
+                        .map((service) => {
+                          const catUpper = (service.category || '').toUpperCase();
+                          const activeRealPartnersCount = realPartners.filter(p => 
+                            !p.isDemo && 
+                            p.status === 'ACTIVE' && 
+                            p.serviceCategories?.some(c => c.toUpperCase() === catUpper)
+                          ).length;
+
+                          const isComingSoon = service.status === 'COMING_SOON' || service.statut === 'COMING_SOON' || activeRealPartnersCount === 0;
+
+                          return (
+                            <button
+                              key={service.serviceId}
+                              disabled={!catalogSub.active}
+                              onClick={() => {
+                                if (!quoteSub.visible) {
+                                  alert("⚠️ Le service de demande de devis est désactivé.");
+                                  return;
+                                }
+                                if (isComingSoon) {
+                                  alert(`⏳ Le service "${service.name}" sera disponible dès qu'un prestataire agréé sera actif dans votre zone.`);
+                                  return;
+                                }
+                                handleCategorySelect(service);
+                              }}
+                              className={`w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border transition-all text-left flex items-center gap-3.5 group active:scale-[0.99] shadow-sm min-h-[56px] ${
+                                isComingSoon
+                                  ? 'border-[#181818] light:border-[#D8D0C2] opacity-60 grayscale-[35%]'
+                                  : 'border-[#181818] light:border-[#D8D0C2] hover:border-[#D4AF37] light:hover:border-[#D4AF37]'
+                              }`}
+                            >
+                              <div className="w-11 h-11 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
+                                {getServiceIcon(service.icon)}
                               </div>
-                              <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
-                            </div>
-                            {!quoteSub.visible ? (
-                              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                            ) : (
-                              <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
-                            )}
-                          </button>
-                        );
-                      })}
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h3 className="font-extrabold text-xs text-[#F5F1E6] light:text-[#2D2821] truncate">{service.name}</h3>
+                                  {isComingSoon ? (
+                                    <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-800 shrink-0">
+                                      Bientôt disponible
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-medium text-[#D4AF37] bg-[#000000] light:bg-[#EDE7DA] px-2 py-0.5 rounded-md border border-[#D4AF37]/30 shrink-0">
+                                      Prix estimatif, confirmé par le prestataire
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] line-clamp-1 mt-0.5">{service.description}</p>
+                              </div>
+                              {!quoteSub.visible ? (
+                                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                              ) : isComingSoon ? (
+                                <Clock className="w-4 h-4 text-amber-500/70 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-[#B8B3A5] light:text-[#756F66] group-hover:text-[#D4AF37] transition-colors shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
                     </div>
                   )}
                 </>
@@ -1034,9 +1071,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             {/* Partner Info & Location Card */}
             <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821]">Partenaire Sélectionné</h4>
+                <h4 className="text-xs font-extrabold text-[#F5F1E6] light:text-[#2D2821]">Partenaire Assigné</h4>
                 <span className="text-[10px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800 font-bold">
-                  Vérifié AfriSOS
+                  Prestataire Partenaire
                 </span>
               </div>
 
@@ -1073,44 +1110,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   <p className="text-amber-400 font-bold pl-5">
                     Position GPS masquée / non communiquée
                   </p>
-                )}
-              </div>
-            </div>
-
-            {/* Simulation Controls (Partner / Dispatch Actions for Test Scenarios 5, 6, 7, 8, 9, 10) */}
-            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] space-y-2">
-              <span className="text-[10px] font-bold text-[#B8B3A5] uppercase tracking-wider block font-mono">
-                Simulation Interaction Partenaire
-              </span>
-              
-              <div className="grid grid-cols-2 gap-2">
-                {activeRequest.status === 'SENT' && (
-                  <>
-                    <button
-                      onClick={handleSimulateAcceptance}
-                      className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-1 active:scale-95"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      Accepter (Partenaire)
-                    </button>
-                    <button
-                      onClick={handleSimulateRejection}
-                      className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs flex items-center justify-center gap-1 active:scale-95"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Refuser (Prochain Partenaire)
-                    </button>
-                  </>
-                )}
-
-                {['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(activeRequest.status) && (
-                  <button
-                    onClick={handleAdvanceMissionStatus}
-                    className="col-span-2 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 shadow-sm"
-                  >
-                    <Zap className="w-4 h-4" />
-                    <span>Avancer l'étape de la mission →</span>
-                  </button>
                 )}
               </div>
             </div>
@@ -1172,7 +1171,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             <textarea
               value={ratingComment}
               onChange={(e) => setRatingComment(e.target.value)}
-              placeholder="Commentaire facultatif sur la prestation (ex: Arrivée très rapide, mécanicien très courtois...)"
+              placeholder="Commentaire facultatif sur la prestation (ex: Arrivée ponctuelle, mécanicien courtois...)"
               rows={3}
               className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
             />
