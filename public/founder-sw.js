@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afrisos-founder-v1.1.0';
+const CACHE_NAME = 'afrisos-founder-v0.9.0-beta';
 const ASSETS_TO_CACHE = [
   '/The_Throne_Of_Sylvester_Founder',
   '/index.html',

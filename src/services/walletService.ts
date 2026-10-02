@@ -470,7 +470,7 @@ export function createDepositRequest() {}
 export function reviewDepositRequest() { return false; }
 export function createWithdrawalRequest() { return { success: false, error: 'Indisponible' }; }
 export function reviewWithdrawalRequest() { return false; }
-export function purchaseWithWallet() { return { success: false, error: 'Indisponible' }; }
+export function purchaseWithWallet(_userId?: string, _amount?: number, _reason?: string) { return { success: false, error: 'Indisponible' }; }
 export function requestTopup() { return { success: false, error: 'Indisponible' }; }
 export function holdCredits() { return { success: false, error: 'Indisponible' }; }
 export function releaseHeldCredits() { return { success: false, error: 'Indisponible' }; }

@@ -29,6 +29,7 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
+import { APP_VERSION } from '../../config/appVersion';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
@@ -856,7 +857,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           <p className="text-[10px] font-mono font-bold text-gray-500 light:text-[#57524D]">
-            AfriSOS v1.0 • Infrastructure Territory
+            AfriSOS v{APP_VERSION} • Infrastructure Territory
           </p>
         </div>
 

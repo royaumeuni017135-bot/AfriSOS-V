@@ -43,6 +43,7 @@ import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, Sentine
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { SentinelService } from '../../services/SentinelService';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
+import { APP_VERSION } from '../../config/appVersion';
 import { FavoriteRepository } from '../../repositories/FavoriteRepository';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth } from '../../context/AuthContext';
@@ -1873,7 +1874,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           Plateforme communautaire africaine d'alerte précoce, de sécurité collaborative et d'intelligence territoriale.
         </p>
         <div className="flex items-center gap-2 pt-1 text-[10px] font-mono text-gray-700 dark:text-gray-300 z-10 font-bold">
-          <span>AfriSOS v1.0.0</span>
+          <span>AfriSOS v{APP_VERSION}</span>
           <span>•</span>
           <span>PWA Certified</span>
           <span>•</span>

@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
+import { APP_VERSION } from '../../config/appVersion';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -574,7 +575,7 @@ export const Header: React.FC<HeaderProps> = ({
               {/* Footer informatif */}
               <div className="px-4 py-2.5 bg-black/40 light:bg-[#FAF7F0] border-t border-gray-800 light:border-[#E5E0D5] flex items-center justify-between text-[10px] text-gray-400 light:text-[#8C867E]">
                 <span>Zone sélectionnée : <strong className="text-[#171513] dark:text-white">{selectedCity.flag} {selectedCity.name}</strong></span>
-                <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel v1.0</span>
+                <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel v{APP_VERSION}</span>
               </div>
 
             </div>

@@ -343,6 +343,21 @@ export class SubscriptionService {
   }
 
   /**
+   * Récupère de manière ponctuelle le Pass Sentinelle d'un utilisateur
+   */
+  static async getSentinelPass(userId: string): Promise<any | null> {
+    if (!db || !userId) return null;
+    try {
+      const passRef = doc(db, 'users', userId, 'sentinelPass', 'current');
+      const snap = await getDoc(passRef);
+      return snap.exists() ? snap.data() : null;
+    } catch (e) {
+      console.warn('[SubscriptionService] Erreur getSentinelPass:', e);
+      return null;
+    }
+  }
+
+  /**
    * Désactivation / Annulation d'un abonnement actif (Réservé au Fondateur)
    */
   static async cancelSubscription(

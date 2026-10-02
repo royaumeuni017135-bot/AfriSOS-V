@@ -4,7 +4,7 @@
  */
 
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 
 export interface PushStatus {
   supported: boolean;

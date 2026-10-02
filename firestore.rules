@@ -10,7 +10,8 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "SUPER_FOUNDER" ||
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER" ||
         request.auth.token.role == "SUPER_FOUNDER" ||
-        request.auth.token.role == "FOUNDER"
+        request.auth.token.role == "FOUNDER" ||
+        request.auth.token.email in ["royaumeuni017135@gmail.com", "fondateur@afrisos.org"]
       );
     }
 
@@ -326,6 +327,17 @@ service cloud.firestore {
       allow read: if isFounder();
       allow create: if isFounder();
       allow update, delete: if false;
+    }
+
+    // Registre central des versions applicatives et historiques
+    match /appVersionRegistry/{componentId} {
+      allow read: if true;
+      allow write: if isFounder();
+
+      match /history/{historyId} {
+        allow read: if isFounder();
+        allow write: if isFounder();
+      }
     }
 
     // ========================================================

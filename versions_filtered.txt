@@ -1,0 +1,164 @@
+./firebase-blueprint.json:218: "engineVersion": {
+./firebase-blueprint.json:220: "description": "AfriSOS engine version"
+./firebase-blueprint.json:341: "description": "Custom teaser or release message"
+./vercel.json:2: "version": 2,
+./vercel.json:5: "source": "/((?!api|assets|icons|branding|sw\\.js|manifest\\.json|version\\.json|favicon|\\.well-known).*)",
+./vercel.json:58: "source": "/version.json",
+./.gitignore:2: build/
+./firestore.rules:1: rules_version = '2';
+./package.json:4: "version": "0.0.0",
+./server.ts:595: version: number;
+./server.ts:603: version: 1
+./server.ts:913: version: activeEngineConfig.version + 1
+./server.ts:920: action: `Mise à jour Moteur Raphaël v${activeEngineConfig.version} : ${previousModel} (Temp: ${previousTemp}) → ${activeEngineConfig.primaryModel} (Temp: ${acti
+./server.ts:943: message: `Configuration du Cerveau de Raphaël mise à jour (v${activeEngineConfig.version}).`
+./server.ts:970: version: activeEngineConfig.version + 1
+./server.ts:977: action: `Restauration Moteur v${targetLog.configSnapshot.version} : ${previousModel} → ${targetLog.configSnapshot.primaryModel}`,
+./server.ts:992: message: `Configuration restaurée vers la version v${targetLog.configSnapshot.version}.`
+./server.ts:1056: 'User-Agent': 'aistudio-build',
+./server.ts:1119: version: "2.2.1",
+./server.ts:2722: const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${authUser.uid}/push_tokens?key=${apiKey}`;
+./src/types.ts:836: engineVersion: string;
+./src/index.css:308: /* Dark border conversions to subtle contrast border #E5E0D5 */
+./src/App.tsx:43: import { VersionUpdateBanner } from './components/VersionUpdateBanner';
+./src/App.tsx:87: fetchLatestVersionData,
+./src/App.tsx:88: applyVersionUpdate,
+./src/App.tsx:89: VersionData
+./src/App.tsx:239: const [updateAvailable, setUpdateAvailable] = useState<VersionData | null>(null);
+./src/App.tsx:631: const data = await fetchLatestVersionData();
+./src/App.tsx:636: version: 'Nouvelle version',
+./src/App.tsx:839: {/* PWA Version Update Banner */}
+./src/App.tsx:841: <VersionUpdateBanner
+./src/App.tsx:842: versionData={updateAvailable}
+./src/App.tsx:843: onApplyUpdate={applyVersionUpdate}
+./src/types/territory.ts:74: sourceVersion?: string;
+./src/services/RoutingService.ts:43: const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson
+./src/services/AIEngineTypes.ts:24: version: number;
+./src/services/AIEngineService.ts:65: version: 1
+./src/services/NotificationService.ts:220: // Build the Notification Item
+./src/services/RaphaelProgressService.ts:258: // 4. Invalider le vieux cache et enregistrer le nouvel arbre complet versionné
+./src/services/SmartAlertDistributionEngine.ts:833: engineVersion: 'AFRISOS_INTELLIGENCE_2.2',
+./src/services/FamilyService.ts:190: const conversionsRate = totalCircles > 0 ? ((plusCount + proCount + maxCount) / totalCircles) * 100 : 0;
+./src/services/FamilyService.ts:200: conversionsRate,
+./src/services/AlertCommandCenter.ts:8: export const ENGINE_VERSION = 'AFRISOS_ALERT_ENGINE_1.0';
+./src/services/AlertCommandCenter.ts:246: engineVersion: ENGINE_VERSION,
+./src/services/IntelligenceService.ts:14: export const ENGINE_VERSION = "AFRISOS_INTELLIGENCE_2.2";
+./src/services/IntelligenceService.ts:118: engineVersion: string;
+./src/services/IntelligenceService.ts:767: engineVersion: ENGINE_VERSION
+./src/services/IntelligenceService.ts:1131: Actuellement, le moteur déterministe (v${ENGINE_VERSION}) a corrélé ${situations.length} situation(s) active(s).
+./src/components/VersionUpdateBanner.tsx:3: import { VersionData } from '../utils/pwa';
+./src/components/VersionUpdateBanner.tsx:6: interface VersionUpdateBannerProps {
+./src/components/VersionUpdateBanner.tsx:7: versionData: VersionData;
+./src/components/VersionUpdateBanner.tsx:11: export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
+./src/components/VersionUpdateBanner.tsx:12: versionData,
+./src/components/VersionUpdateBanner.tsx:23: <span className="font-extrabold block text-[11px]">🚀 AfriSOS {versionData.version} est disponible</span>
+./src/components/founder/IntelligenceCenter.tsx:38: ENGINE_VERSION,
+./src/components/founder/IntelligenceCenter.tsx:239: THE THRONE • MOTEUR ACTIF {ENGINE_VERSION}
+./src/components/founder/IntelligenceCenter.tsx:249: MOTEUR ACTIF • {ENGINE_VERSION}
+./src/components/founder/IntelligenceCenter.tsx:623: <span>v{ENGINE_VERSION}</span>
+./src/components/founder/IntelligenceCenter.tsx:684: <span className="text-white font-bold text-right">AfriSOS Intelligence v{ENGINE_VERSION}</span>
+./src/components/founder/IntelligenceCenter.tsx:913: ⚠️ SIMULATION INTERNE EN CUVE FERMÉE • AUCUNE DONNÉE PUBLIQUE POLLUÉE • v{ENGINE_VERSION}
+./src/components/founder/LiveCommandCenter.tsx:38: fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lng}&current_weather=true`)
+./src/components/founder/RaphaelEngineCenter.tsx:53: version: 1
+./src/components/founder/RaphaelEngineCenter.tsx:174: version: config.version + 1
+./src/components/founder/RaphaelEngineCenter.tsx:190: // Rollback configuration to an old version
+./src/components/founder/RaphaelEngineCenter.tsx:192: if (!window.confirm('Voulez-vous vraiment restaurer cette ancienne version de la configuration ?')) {
+./src/components/founder/RaphaelEngineCenter.tsx:299: MOTEUR V{config.version} ACTIF
+./src/components/founder/RaphaelEngineCenter.tsx:774: Modèle : {log.configSnapshot?.primaryModel} (v{log.configSnapshot?.version})
+./src/components/founder/RaphaelEngineCenter.tsx:782: title="Restaurer cette version en 1 clic"
+./src/components/founder/territory/FounderTerritoryCenter.tsx:193: sourceVersion: string;
+./src/components/founder/territory/FounderTerritoryCenter.tsx:702: sourceVersion: string;
+./src/components/founder/territory/FounderTerritoryCenter.tsx:1449: 201 communes • Version 2024
+./src/components/founder/territory/FounderTerritoryCenter.tsx:1547: <div><span className="font-bold">Version/Date :</span> Décret n° 2013-294 du 02 mai 2013</div>
+./src/components/founder/territory/FounderTerritoryCenter.tsx:1632: <div><span className="font-bold font-mono text-[9px]">Version :</span> {relationsAudit.sourceVersion}</div>
+./src/components/founder/territory/FounderTerritoryCenter.tsx:1800: <div><span className="font-bold">Version :</span> RGPH-2021 / DGAT-2024</div>
+./src/components/founder/territory/FounderTerritoryCenter.tsx:2809: <div>• <span className="font-mono text-gray-300">nodesMissingSourceVersion :</span> <span className="font-mono font-bold text-amber-400">{phase11FAudit.nodesMis
+./src/components/founder/territory/FounderTerritoryCenter.tsx:2950: <div className="text-gray-400 text-[8px]">Source : {c.provenance.sourceName} ({c.provenance.sourceVersion})</div>
+./src/components/founder/territory/FounderTerritoryCenter.tsx:3122: <div className="text-gray-400 text-[8px]">Source : {(d as any).provenance?.sourceName ?? 'Décret 2013-294 / DGAT'} ({(d as any).provenance?.sourceVersion ?? '20
+./src/components/Navigation/Header.tsx:577: <span className="font-mono text-[#D4AF37]">AfriSOS Sentinel v1.0</span>
+./src/components/Navigation/LeftDrawer.tsx:859: AfriSOS v1.0 • Infrastructure Territory
+./src/components/Views/SharedPositionView.tsx:124: <div style="font-family: sans-serif; font-size: 12px; line-height: 1.4; color: #171513; padding: 4px;">
+./src/components/Views/SettingsView.tsx:523: v1.0.4 PROD
+./src/components/Views/SettingsView.tsx:1235: {/* Version de l'application */}
+./src/components/Views/SettingsView.tsx:1238: <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Version de l'application</p>
+./src/components/Views/SettingsView.tsx:1239: <p className="text-[11px] text-gray-400 light:text-[#57524D]">Version de production active</p>
+./src/components/Views/ProfileView.tsx:1038: src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/verify-pass?uid=' + user.id)}`}
+./src/components/Views/ProfileView.tsx:1876: <span>AfriSOS v1.0.0</span>
+./src/components/Views/FamilyDashboardView.tsx:524: Gratuit V1
+./src/components/auth/SessionLoadingScreen.tsx:590: strokeWidth="1.4"
+./src/hooks/useHeaderSync.ts:309: `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`,
+./src/repositories/IncidentRepository.ts:8: // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
+./src/repositories/IncidentRepository.ts:141: * Purge radicalement tout incident de démonstration de tous les caches locaux existants (V1 et V2).
+./src/repositories/IncidentRepository.ts:146: // Nettoyage immédiat de l'ancien stockage V1
+./src/repositories/IncidentRepository.ts:197: // Nettoyage proactif de l'ancien cache V1 s'il traîne encore dans le navigateur
+./src/repositories/TerritoryRegistryRepository.ts:9: CI_OFFICIAL_COMMUNES_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:17: CI_OFFICIAL_REGIONS_VERSION
+./src/repositories/TerritoryRegistryRepository.ts:23: CI_COMMUNE_REGION_RELATIONS_VERSION
+./src/repositories/TerritoryRegistryRepository.ts:27: CI_OFFICIAL_DEPARTMENTS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:34: CI_OFFICIAL_COMMUNE_DEPT_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:42: CI_OFFICIAL_DEPT_REGION_VERSION
+./src/repositories/TerritoryRegistryRepository.ts:829: sourceVersion: CI_OFFICIAL_COMMUNES_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:860: sourceVersion: CI_OFFICIAL_COMMUNES_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:1335: sourceVersion: CI_OFFICIAL_REGIONS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:1366: sourceVersion: CI_OFFICIAL_REGIONS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:1407: sourceVersion: string;
+./src/repositories/TerritoryRegistryRepository.ts:1522: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1543: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1581: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1602: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1628: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1663: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1679: source: `${CI_COMMUNE_REGION_RELATIONS_SOURCE_NAME} (${CI_COMMUNE_REGION_RELATIONS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:1689: sourceVersion: CI_COMMUNE_REGION_RELATIONS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:1768: sourceVersion: CI_COMMUNE_REGION_RELATIONS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:2001: sourceVersion: string;
+./src/repositories/TerritoryRegistryRepository.ts:2048: sourceVersion: CI_OFFICIAL_DEPARTMENTS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:2081: sourceVersion: CI_OFFICIAL_DEPARTMENTS_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:3547: source: `${CI_OFFICIAL_COMMUNES_SOURCE_NAME} (${CI_OFFICIAL_COMMUNES_VERSION})`,
+./src/repositories/TerritoryRegistryRepository.ts:3647: source: `${CI_OFFICIAL_DEPARTMENTS_SOURCE_NAME} (${CI_OFFICIAL_DEPARTMENTS_VERSION})`
+./src/repositories/TerritoryRegistryRepository.ts:3840: source: c.sourceName ? `${c.sourceName} (${c.sourceVersion || 'v1'})` : 'Source non renseignée'
+./src/repositories/TerritoryRegistryRepository.ts:3849: let nodesMissingSourceVersion = 0;
+./src/repositories/TerritoryRegistryRepository.ts:3857: if (!n.sourceVersion) nodesMissingSourceVersion++;
+./src/repositories/TerritoryRegistryRepository.ts:3867: if (c.sourceType && c.sourceName && c.sourceUrl && c.sourceVersion && c.verifiedAt && c.verifiedBy) {
+./src/repositories/TerritoryRegistryRepository.ts:3880: if (d.sourceType && d.sourceName && d.sourceUrl && d.sourceVersion && d.verifiedAt && d.verifiedBy) {
+./src/repositories/TerritoryRegistryRepository.ts:3918: nodesMissingSourceVersion,
+./src/repositories/TerritoryRegistryRepository.ts:4259: sourceVersion: CI_OFFICIAL_COMMUNES_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:4274: sourceVersion: newNode.sourceVersion,
+./src/repositories/TerritoryRegistryRepository.ts:4666: sourceVersion: dept.sourceVersion,
+./src/repositories/TerritoryRegistryRepository.ts:4681: sourceVersion: newNode.sourceVersion,
+./src/repositories/TerritoryRegistryRepository.ts:4901: sourceVersion: CI_OFFICIAL_DEPT_REGION_VERSION,
+./src/repositories/TerritoryRegistryRepository.ts:5578: nodesMissingSourceVersion: number;
+./src/repositories/TerritoryRegistryRepository.ts:5856: sourceVersion: string;
+./src/repositories/AlertRepository.ts:182: engineVersion: alert.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
+./src/repositories/AlertRepository.ts:267: engineVersion: data.engineVersion || 'AFRISOS_INTELLIGENCE_2.2',
+./src/config/defaultModules.ts:418: description: 'Outil de diagnostic technique pour la synchronisation hors-ligne, les versions d\'assets et le Service Worker.',
+./src/data/officialRegions.ts:10: export const CI_OFFICIAL_REGIONS_VERSION = "Décret n° 2013-294 du 02 mai 2013";
+./src/data/officialCommuneDepartmentRelations.ts:26: export const CI_OFFICIAL_COMMUNE_DEPT_VERSION = "RGPH-2021 / DGAT-2024 / Décrets 2012-612 & 2020-767";
+./src/data/officialCommunes.ts:1: export const CI_OFFICIAL_COMMUNES_VERSION = "DGI-2024-201";
+./src/data/officialDepartmentRegionRelations.ts:31: export const CI_OFFICIAL_DEPT_REGION_VERSION = "Décret n° 2011-263 / Décret n° 2013-294 / RGPH-2021 / DGAT-2024";
+./src/data/officialCommuneRegionRelations.ts:10: export const CI_COMMUNE_REGION_RELATIONS_VERSION = "Répartition administrative RGPH-2024 / Décret 2013-294";
+./src/utils/pwa.ts:3: export interface VersionData {
+./src/utils/pwa.ts:4: version: string;
+./src/utils/pwa.ts:96: export async function fetchLatestVersionData(): Promise<VersionData | null> {
+./src/utils/pwa.ts:98: const res = await fetch(`/version.json?t=${Date.now()}`);
+./src/utils/pwa.ts:102: console.log('[PWA] Version check failed (offline mode):', err);
+./src/utils/pwa.ts:107: export function applyVersionUpdate(): void {
+./api/_pushLib.ts:122: const googleRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`, {
+./api/_pushLib.ts:158: const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${userId}/push_tokens?key=${apiKey}`;
+./api/_pushLib.ts:217: const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${userId}/push_tokens/${tokenHash}?key=${apiKey}`;
+./api/health.ts:7: version: "2.2.0",
+./api/notifications/test.ts:129: const fsUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${userId}/push_tokens?key=${apiKey}`;
+./api/notifications/unsubscribe.ts:62: const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${authUser.uid}/push_tokens/${tokenHash}?key=${apiKey
+./public/sw.js:6: '/version.json',
+./public/sw.js:106: // 2. Network-first for dynamic files (manifest, version, assetlinks, API)
+./public/sw.js:107: if (url.pathname.endsWith('/version.json') || url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
+./public/version.json:2: "version": "2.4.1",
+./public/founder-sw.js:1: const CACHE_NAME = 'afrisos-founder-v1.1.0';
+./scripts/test_phase11g_logic.ts:1: import { OFFICIAL_COMMUNES_LIST, CI_OFFICIAL_COMMUNES_SOURCE_NAME, CI_OFFICIAL_COMMUNES_SOURCE_URL, CI_OFFICIAL_COMMUNES_VERSION } from '../src/data/officialCom
+./scripts/test_phase11h_inspection.ts:5: CI_OFFICIAL_DEPARTMENTS_VERSION
+./scripts/test_phase11h_inspection.ts:13: console.log('Source Version:', CI_OFFICIAL_DEPARTMENTS_VERSION);
+./scripts/test_phase11h_inspection.ts:61: let missingSourceVersion = 0;
+./scripts/test_phase11h_inspection.ts:69: if (!d.sourceVersion) missingSourceVersion++;
+./scripts/test_phase11h_inspection.ts:78: console.log(' - Missing sourceVersion:', missingSourceVersion);
+./scripts/generate_branding.cjs:18: // 2. Build Light Theme Master
+./scripts/generate_branding.cjs:95: const makeSvg = (title, desc, b64) => `<?xml version="1.0" encoding="UTF-8"?>

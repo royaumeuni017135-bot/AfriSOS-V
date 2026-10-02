@@ -43,7 +43,8 @@ import {
   Radio,
   Sliders,
   Power,
-  ArrowLeft
+  ArrowLeft,
+  Tag
 } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
@@ -58,6 +59,7 @@ import {
 } from '../../types/moduleRegistry';
 import { CountryConfig, CountryStatus } from '../../types/countryRegistry';
 import { AppPreviewControl } from './preview/AppPreviewControl';
+import { FounderVersionsCenter } from './FounderVersionsCenter';
 
 const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'all', label: 'Toutes les catégories', icon: Layers },
@@ -245,7 +247,7 @@ interface ConfirmationDialogState {
 }
 
 interface FounderDeploymentCenterProps {
-  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'audit';
+  initialCenterTab?: 'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit';
   onBack?: () => void;
 }
 
@@ -274,7 +276,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
-  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'audit'>(initialCenterTab);
+  const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
   useEffect(() => {
@@ -1064,22 +1066,20 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>Polices ({[
-            { id: 'inter', name: 'Inter' },
-            { id: 'roboto', name: 'Roboto' },
-            { id: 'jakarta', name: 'Plus Jakarta Sans' },
-            { id: 'caveat', name: 'Caveat' },
-            { id: 'dancing', name: 'Dancing Script' },
-            { id: 'marck', name: 'Marck Script' },
-            { id: 'pacifico', name: 'Pacifico' },
-            { id: 'satisfy', name: 'Satisfy' },
-            { id: 'greatvibes', name: 'Great Vibes' },
-            { id: 'kalam', name: 'Kalam' },
-            { id: 'sacramento', name: 'Sacramento' },
-            { id: 'playfair', name: 'Playfair Display' },
-            { id: 'barlow', name: 'Barlow Condensed' },
-            { id: 'system', name: 'Système' }
-          ].filter(f => !disabledFonts.includes(f.id)).length}/14)</span>
+          <span>Polices</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveCenterTab('versions')}
+          className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-mono font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all min-h-[44px] shrink-0 sm:shrink ${
+            activeCenterTab === 'versions'
+              ? 'bg-[#D4AF37] text-black shadow-md'
+              : 'text-gray-400 hover:text-white light:text-[#6B6661] light:hover:text-[#171513]'
+          }`}
+        >
+          <Tag className="w-4 h-4" />
+          <span>Versions (8)</span>
         </button>
 
         <button
@@ -1558,6 +1558,11 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             </div>
           )}
         </div>
+      )}
+
+      {/* SECTION : REGISTRE CENTRAL DES VERSIONS                                   */}
+      {activeCenterTab === 'versions' && (
+        <FounderVersionsCenter />
       )}
 
       {/* 3. CENTERED MODAL POPUP FOR MODULE CONFIGURATION & SUB-MODULES */}

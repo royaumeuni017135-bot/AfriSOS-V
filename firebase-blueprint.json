@@ -651,6 +651,36 @@
         "timestamp": { "type": "string" }
       },
       "required": ["id", "actorId", "actorName", "targetUserId", "targetUserName", "action", "details", "timestamp"]
+    },
+    "appVersionRegistryComponent": {
+      "title": "AppVersionRegistryComponent",
+      "description": "Registered version and metadata for an AfriSOS software component",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "type": { "type": "string" },
+        "description": { "type": "string" },
+        "sourceFile": { "type": "string" },
+        "releasedAt": { "type": "string" },
+        "notes": { "type": "string" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["id", "name", "version", "releasedAt", "notes"]
+    },
+    "appVersionHistoryEntry": {
+      "title": "AppVersionHistoryEntry",
+      "description": "Historical release record for a specific component",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "string" },
+        "notes": { "type": "string" },
+        "date": { "type": "string" },
+        "founderEmail": { "type": "string" }
+      },
+      "required": ["id", "version", "notes", "date", "founderEmail"]
     }
   },
   "firestore": {
@@ -705,6 +735,14 @@
     "/raphaelSkillTree/{skillId}": {
       "schema": "#/entities/raphaelSkillNode",
       "description": "Dynamic global skill tree configuration nodes controlled by the Founder"
+    },
+    "/appVersionRegistry/{componentId}": {
+      "schema": "#/entities/appVersionRegistryComponent",
+      "description": "Central registry of software components and versions for AfriSOS"
+    },
+    "/appVersionRegistry/{componentId}/history/{historyId}": {
+      "schema": "#/entities/appVersionHistoryEntry",
+      "description": "Immutable version history for each registered software component"
     }
   }
 }

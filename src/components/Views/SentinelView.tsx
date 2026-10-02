@@ -25,7 +25,8 @@ import {
   Check,
   Zap,
   Activity,
-  UserCheck
+  UserCheck,
+  QrCode
 } from 'lucide-react';
 import { 
   SentinelleUser, 

@@ -43,6 +43,7 @@ import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
+import { APP_VERSION } from '../../config/appVersion';
 import { PublicationService } from '../../services/PublicationService';
 
 export interface SettingsViewProps {
@@ -520,7 +521,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 font-bold whitespace-nowrap">
-          v1.0.4 PROD
+          v{APP_VERSION} PROD
         </span>
       </div>
 
@@ -1239,7 +1240,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <p className="text-[11px] text-gray-400 light:text-[#57524D]">Version de production active</p>
           </div>
           <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#A98720] px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30">
-            v2.2.0
+            v{APP_VERSION}
           </span>
         </div>
 

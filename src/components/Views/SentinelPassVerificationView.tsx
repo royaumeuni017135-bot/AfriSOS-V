@@ -42,7 +42,7 @@ export const SentinelPassVerificationView: React.FC<SentinelPassVerificationView
         const pass = await SubscriptionService.getSentinelPass(effectiveUserId);
         setUserData({
           id: effectiveUserId,
-          name: profile.name,
+          name: profile.userName || profile.publicPseudo || 'Sentinelle AfriSOS',
           avatar: profile.avatar,
           city: profile.primaryZone?.split('-')[0].trim() || 'Abidjan',
           district: profile.primaryZone?.split('-')[1]?.trim() || 'Zone Active',

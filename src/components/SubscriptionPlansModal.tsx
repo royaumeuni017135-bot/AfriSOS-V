@@ -13,7 +13,8 @@ import {
   AlertCircle,
   Phone,
   Send,
-  Info
+  Info,
+  RefreshCw
 } from 'lucide-react';
 import {
   SubscriptionPlanId,
