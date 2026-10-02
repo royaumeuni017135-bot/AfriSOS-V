@@ -39,7 +39,10 @@ service cloud.firestore {
     // Users collection
     match /users/{userId} {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
-      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow create: if isAuthenticated() && request.auth.uid == userId && (
+        isFounder() ||
+        !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder'])
+      );
       allow update: if isAuthenticated() && (
         isFounder() || (
           request.auth.uid == userId
@@ -137,7 +140,10 @@ service cloud.firestore {
     // Official Alerts collection (AfriSOS Alerts Phase B5)
     match /alerts/{alertId} {
       allow get, list: if true;
-      allow create: if isAuthenticated() && isValidAlert(request.resource.data);
+      allow create: if isFounder() || (
+        isAuthenticated() && 
+        isValidAlert(request.resource.data)
+      );
       allow update: if isFounder() || (
         isAuthenticated() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acknowledgedCount', 'confidenceScore', 'updatedAt'])
@@ -234,8 +240,7 @@ service cloud.firestore {
       allow update: if isFounder() || (
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&
-        request.resource.data.userId == resource.data.userId &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'id', 'createdAt'])
+        request.resource.data.userId == request.auth.uid
       );
       allow delete: if isFounder();
     }

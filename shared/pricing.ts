@@ -1,9 +1,8 @@
 /**
- * Configuration tarifaire et forfaits pour les fonctions serverless AfriSOS.
- * SANS aucun import depuis ../src/ pour garantir une exécution autonome et robuste sur Vercel.
+ * Configuration tarifaire et forfaits partagés pour l'application AfriSOS.
+ * Contient les forfaits familiaux, professionnels, le Pass Sentinelle et le catalogue de services.
  */
 
-// Source : src/config/businessPlans.ts (BUSINESS_PLANS)
 export const BUSINESS_PLANS = {
   FREE: {
     id: "FREE",
@@ -35,7 +34,6 @@ export const BUSINESS_PLANS = {
   }
 } as const;
 
-// Source : src/config/familyPlans.ts (FAMILY_PLANS)
 export const FAMILY_PLANS = {
   FREE: {
     id: "FREE",
@@ -71,7 +69,6 @@ export const FAMILY_PLANS = {
   }
 } as const;
 
-// Source : src/config/sentinelPass.ts (SENTINEL_PASS_CONFIG)
 export const SENTINEL_PASS_CONFIG = {
   id: "SENTINEL_PASS",
   name: "Pass Sentinelle & Privilèges",
@@ -80,7 +77,6 @@ export const SENTINEL_PASS_CONFIG = {
   currency: "XOF"
 } as const;
 
-// Source : src/config/servicesCatalog.ts (SERVICES_CATALOG)
 export const SERVICES_CATALOG = {
   PREMIUM_CHAUFFEUR: {
     id: "PREMIUM_CHAUFFEUR",

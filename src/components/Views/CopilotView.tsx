@@ -540,6 +540,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         currentGps: gpsPosition,
         userTrustScore: user?.trustScore,
         userRole: user?.role,
+        userName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+        userProfile: {
+          firstName: user?.firstName || user?.name || user?.email?.split('@')[0] || 'l\'ami',
+          city: selectedCity?.name || 'Abidjan',
+          tone: 'tutoiement'
+        },
         unlockedSkills: progress?.skills
       });
 

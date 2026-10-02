@@ -20,6 +20,13 @@ export interface CopilotQueryContext {
   currentGps?: PositionResult;
   userTrustScore?: number;
   userRole?: string;
+  userName?: string;
+  userProfile?: {
+    firstName?: string;
+    displayName?: string;
+    city?: string;
+    tone?: string;
+  };
   unlockedSkills?: Record<string, boolean>;
 }
 
@@ -137,6 +144,12 @@ export class CopilotService {
               address: context.currentGps.addressName
             } : null,
             selectedCity,
+            userName: context.userName,
+            userProfile: context.userProfile || {
+              firstName: context.userName,
+              city: selectedCity?.name || 'Abidjan',
+              tone: 'tutoiement'
+            },
             unlockedSkills: context.unlockedSkills
           })
         });
@@ -157,14 +170,16 @@ export class CopilotService {
               }
             }
 
+            const isSecurityFact = Boolean(data.isSecurityFact || isEmergency);
+
             const aiMessage: CopilotMessage = {
               id: `copilot_${Date.now()}`,
               sender: 'copilot',
               text: finalText,
               timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-              sourceType: isEmergency ? 'GENERAL_ADVICE' : (data.sourceType || 'SYSTEM_ANALYSIS'),
-              confidenceLevel: data.confidenceLevel || 'HIGH',
-              confidenceScore: generalRisk.score,
+              sourceType: isSecurityFact ? (isEmergency ? 'GENERAL_ADVICE' : (data.sourceType || 'SYSTEM_ANALYSIS')) : undefined,
+              confidenceLevel: isSecurityFact ? (data.confidenceLevel || 'HIGH') : undefined,
+              confidenceScore: isSecurityFact ? generalRisk.score : undefined,
               suggestions: this.generateSuggestions(prompt, selectedCity, cityIncidents, activeAlerts),
               actions: derivedActions,
               territorialContext: {
@@ -689,27 +704,82 @@ export class CopilotService {
 
     // --- CASE J: AMBIGUOUS / DISTRESS / FATIGUE EXPRESSIONS ---
     else if (
+      prompt.includes('bonjour') ||
+      prompt.includes('salut') ||
+      prompt.includes('coucou') ||
+      prompt.includes('hello')
+    ) {
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Salut ! La forme ? Qu'est-ce qui t'amène de beau aujourd'hui ?`;
+      actions = [];
+    }
+
+    else if (
+      prompt.includes('ca va') ||
+      prompt.includes('comment vas tu') ||
+      prompt.includes('tu vas bien')
+    ) {
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Tranquille, ça baigne ! Et toi alors, la forme ? Ta journée se passe bien ?`;
+      actions = [];
+    }
+
+    else if (
+      prompt.includes('ennuie') ||
+      prompt.includes('ennuyer')
+    ) {
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Ah ça arrive ! Tu veux qu'on parle d'un truc insolite, qu'on débatte d'un sujet ou que je te sorte une histoire ? Dis-moi ce qui te brancherait.`;
+      actions = [];
+    }
+
+    else if (
+      prompt.includes('drole') ||
+      prompt.includes('blague') ||
+      prompt.includes('histoire')
+    ) {
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `C'est un gars qui arrive avec deux heures de retard au boulot à Abidjan et dit à son patron : "Chef, le gbaka a fait un détour par New York !" Le patron le regarde bien dans les yeux et lui dit : "Et toi tu as payé le visa ou le ticket de bus ?" 😂`;
+      actions = [];
+    }
+
+    else if (
+      prompt.includes('mauvaise journee') ||
+      prompt.includes('journee difficile') ||
+      prompt.includes('fatigue') ||
+      prompt.includes('epuise')
+    ) {
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Mince, désolé d'entendre ça... Qu'est-ce qui s'est passé ? Si tu as envie d'en parler ou juste de décompresser, je suis là.`;
+      actions = [];
+    }
+
+    else if (
       prompt.includes('impossible j\'y arrive pas') ||
       prompt.includes('j\'y arrive pas') ||
       prompt.includes('j y arrive pas') ||
       prompt.includes('je n\'y arrive pas') ||
       prompt.includes('je n y arrive pas') ||
       prompt.includes('je suis perdu') ||
-      prompt.includes('je suis fatigue') ||
       prompt.includes('j\'en ai marre') ||
       prompt.includes('j en ai marre')
     ) {
-      sourceType = 'GENERAL_ADVICE';
-      confidenceLevel = 'HIGH';
-      text = `Je suis là et je vous écoute avec bienveillance. Dites-moi ce qui se passe ou ce qui vous pose difficulté : s'agit-il d'une fonctionnalité de l'application ou d'une situation compliquée ?\n\nPrenez un instant pour souffler, et rassurez-moi : êtes-vous en sécurité actuellement ?`;
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Je suis là et je t'écoute avec attention. Dis-moi ce qui se passe ou ce qui te pose difficulté : s'agit-il d'un truc dans l'application ou d'une situation compliquée ?\n\nPrends un instant pour souffler, et dis-moi : tu es en sécurité là où tu es ?`;
       actions = [];
     }
 
     // --- CASE L: GENERAL INQUIRY / OFFLINE FALLBACK ---
     else {
-      sourceType = 'GENERAL_ADVICE';
-      confidenceLevel = 'MODERATE';
-      text = `Je suis à votre écoute pour échanger et vous accompagner. Si vous souhaitez des informations sur un quartier ou les risques à **${selectedCity.name}**, posez-moi la question ou consultez la carte interactive.`;
+      sourceType = undefined as any;
+      confidenceLevel = undefined as any;
+      text = `Je suis là et je t'écoute ! Dis-moi ce dont tu as envie de parler ou ce qui te ferait plaisir.`;
       actions = [];
     }
 

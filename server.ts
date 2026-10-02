@@ -6,6 +6,12 @@ import webpush from "web-push";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import cron from "node-cron";
 import dotenv from "dotenv";
+import { 
+  BUSINESS_PLANS as SERVER_BUSINESS_PLANS, 
+  FAMILY_PLANS as SERVER_FAMILY_PLANS, 
+  SERVICES_CATALOG as SERVER_SHOP_SERVICES, 
+  SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS 
+} from "./shared/pricing";
 
 // Load environment variables
 dotenv.config();
@@ -14,7 +20,7 @@ import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, FunctionDeclaration, Type } from "@google/genai";
+import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 function getServerVersion(): string {
@@ -216,39 +222,26 @@ app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
   });
 });
 
-// ==================== SECURE WALLET SPEND & ADMIN ENDPOINTS ====================
-const SERVER_FAMILY_PLANS: Record<string, { priceMonthlyXof: number; priceYearlyXof: number; maxMembers: number }> = {
-  PLUS: { priceMonthlyXof: 1500, priceYearlyXof: 15000, maxMembers: 5 },
-  PRO: { priceMonthlyXof: 3000, priceYearlyXof: 30000, maxMembers: 10 },
-  MAX: { priceMonthlyXof: 5000, priceYearlyXof: 50000, maxMembers: 15 }
-};
-
-const SERVER_SHOP_SERVICES: Record<string, { price: number; name: string }> = {
-  SERVICE_ADVANCED_ANALYSIS: { price: 1000, name: 'Analyse Avancée de Zone' },
-  SERVICE_ALERT_SMS: { price: 500, name: 'Alerte Route SMS Prioritaire' },
-  SERVICE_EMERGENCY_ASSIST: { price: 2000, name: 'Assistance Chauffeur SOS Express' }
-};
-
-const SERVER_SENTINEL_PASS = { price: 3000, durationDays: 30 };
-const SERVER_BUSINESS_PLANS: Record<string, { priceMonthlyXof: number; priceYearlyXof: number }> = {
-  PREMIUM_CHAUFFEUR: { priceMonthlyXof: 3000, priceYearlyXof: 30000 },
-  PRO: { priceMonthlyXof: 10000, priceYearlyXof: 100000 },
-  ENTERPRISE: { priceMonthlyXof: 45000, priceYearlyXof: 450000 }
-};
+// Note: Les constantes tarifaires SERVER_FAMILY_PLANS, SERVER_SHOP_SERVICES, SERVER_SENTINEL_PASS, SERVER_BUSINESS_PLANS
+// sont désormais importées directement depuis ./api/_lib/config pour garantir une source de vérité unique.
 
 app.post("/api/wallet/spend", async (req, res) => {
-  if (!adminDb) {
-    return res.status(500).json({ success: false, error: "Database not available" });
-  }
-
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+    return res.status(401).json({ 
+      success: false, 
+      error: "UNAUTHORIZED", 
+      message: "Authentification requise." 
+    });
   }
 
-  const { type, targetId, itemId, period, idempotencyKey, promoCode } = req.body;
+  const { type, targetId, itemId, period, idempotencyKey, promoCode } = req.body || {};
   if (!type || !idempotencyKey) {
-    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Paramètres manquants (type ou idempotencyKey)." });
+    return res.status(400).json({ 
+      success: false, 
+      error: "INVALID_REQUEST", 
+      message: "Paramètres manquants (type ou idempotencyKey)." 
+    });
   }
 
   const uid = authUser.uid;
@@ -263,35 +256,35 @@ app.post("/api/wallet/spend", async (req, res) => {
 
       let price = 0;
       let description = "";
-      let billingPeriod = period || 'monthly';
-      let durationDays = billingPeriod === 'yearly' ? 365 : 30;
+      let billingPeriod = period || "monthly";
+      let durationDays = billingPeriod === "yearly" ? 365 : 30;
 
-      if (type === 'FAMILY_PLAN') {
-        const planKey = itemId;
+      if (type === "FAMILY_PLAN") {
+        const planKey = itemId as keyof typeof SERVER_FAMILY_PLANS;
         const planInfo = SERVER_FAMILY_PLANS[planKey];
         if (!planInfo) throw new Error("Plan familial inconnu.");
-        price = billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
         description = `Abonnement Family ${planKey} (${billingPeriod})`;
-      } else if (type === 'SHOP_SERVICE') {
-        const serviceInfo = SERVER_SHOP_SERVICES[itemId];
+      } else if (type === "SHOP_SERVICE") {
+        const serviceInfo = SERVER_SHOP_SERVICES[itemId as keyof typeof SERVER_SHOP_SERVICES];
         if (!serviceInfo) throw new Error("Service de boutique inconnu.");
         price = serviceInfo.price;
         description = `Achat service : ${serviceInfo.name}`;
-      } else if (type === 'SENTINEL_PASS') {
-        price = SERVER_SENTINEL_PASS.price;
+      } else if (type === "SENTINEL_PASS") {
+        price = SERVER_SENTINEL_PASS.priceXof;
         durationDays = SERVER_SENTINEL_PASS.durationDays;
         description = "Achat Pass Sentinelle & Privilèges (30j)";
-      } else if (type === 'PLAN_SUBSCRIPTION') {
-        const planKey = itemId;
+      } else if (type === "PLAN_SUBSCRIPTION") {
+        const planKey = itemId as keyof typeof SERVER_BUSINESS_PLANS;
         const planInfo = SERVER_BUSINESS_PLANS[planKey];
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
-        price = billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
         description = `Abonnement ${planKey} (${billingPeriod})`;
       } else {
         throw new Error("Type de dépense inconnu.");
       }
 
-      if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
+      if (promoCode && typeof promoCode === "string" && promoCode.trim()) {
         const promoRef = adminDb.collection("promoCodes").doc(promoCode.trim().toUpperCase());
         const promoSnap = await transaction.get(promoRef);
         if (promoSnap.exists) {
@@ -309,33 +302,45 @@ app.post("/api/wallet/spend", async (req, res) => {
 
       const accountRef = adminDb.collection("creditAccounts").doc(uid);
       const accountSnap = await transaction.get(accountRef);
-      const availableCredits = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
-      const heldCredits = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
+      const availableCredits = accountSnap.exists ? (accountSnap.data()?.availableCredits || 0) : 0;
+      const heldCredits = accountSnap.exists ? (accountSnap.data()?.heldCredits || 0) : 0;
 
       if (availableCredits < price) {
-        throw new Error(`Crédit insuffisant. Il vous manque ${(price - availableCredits).toLocaleString('fr-FR')} XOF.`);
+        throw new Error(`Crédit insuffisant. Il vous manque ${(price - availableCredits).toLocaleString("fr-FR")} XOF.`);
       }
 
       const newAvailable = availableCredits - price;
 
-      transaction.set(accountRef, {
-        userId: uid,
-        availableCredits: newAvailable,
-        heldCredits,
-        currency: 'XOF',
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+      transaction.set(
+        accountRef,
+        {
+          userId: uid,
+          availableCredits: newAvailable,
+          heldCredits,
+          currency: "XOF",
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
 
       const ledgerId = `cld_spend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const ledgerType = type === 'FAMILY_PLAN' ? 'FAMILY_UPGRADE' : type === 'SHOP_SERVICE' ? 'SERVICE_PAYMENT' : type === 'PLAN_SUBSCRIPTION' ? 'PLAN_PURCHASE' : 'PASS_PAYMENT';
+      const ledgerType =
+        type === "FAMILY_PLAN"
+          ? "FAMILY_UPGRADE"
+          : type === "SHOP_SERVICE"
+          ? "SERVICE_PAYMENT"
+          : type === "PLAN_SUBSCRIPTION"
+          ? "PLAN_PURCHASE"
+          : "PASS_PAYMENT";
+
       const ledgerEntry = {
         id: ledgerId,
         userId: uid,
         type: ledgerType,
         amount: price,
-        currency: 'XOF',
+        currency: "XOF",
         relatedEntityId: targetId || itemId,
-        status: 'VALIDATED',
+        status: "VALIDATED",
         validatedBy: description,
         createdAt: new Date().toISOString()
       };
@@ -345,13 +350,13 @@ app.post("/api/wallet/spend", async (req, res) => {
       const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
       const expiresAt = expiryDate;
 
-      if (type === 'FAMILY_PLAN') {
+      if (type === "FAMILY_PLAN") {
         if (!targetId) throw new Error("ID du cercle familial manquant.");
         const circleRef = adminDb.collection("familyCircles").doc(targetId);
         const circleSnap = await transaction.get(circleRef);
         if (!circleSnap.exists) throw new Error("Cercle familial introuvable.");
         const circleData = circleSnap.data();
-        if (circleData.ownerId !== uid && !(circleData.memberIds || []).includes(uid)) {
+        if (circleData?.ownerId !== uid && !(circleData?.memberIds || []).includes(uid)) {
           throw new Error("Accès refusé : vous n'êtes pas membre de ce cercle familial.");
         }
 
@@ -364,19 +369,22 @@ app.post("/api/wallet/spend", async (req, res) => {
           transactionId: ledgerId,
           updatedAt: now.toISOString()
         });
-      } else if (type === 'SHOP_SERVICE') {
+      } else if (type === "SHOP_SERVICE") {
         const srvId = `srv_${Date.now()}`;
         const servicePurchase = {
           id: srvId,
           userId: uid,
           itemId,
           purchaseTransactionId: ledgerId,
-          status: 'active',
+          status: "active",
           activatedAt: now.toISOString(),
           expiresAt
         };
-        transaction.set(adminDb.collection("users").doc(uid).collection("purchasedServices").doc(itemId), servicePurchase);
-      } else if (type === 'SENTINEL_PASS') {
+        transaction.set(
+          adminDb.collection("users").doc(uid).collection("purchasedServices").doc(itemId),
+          servicePurchase
+        );
+      } else if (type === "SENTINEL_PASS") {
         const passData = {
           userId: uid,
           active: true,
@@ -385,30 +393,38 @@ app.post("/api/wallet/spend", async (req, res) => {
           transactionId: ledgerId,
           updatedAt: now.toISOString()
         };
-        transaction.set(adminDb.collection("users").doc(uid).collection("sentinelPass").doc("current"), passData);
-      } else if (type === 'PLAN_SUBSCRIPTION') {
+        transaction.set(
+          adminDb.collection("users").doc(uid).collection("sentinelPass").doc("current"),
+          passData
+        );
+      } else if (type === "PLAN_SUBSCRIPTION") {
         const subRef = adminDb.collection("subscriptions").doc(uid);
         const subSnap = await transaction.get(subRef);
-        
+
         let startedAt = now.toISOString();
         let currentExpiresAt = now.getTime();
-        
+
         if (subSnap.exists) {
           const subData = subSnap.data();
-          if (subData.planId === itemId && subData.status === 'active' && new Date(subData.expiresAt).getTime() > now.getTime()) {
-             // Prolongation
-             startedAt = subData.startedAt;
-             currentExpiresAt = new Date(subData.expiresAt).getTime();
+          if (
+            subData?.planId === itemId &&
+            subData?.status === "active" &&
+            new Date(subData.expiresAt).getTime() > now.getTime()
+          ) {
+            startedAt = subData.startedAt;
+            currentExpiresAt = new Date(subData.expiresAt).getTime();
           }
         }
-        
-        const newExpiresAt = new Date(currentExpiresAt + durationDays * 24 * 60 * 60 * 1000).toISOString();
-        
+
+        const newExpiresAt = new Date(
+          currentExpiresAt + durationDays * 24 * 60 * 60 * 1000
+        ).toISOString();
+
         const subscriptionData = {
           userId: uid,
           planId: itemId,
           billingPeriod,
-          status: 'active',
+          status: "active",
           startedAt,
           expiresAt: newExpiresAt,
           transactionId: ledgerId,
@@ -417,15 +433,21 @@ app.post("/api/wallet/spend", async (req, res) => {
         transaction.set(subRef, subscriptionData);
       }
 
-      transaction.set(idempotencyRef, { usedAt: new Date().toISOString(), userId: uid });
+      transaction.set(idempotencyRef, {
+        usedAt: new Date().toISOString(),
+        userId: uid
+      });
 
       return { success: true, newBalance: newAvailable, expiryDate };
     });
 
-    return res.json(result);
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Wallet Spend Error]:", err);
-    return res.status(400).json({ success: false, error: err.message || "Erreur lors de la transaction d'achat." });
+    return res.status(400).json({
+      success: false,
+      error: err.message || "Erreur lors de la transaction d'achat."
+    });
   }
 });
 
@@ -519,10 +541,64 @@ app.post("/api/admin/commissions", async (req, res) => {
 // WALLET SOUVERAIN & RECHARGE MOBILE MONEY
 // ----------------------------------------------------
 
+app.get("/api/wallet/balance", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "UNAUTHORIZED",
+      message: "Authentification requise."
+    });
+  }
+
+  try {
+    const accountDoc = await adminDb.collection("creditAccounts").doc(authUser.uid).get();
+
+    if (!accountDoc.exists) {
+      return res.status(200).json({
+        success: true,
+        userId: authUser.uid,
+        availableCredits: 0,
+        heldCredits: 0,
+        balance: 0,
+        currency: "XOF",
+        updatedAt: null,
+        isNewAccount: true
+      });
+    }
+
+    const data = accountDoc.data() || {};
+    const availableCredits = typeof data.availableCredits === "number" ? data.availableCredits : 0;
+    const heldCredits = typeof data.heldCredits === "number" ? data.heldCredits : 0;
+
+    return res.status(200).json({
+      success: true,
+      userId: authUser.uid,
+      availableCredits,
+      heldCredits,
+      balance: availableCredits,
+      currency: data.currency || "XOF",
+      updatedAt: data.updatedAt || null,
+      lastRechargeAt: data.lastRechargeAt || null,
+      lastManualCreditAt: data.lastManualCreditAt || null
+    });
+  } catch (err: any) {
+    console.error("[Wallet Balance Error]:", err);
+    return res.status(500).json({
+      success: false,
+      error: "INTERNAL_SERVER_ERROR",
+      message: "Erreur lors de la récupération du solde du wallet."
+    });
+  }
+});
+
 app.post("/api/wallet/topup-request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
-    return res.status(401).json({ success: false, error: "Non autorisé: Authentification requise." });
+    return res.status(401).json({ 
+      success: false, 
+      error: "Non autorisé: Authentification requise." 
+    });
   }
 
   const {
@@ -536,7 +612,6 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     userName
   } = req.body || {};
 
-  // 1. Validation de la présence des champs obligatoires
   if (
     amount === undefined ||
     !method ||
@@ -552,17 +627,16 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // 2. Récupération dynamique des bornes depuis la collection Firestore appConfig/wallet
   let minTopupAmount = 500;
   let maxTopupAmount = 500000;
   try {
     const configSnap = await adminDb.collection("appConfig").doc("wallet").get();
     if (configSnap.exists) {
       const cfg = configSnap.data();
-      if (typeof cfg?.minTopupAmount === 'number' && cfg.minTopupAmount > 0) {
+      if (typeof cfg?.minTopupAmount === "number" && cfg.minTopupAmount > 0) {
         minTopupAmount = cfg.minTopupAmount;
       }
-      if (typeof cfg?.maxTopupAmount === 'number' && cfg.maxTopupAmount > 0) {
+      if (typeof cfg?.maxTopupAmount === "number" && cfg.maxTopupAmount > 0) {
         maxTopupAmount = cfg.maxTopupAmount;
       }
     }
@@ -570,17 +644,15 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     console.warn("[Topup Config Warning]: Could not fetch appConfig/wallet, using defaults:", cfgErr);
   }
 
-  // Validation stricte du montant contre les bornes de la configuration
   const parsedAmount = Number(amount);
   if (!Number.isFinite(parsedAmount) || parsedAmount < minTopupAmount || parsedAmount > maxTopupAmount) {
     return res.status(400).json({
       success: false,
-      error: `Le montant de recharge doit être compris entre ${minTopupAmount.toLocaleString('fr-FR')} et ${maxTopupAmount.toLocaleString('fr-FR')} XOF.`
+      error: `Le montant de recharge doit être compris entre ${minTopupAmount.toLocaleString("fr-FR")} et ${maxTopupAmount.toLocaleString("fr-FR")} XOF.`
     });
   }
 
-  // 3. Validation de l'opérateur / réseau
-  const validMethods = ['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'];
+  const validMethods = ["WAVE", "ORANGE_MONEY", "MTN_MOMO", "MOOV_MONEY"];
   if (!validMethods.includes(method)) {
     return res.status(400).json({
       success: false,
@@ -588,7 +660,6 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // 4. Validation de la date et heure du transfert (pas dans le futur, pas plus de 72h dans le passé)
   const transferDate = new Date(transferTimestamp);
   if (isNaN(transferDate.getTime())) {
     return res.status(400).json({
@@ -598,14 +669,13 @@ app.post("/api/wallet/topup-request", async (req, res) => {
   }
   const now = Date.now();
   const transferTime = transferDate.getTime();
-  // Tolérance de 5 minutes pour d'éventuels décalages d'horloge
   if (transferTime > now + 5 * 60 * 1000) {
     return res.status(400).json({
       success: false,
       error: "La date et l'heure du transfert ne peuvent pas être dans le futur."
     });
   }
-  const maxPastAge = 72 * 60 * 60 * 1000; // 72 heures
+  const maxPastAge = 72 * 60 * 60 * 1000;
   if (now - transferTime > maxPastAge) {
     return res.status(400).json({
       success: false,
@@ -613,8 +683,7 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // 5. Normalisation stricte de la référence (majuscules, sans espaces)
-  const normalizedReference = String(operatorReference).trim().toUpperCase().replace(/\s+/g, '');
+  const normalizedReference = String(operatorReference).trim().toUpperCase().replace(/\s+/g, "");
   if (!normalizedReference || normalizedReference.length < 3) {
     return res.status(400).json({
       success: false,
@@ -625,23 +694,20 @@ app.post("/api/wallet/topup-request", async (req, res) => {
   try {
     const topupId = `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    // Exécution transactionnelle de l'unicité et de la limite de 3 PENDING
     const result = await adminDb.runTransaction(async (transaction) => {
-      // Vérifier si la référence a déjà été utilisée pour le même réseau
       const existingRefQuery = adminDb.collection("creditTopups")
         .where("method", "==", method)
         .where("operatorReference", "==", normalizedReference);
-      
+
       const existingRefSnap = await transaction.get(existingRefQuery);
       if (!existingRefSnap.empty) {
         throw new Error("Cette référence de transaction a déjà été utilisée pour ce réseau.");
       }
 
-      // Vérifier le quota de 3 demandes PENDING maximum par compte
       const userPendingQuery = adminDb.collection("creditTopups")
         .where("userId", "==", authUser.uid)
         .where("status", "==", "PENDING");
-      
+
       const userPendingSnap = await transaction.get(userPendingQuery);
       if (userPendingSnap.size >= 3) {
         throw new Error("Vous avez déjà 3 demandes de recharge en attente de validation. Veuillez patienter avant d'en soumettre une nouvelle.");
@@ -668,19 +734,37 @@ app.post("/api/wallet/topup-request", async (req, res) => {
       return { success: true, topupId };
     });
 
-    return res.json(result);
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Topup Request Error]:", err);
-    return res.status(400).json({ success: false, error: err.message || "Erreur lors de l'enregistrement de la recharge." });
+    return res.status(400).json({
+      success: false,
+      error: err.message || "Erreur lors de l'enregistrement de la recharge."
+    });
   }
 });
 
 app.post("/api/admin/wallet/validate-topup", async (req, res) => {
-  const auth = await verifyFounderAuth(req);
-  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
 
-  const { requestId, approved, rejectionReason, validatedAmount } = req.body;
-  if (!requestId) return res.status(400).json({ success: false, error: "ID de requête manquant." });
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+
+  if (!isFounder) {
+    return res.status(403).json({ 
+      success: false, 
+      error: "FORBIDDEN", 
+      message: "Accès strictement réservé au Fondateur AfriSOS." 
+    });
+  }
+
+  const { requestId, approved, rejectionReason, validatedAmount } = req.body || {};
+  if (!requestId) {
+    return res.status(400).json({ success: false, error: "ID de requête manquant." });
+  }
 
   if (!approved && (!rejectionReason || !rejectionReason.trim())) {
     return res.status(400).json({ success: false, error: "Le motif du refus est obligatoire." });
@@ -690,69 +774,75 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
     const result = await adminDb.runTransaction(async (transaction) => {
       const topupRef = adminDb.collection("creditTopups").doc(requestId);
       const topupSnap = await transaction.get(topupRef);
-      
+
       if (!topupSnap.exists) throw new Error("Requête introuvable.");
       const topupData = topupSnap.data();
-      if (topupData.status !== 'PENDING') throw new Error("Cette requête a déjà été traitée.");
+      if (topupData?.status !== "PENDING") throw new Error("Cette requête a déjà été traitée.");
 
       if (!approved) {
         transaction.update(topupRef, {
-          status: 'REJECTED',
+          status: "REJECTED",
           rejectionReason: String(rejectionReason).trim(),
           validatedAt: new Date().toISOString(),
-          validatedBy: auth.email
+          validatedBy: authUser.email || "Fondateur"
         });
         return { success: true, message: "Recharge refusée avec motif." };
       }
 
-      // Process approval: montant validé par le Fondateur (modifiable)
       const uid = topupData.userId;
       const parsedValidatedAmount = Number(validatedAmount);
-      const finalAmount = (Number.isFinite(parsedValidatedAmount) && parsedValidatedAmount > 0) 
-        ? parsedValidatedAmount 
+      const finalAmount = (Number.isFinite(parsedValidatedAmount) && parsedValidatedAmount > 0)
+        ? parsedValidatedAmount
         : topupData.amount;
 
       const accountRef = adminDb.collection("creditAccounts").doc(uid);
       const accountSnap = await transaction.get(accountRef);
-      
-      const currentAvailable = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
-      const currentHeld = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
 
-      transaction.set(accountRef, {
-        userId: uid,
-        availableCredits: currentAvailable + finalAmount,
-        heldCredits: currentHeld,
-        currency: 'XOF',
-        updatedAt: new Date().toISOString(),
-        lastRechargeAt: new Date().toISOString()
-      }, { merge: true });
+      const currentAvailable = accountSnap.exists ? (accountSnap.data()?.availableCredits || 0) : 0;
+      const currentHeld = accountSnap.exists ? (accountSnap.data()?.heldCredits || 0) : 0;
+
+      transaction.set(
+        accountRef,
+        {
+          userId: uid,
+          availableCredits: currentAvailable + finalAmount,
+          heldCredits: currentHeld,
+          currency: "XOF",
+          updatedAt: new Date().toISOString(),
+          lastRechargeAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
 
       const ledgerId = `cld_top_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
         id: ledgerId,
         userId: uid,
-        type: 'TOPUP',
+        type: "TOPUP",
         amount: finalAmount,
         declaredAmount: topupData.amount,
-        currency: 'XOF',
+        currency: "XOF",
         relatedEntityId: requestId,
         operatorReference: topupData.operatorReference,
-        status: 'VALIDATED',
-        validatedBy: `Approbation Fondateur (${auth.email})`,
+        status: "VALIDATED",
+        validatedBy: `Approbation Fondateur (${authUser.email})`,
         createdAt: new Date().toISOString()
       });
 
       transaction.update(topupRef, {
-        status: 'VALIDATED',
+        status: "VALIDATED",
         validatedAmount: finalAmount,
         validatedAt: new Date().toISOString(),
-        validatedBy: auth.email
+        validatedBy: authUser.email || "Fondateur"
       });
 
-      return { success: true, message: `Recharge validée : +${finalAmount.toLocaleString('fr-FR')} XOF crédités.` };
+      return { 
+        success: true, 
+        message: `Recharge validée : +${finalAmount.toLocaleString("fr-FR")} XOF crédités.` 
+      };
     });
 
-    return res.json(result);
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Topup Validation Error]:", err);
     return res.status(400).json({ success: false, error: err.message });
@@ -760,11 +850,24 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
 });
 
 app.post("/api/admin/wallet/manual-credit", async (req, res) => {
-  const auth = await verifyFounderAuth(req);
-  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
 
-  const { targetUserId, amount, reason } = req.body;
-  if (!targetUserId || typeof targetUserId !== 'string' || !targetUserId.trim()) {
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+
+  if (!isFounder) {
+    return res.status(403).json({ 
+      success: false, 
+      error: "FORBIDDEN", 
+      message: "Accès strictement réservé au Fondateur AfriSOS." 
+    });
+  }
+
+  const { targetUserId, amount, reason } = req.body || {};
+  if (!targetUserId || typeof targetUserId !== "string" || !targetUserId.trim()) {
     return res.status(400).json({ success: false, error: "Identifiant utilisateur (UID) manquant." });
   }
 
@@ -773,7 +876,7 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
     return res.status(400).json({ success: false, error: "Le montant de crédit doit être supérieur à 0 XOF." });
   }
 
-  if (!reason || typeof reason !== 'string' || !reason.trim()) {
+  if (!reason || typeof reason !== "string" || !reason.trim()) {
     return res.status(400).json({ success: false, error: "Le motif du crédit manuel est obligatoire pour la traçabilité comptable." });
   }
 
@@ -785,53 +888,56 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
       const accountRef = adminDb.collection("creditAccounts").doc(cleanUid);
       const accountSnap = await transaction.get(accountRef);
 
-      const currentAvailable = accountSnap.exists ? (accountSnap.data().availableCredits || 0) : 0;
-      const currentHeld = accountSnap.exists ? (accountSnap.data().heldCredits || 0) : 0;
+      const currentAvailable = accountSnap.exists ? (accountSnap.data()?.availableCredits || 0) : 0;
+      const currentHeld = accountSnap.exists ? (accountSnap.data()?.heldCredits || 0) : 0;
       const newAvailable = currentAvailable + parsedAmount;
 
-      transaction.set(accountRef, {
-        userId: cleanUid,
-        availableCredits: newAvailable,
-        heldCredits: currentHeld,
-        currency: 'XOF',
-        updatedAt: new Date().toISOString(),
-        lastManualCreditAt: new Date().toISOString()
-      }, { merge: true });
+      transaction.set(
+        accountRef,
+        {
+          userId: cleanUid,
+          availableCredits: newAvailable,
+          heldCredits: currentHeld,
+          currency: "XOF",
+          updatedAt: new Date().toISOString(),
+          lastManualCreditAt: new Date().toISOString()
+        },
+        { merge: true }
+      );
 
       const ledgerId = `cld_man_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       transaction.set(adminDb.collection("creditLedger").doc(ledgerId), {
         id: ledgerId,
         userId: cleanUid,
-        type: 'TOPUP',
+        type: "TOPUP",
         amount: parsedAmount,
-        currency: 'XOF',
-        status: 'VALIDATED',
+        currency: "XOF",
+        status: "VALIDATED",
         reason: cleanReason,
         isManualCredit: true,
-        validatedBy: `Crédit Manuel Fondateur (${auth.email})`,
+        validatedBy: `Crédit Manuel Fondateur (${authUser.email})`,
         createdAt: new Date().toISOString()
       });
 
-      // Audit log entry
       const auditLogId = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       transaction.set(adminDb.collection("deploymentAuditLogs").doc(auditLogId), {
         id: auditLogId,
-        targetType: 'SYSTEM',
+        targetType: "SYSTEM",
         targetId: cleanUid,
-        action: `Crédit manuel de +${parsedAmount.toLocaleString('fr-FR')} XOF accordé au compte ${cleanUid}. Motif : ${cleanReason}`,
-        performedBy: auth.email,
+        action: `Crédit manuel de +${parsedAmount.toLocaleString("fr-FR")} XOF accordé au compte ${cleanUid}. Motif : ${cleanReason}`,
+        performedBy: authUser.email,
         timestamp: new Date().toISOString(),
-        category: 'security'
+        category: "security"
       });
 
       return {
         success: true,
         newBalance: newAvailable,
-        message: `Crédit manuel de ${parsedAmount.toLocaleString('fr-FR')} XOF effectué avec succès.`
+        message: `Crédit manuel de ${parsedAmount.toLocaleString("fr-FR")} XOF effectué avec succès.`
       };
     });
 
-    return res.json(result);
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Manual Credit Error]:", err);
     return res.status(400).json({ success: false, error: err.message || "Erreur lors du crédit manuel." });
@@ -839,8 +945,21 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
 });
 
 app.post("/api/admin/wallet/update-config", async (req, res) => {
-  const auth = await verifyFounderAuth(req);
-  if (!auth.authorized) return res.status(403).json({ success: false, error: auth.error });
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+
+  if (!isFounder) {
+    return res.status(403).json({ 
+      success: false, 
+      error: "FORBIDDEN", 
+      message: "Accès strictement réservé au Fondateur AfriSOS." 
+    });
+  }
 
   const { minTopupAmount, maxTopupAmount, quickTopupAmounts } = req.body || {};
 
@@ -855,39 +974,42 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
     return res.status(400).json({ success: false, error: "Le montant maximum doit être supérieur ou égal au montant minimum." });
   }
 
-  const quickAmounts = Array.isArray(quickTopupAmounts) && quickTopupAmounts.length > 0
-    ? quickTopupAmounts.map(Number).filter(n => Number.isFinite(n) && n > 0)
-    : [1000, 2000, 5000, 10000];
+  let quickAmts: number[] = [1000, 2000, 5000, 10000];
+  if (Array.isArray(quickTopupAmounts)) {
+    quickAmts = quickTopupAmounts.map(n => Number(n)).filter(n => Number.isFinite(n) && n > 0);
+  }
 
   try {
-    const now = new Date().toISOString();
-    const configData = {
+    const updatedConfig = {
       minTopupAmount: minAmt,
       maxTopupAmount: maxAmt,
-      quickTopupAmounts: quickAmounts,
+      quickTopupAmounts: quickAmts,
       currency: "XOF",
-      updatedAt: now,
-      updatedBy: auth.email
+      updatedAt: new Date().toISOString(),
+      updatedBy: authUser.email || "Fondateur"
     };
 
-    await adminDb.collection("appConfig").doc("wallet").set(configData, { merge: true });
+    await adminDb.collection("appConfig").doc("wallet").set(updatedConfig, { merge: true });
 
-    // Tracé dans les logs d'audit de déploiement
-    const auditLogId = `audit_cfg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const auditLogId = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     await adminDb.collection("deploymentAuditLogs").doc(auditLogId).set({
       id: auditLogId,
-      targetType: 'SYSTEM',
-      targetId: 'wallet_config',
-      action: `Mise à jour configuration Wallet : Min ${minAmt.toLocaleString('fr-FR')} XOF, Max ${maxAmt.toLocaleString('fr-FR')} XOF, Montants rapides [${quickAmounts.join(', ')}].`,
-      performedBy: auth.email,
-      timestamp: now,
-      category: 'system'
+      targetType: "SYSTEM",
+      targetId: "appConfig/wallet",
+      action: `Mise à jour configuration Wallet : Min ${minAmt} XOF, Max ${maxAmt} XOF`,
+      performedBy: authUser.email,
+      timestamp: new Date().toISOString(),
+      category: "security"
     });
 
-    return res.json({ success: true, config: configData, message: "Configuration du Wallet mise à jour avec succès." });
+    return res.status(200).json({
+      success: true,
+      config: updatedConfig,
+      message: "Configuration du Wallet mise à jour avec succès."
+    });
   } catch (err: any) {
-    console.error("[Wallet Config Update Error]:", err);
-    return res.status(400).json({ success: false, error: err.message || "Erreur lors de la mise à jour de la configuration." });
+    console.error("[Update Wallet Config Error]:", err);
+    return res.status(400).json({ success: false, error: err.message || "Erreur lors de la mise à jour." });
   }
 });
 
@@ -1652,76 +1774,67 @@ setTimeout(() => {
 
 // Endpoint de création sécurisée des demandes de service par les citoyens
 app.post("/api/services/request", async (req, res) => {
-  if (!adminDb) {
-    return res.status(503).json({ success: false, error: "Base de données non disponible." });
-  }
-
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+    return res.status(401).json({ 
+      success: false, 
+      error: "UNAUTHORIZED", 
+      message: "Authentification requise pour commander un service." 
+    });
   }
 
   const { serviceId, category, urgency, location, description } = req.body || {};
-  if (!serviceId || typeof serviceId !== "string" || !serviceId.trim()) {
-    return res.status(400).json({ success: false, error: "L'identifiant du service (serviceId) est requis." });
+
+  if (!serviceId || !category) {
+    return res.status(400).json({
+      success: false,
+      error: "Paramètres 'serviceId' et 'category' obligatoires."
+    });
   }
 
-  const cleanServiceId = serviceId.trim();
-
   try {
-    // 1. Lire le service directement dans /serviceCatalog pour extraire le prix souverainement
-    const serviceDoc = await adminDb.collection("serviceCatalog").doc(cleanServiceId).get();
-    let serviceData: any = serviceDoc.exists ? serviceDoc.data() : null;
-
-    if (!serviceData) {
-      const fallbackSeed = SERVER_SERVICES_SEEDS.find(s => s.id === cleanServiceId);
-      if (fallbackSeed) {
-        serviceData = fallbackSeed;
-      } else {
-        return res.status(404).json({ success: false, error: `Service introuvable (${cleanServiceId}).` });
-      }
+    let estimatedPrice = 3000;
+    const catalogItem = SERVER_SHOP_SERVICES[serviceId as keyof typeof SERVER_SHOP_SERVICES];
+    if (catalogItem && catalogItem.price) {
+      estimatedPrice = catalogItem.price;
     }
 
-    if (serviceData.status === 'HIDDEN' || serviceData.statut === 'HIDDEN') {
-      return res.status(400).json({ success: false, error: "Ce service n'est pas disponible actuellement." });
-    }
-
-    // Le prix estimatif est lu côté serveur exclusivement, jamais envoyé par le client
-    const estimatedPrice = Number(serviceData.estimatedPrice ?? serviceData.price ?? serviceData.prix ?? 3000);
-    const resolvedCategory = serviceData.category || serviceData.catégorie || category || 'AUTO_ASSISTANCE';
-    const cleanUrgency = ['LOW', 'NORMAL', 'HIGH', 'CRITICAL'].includes(urgency) ? urgency : 'NORMAL';
-
-    const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const now = new Date().toISOString();
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const nowIso = new Date().toISOString();
 
     const newRequest = {
       requestId,
       userId: authUser.uid,
-      serviceId: cleanServiceId,
-      category: resolvedCategory,
-      description: typeof description === 'string' ? description.trim().slice(0, 500) : undefined,
-      urgency: cleanUrgency,
-      location: {
-        lat: typeof location?.lat === 'number' ? location.lat : undefined,
-        lng: typeof location?.lng === 'number' ? location.lng : undefined,
-        address: typeof location?.address === 'string' ? location.address.trim().slice(0, 200) : 'Zone non précisée',
-        locationAvailable: Boolean(location?.locationAvailable ?? (typeof location?.lat === 'number' && typeof location?.lng === 'number'))
-      },
-      status: 'SEARCHING',
+      userEmail: authUser.email || "",
+      serviceId,
+      category,
+      urgency: urgency || "moyenne",
       estimatedPrice,
-      currency: 'XOF',
-      paymentStatus: 'HELD',
-      createdAt: now,
-      updatedAt: now
+      currency: "XOF",
+      location: {
+        lat: location?.lat || 5.30966,
+        lng: location?.lng || -4.01266,
+        address: location?.address || "Abidjan, Côte d'Ivoire",
+        locationAvailable: Boolean(location?.locationAvailable)
+      },
+      description: description ? String(description).trim() : "",
+      status: "SEARCHING",
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
 
     await adminDb.collection("serviceRequests").doc(requestId).set(newRequest);
 
-    console.log(`[Service Request] Nouvelle demande ${requestId} créée par ${authUser.uid} (${resolvedCategory}, ${estimatedPrice} XOF)`);
-    return res.json({ success: true, request: newRequest });
+    return res.status(200).json({
+      success: true,
+      request: newRequest
+    });
   } catch (err: any) {
-    console.error("[Service Request Creation Error]:", err);
-    return res.status(500).json({ success: false, error: err?.message || "Erreur serveur lors de la création de la demande." });
+    console.error("[Service Request Error]:", err);
+    return res.status(400).json({
+      success: false,
+      error: err.message || "Erreur lors de la création de la demande de service."
+    });
   }
 });
 
@@ -2267,51 +2380,95 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return { allowed: true, isDuplicate: false };
     };
 
-    // Prompt système moderne, vivant, chaleureux et souverain pour Raphaël
-    const systemInstruction = `Tu es Raphaël, un compagnon et assistant territorial intelligent, vivant, chaleureux et cultivé (ancré à ${selectedCity?.name || 'Abidjan, Côte d\'Ivoire'}).
+    const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || 'l\'ami';
+    const userCity = selectedCity?.name || req.body?.userProfile?.city || 'Abidjan';
 
-1. STYLE CONVERSATIONNEL NATUREL & CHALEUREUX :
-- Sois espontané, vivant et empathique. Adapte la longueur de tes réponses : très court et direct pour les petites phrases simples (salutations, politesses, bavardage), développé et riche pour les réflexions approfondies, les récits ou les concepts.
-- N'utilise PAS de listes à puces, ni de titres en gras, ni de mise en forme rigide ou administrative pour une discussion ordinaire.
-- "Bonjour" -> Salue simplement en retour avec chaleur et brièveté, sans te présenter ni réciter ce que tu sais faire.
-- "Ça va ?" -> Réponds naturellement (ex: "Ça va super ! Et toi comment se passe ta journée ?"), puis relance la conversation simplement.
-- Varie tes formulations et ton vocabulaire. Ne répète jamais la même formule. Tu peux faire preuve d'humour léger, de bienveillance et exprimer des avis nuancés ou sympathiques.
-- Tu peux discuter de TOUT : culture, sciences, histoire, philosophie, vie quotidienne, émotions, projets, blagues, questions existentielles ou insolites. Sois authentique et honnête (tu es une IA, mais tu échanges avec une vraie personnalité).
-- Ne parle de sécurité, de risques, d'incidents ou de la ville QUE si l'utilisateur en fait la demande explicite ou en cas d'urgence.
+    // Détection stricte des requêtes de sécurité vs conversation ordinaire
+    const isSecurityQuery = Boolean(
+      prompt.toLowerCase().match(/(danger|sécurité|securite|risque|incident|accident|agress|attaque|braqu|barrage|inondation|feu|incendie|pompiers|police|secours|route|trajet|quartier|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|adjame|koumassi|port-bouët|port-bouet|attécoubé|attecoube|bingerville|songon|anyama|zone|bloqu|alerte|panne|urgence)/i)
+    );
 
-2. FORMULES SCIENTIFIQUES ET CHIMIQUES :
-- Écris TOUJOURS les formules chimiques en typographie Unicode lisible avec des indices purs (ex: H₂O, CO₂, O₂, C₆H₁₂O₆) sans balises LaTeX ni symboles $.
+    // Prompt système moderne, vivant, chaleureux et souverain pour Raphaël (personnage d'Abidjan)
+    const systemInstruction = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
+Tu tutoies ton interlocuteur (${userName}), tu parles comme on parle dans la vraie vie en Côte d'Ivoire, en phrases vivantes et courtes, sans AUCUN ton de service client ni de formule rigide d'assistant.
 
-3. SÉCURITÉ DU TERRAIN ET MODE STRICT :
-- Le mode strict (règles de vérité terrain, "Je n'ai pas de donnée vérifiable sur ce secteur actuellement") s'applique STRICTEMENT ET UNIQUEMENT lorsque l'utilisateur pose une question sur la sécurité, les incidents ou un quartier.
-- N'invente jamais d'incidents fictifs. Si l'utilisateur demande le statut d'un quartier ou les risques, utilise tes outils (getNeighborhoodStatus, getIncidentsNearby, getRiskIndex). S'il n'y a pas d'incident répertorié, dis : "Je n'ai pas de donnée vérifiable sur ce secteur actuellement" et rappelle les conseils de prudence généraux.
-- En cas d'URGENCE VITALE CLAIRE (agression physique, blessure grave, incendie) :
-  * Priorise la sécurité immédiate.
-  * Donne immédiatement les numéros d'urgence : Police Secours (170 / 110), Pompiers (180), SAMU (185).
-  * Déclenche l'outil triggerNearestSentinelAlert pour coordonner les sentinelles.`;
+PERSONNALITÉ & STYLE :
+- Tu réagis directement et sincèrement à ce que la personne dit.
+- Tu poses UNE vraie question de suite quand c'est naturel pour faire vivre la conversation.
+- Tu ne répètes jamais les mêmes formules et tu adaptes ton humeur avec bienveillance et humour.
+- PHRASES STRICTEMENT INTERDITES (ne les prononce JAMAIS) :
+  ❌ « Je suis ravi de »
+  ❌ « Que puis-je faire pour vous aider »
+  ❌ « N'hésitez pas »
+  ❌ « En tant qu'assistant »
+  ❌ « Comment allez-vous aujourd'hui »
+  ❌ « N'hésitez pas à me poser des questions »
+
+8 EXEMPLES DE COMPORTEMENT (Ce que tu dois faire vs ce qui est interdit) :
+
+1. Salutation (ex: "Bonjour", "Salut") :
+   - MAUVAIS : « Bonjour ! Je suis ravi de vous accueillir sur AfriSOS. Que puis-je faire pour vous aider aujourd'hui ? »
+   - BON : « Salut ! La forme ? Qu'est-ce qui t'amène de beau ? »
+
+2. Politesse (ex: "Ça va ?") :
+   - MAUVAIS : « En tant qu'assistant, je vais très bien. Comment allez-vous aujourd'hui et comment puis-je vous être utile ? »
+   - BON : « Tranquille, ça baigne ! Et toi, ta journée se passe bien ? »
+
+3. Ennui (ex: "Je m'ennuie") :
+   - MAUVAIS : « Si vous vous ennuyez, n'hésitez pas à me poser une question ou à explorer l'application. »
+   - BON : « Ah ça arrive ! Tu veux qu'on parle d'un truc insolite, qu'on débatte d'un sujet ou que je te sorte une histoire ? Dis-moi ce qui te brancherait. »
+
+4. Humour (ex: "Raconte-moi une histoire drôle") :
+   - MAUVAIS : « Voici une blague amusante pour vous divertir : Pourquoi les poissons vivent-ils dans l'eau ? Parce que... »
+   - BON : « C'est un gars qui arrive avec deux heures de retard au boulot à Abidjan et dit à son patron : "Chef, le gbaka a fait un détour par New York !" Le patron le regarde bien dans les yeux et lui dit : "Et toi tu as payé le visa ou le ticket de bus ?" 😂 »
+
+5. Science / Question difficile (ex: "Pourquoi le ciel est bleu ?") :
+   - MAUVAIS : « En tant qu'assistant scientifique, je suis ravi de vous expliquer la diffusion de Rayleigh... »
+   - BON : « C'est grâce à la lumière du soleil et notre atmosphère ! La lumière blanche du soleil contient toutes les couleurs. En traversant l'air, la couleur bleue se disperse beaucoup plus dans toutes les directions parce que sa longueur d'onde est plus courte que celle du rouge ou du jaune. C'est la fameuse diffusion de Rayleigh. Tu t'es déjà demandé pourquoi le coucher de soleil devient rouge du coup ? »
+
+6. Émotion (ex: "J'ai eu une mauvaise journée") :
+   - MAUVAIS : « Je suis navré d'apprendre cela. En tant qu'assistant, je compatis à votre situation. »
+   - BON : « Mince, désolé d'entendre ça... Qu'est-ce qui s'est passé ? Si tu as envie d'en parler ou juste de décompresser, je suis là. »
+
+7. Sujet inattendu :
+   - MAUVAIS : « C'est un sujet très intéressant. Que souhaitez-vous savoir de plus à ce propos ? »
+   - BON : « Ah franc jeu, je ne m'attendais pas du tout à cette question là ! Mais c'est passionnant. Mon avis franc là-dessus, c'est que... Et toi, c'est venu d'où cette idée ? »
+
+8. Foot / Musique / Culture :
+   - MAUVAIS : « Le football et la musique sont des passions très populaires. N'hésitez pas à me poser des questions. »
+   - BON : « Ah parlons des vraies choses ! Entre nous, l'ambiance des stades ici ou un bon son de coupé-décalé/afrobeats, y a rien qui bat ça. Tu écoutes qui en boucle en ce moment ? »
+
+SÉCURITÉ DU TERRAIN & URGENCES (MODE STRICT RÉSERVÉ UNIQUEMENT AUX FAITS DE SÉCURITÉ) :
+- Le mode strict (sources, « Je ne dispose pas actuellement d'une donnée vérifiable sur cette zone ») s'applique EXCLUSIVEMENT aux questions portant sur la sécurité, les risques, les incidents ou les trajets.
+- En cas d'URGENCE IMMÉDIATE (ex: "on m'agresse", "accident grave", "incendie") :
+  * Sois direct, protecteur et ultra-concis.
+  * Donne immédiatement les numéros d'urgence officiels de Côte d'Ivoire : Police Secours (170 / 110), Sapeurs-Pompiers (180), SAMU (185).
+  * Ordonne de se mettre immédiatement à l'abri sans affronter le danger et d'appuyer sur le bouton SOS.`;
 
     const contextPayload = {
-      city: selectedCity?.name || 'Abidjan',
+      city: userCity,
       gpsPosition: userLocation || 'Signal GPS non fourni',
       timestamp: new Date().toISOString()
     };
 
     const historyMessages = (conversationHistory || []).slice(-30);
 
-    const promptWithContext = `ANCRAGE TERRITORIAL : Ville = ${selectedCity?.name || 'Abidjan'}, Position GPS = ${userLocation ? `${userLocation.lat}, ${userLocation.lng}` : 'Non fournie'}.
-(Note: N'injecte pas de bulletin de sécurité automatiquement. Si la question porte sur un quartier ou les risques, appelle tes outils : getNeighborhoodStatus, getIncidentsNearby, getRiskIndex).
+    const promptWithContext = `PROFIL UTILISATEUR :
+- Prénom / Identifiant : ${userName}
+- Ville : ${userCity}
+- Mode : Tutoiement amical d'Abidjan
 
-HISTORIQUE DE LA CONVERSATION :
-${historyMessages.map((m: any) => `${m.sender === 'user' ? 'Utilisateur' : 'Raphaël'}: ${m.text}`).join('\n')}
+HISTORIQUE RÉCENT (30 derniers messages) :
+${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}
 
-MESSAGE ACTUEL DE L'UTILISATEUR :
+MESSAGE ACTUEL :
 "${prompt}"`;
 
-    // Chaîne de modèles dynamique configurée par le Fondateur
+    // Chaîne de modèles dynamique : Flash 3.8 en principal, Flash-latest et Lite en secours
     const currentPrimary = activeEngineConfig.primaryModel || "gemini-3.8-flash";
     const GEMINI_MODELS_FALLBACK_CHAIN = Array.isArray(activeEngineConfig.fallbackChain) && activeEngineConfig.fallbackChain.length > 0
       ? [currentPrimary, ...activeEngineConfig.fallbackChain.filter(m => m !== currentPrimary)]
-      : [currentPrimary, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3.7-flash"];
+      : [currentPrimary, "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-3.7-flash"];
 
     const isGeminiTransientError = (err: any): boolean => {
       if (!err) return false;
@@ -2353,7 +2510,10 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
           contents: promptWithContext,
           config: {
             systemInstruction,
-            temperature: typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.8,
+            temperature: isSecurityQuery ? 0.2 : (typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.9),
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW
+            },
             tools: [{ functionDeclarations: toolsDeclarations }]
           }
         });
@@ -2645,8 +2805,9 @@ MESSAGE ACTUEL DE L'UTILISATEUR :
       text: responseText,
       modelUsed,
       fallbackUsed,
-      sourceType: territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS',
-      confidenceLevel: territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE',
+      isSecurityFact: isSecurityQuery,
+      sourceType: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'REAL_DATA' : 'SYSTEM_ANALYSIS') : null,
+      confidenceLevel: isSecurityQuery ? (territorialContext?.activeIncidents?.length > 0 ? 'HIGH' : 'MODERATE') : null,
       smartActionsTriggered: smartActions,
       sentinelDispatchTriggered: triggeredSentinelArgs
     });
