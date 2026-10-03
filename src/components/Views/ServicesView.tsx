@@ -51,9 +51,10 @@ import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService'
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
-import { getOrCreateWallet, purchaseWithWallet } from '../../services/walletService';
+import { subscribeToCreditAccount, purchaseWithWallet } from '../../services/walletService';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface ServicesViewProps {
   onBack: () => void;
@@ -131,7 +132,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       setServices(catalogList);
     });
 
-    // 2. Fetch real active partners (excluding demo partners)
+    // 2. Subscribe to real-time sovereign wallet credit account from Firestore
+    const unsubscribeWallet = subscribeToCreditAccount(userId, (acc) => {
+      setUserWalletBalance(acc.availableCredits);
+    });
+
+    // 3. Fetch real active partners (excluding demo partners)
     PartnerService.getAllPartners(false).then((p) => {
       setRealPartners(p);
     });
@@ -140,6 +146,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
     return () => {
       unsubscribeCatalog();
+      unsubscribeWallet();
     };
   }, [userId]);
 
@@ -151,11 +158,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   };
 
   const checkActiveRequestAndWallet = async () => {
-    // 1. Fetch wallet balance
-    const wallet = getOrCreateWallet(userId);
-    setUserWalletBalance(wallet.balance);
-
-    // 2. Fetch active requests
+    // Fetch active requests
     const activeReqs = await ServiceRequestService.getUserActiveRequests(userId);
     if (activeReqs.length > 0) {
       const current = activeReqs[0];
@@ -275,9 +278,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       alert(res.error || "Erreur lors de la création de la demande de service.");
     }
 
-    // Refresh wallet balance
-    const updatedWallet = getOrCreateWallet(userId);
-    setUserWalletBalance(updatedWallet.balance);
     setIsLoading(false);
   };
 
@@ -404,58 +404,55 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   return (
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
       
-      {/* ------------------- HEADER ------------------- */}
-      <div className="flex items-center gap-3 p-3.5 sm:p-4 border-b border-[#181818] light:border-[#E5DFD5] shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] z-10">
-        <AndroidBackButton onClick={handleLogicalBack} label="Retour" />
-
-        <div className="flex-1 min-w-0">
-          <h1 className="font-extrabold text-sm sm:text-base text-[#F5F1E6] light:text-[#2D2821] truncate leading-tight">
-            {viewState === 'CATEGORIES' && 'Demander un Service'}
-            {viewState === 'DESCRIPTION' && selectedService?.name}
-            {viewState === 'MATCHES' && 'Partenaires Recommandés'}
-            {viewState === 'RECAP' && 'Confirmation de la Demande'}
-            {viewState === 'SEARCHING' && 'Recherche en cours...'}
-            {viewState === 'TRACKING' && 'Suivi en Temps Réel'}
-            {viewState === 'EVALUATION' && 'Évaluer la Prestation'}
-            {viewState === 'HISTORY' && 'Historique des Demandes'}
-          </h1>
-          <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66] font-mono truncate">
-            {viewState === 'CATEGORIES' && 'AfriSOS Intelligence • Moteur C7.3'}
-            {viewState === 'DESCRIPTION' && 'Étape 2 : Description & Localisation'}
-            {viewState === 'MATCHES' && 'Étape 3 : Sélection du Partenaire'}
-            {viewState === 'RECAP' && 'Étape 4 : Vérification Solde & Envoi'}
-            {viewState === 'SEARCHING' && 'Mise en relation sécurisée'}
-            {viewState === 'TRACKING' && `Réf: ${activeRequest?.requestId || 'SOS'}`}
-            {viewState === 'EVALUATION' && 'Service terminé avec succès'}
-            {viewState === 'HISTORY' && 'Vos demandes passées'}
-          </p>
-        </div>
-
-        {/* Top Right Action Buttons */}
-        {viewState === 'CATEGORIES' && (
-          <button
-            onClick={() => {
-              loadRequestHistory();
-              setViewState('HISTORY');
-            }}
-            className="p-2 px-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] font-bold text-xs flex items-center gap-1.5 active:scale-95"
-            title="Consulter l'historique"
-          >
-            <History className="w-4 h-4" />
-            <span className="hidden sm:inline">Historique</span>
-          </button>
-        )}
-
-        {viewState === 'MATCHES' && (
-          <button 
-            onClick={executeMatchingEngine}
-            className="p-2 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-[#D4AF37] active:scale-95"
-            title="Rafraîchir"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
-        )}
-      </div>
+      {/* ------------------- HEADER PARTAGÉ ------------------- */}
+      <PageHeader
+        title={
+          viewState === 'CATEGORIES' ? 'Services & Dépannage' :
+          viewState === 'DESCRIPTION' ? (selectedService?.name || 'Demande de Service') :
+          viewState === 'MATCHES' ? 'Partenaires Recommandés' :
+          viewState === 'RECAP' ? 'Confirmation de la Demande' :
+          viewState === 'SEARCHING' ? 'Recherche en cours...' :
+          viewState === 'TRACKING' ? 'Suivi en Temps Réel' :
+          viewState === 'EVALUATION' ? 'Évaluer la Prestation' :
+          'Historique des Demandes'
+        }
+        subtitle={
+          viewState === 'CATEGORIES' ? 'Numéros d\'urgence & secours 24/7' :
+          viewState === 'DESCRIPTION' ? 'Étape 2 : Description & Localisation' :
+          viewState === 'MATCHES' ? 'Étape 3 : Sélection du Partenaire' :
+          viewState === 'RECAP' ? 'Étape 4 : Vérification Solde & Envoi' :
+          viewState === 'SEARCHING' ? 'Mise en relation sécurisée' :
+          viewState === 'TRACKING' ? `Réf: ${activeRequest?.requestId || 'SOS'}` :
+          viewState === 'EVALUATION' ? 'Service terminé avec succès' :
+          'Vos demandes passées'
+        }
+        icon={Wrench}
+        onBack={handleLogicalBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+        rightAction={
+          viewState === 'CATEGORIES' ? (
+            <button
+              onClick={() => {
+                loadRequestHistory();
+                setViewState('HISTORY');
+              }}
+              className="p-2 px-2.5 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] font-bold text-xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              title="Consulter l'historique"
+            >
+              <History className="w-4 h-4" />
+              <span className="hidden sm:inline">Historique</span>
+            </button>
+          ) : viewState === 'MATCHES' ? (
+            <button 
+              onClick={executeMatchingEngine}
+              className="p-2 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/30 text-[var(--gold)] active:scale-95 cursor-pointer"
+              title="Rafraîchir"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* ------------------- MAIN SCROLL CONTAINER ------------------- */}
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">

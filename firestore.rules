@@ -358,8 +358,8 @@ service cloud.firestore {
     // CONFIGURATION DE L'APPLICATION (APP CONFIG)
     // ========================================================
     match /appConfig/{configId} {
-      // Lecture libre pour tous les utilisateurs (chargement des limites de recharge, etc.)
-      allow read: if true;
+      // Lecture réservée aux utilisateurs connectés
+      allow read: if isAuthenticated();
       // Écriture strictement réservée au Fondateur
       allow write: if isFounder();
     }

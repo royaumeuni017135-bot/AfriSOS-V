@@ -11,7 +11,7 @@ import { processAndFilterIncidents } from '../services/IncidentExpirationService
 import { calculateInitialExpiresAt, calculateExtendedExpiresAtOnConfirmation } from '../config/expirationConfig';
 import { AlertEngine } from '../services/AlertCommandCenter';
 import { db, auth } from '../config/firebase';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { SentinelService } from '../services/SentinelService';
 
 export function getPersonalVotes(userId: string): Record<string, 'confirm' | 'contest'> {

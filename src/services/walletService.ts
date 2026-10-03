@@ -32,7 +32,10 @@ export const DEFAULT_WALLET_CONFIG: WalletAppConfig = {
   minTopupAmount: 500,
   maxTopupAmount: 500000,
   quickTopupAmounts: [1000, 2000, 5000, 10000],
-  currency: 'XOF'
+  currency: 'XOF',
+  betaInfoText: "AfriSOS est actuellement en phase bêta test. Le rechargement du wallet se fait manuellement.",
+  depositDelayText: "La validation par l'équipe AfriSOS est généralement effectuée sous 1 à 2 heures ouvrées.",
+  depositWarningText: "N'envoyez jamais d'argent à un autre numéro que celui affiché officiellement dans l'application au moment de la demande."
 };
 
 /**

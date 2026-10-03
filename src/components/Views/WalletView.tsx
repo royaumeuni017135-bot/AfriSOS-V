@@ -3,7 +3,7 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, 
   ShieldCheck, AlertCircle, Plus, Send, CheckCircle2, X, Clock,
   ShoppingCart, RefreshCw, FileText, Lock, Upload, Image as ImageIcon,
-  CheckCircle, AlertTriangle, HelpCircle
+  CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info
 } from 'lucide-react';
 import { 
   subscribeToCreditAccount,
@@ -36,6 +36,7 @@ import {
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface WalletViewProps {
@@ -78,6 +79,21 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'recharge' | 'catalog' | 'history'>('overview');
+  const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
+  const [isBetaInfoOpen, setIsBetaInfoOpen] = useState(false);
+  const [isDepositNumbersOpen, setIsDepositNumbersOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Check if any payment method is active
+  const activePaymentMethods = Object.values(paymentConfigs).filter(m => m.status === 'ACTIVE');
+  const hasActiveMethods = activePaymentMethods.length > 0;
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
 
   // Checkout state
   const [selectedItemForCheckout, setSelectedItemForCheckout] = useState<ServiceCatalogItem | null>(null);
@@ -106,12 +122,15 @@ export const WalletView: React.FC<WalletViewProps> = ({
     topupId?: string;
   } | null>(null);
 
-  const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
   const fileInputId = useId();
 
   useEffect(() => {
     const unsubConfig = subscribeToWalletConfig(setWalletConfig);
-    return () => unsubConfig();
+    const unsubPayments = subscribePaymentMethods(setPaymentConfigs);
+    return () => {
+        unsubConfig();
+        unsubPayments();
+    };
   }, []);
 
   useEffect(() => {
@@ -125,14 +144,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
       setIsLoading(false);
     });
 
-    const unsubPayments = subscribePaymentMethods(setPaymentConfigs);
-
     return () => {
       unsubAccount();
       unsubHistory();
       unsubTopups();
       unsubServices();
-      unsubPayments();
     };
   }, [userId]);
 
@@ -142,6 +158,19 @@ export const WalletView: React.FC<WalletViewProps> = ({
     MTN_MOMO: paymentConfigs.mtn_momo,
     MOOV_MONEY: paymentConfigs.moov_money
   };
+
+  // Only operators actively enabled by Founder
+  const availableOperators = (['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const).filter(op => {
+    const cfg = operatorConfigs[op];
+    return cfg && cfg.status === 'ACTIVE';
+  });
+
+  useEffect(() => {
+    if (availableOperators.length > 0 && !(availableOperators as readonly string[]).includes(rechargeMethod)) {
+      setRechargeMethod(availableOperators[0]);
+    }
+  }, [paymentConfigs]);
+
   const selectedOperatorConfig = operatorConfigs[rechargeMethod];
   const isSelectedMethodUsable = selectedOperatorConfig?.status === 'ACTIVE' && !!selectedOperatorConfig?.phoneNumber;
 
@@ -301,37 +330,240 @@ export const WalletView: React.FC<WalletViewProps> = ({
     }
   };
 
+  const ALL_OPERATORS: { id: PaymentMethodType; key: 'wave' | 'orange_money' | 'mtn_momo' | 'moov_money'; defaultName: string }[] = [
+    { id: 'WAVE', key: 'wave', defaultName: 'Wave' },
+    { id: 'ORANGE_MONEY', key: 'orange_money', defaultName: 'Orange Money' },
+    { id: 'MTN_MOMO', key: 'mtn_momo', defaultName: 'MTN Mobile Money' },
+    { id: 'MOOV_MONEY', key: 'moov_money', defaultName: 'Moov Money' }
+  ];
+
   const pendingRecharges = topupRequests.filter(r => r.status === 'PENDING');
 
   return (
     <PageContainer restoreScrollKey="wallet" safeAreaBottom={true}>
-      {onBack && (
-        <div className="flex items-center gap-2 pb-3">
-          <AndroidBackButton onClick={onBack} label="Retour" />
+      {/* ------------------- EN-TÊTE COMMUN PARTAGÉ ------------------- */}
+      <PageHeader
+        title="Wallet"
+        subtitle="Trésorerie & Crédit Souverain AfriSOS"
+        icon={WalletIcon}
+        onBack={onBack}
+        rightAction={
+          <button 
+            type="button"
+            onClick={() => setIsBetaInfoOpen(true)} 
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 light:bg-black/5 border border-[var(--gold)]/35 text-xs font-bold text-[var(--text-primary)] hover:text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[var(--gold)]/10 active:scale-95 transition-all shrink-0 cursor-pointer shadow-xs"
+          >
+            <Info className="w-4 h-4 text-[var(--gold)]" /> 
+            <span>Info bêta</span>
+          </button>
+        }
+      />
+      
+      {/* POP-UP 1 : INFORMATION BÊTA TEST */}
+      {isBetaInfoOpen && (
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" 
+          onClick={() => setIsBetaInfoOpen(false)}
+        >
+          <div 
+            className="bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] p-6 rounded-3xl w-full max-w-md max-h-[85vh] overflow-y-auto space-y-4 shadow-2xl text-[var(--text-primary)] relative" 
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--card-border)]">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center text-[var(--gold)]">
+                  <Info className="w-4 h-4 text-[var(--gold)]" />
+                </div>
+                <h3 className="text-base font-black font-serif text-[var(--gold)]">Information Bêta Test</h3>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setIsBetaInfoOpen(false)} 
+                className="p-1.5 rounded-xl bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              {walletConfig.betaInfoText || "AfriSOS est actuellement en phase bêta test. Le rechargement du wallet se fait actuellement de façon MANUELLE."}
+            </p>
+
+            <div className="p-3.5 rounded-2xl bg-white/5 light:bg-black/[0.02] border border-[var(--card-border)] space-y-2">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[var(--gold)]">Étapes de rechargement :</h4>
+              <ol className="text-xs text-[var(--text-secondary)] space-y-2 list-decimal list-inside leading-relaxed">
+                <li><span className="font-semibold text-[var(--text-primary)]">Choisir un montant</span> dans l'onglet Recharger.</li>
+                <li><span className="font-semibold text-[var(--text-primary)]">Faire le dépôt</span> sur l'un des numéros officiels affichés dans l'application.</li>
+                <li><span className="font-semibold text-[var(--text-primary)]">Noter la référence</span> de la transaction reçue par SMS.</li>
+                <li><span className="font-semibold text-[var(--text-primary)]">Remplir le formulaire</span> de recharge avec le reçu en capture d'écran.</li>
+                <li><span className="font-semibold text-[var(--text-primary)]">Attendre la validation</span> par l'équipe AfriSOS et le crédit effectif de votre compte.</li>
+              </ol>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+              <span>
+                {walletConfig.depositWarningText || "N'envoyez l'argent qu'aux numéros officiels affichés dans l'application."}
+              </span>
+            </div>
+
+            <div className="p-3 rounded-xl bg-white/5 light:bg-black/[0.02] border border-[var(--card-border)] text-[11px] text-[var(--text-secondary)] flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" />
+              <span>Délai indicatif de validation : <strong className="text-[var(--text-primary)] font-mono">{walletConfig.depositDelayText || "1 à 2 heures ouvrées"}</strong></span>
+            </div>
+
+            <button 
+              type="button"
+              onClick={() => setIsBetaInfoOpen(false)} 
+              className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:brightness-110 text-black font-black text-xs active:scale-95 transition-all cursor-pointer shadow-md"
+            >
+              J'ai compris
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* POP-UP 2 : NUMÉROS DE DÉPÔT OFFICIELS (REFONTE PREMIUM - 4 OPÉRATEURS TOUJOURS VISIBLES) */}
+      {isDepositNumbersOpen && (
+        <div 
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in" 
+          onClick={() => setIsDepositNumbersOpen(false)}
+        >
+          <div 
+            className="bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] p-6 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl text-[var(--text-primary)] relative" 
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header du Pop-up */}
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--card-border)]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center text-[var(--gold)]">
+                  <Smartphone className="w-4 h-4 text-[var(--gold)]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black font-serif text-[var(--gold)] leading-tight">Numéros de dépôt officiels</h3>
+                  <p className="text-[10px] text-[var(--text-secondary)]">Comptes certifiés pour le rechargement manuel</p>
+                </div>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setIsDepositNumbersOpen(false)} 
+                className="p-1.5 rounded-xl bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                title="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Encart Prudence et Délai */}
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs space-y-1.5">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <span className="leading-snug">{walletConfig.depositWarningText || "N'envoyez jamais vos fonds à un numéro qui ne figure pas sur cette liste officielle."}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] pt-1 border-t border-amber-500/20 font-mono">
+                <Clock className="w-3.5 h-3.5 text-[var(--gold)] shrink-0" />
+                <span>Délai indicatif : <strong className="text-[var(--text-primary)]">{walletConfig.depositDelayText || "1 à 2 heures ouvrées"}</strong></span>
+              </div>
+            </div>
+
+            {/* Liste des 4 Opérateurs (Wave, Orange, MTN, Moov) */}
+            <div className="space-y-3">
+              {ALL_OPERATORS.map(op => {
+                const cfg = paymentConfigs[op.key];
+                const hasPhone = Boolean(cfg?.phoneNumber?.trim());
+                const isActive = cfg?.status === 'ACTIVE' && hasPhone;
+                const status = cfg?.status || 'COMING_SOON';
+
+                return (
+                  <div 
+                    key={op.id} 
+                    className={`p-4 rounded-2xl border transition-all ${
+                      isActive 
+                        ? 'bg-white/5 light:bg-black/[0.03] border-[var(--gold)]/30 light:border-[var(--card-border)] hover:border-[var(--gold)]/60' 
+                        : 'bg-white/[0.02] light:bg-black/[0.01] border-gray-800/40 light:border-gray-200/60 opacity-65'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3 mb-1.5">
+                      <span className="font-extrabold text-xs text-[var(--text-primary)] truncate">
+                        {cfg?.name || op.defaultName}
+                      </span>
+                      {isActive ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          Actif
+                        </span>
+                      ) : (
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border ${
+                          status === 'COMING_SOON' 
+                            ? 'bg-blue-500/10 text-blue-500 dark:text-blue-400 border-blue-500/25'
+                            : status === 'MAINTENANCE'
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
+                            : 'bg-gray-500/10 text-gray-500 dark:text-gray-400 border-gray-500/25'
+                        }`}>
+                          {status === 'COMING_SOON' ? 'Bientôt' : status === 'MAINTENANCE' ? 'Maintenance' : 'Indisponible'}
+                        </span>
+                      )}
+                    </div>
+
+                    {isActive ? (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <div className="font-mono text-base sm:text-lg text-[var(--gold)] font-black tracking-wider select-all">
+                          {cfg.phoneNumber}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(op.id, cfg.phoneNumber)}
+                          className={`text-xs px-3.5 py-2 rounded-xl font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0 ${
+                            copiedId === op.id
+                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                              : 'bg-[var(--gold)]/15 text-[var(--gold)] hover:bg-[var(--gold)] hover:text-black border border-[var(--gold)]/35'
+                          }`}
+                        >
+                          {copiedId === op.id ? '✓ Copié' : 'Copier'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-[var(--text-muted)] italic pt-0.5">
+                        Dépôt temporairement suspendu ou numéro non renseigné.
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bouton Fermer */}
+            <button 
+              type="button"
+              onClick={() => setIsDepositNumbersOpen(false)} 
+              className="w-full py-3.5 rounded-2xl bg-white/10 light:bg-black/5 hover:bg-white/15 light:hover:bg-black/10 text-[var(--text-primary)] font-bold text-xs active:scale-95 transition-all cursor-pointer border border-[var(--card-border)]"
+            >
+              Fermer
+            </button>
+          </div>
         </div>
       )}
       
       {/* HERO CARD */}
-      <div className="p-5 rounded-3xl bg-[#0E0E0E] border border-[#D4AF37]/40 shadow-lg space-y-4">
+      <div className="p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37]">
+            <div className="p-2.5 rounded-2xl bg-[var(--gold)]/10 text-[var(--gold)]">
               <WalletIcon className="w-5 h-5" />
             </div>
-            <h2 className="text-sm font-black text-white">Mon Crédit AfriSOS</h2>
+            <h2 className="text-sm font-black text-[var(--text-primary)]">Mon Crédit AfriSOS</h2>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
             FIRESTORE LIVE
           </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-black/40 border border-[#D4AF37]/30 space-y-1">
-          <span className="text-[10px] uppercase font-mono font-bold text-gray-400 block">Crédit Disponible</span>
+        <div className="p-4 rounded-2xl bg-white/5 light:bg-black/[0.02] border border-[var(--gold)]/25 light:border-[var(--card-border)] space-y-1">
+          <span className="text-[10px] uppercase font-mono font-bold text-[var(--text-secondary)] block">Crédit Disponible</span>
           <div className="flex items-baseline gap-2">
-            <h1 className="text-4xl font-serif font-black text-[#D4AF37] tracking-tight">
+            <h1 className="text-4xl font-serif font-black text-[var(--gold)] tracking-tight">
               {balanceSub.active ? creditAccount.availableCredits.toLocaleString('fr-FR') : '••••'}
             </h1>
-            <span className="text-sm font-black text-white font-mono">XOF</span>
+            <span className="text-sm font-black text-[var(--text-primary)] font-mono">XOF</span>
           </div>
         </div>
 
@@ -422,225 +654,275 @@ export const WalletView: React.FC<WalletViewProps> = ({
         )}
 
         {activeTab === 'recharge' && (
-          <form onSubmit={handleRechargeSubmit} className="p-5 rounded-3xl bg-black border border-[#D4AF37]/40 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
-              <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                <Plus className="w-4 h-4" /> Recharger mon Crédit AfriSOS
-              </h3>
-              <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-                Min. {walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF
-              </span>
-            </div>
-            
-            {rechargeFeedback && (
-              <div className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 ${rechargeFeedback.type === 'success' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/15 text-red-300 border border-red-500/30'}`}>
-                {rechargeFeedback.type === 'success' ? <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />}
-                <div>{rechargeFeedback.message}</div>
+          <div className="space-y-4">
+            {!hasActiveMethods ? (
+              <div className="p-6 text-center text-xs text-amber-300 bg-amber-500/10 rounded-2xl border border-amber-500/30 space-y-2">
+                <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
+                <div className="font-bold text-white text-sm">Les recharges sont temporairement indisponibles</div>
+                <p className="text-gray-400 text-[11px]">Aucun mode de paiement n'est actif pour le moment. Veuillez réessayer ultérieurement.</p>
               </div>
-            )}
-
-            <div className="space-y-4">
-              {/* 1. MONTANT */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[10px] text-gray-400 uppercase font-mono font-bold">1. Montants rapides proposés (XOF)</label>
-                  <span className="text-[9px] font-mono text-gray-500">
-                    Max : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
+            ) : (
+              <form onSubmit={handleRechargeSubmit} className="p-5 rounded-3xl bg-black border border-[#D4AF37]/40 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+                  <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+                    <Plus className="w-4 h-4" /> Recharger mon Crédit AfriSOS
+                  </h3>
+                  <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                    Min. {walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF
                   </span>
                 </div>
-
-                {/* Boutons rapides : 1 000, 2 000, 5 000, 10 000 XOF */}
-                <div className="grid grid-cols-4 gap-2 mb-2.5">
-                  {(walletConfig.quickTopupAmounts && walletConfig.quickTopupAmounts.length > 0 
-                    ? walletConfig.quickTopupAmounts 
-                    : [1000, 2000, 5000, 10000]).map(amt => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => { setRechargeAmount(amt); setCustomRechargeAmount(''); }}
-                      className={`py-2.5 rounded-xl font-mono text-xs font-bold border transition-all ${rechargeAmount === amt && !customRechargeAmount ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow' : 'bg-white/5 text-gray-300 border-gray-800 hover:border-gray-700'}`}
-                    >
-                      {amt.toLocaleString('fr-FR')}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Champ Autre Montant libre */}
-                <div>
-                  <label className="block text-[10px] text-gray-400 mb-1 font-mono">Ou saisissez un autre montant libre :</label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      min={walletConfig.minTopupAmount}
-                      max={walletConfig.maxTopupAmount}
-                      placeholder={`Autre montant (min ${walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF)`}
-                      value={customRechargeAmount}
-                      onChange={e => {
-                        setCustomRechargeAmount(e.target.value);
-                        if (e.target.value) setRechargeAmount(Number(e.target.value));
-                      }}
-                      className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs font-mono focus:border-[#D4AF37] outline-none"
-                    />
-                    <span className="absolute right-3.5 top-3 text-[10px] font-mono text-gray-500 font-bold">XOF</span>
+                
+                {rechargeFeedback && (
+                  <div className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 ${rechargeFeedback.type === 'success' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/15 text-red-300 border border-red-500/30'}`}>
+                    {rechargeFeedback.type === 'success' ? <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />}
+                    <div>{rechargeFeedback.message}</div>
                   </div>
-                  <span className="text-[9px] text-gray-500 font-mono mt-1 block">
-                    Montant minimum requis : {walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF • Maximum : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
-                  </span>
-                </div>
-              </div>
+                )}
 
-              {/* 2. OPERATEUR */}
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-2 uppercase font-mono font-bold">2. Réseau Mobile Money</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['WAVE', 'ORANGE_MONEY', 'MTN_MOMO', 'MOOV_MONEY'] as const).map(op => (
-                    <button
-                      key={op}
-                      type="button"
-                      onClick={() => setRechargeMethod(op)}
-                      className={`py-2.5 px-3 rounded-xl text-[11px] font-bold border text-left transition-all ${rechargeMethod === op ? 'bg-[#D4AF37]/15 text-[#D4AF37] border-[#D4AF37]' : 'bg-white/5 text-gray-400 border-gray-800'}`}
-                    >
-                      {op.replace('_', ' ')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* CONSIGNES DE TRANSFERT */}
-              {selectedOperatorConfig?.phoneNumber && (
-                <div className="p-3.5 rounded-2xl bg-[#16140E] border border-[#D4AF37]/30 text-xs space-y-1">
-                  <div className="text-[10px] text-gray-400 font-mono">Consigne de transfert :</div>
-                  <div className="text-amber-200">
-                    Transférez exactement <strong className="text-white font-mono font-black">{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> vers le numéro officiel :
-                  </div>
-                  <div className="text-sm font-black text-[#D4AF37] font-mono select-all bg-black/40 p-2 rounded-lg border border-[#D4AF37]/20 flex items-center justify-between">
-                    <span>{selectedOperatorConfig.phoneNumber}</span>
-                    <span className="text-[9px] text-gray-400 font-normal">Titulaire : AfriSOS Trésorerie</span>
-                  </div>
-                </div>
-              )}
-
-              {/* 3. NUMERO EMETTEUR & NOM TITULAIRE */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">3. Numéro émetteur</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="+225 07..."
-                    value={rechargePhone}
-                    onChange={e => setRechargePhone(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">4. Nom sur le compte Mobile Money</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Kouamé Jean"
-                    value={rechargeAccountName}
-                    onChange={e => setRechargeAccountName(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* 5. DATE ET HEURE DU TRANSFERT */}
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">5. Date et heure précises du transfert</label>
-                <input
-                  type="datetime-local"
-                  required
-                  min={getMinLocalDateTime()}
-                  max={getNowLocalDateTime()}
-                  value={transferTimestamp}
-                  onChange={e => setTransferTimestamp(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
-                />
-                <span className="text-[9px] text-gray-500 font-mono mt-1 block">La transaction doit dater de moins de 72 heures.</span>
-              </div>
-
-              {/* 6. REFERENCE SMS DE TRANSACTION */}
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">6. Référence de transaction (SMS / Reçu)</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: CI230987.1234.A01928"
-                  value={rechargeReference}
-                  onChange={e => setRechargeReference(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono uppercase tracking-wider"
-                />
-              </div>
-
-              {/* 7. CAPTURE D'ECRAN OBLIGATOIRE */}
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold flex items-center justify-between">
-                  <span>7. Capture d'écran du reçu (Obligatoire)</span>
-                  {proofMediaUrl && <span className="text-emerald-400 font-normal">Reçu prêt ✓</span>}
-                </label>
-
-                {proofMediaUrl ? (
-                  <div className="relative p-2 rounded-2xl bg-white/5 border border-emerald-500/40 flex items-center gap-3">
-                    <img src={proofMediaUrl} alt="Preuve" className="w-14 h-14 object-cover rounded-xl border border-gray-800" />
-                    <div className="flex-1 min-w-0 text-xs">
-                      <div className="text-emerald-400 font-bold flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Reçu téléversé avec succès
-                      </div>
-                      <div className="text-[10px] text-gray-400 truncate">{proofMediaUrl}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setProofMediaUrl('')}
-                      className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="relative">
-                    <input
-                      id={fileInputId}
-                      type="file"
-                      accept="image/*"
-                      required
-                      onChange={handleScreenshotUpload}
-                      className="hidden"
-                    />
-                    <label
-                      htmlFor={fileInputId}
-                      className="w-full p-4 rounded-2xl bg-white/5 border border-dashed border-gray-700 hover:border-[#D4AF37] flex flex-col items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
-                    >
-                      <Upload className="w-5 h-5 text-[#D4AF37]" />
-                      <span className="text-xs font-bold text-gray-300">
-                        {isUploadingProof ? `Téléversement en cours... ${proofUploadProgress}%` : "Sélectionner la capture d'écran (Photo/Reçu)"}
+                <div className="space-y-4">
+                  {/* 1. MONTANT */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-[10px] text-gray-400 uppercase font-mono font-bold">1. Montants rapides proposés (XOF)</label>
+                      <span className="text-[9px] font-mono text-gray-500">
+                        Max : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
                       </span>
-                      <span className="text-[10px] text-gray-500 font-mono">Format JPG, PNG, WEBP max 10 Mo</span>
-                    </label>
-                  </div>
-                )}
-              </div>
+                    </div>
 
-              {/* SOUMISSION */}
-              <button
-                type="submit"
-                disabled={isSubmittingTopup || isUploadingProof || !proofMediaUrl}
-                className="w-full py-4 rounded-2xl bg-[#D4AF37] text-black font-black text-xs active:scale-95 transition-all shadow-lg disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isSubmittingTopup ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" /> Traitement sécurisé...
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" /> Soumettre ma recharge
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+                    {/* Boutons rapides : 1 000, 2 000, 5 000, 10 000 XOF */}
+                    <div className="grid grid-cols-4 gap-2 mb-2.5">
+                      {(walletConfig.quickTopupAmounts && walletConfig.quickTopupAmounts.length > 0 
+                        ? walletConfig.quickTopupAmounts 
+                        : [1000, 2000, 5000, 10000]).map(amt => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => { setRechargeAmount(amt); setCustomRechargeAmount(''); }}
+                          className={`py-2.5 rounded-xl font-mono text-xs font-bold border transition-all cursor-pointer ${rechargeAmount === amt && !customRechargeAmount ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow' : 'bg-white/5 text-gray-300 border-gray-800 hover:border-gray-700'}`}
+                        >
+                          {amt.toLocaleString('fr-FR')}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Champ Autre Montant libre */}
+                    <div>
+                      <label className="block text-[10px] text-gray-400 mb-1 font-mono">Ou saisissez un autre montant libre :</label>
+                      <div className="relative">
+                        <input
+                          type="number"
+                          min={walletConfig.minTopupAmount}
+                          max={walletConfig.maxTopupAmount}
+                          placeholder={`Autre montant (min ${walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF)`}
+                          value={customRechargeAmount}
+                          onChange={e => {
+                            setCustomRechargeAmount(e.target.value);
+                            if (e.target.value) setRechargeAmount(Number(e.target.value));
+                          }}
+                          className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs font-mono focus:border-[#D4AF37] outline-none"
+                        />
+                        <span className="absolute right-3.5 top-3 text-[10px] font-mono text-gray-500 font-bold">XOF</span>
+                      </div>
+                      <span className="text-[9px] text-gray-500 font-mono mt-1 block">
+                        Montant minimum requis : {walletConfig.minTopupAmount.toLocaleString('fr-FR')} XOF • Maximum : {walletConfig.maxTopupAmount.toLocaleString('fr-FR')} XOF
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* BOUTON "VOIR LES NUMÉROS DE DÉPÔT" (Placé juste après les montants) */}
+                  <button 
+                    type="button"
+                    onClick={() => setIsDepositNumbersOpen(true)}
+                    className="w-full py-3.5 px-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/40 hover:bg-[#D4AF37]/20 text-[#D4AF37] font-black text-xs flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all shadow-md"
+                  >
+                    <Smartphone className="w-4 h-4 text-[#D4AF37]" />
+                    <span>Voir les numéros de dépôt officiels</span>
+                  </button>
+
+                  {/* 2. OPERATEUR */}
+                  <div>
+                    <label className="block text-[10px] text-[var(--text-secondary)] mb-2 uppercase font-mono font-bold">2. Réseau Mobile Money</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {ALL_OPERATORS.map(op => {
+                        const cfg = operatorConfigs[op.id];
+                        const isAct = cfg?.status === 'ACTIVE' && Boolean(cfg?.phoneNumber?.trim());
+                        const isSelected = rechargeMethod === op.id;
+                        return (
+                          <button
+                            key={op.id}
+                            type="button"
+                            onClick={() => setRechargeMethod(op.id)}
+                            className={`py-2.5 px-3 rounded-xl text-[11px] font-bold border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5 ${
+                              isSelected 
+                                ? 'bg-[var(--gold)]/15 text-[var(--gold)] border-[var(--gold)] shadow-xs' 
+                                : 'bg-white/5 light:bg-black/5 text-[var(--text-secondary)] border-[var(--card-border)] hover:border-[var(--gold)]/40'
+                            }`}
+                          >
+                            <span className="truncate">{cfg?.name || op.defaultName}</span>
+                            {!isAct && (
+                              <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 shrink-0">
+                                {cfg?.status === 'COMING_SOON' ? 'Bientôt' : cfg?.status === 'MAINTENANCE' ? 'Maint.' : 'Indispo'}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* CONSIGNES DE TRANSFERT */}
+                  {selectedOperatorConfig?.phoneNumber && selectedOperatorConfig?.status === 'ACTIVE' ? (
+                    <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--gold)]/30 text-xs space-y-1.5">
+                      <div className="text-[10px] text-[var(--text-secondary)] font-mono">Consigne de transfert :</div>
+                      <div className="text-amber-800 dark:text-amber-200 text-xs">
+                        Transférez exactement <strong className="text-[var(--text-primary)] font-mono font-black">{(customRechargeAmount ? Number(customRechargeAmount) : rechargeAmount).toLocaleString('fr-FR')} XOF</strong> vers le numéro officiel :
+                      </div>
+                      <div className="text-sm font-black text-[var(--gold)] font-mono select-all bg-black/5 dark:bg-black/40 p-2.5 rounded-xl border border-[var(--gold)]/20 flex items-center justify-between">
+                        <span className="tracking-wider">{selectedOperatorConfig.phoneNumber}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(selectedOperatorConfig.id, selectedOperatorConfig.phoneNumber)}
+                          className="text-[10px] px-2 py-1 rounded bg-[var(--gold)]/20 hover:bg-[var(--gold)] hover:text-black text-[var(--gold)] font-bold transition-all cursor-pointer"
+                        >
+                          {copiedId === selectedOperatorConfig.id ? '✓ Copié' : 'Copier'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs space-y-1 text-amber-800 dark:text-amber-200">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Réseau {selectedOperatorConfig?.name || 'Moov Money'} temporairement indisponible</span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        Ce mode de paiement est en cours de configuration. Pour recharger maintenant, veuillez choisir un réseau actif (Wave, Orange Money ou MTN Mobile Money).
+                      </p>
+                    </div>
+                  )}
+
+                  {/* 3. NUMERO EMETTEUR & NOM TITULAIRE */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">3. Numéro émetteur</label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+225 07..."
+                        value={rechargePhone}
+                        onChange={e => setRechargePhone(e.target.value)}
+                        className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">4. Nom sur le compte Mobile Money</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Kouamé Jean"
+                        value={rechargeAccountName}
+                        onChange={e => setRechargeAccountName(e.target.value)}
+                        className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 5. DATE ET HEURE DU TRANSFERT */}
+                  <div>
+                    <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">5. Date et heure précises du transfert</label>
+                    <input
+                      type="datetime-local"
+                      required
+                      min={getMinLocalDateTime()}
+                      max={getNowLocalDateTime()}
+                      value={transferTimestamp}
+                      onChange={e => setTransferTimestamp(e.target.value)}
+                      className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
+                    />
+                    <span className="text-[9px] text-gray-500 font-mono mt-1 block">La transaction doit dater de moins de 72 heures.</span>
+                  </div>
+
+                  {/* 6. REFERENCE SMS DE TRANSACTION */}
+                  <div>
+                    <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold">6. Référence de transaction (SMS / Reçu)</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: CI230987.1234.A01928"
+                      value={rechargeReference}
+                      onChange={e => setRechargeReference(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                      className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white text-xs focus:border-[#D4AF37] outline-none font-mono uppercase tracking-wider"
+                    />
+                  </div>
+
+                  {/* 7. CAPTURE D'ECRAN OBLIGATOIRE */}
+                  <div>
+                    <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold flex items-center justify-between">
+                      <span>7. Capture d'écran du reçu (Obligatoire)</span>
+                      {proofMediaUrl && <span className="text-emerald-400 font-normal">Reçu prêt ✓</span>}
+                    </label>
+
+                    {proofMediaUrl ? (
+                      <div className="relative p-2 rounded-2xl bg-white/5 border border-emerald-500/40 flex items-center gap-3">
+                        <img src={proofMediaUrl} alt="Preuve" className="w-14 h-14 object-cover rounded-xl border border-gray-800" />
+                        <div className="flex-1 min-w-0 text-xs">
+                          <div className="text-emerald-400 font-bold flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Reçu téléversé avec succès
+                          </div>
+                          <div className="text-[10px] text-gray-400 truncate">{proofMediaUrl}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setProofMediaUrl('')}
+                          className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="relative">
+                        <input
+                          id={fileInputId}
+                          type="file"
+                          accept="image/*"
+                          required
+                          onChange={handleScreenshotUpload}
+                          className="hidden"
+                        />
+                        <label
+                          htmlFor={fileInputId}
+                          className="w-full p-4 rounded-2xl bg-white/5 border border-dashed border-gray-700 hover:border-[#D4AF37] flex flex-col items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.99]"
+                        >
+                          <Upload className="w-5 h-5 text-[#D4AF37]" />
+                          <span className="text-xs font-bold text-gray-300">
+                            {isUploadingProof ? `Téléversement en cours... ${proofUploadProgress}%` : "Sélectionner la capture d'écran (Photo/Reçu)"}
+                          </span>
+                          <span className="text-[10px] text-gray-500 font-mono">Format JPG, PNG, WEBP max 10 Mo</span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* SOUMISSION */}
+                  <button
+                    type="submit"
+                    disabled={isSubmittingTopup || isUploadingProof || !proofMediaUrl}
+                    className="w-full py-4 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs active:scale-95 transition-all shadow-lg disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isSubmittingTopup ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" /> Traitement sécurisé...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" /> Soumettre ma recharge
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
 
         {activeTab === 'catalog' && (
@@ -778,7 +1060,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               {ledgerEntries.map(entry => (
                 <div key={entry.id} className="p-3.5 rounded-2xl bg-white/5 border border-gray-800 flex justify-between items-center text-xs">
                   <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${entry.type === 'TOPUP' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-[#D4AF37]/10 text-[#D4AF37]'}`}>
+                    <div className={`p-2 rounded-lg ${entry.type === 'TOPUP' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-[#D4AF37]/15 text-[#D4AF37]'}`}>
                       {entry.type === 'TOPUP' ? <ArrowDownRight className="w-4 h-4"/> : <ArrowUpRight className="w-4 h-4"/>}
                     </div>
                     <div>

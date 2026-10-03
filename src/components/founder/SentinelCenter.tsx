@@ -122,7 +122,8 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     minAccountAgeDays: 15,
     betaSentinelsThreshold: 5,
     forceStrictRule: false,
-    disableStrictRule: false
+    disableStrictRule: false,
+    minValidationThreshold: 15
   });
   const [isSavingConfig, setIsSavingConfig] = useState(false);
 

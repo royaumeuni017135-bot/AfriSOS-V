@@ -633,7 +633,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div className="w-full pb-28 space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-4 animate-in fade-in duration-200">
       
       {/* TOAST FLOTTANT */}
       {toastMessage && (
@@ -1465,10 +1465,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* -------------------------------------------------- */}
       {/* 11. BOUTON SOS FLOTTANT ANDROID (Exclusif Accueil)  */}
       {/* -------------------------------------------------- */}
-      <div className="fixed bottom-20 right-4 z-40 animate-in fade-in zoom-in duration-300">
+      <div 
+        className="fixed right-4 z-[60] animate-in fade-in zoom-in duration-300"
+        style={{ bottom: 'calc(var(--bottom-nav-total, 72px) + 16px)' }}
+      >
         <button
           onClick={onOpenSOS}
-          className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none"
+          className="relative flex flex-col items-center justify-center w-14 h-14 rounded-full bg-gradient-to-tr from-red-700 via-red-600 to-amber-600 text-white shadow-2xl shadow-red-950/60 border-2 border-red-400/50 hover:scale-105 active:scale-95 transition-all group focus:outline-none cursor-pointer"
           title="Déclencher SOS Urgence Vitale"
           aria-label="Déclencher SOS Urgence Vitale"
         >

@@ -1,0 +1,58 @@
+import React from 'react';
+import { AndroidBackButton } from './AndroidBackButton';
+
+export interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  icon?: React.ComponentType<{ className?: string }>;
+  onBack?: () => void;
+  backLabel?: string;
+  rightAction?: React.ReactNode;
+  className?: string;
+}
+
+export const PageHeader: React.FC<PageHeaderProps> = ({
+  title,
+  subtitle,
+  icon: Icon,
+  onBack,
+  backLabel = "Retour",
+  rightAction,
+  className = ""
+}) => {
+  return (
+    <header 
+      className={`-mx-4 -mt-4 px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 mb-6 rounded-b-3xl bg-[var(--card)] border-b-2 border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-lg shadow-black/5 dark:shadow-black/40 transition-colors ${className}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          {onBack && <AndroidBackButton onClick={onBack} label={backLabel} />}
+          
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {Icon && (
+                <div className="w-8 h-8 rounded-xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center shrink-0 shadow-xs text-[var(--gold)]">
+                  <Icon className="w-4 h-4 text-[var(--gold)]" />
+                </div>
+              )}
+              <h1 className="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--gold)] drop-shadow-xs truncate">
+                {title}
+              </h1>
+            </div>
+            {subtitle && (
+              <p className="text-[10px] sm:text-xs text-[var(--text-secondary)] font-mono tracking-wide mt-0.5 truncate">
+                {subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {rightAction && (
+          <div className="shrink-0 flex items-center">
+            {rightAction}
+          </div>
+        )}
+      </div>
+    </header>
+  );
+};

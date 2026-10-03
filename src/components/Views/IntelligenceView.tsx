@@ -42,6 +42,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface IntelligenceViewProps {
@@ -297,47 +298,28 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white light:text-black animate-in fade-in duration-200">
-      {onBack && (
-        <div className="flex items-center gap-2 pb-2">
-          <AndroidBackButton onClick={onBack} label="Quitter Analytics & IA" />
-        </div>
-      )}
-      
-      {/* Header Banner */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#000000] light:from-[#FFFDF7] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-6 opacity-10 pointer-events-none">
-          <Sparkles className="w-32 h-32 text-[#D4AF37]" />
-        </div>
+      {/* Header Partagé */}
+      <PageHeader
+        title="AfriSOS Intelligence"
+        subtitle="Moteur de Corrélation & Analyse Temps Réel"
+        icon={Sparkles}
+        onBack={onBack}
+        rightAction={
+          onOpenFounderDashboard ? (
+            <button
+              onClick={onOpenFounderDashboard}
+              className="px-3 py-1.5 rounded-xl bg-[var(--gold)]/10 border border-[var(--gold)]/30 text-[var(--gold)] hover:bg-[var(--gold)] hover:text-black transition-all text-xs font-black flex items-center gap-1.5 cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>The Throne</span>
+            </button>
+          ) : undefined
+        }
+      />
 
-        <div className="relative z-10 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
-                <Sparkles className="w-5 h-5 animate-spin-slow" />
-              </div>
-              <div>
-                <h1 className="text-base font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">
-                  AfriSOS Intelligence
-                </h1>
-                <p className="text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">Moteur de Corrélation & Analyse Temps Réel</p>
-              </div>
-            </div>
-
-            {onOpenFounderDashboard && (
-              <button
-                onClick={onOpenFounderDashboard}
-                className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#A98720] hover:bg-[#D4AF37] hover:text-black transition-all text-xs font-black flex items-center gap-1.5"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                <span>The Throne</span>
-              </button>
-            )}
-          </div>
-
-          <p className="text-xs text-gray-300 light:text-[#4A4642] leading-relaxed">
-            AfriSOS regroupe et valide automatiquement les signalements indépendants pour fournir des recommandations de sécurité sans hallucination.
-          </p>
-        </div>
+      {/* Explication Contextuelle Card */}
+      <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] text-xs text-[var(--text-secondary)] leading-relaxed shadow-xs">
+        AfriSOS regroupe et valide automatiquement les signalements indépendants pour fournir des recommandations de sécurité sans hallucination.
       </div>
 
       {/* Zone Situation Index Widget */}

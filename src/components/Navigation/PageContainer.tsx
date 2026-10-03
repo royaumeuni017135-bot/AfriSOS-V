@@ -44,7 +44,7 @@ export const PageContainer: React.FC<PageContainerProps> = ({
       ref={containerRef}
       className={`w-full h-full flex flex-col ${
         scrollable ? 'overflow-y-auto scroll-smooth' : 'overflow-hidden'
-      } ${safeAreaBottom ? 'pb-24 xs:pb-28' : ''} ${className}`}
+      } ${safeAreaBottom ? 'pb-[calc(var(--bottom-nav-total,72px)+24px)]' : ''} ${className}`}
       id={`page-container-${restoreScrollKey || 'generic'}`}
     >
       <div className="w-full max-w-lg mx-auto px-3 py-3 flex-1 flex flex-col space-y-4">

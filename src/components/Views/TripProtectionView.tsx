@@ -54,6 +54,7 @@ import { LocationService } from '../../services/LocationService';
 import { formatTimeAgo } from '../../utils/storage';
 import { NotificationService } from '../../services/NotificationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface TripProtectionViewProps {
   selectedCity: CityPreset;
@@ -420,32 +421,21 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     <div className="flex flex-col h-full w-full bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto pb-28 safe-pb animate-in fade-in">
       
       {/* 1. ANDROID-FIRST TOP BAR */}
-      <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md px-4 py-3 border-b border-gray-800/80 light:border-[#E5E0D5] flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          {onBack && <AndroidBackButton onClick={onBack} label="Retour" />}
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-serif font-black tracking-wider text-[#D4AF37] light:text-[#A98720] uppercase">
-                AFRISOS TRAJET
-              </span>
-              <span className="text-[10px] bg-[#D4AF37]/15 text-[#D4AF37] font-bold px-1.5 py-0.5 rounded border border-[#D4AF37]/30">
-                B6 DÉCISION
-              </span>
+      <PageHeader
+        title="Protection de Trajet"
+        subtitle={`📍 ${selectedCity.name} • Aide au déplacement sécurisé`}
+        icon={Navigation}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+        rightAction={
+          isOffline ? (
+            <div className="flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-500/20">
+              <WifiOff className="w-3.5 h-3.5" />
+              <span>Hors-ligne</span>
             </div>
-            <span className="text-[11px] text-gray-400 light:text-[#6B6661] font-medium block">
-              📍 {selectedCity.name} • Aide au déplacement sécurisé
-            </span>
-          </div>
-        </div>
-
-        {/* Offline Badge */}
-        {isOffline && (
-          <div className="flex items-center gap-1 text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-500/20">
-            <WifiOff className="w-3.5 h-3.5" />
-            <span>Hors-ligne</span>
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+      />
 
       {/* 2. NAVIGATION TABS (Android Touch Segment Control) */}
       <div className="px-4 pt-3 pb-1">

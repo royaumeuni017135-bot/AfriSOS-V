@@ -61,6 +61,11 @@
   --accent-orange: var(--afrisos-warning);
   --text-primary: var(--afrisos-text);
   --text-secondary: var(--afrisos-text-secondary);
+
+  /* Navigation Bar Shared Height & Floating Bottom Metric */
+  --bottom-nav-height: 64px;
+  --bottom-nav-total: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
+  --sos-bottom: calc(var(--bottom-nav-total) + 16px);
 }
 
 /* THÈME 1: 🌑 NOIR PREMIUM */
@@ -488,6 +493,51 @@ button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
 .btn-gold * {
   color: #050505 !important;
   font-weight: 800 !important;
+}
+
+/* Official Apple Sign-In Button Explicit Styling */
+.btn-apple,
+.light .btn-apple,
+[data-theme="light"] .btn-apple {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #000000 !important;
+}
+.btn-apple svg,
+.light .btn-apple svg,
+[data-theme="light"] .btn-apple svg {
+  fill: #FFFFFF !important;
+  color: #FFFFFF !important;
+}
+.btn-apple span,
+.light .btn-apple span,
+[data-theme="light"] .btn-apple span {
+  color: #FFFFFF !important;
+}
+
+.dark .btn-apple,
+.dark.btn-apple,
+html.dark .btn-apple,
+body.dark .btn-apple,
+[data-theme="dark"] .btn-apple {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+  border: 1px solid #E5E7EB !important;
+}
+.dark .btn-apple svg,
+.dark.btn-apple svg,
+html.dark .btn-apple svg,
+body.dark .btn-apple svg,
+[data-theme="dark"] .btn-apple svg {
+  fill: #000000 !important;
+  color: #000000 !important;
+}
+.dark .btn-apple span,
+.dark.btn-apple span,
+html.dark .btn-apple span,
+body.dark .btn-apple span,
+[data-theme="dark"] .btn-apple span {
+  color: #000000 !important;
 }
 
 body {

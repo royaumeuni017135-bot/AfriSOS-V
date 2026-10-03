@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SentinelleUser } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -429,36 +430,22 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-5 animate-in fade-in duration-200 text-[#171513] dark:text-[#F5F1E6]">
       
-      {/* 1. Top Bar */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-[#E5E0D5] dark:border-gray-800">
-        <div className="flex items-center gap-3">
+      {/* 1. Top Bar Partagée */}
+      <PageHeader
+        title="Aide & Assistance (FAQ)"
+        subtitle="Base de connaissances & réponses certifiées AfriSOS"
+        icon={HelpCircle}
+        onBack={onBack}
+        rightAction={
           <button
-            onClick={onBack}
-            className="p-2 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-gray-300 hover:text-[#D4AF37] transition-all active:scale-95 shadow-2xs cursor-pointer"
-            title="Retour"
-            aria-label="Retour"
+            onClick={onOpenSupportChat}
+            className="px-3 py-1.5 rounded-xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center gap-1.5 hover:brightness-110 transition-all shadow-xs shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Support</span>
           </button>
-          <div>
-            <h1 className="text-base sm:text-lg font-black font-serif tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
-              <HelpCircle className="w-5 h-5 text-[#D4AF37]" />
-              <span>Aide & Assistance (FAQ)</span>
-            </h1>
-            <p className="text-[11px] text-[#6B6661] dark:text-gray-400">
-              Base de connaissances & réponses certifiées AfriSOS
-            </p>
-          </div>
-        </div>
-
-        <button
-          onClick={onOpenSupportChat}
-          className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center gap-1.5 hover:bg-[#b5952f] transition-all shadow-xs shrink-0 cursor-pointer"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Support</span>
-        </button>
-      </div>
+        }
+      />
 
       {/* 2. Primary CTA Banner for Human Support Chat */}
       {chatLinkSub.visible && (

@@ -13,6 +13,7 @@ import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { BusinessAccount, Vehicle, BusinessMember, SectorType, VehicleType } from '../../types';
 import { PaywallModal } from '../PaywallModal';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface ProDashboardViewProps {
@@ -103,24 +104,25 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
   if (!isEligible && showPaywall) {
     return (
       <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
-        {onBack && (
-          <div className="flex items-center gap-2 pb-2">
-            <AndroidBackButton onClick={onBack} label="Quitter l'Espace Pro" />
-          </div>
-        )}
-        <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFDF7] border border-[#D4AF37]/50 shadow-xl space-y-4 text-center">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] flex items-center justify-center">
+        <PageHeader
+          title="Espace Pro & Flottes"
+          subtitle="Command & Enterprise"
+          icon={Building2}
+          onBack={onBack}
+        />
+        <div className="p-6 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-xl space-y-4 text-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-[var(--gold)]/15 border border-[var(--gold)]/40 text-[var(--gold)] flex items-center justify-center">
             <Building2 className="w-8 h-8" />
           </div>
-          <h2 className="text-lg font-serif font-black text-white light:text-gray-900">
+          <h2 className="text-lg font-serif font-black text-[var(--text-primary)]">
             Espace Pro & Flottes AfriSOS
           </h2>
-          <p className="text-xs text-gray-300 light:text-gray-700 leading-relaxed">
-            La gestion centralisée de flottes, véhicules professionnels, statistiques et membres d'équipe nécessite un abonnement <strong className="text-[#D4AF37]">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            La gestion centralisée de flottes, véhicules professionnels, statistiques et membres d'équipe nécessite un abonnement <strong className="text-[var(--gold)]">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
           </p>
           <button
             onClick={() => setShowPaywall(true)}
-            className="w-full py-3 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all"
+            className="w-full py-3.5 rounded-2xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:brightness-110 transition-all cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>Découvrir le Compte Pro</span>
@@ -140,40 +142,27 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
 
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
-      {onBack && (
-        <div className="flex items-center gap-2 pb-2">
-          <AndroidBackButton onClick={onBack} label="Quitter l'Espace Pro" />
-        </div>
-      )}
-      
-      {/* Header */}
-      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1F190B] via-[#0E0E0E] to-[#1A1A1A] light:from-[#F5F5F5] light:to-white border border-[#D4AF37]/50 shadow-xl flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37]">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-serif font-black text-base text-white light:text-gray-900">AfriSOS Pro</h1>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                {businessAccount?.companyName ? 'Actif' : 'Configuration'}
-              </span>
-            </div>
-            <p className="text-[11px] text-gray-400 light:text-gray-600">
-              {businessAccount ? businessAccount.companyName : 'Espace Entreprise & Flottes'}
-            </p>
-          </div>
-        </div>
-
-        {!businessAccount && (
-          <button
-            onClick={() => setShowCreateAccountModal(true)}
-            className="px-3 py-2 rounded-xl bg-[#D4AF37] text-black font-bold text-xs flex items-center gap-1.5 shadow"
-          >
-            <Plus className="w-4 h-4" /> Configurer
-          </button>
-        )}
-      </div>
+      {/* Header Partagé */}
+      <PageHeader
+        title="AfriSOS Pro"
+        subtitle={businessAccount ? businessAccount.companyName : 'Espace Entreprise & Flottes'}
+        icon={Building2}
+        onBack={onBack}
+        rightAction={
+          !businessAccount ? (
+            <button
+              onClick={() => setShowCreateAccountModal(true)}
+              className="px-3 py-2 rounded-xl bg-[var(--gold)] text-black font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer hover:brightness-110"
+            >
+              <Plus className="w-4 h-4" /> Configurer
+            </button>
+          ) : (
+            <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30">
+              Actif
+            </span>
+          )
+        }
+      />
 
       {/* If no business account configured yet */}
       {!businessAccount ? (

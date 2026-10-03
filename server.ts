@@ -961,7 +961,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
     });
   }
 
-  const { minTopupAmount, maxTopupAmount, quickTopupAmounts } = req.body || {};
+  const { minTopupAmount, maxTopupAmount, quickTopupAmounts, betaInfoText, depositDelayText, depositWarningText } = req.body || {};
 
   const minAmt = Number(minTopupAmount);
   const maxAmt = Number(maxTopupAmount);
@@ -980,7 +980,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
   }
 
   try {
-    const updatedConfig = {
+    const updatedConfig: any = {
       minTopupAmount: minAmt,
       maxTopupAmount: maxAmt,
       quickTopupAmounts: quickAmts,
@@ -989,6 +989,10 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
       updatedBy: authUser.email || "Fondateur"
     };
 
+    if (typeof betaInfoText === 'string') updatedConfig.betaInfoText = betaInfoText.trim();
+    if (typeof depositDelayText === 'string') updatedConfig.depositDelayText = depositDelayText.trim();
+    if (typeof depositWarningText === 'string') updatedConfig.depositWarningText = depositWarningText.trim();
+
     await adminDb.collection("appConfig").doc("wallet").set(updatedConfig, { merge: true });
 
     const auditLogId = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -996,7 +1000,7 @@ app.post("/api/admin/wallet/update-config", async (req, res) => {
       id: auditLogId,
       targetType: "SYSTEM",
       targetId: "appConfig/wallet",
-      action: `Mise à jour configuration Wallet : Min ${minAmt} XOF, Max ${maxAmt} XOF`,
+      action: `Mise à jour configuration Wallet : Min ${minAmt} XOF, Max ${maxAmt} XOF, Info Bêta/Délai/Avertissement`,
       performedBy: authUser.email,
       timestamp: new Date().toISOString(),
       category: "security"

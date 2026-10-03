@@ -86,7 +86,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
       {/* 1. Header dédié */}
       <header className="flex items-center justify-between pb-2 border-b border-gray-200 dark:border-gray-800">
         <div className="flex items-center gap-3">
-          <AndroidBackButton onBack={onBack} />
+          <AndroidBackButton onClick={onBack} />
           <div>
             <h1 className="text-base font-serif font-black uppercase text-gray-900 dark:text-white tracking-wide">
               Mes Publications & Signalements
@@ -156,12 +156,14 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
                   mediaType: item.mediaType || 'PHOTO',
                   mediaUrl: item.mediaUrl || '',
                   location: { lat: 0, lng: 0, addressName: item.locationName, city: selectedCity.name, district: selectedCity.name },
-                  status: item.status === 'RESOLVED' ? 'EXPIRED' : 'ACTIVE',
+                  status: item.status === 'RESOLVED' ? 'HIDDEN' : 'PUBLISHED',
                   authorId: currentUid,
                   authorName: user.name,
                   authorAvatar: user.avatar,
                   authorLevel: user.level,
                   createdAt: item.timestamp,
+                  visibility: 'PUBLIC',
+                  reportCount: 0,
                   likesCount: item.likesCount || 0,
                   likedBy: item.likedBy || [],
                   commentsCount: item.commentsCount || 0,

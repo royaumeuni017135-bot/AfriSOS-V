@@ -38,12 +38,12 @@ import {
 import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
 import { FAMILY_PLANS } from '../../config/familyPlans';
-import { getOrCreateWallet } from '../../services/walletService';
+import { subscribeToCreditAccount } from '../../services/walletService';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
-import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface FamilyDashboardViewProps {
   currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string };
@@ -112,18 +112,23 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   const userId = currentUser.uid || currentUser.id || '';
 
-  // Load wallet balance & active states
+  // Load wallet balance in real-time & active states
   useEffect(() => {
-    if (userId) {
-      const wallet = getOrCreateWallet(userId);
-      setWalletBalance(wallet.balance);
-      
-      const sos = SOSRepository.getActiveSOS();
-      setMyActiveSOS(sos);
+    if (!userId) return;
 
-      const trip = ProtectedTripRepository.getActiveTrip();
-      setMyActiveTrip(trip);
-    }
+    const unsubWallet = subscribeToCreditAccount(userId, (acc) => {
+      setWalletBalance(acc.availableCredits);
+    });
+    
+    const sos = SOSRepository.getActiveSOS();
+    setMyActiveSOS(sos);
+
+    const trip = ProtectedTripRepository.getActiveTrip();
+    setMyActiveTrip(trip);
+
+    return () => {
+      unsubWallet();
+    };
   }, [userId, circle, activePanel]);
 
   // Periodic polling to keep states fresh
@@ -366,16 +371,12 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         setSuccessMessage(`Votre abonnement a bien été mis à niveau vers : ${targetPlanInfo.name} !`);
       } else {
         const price = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
-        const wallet = getOrCreateWallet(userId);
-        if (wallet.balance < price) {
-          throw new Error(`Solde Wallet insuffisant. Votre solde actuel est de ${wallet.balance.toLocaleString()} FCFA mais ${price.toLocaleString()} FCFA sont requis.`);
+        if (walletBalance < price) {
+          throw new Error(`Solde Wallet insuffisant. Votre solde actuel est de ${walletBalance.toLocaleString('fr-FR')} FCFA mais ${price.toLocaleString('fr-FR')} FCFA sont requis.`);
         }
 
         const idempotencyKey = `idem_fam_${circle.id}_${planId}_${billingCycle}_${Date.now()}`;
         await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
-        
-        const updatedWallet = getOrCreateWallet(userId);
-        setWalletBalance(updatedWallet.balance);
 
         setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet !`);
         setSimulatedAlerts(prev => [
@@ -407,34 +408,27 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     <div className="w-full h-full bg-[#070708] light:bg-[#FAF7F0] text-gray-100 light:text-[#171513] flex flex-col select-none overflow-hidden">
       
       {/* 1. STICKY TOP ANDROID HEADER */}
-      <div className="sticky top-0 z-30 bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md border-b border-gray-900 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <AndroidBackButton onClick={onBack} label="Retour" />
-          <div>
-            <h1 className="text-sm font-black tracking-wide text-[#171513] dark:text-white uppercase font-serif flex items-center gap-1.5">
-              AfriSOS Family
-            </h1>
-            <p className="text-[10px] text-[#D4AF37] light:text-[#A98720] font-bold uppercase tracking-wider leading-none">
-              {circle ? `${circle.name}` : "Aucun cercle actif"}
-            </p>
-          </div>
-        </div>
-
-        {circle && (
+      <PageHeader
+        title="AfriSOS Family"
+        subtitle={circle ? `${circle.name}` : "Aucun cercle actif"}
+        icon={Users}
+        onBack={onBack}
+        className="!rounded-none !m-0 !mb-0 sticky top-0 z-30"
+        rightAction={circle ? (
           <div className="flex items-center space-x-2">
             <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30">
               {currentPlanInfo?.name}
             </span>
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/20 hover:bg-[#D4AF37]/20 transition-all active:scale-95"
+              className="p-2 rounded-xl bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/20 hover:bg-[var(--gold)]/20 transition-all active:scale-95 cursor-pointer"
               title="Paramètres avancés"
             >
               <Settings className="w-4 h-4" />
             </button>
           </div>
-        )}
-      </div>
+        ) : undefined}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-xl mx-auto w-full pb-28">

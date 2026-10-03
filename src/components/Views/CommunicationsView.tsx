@@ -12,6 +12,7 @@ import {
   Info 
 } from 'lucide-react';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface CommunicationsViewProps {
@@ -64,18 +65,14 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
 
   return (
     <div className="h-full w-full flex flex-col bg-[#FBF9F4] dark:bg-[#050505] text-[#171513] dark:text-[#F5F1E6] font-sans transition-colors duration-300">
-      {/* Header Compact Android-First */}
-      <header className="px-4 py-3 bg-[#FFFFFF] dark:bg-[#0E0E0E] border-b border-[#E5E0D5] dark:border-gray-800 flex items-center gap-3 sticky top-0 z-10 shadow-sm">
-        <AndroidBackButton onClick={onBack} label="Retour" />
-        <div className="flex-1 min-w-0">
-          <h1 className="text-sm font-black font-serif uppercase tracking-tight truncate">
-            Communication & Alertes
-          </h1>
-          <p className="text-[10px] text-[#6B6661] dark:text-gray-400 font-medium truncate">
-            Les informations importantes d'AfriSOS
-          </p>
-        </div>
-      </header>
+      {/* Header Partagé */}
+      <PageHeader
+        title="Communication & Alertes"
+        subtitle="Les informations officielles & annonces importantes"
+        icon={Megaphone}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-10"
+      />
 
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-6">
         

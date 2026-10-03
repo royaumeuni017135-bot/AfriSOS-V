@@ -40,7 +40,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { SentinelleUser, Badge, Incident, FavoritePlace, SentinelStatus, SentinelRole, SentinelRankTitle } from '../../types';
-import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { SentinelService } from '../../services/SentinelService';
 import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils/storage';
 import { APP_VERSION } from '../../config/appVersion';
@@ -52,7 +52,6 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { SubscriptionPlansModal } from '../SubscriptionPlansModal';
 import { getStoredUserPlan } from '../../services/businessService';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
-import { getOrCreateWallet } from '../../services/walletService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
@@ -265,7 +264,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [candLanguage, setCandLanguage] = useState('Français');
   const [successSubmit, setSuccessSubmit] = useState(false);
 
-  const walletObj = getOrCreateWallet(user.id);
   const [currentPlan, setCurrentPlan] = useState(getStoredUserPlan());
   const currentUid = firebaseUser?.uid || user.id;
   const myIncidents = getStoredIncidents().filter(i => 
@@ -482,13 +480,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="w-full pb-24 space-y-5 animate-in slide-in-from-right duration-200">
         
         {/* Sticky Sub-Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#D4AF37]/20">
-          <AndroidBackButton onClick={() => setViewingEditProfile(false)} label="Retour" />
-          <h1 className="text-sm font-serif font-black tracking-wide text-gray-900 dark:text-white uppercase">
-            Modifier mon Profil
-          </h1>
-          <div className="w-10"></div>
-        </div>
+        <PageHeader
+          title="Modifier mon Profil"
+          subtitle="Informations publiques & contact"
+          icon={Edit3}
+          onBack={() => setViewingEditProfile(false)}
+        />
 
         {showEditSuccess && (
           <div className="p-3 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl text-center text-xs text-emerald-600 dark:text-emerald-400 font-bold animate-bounce">
@@ -841,13 +838,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       
       {/* Top Header with Android-First Back Button */}
       {onBack && (
-        <div className="flex items-center justify-between pb-1 border-b border-gray-200 dark:border-gray-800">
-          <AndroidBackButton onClick={onBack} label="Retour" />
-          <h1 className="text-xs font-serif font-black tracking-wide text-gray-900 dark:text-white uppercase">
-            Mon Profil Citoyen
-          </h1>
-          <div className="w-10" />
-        </div>
+        <PageHeader
+          title="Mon Profil"
+          subtitle="Identité citoyenne, rôles & sécurisation"
+          icon={UserCheck}
+          onBack={onBack}
+        />
       )}
 
       {/* 0. Progressive Profile Completion Banner (if bio or pseudo is empty) */}

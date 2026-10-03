@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, CheckCircle2, RefreshCw, Copy, ExternalLink, ArrowLeft, Smartphone, Check, X, Terminal, Globe, FileText, Cpu, Image, Lock } from 'lucide-react';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { PageHeader } from '../Navigation/PageHeader';
 
 interface PwaDiagnosticViewProps {
   onBack?: () => void;
@@ -270,42 +271,23 @@ Standalone (installé) : ${isStandalone ? 'OUI' : 'NON'}
     <div className="fixed inset-0 z-50 bg-[#04060B] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans">
       
       {/* Header */}
-      <header className="bg-[#0C0F17] light:bg-[#FFFFFF] border-b border-[#D4AF37]/40 light:border-[#E5E0D5] px-4 py-3 flex items-center justify-between shrink-0 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#D4AF37] to-[#F5D061] text-black flex items-center justify-center font-bold">
-            <Smartphone className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-sm sm:text-base font-black font-serif text-[#171513] dark:text-white uppercase tracking-wider">
-              Diagnostic PWA AfriSOS
-            </h1>
-            <p className="text-[10px] text-[#D4AF37] font-mono">
-              Contrôle réel Chrome Android & Vercel
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title="Diagnostic PWA"
+        subtitle="Contrôle réel Chrome Android & Vercel"
+        icon={Smartphone}
+        onBack={onBack}
+        className="!rounded-none !m-0 !mb-0 shrink-0"
+        rightAction={
           <button
             onClick={runAllDiagnostics}
             disabled={loading}
-            className="px-3 py-1.5 rounded-xl bg-gray-800 light:bg-[#FAF7F0] hover:bg-gray-700 light:hover:bg-[#E5E0D5] text-gray-200 light:text-[#171513] border border-transparent light:border-[#E5E0D5] text-xs font-bold flex items-center gap-1.5 transition-all"
+            className="px-3 py-1.5 rounded-xl bg-[var(--card)] hover:bg-[var(--card-hover)] text-[var(--text-primary)] border border-[var(--gold)]/30 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#D4AF37] ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[var(--gold)] ${loading ? 'animate-spin' : ''}`} />
             <span>Actualiser</span>
           </button>
-
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs flex items-center gap-1.5 shadow"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Retour App</span>
-            </button>
-          )}
-        </div>
-      </header>
+        }
+      />
 
       {/* Content */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-xl mx-auto w-full pb-28">

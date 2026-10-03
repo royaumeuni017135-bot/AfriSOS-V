@@ -30,7 +30,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showAlerts = isModuleVisible('alerts', 'nav');
 
   return (
-    <div className={`fixed bottom-0 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
+    <div className={`fixed bottom-2 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
       
       {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
       {!isCollapsed && showFounderMenu && isSuperFounder && (

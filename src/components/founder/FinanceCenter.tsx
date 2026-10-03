@@ -32,6 +32,9 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [minAmountInput, setMinAmountInput] = useState<number>(500);
   const [maxAmountInput, setMaxAmountInput] = useState<number>(500000);
   const [quickAmountsInput, setQuickAmountsInput] = useState<string>("1000, 2000, 5000, 10000");
+  const [betaInfoTextInput, setBetaInfoTextInput] = useState<string>("");
+  const [depositDelayTextInput, setDepositDelayTextInput] = useState<string>("");
+  const [depositWarningTextInput, setDepositWarningTextInput] = useState<string>("");
   const [configSaveSuccess, setConfigSaveSuccess] = useState<string | null>(null);
   const [configSaveError, setConfigSaveError] = useState<string | null>(null);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
@@ -69,6 +72,9 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       setMinAmountInput(cfg.minTopupAmount);
       setMaxAmountInput(cfg.maxTopupAmount);
       setQuickAmountsInput(cfg.quickTopupAmounts.join(', '));
+      setBetaInfoTextInput(cfg.betaInfoText || "");
+      setDepositDelayTextInput(cfg.depositDelayText || "");
+      setDepositWarningTextInput(cfg.depositWarningText || "");
     });
 
     return () => {
@@ -185,7 +191,10 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         minTopupAmount: minAmountInput,
         maxTopupAmount: maxAmountInput,
         quickTopupAmounts: parsedQuick,
-        currency: 'XOF'
+        currency: 'XOF',
+        betaInfoText: betaInfoTextInput,
+        depositDelayText: depositDelayTextInput,
+        depositWarningText: depositWarningTextInput
       });
 
       if (res.success) {
@@ -648,6 +657,54 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   </span>
                 );
               })}
+            </div>
+          </div>
+
+          {/* TEXTES DE COMMUNICATION BÊTA & AVERTISSEMENT */}
+          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-3 text-xs">
+            <h4 className="text-[11px] font-bold uppercase font-mono text-[#D4AF37]">
+              Textes officiels d'information et de prudence (Wallet)
+            </h4>
+
+            <div>
+              <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+                Message d'information Bêta (Pop-up "Info bêta")
+              </label>
+              <textarea
+                rows={2}
+                value={betaInfoTextInput}
+                onChange={(e) => setBetaInfoTextInput(e.target.value)}
+                placeholder="Ex: AfriSOS est actuellement en phase bêta test. Le rechargement du wallet se fait manuellement."
+                className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+                  Délai indicatif de validation
+                </label>
+                <input
+                  type="text"
+                  value={depositDelayTextInput}
+                  onChange={(e) => setDepositDelayTextInput(e.target.value)}
+                  placeholder="Ex: 1 à 2 heures ouvrées"
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+                  Avertissement de prudence
+                </label>
+                <input
+                  type="text"
+                  value={depositWarningTextInput}
+                  onChange={(e) => setDepositWarningTextInput(e.target.value)}
+                  placeholder="Ex: N'envoyez jamais d'argent à un autre numéro..."
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none"
+                />
+              </div>
             </div>
           </div>
 

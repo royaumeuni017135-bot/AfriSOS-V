@@ -24,6 +24,7 @@ import {
 import { CityPreset } from '../../types';
 import { SentinelService } from '../../services/SentinelService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface ExploreViewProps {
@@ -93,38 +94,30 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   return (
     <div className="w-full min-h-full px-3.5 sm:px-6 py-3 pb-36 space-y-5 sm:space-y-7 animate-in fade-in duration-200 touch-pan-y overscroll-y-contain [webkit-overflow-scrolling:touch]">
       
-      {/* Header Card */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] shadow-sm space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <AndroidBackButton onClick={onBack} label="Retour" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">{selectedCity.flag}</span>
-                <h1 className="text-base sm:text-lg font-black text-[#171513] dark:text-white font-serif truncate">
-                  Métropole de {selectedCity.name}
-                </h1>
-              </div>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661] truncate font-medium mt-0.5">
-                {selectedCity.districts.length} quartiers & axes de surveillance active
-              </p>
-            </div>
-          </div>
-
-          {showMonetization && (
+      {/* Header Partagé */}
+      <PageHeader
+        title={`Métropole de ${selectedCity.name}`}
+        subtitle={`${selectedCity.districts.length} quartiers & axes de surveillance active`}
+        icon={Compass}
+        onBack={onBack}
+        rightAction={
+          showMonetization ? (
             <button
               onClick={onOpenMonetization}
-              className="flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/20 light:bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 hover:bg-[#D4AF37]/30 active:scale-95 transition-all shrink-0 min-h-[48px]"
+              className="flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2 rounded-2xl bg-[var(--gold)]/20 text-[var(--gold)] border border-[var(--gold)]/40 hover:bg-[var(--gold)]/30 active:scale-95 transition-all shrink-0 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               <span className="hidden sm:inline">Marketplace</span>
               <span className="sm:hidden">Pro</span>
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+      />
 
+      {/* Search Bar Card */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/30 light:border-[var(--card-border)] shadow-xs space-y-3">
         {/* Search Bar & Filters */}
-        <div className="space-y-2.5 pt-1">
+        <div className="space-y-2.5">
           <div className="relative flex items-center">
             <Search className="w-4 h-4 text-gray-400 light:text-[#8C867E] absolute left-4 pointer-events-none" />
             <input
@@ -132,7 +125,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher un quartier, service ou lieu..."
-              className="w-full pl-11 pr-4 py-3 sm:py-3.5 rounded-2xl bg-[#141414] light:bg-[#FAF8F3] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#8C867E] focus:border-[#D4AF37] outline-none shadow-inner transition-all min-h-[48px]"
+              className="w-full pl-11 pr-4 py-3 sm:py-3.5 rounded-2xl bg-white/5 light:bg-black/[0.02] border border-[var(--card-border)] text-xs text-[var(--text-primary)] placeholder-gray-500 focus:border-[var(--gold)] outline-none transition-all min-h-[48px]"
             />
             {searchQuery && (
               <button

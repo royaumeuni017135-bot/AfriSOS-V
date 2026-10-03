@@ -12,6 +12,7 @@ import {
   Info
 } from 'lucide-react';
 import { SentinelleUser } from '../../types';
+import { PageHeader } from '../Navigation/PageHeader';
 import { 
   SupportService, 
   SupportMessage, 
@@ -138,34 +139,19 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
   return (
     <div className="flex flex-col h-full w-full max-w-2xl mx-auto bg-[#FBF9F4] dark:bg-[#050505] text-[#171513] dark:text-[#F5F1E6] font-sans antialiased select-none">
       
-      {/* 1. Header Support Humain */}
-      <header className="px-4 py-3 bg-white dark:bg-[#0E0E0E] border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between gap-3 sticky top-0 z-10 shadow-xs shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            onClick={onBack}
-            className="p-2 rounded-xl bg-[#FAF7F0] dark:bg-[#181818] border border-[#E5E0D5] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:text-[#D4AF37] transition-all active:scale-95 cursor-pointer shrink-0"
-            title="Retour"
-            aria-label="Retour"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white flex items-center gap-1.5 truncate">
-              <span>🆘 Support & Assistance</span>
-            </h1>
-            <div className="flex items-center gap-1.5 text-[10.5px] text-[#6B6661] dark:text-gray-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-              <span className="truncate">Équipe d’assistance officielle AfriSOS</span>
-            </div>
+      {/* 1. Header Support Humain Partagé */}
+      <PageHeader
+        title="Support & Assistance"
+        subtitle="Équipe d’assistance officielle AfriSOS"
+        icon={MessageSquare}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+        rightAction={
+          <div className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border shrink-0 flex items-center gap-1 ${statusBadge.className}`}>
+            <span>{statusBadge.label}</span>
           </div>
-        </div>
-
-        {/* Badge de statut du ticket */}
-        <div className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border shrink-0 flex items-center gap-1 ${statusBadge.className}`}>
-          <span>{statusBadge.label}</span>
-        </div>
-      </header>
+        }
+      />
 
       {/* 2. Message d'accueil sobre & certifié */}
       <div className="px-4 py-2 bg-[#FAF7F0] dark:bg-[#0A0A0A] border-b border-[#E5E0D5] dark:border-gray-800/80 text-[11px] text-[#6B6661] dark:text-gray-400 flex items-center gap-2 shrink-0">

@@ -708,6 +708,9 @@ export interface WalletAppConfig {
   maxTopupAmount: number;
   quickTopupAmounts: number[];
   currency: 'XOF';
+  betaInfoText?: string;
+  depositDelayText?: string;
+  depositWarningText?: string;
   updatedAt?: string;
   updatedBy?: string;
 }

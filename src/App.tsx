@@ -65,6 +65,7 @@ import { IncidentRepository } from './repositories/IncidentRepository';
 import { AlertRepository } from './repositories/AlertRepository';
 import { Alert } from './types';
 import { PublicationRepository } from './repositories/PublicationRepository';
+import { PublicationService } from './services/PublicationService';
 import { FOUNDER_EMAIL } from './services/SentinelService';
 import { 
   getStoredIncidents, 
@@ -182,7 +183,7 @@ function MainAppContent() {
   // City & Navigation state
   const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
-  const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED' | 'MINE'>('ALL');
+  const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass'>('none');
   const [isFounderRoute, setIsFounderRoute] = useState(
@@ -250,7 +251,7 @@ function MainAppContent() {
   // Focus synchronisé Publications Citoyennes <-> Carte
   const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
   const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
-  const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'MINE'>('ALL');
+  const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED'>('ALL');
 
   const refreshAppData = () => {
     setIncidents(getStoredIncidents(firebaseUser?.uid || auth?.currentUser?.uid));

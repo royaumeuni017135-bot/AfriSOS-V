@@ -6,6 +6,7 @@ import {
   ShieldAlert, 
   X, 
   Clock, 
+  Newspaper,
 } from 'lucide-react';
 import { 
   Alert,
@@ -22,6 +23,7 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { FeedCard } from '../shared/FeedCard';
 import { useAuth } from '../../context/AuthContext';
@@ -607,34 +609,27 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       )}
 
       {/* -------------------------------------------------- */}
-      {/* 1. HEADER MOBILE                                   */}
+      {/* 1. HEADER PARTAGÉ                                  */}
       {/* -------------------------------------------------- */}
-      <header className="flex items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800/80 pb-3" id="publications-header">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <AndroidBackButton onClick={onBack} label="Retour" />
-          <div className="min-w-0">
-            <h1 className="text-base font-black font-serif text-gray-900 dark:text-white uppercase tracking-wider truncate">
-              Flux Communautaire
-            </h1>
-            <p className="text-[10px] text-gray-600 dark:text-gray-400 truncate">
-              Fil d'actualité en direct • {selectedCity.name}
-            </p>
-          </div>
-        </div>
-
-        {/* Bouton d'urgence SOS */}
-        {onOpenSOS && (
-          <button
-            type="button"
-            onClick={onOpenSOS}
-            className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0 min-h-[44px]"
-            title="Déclencher une alerte vitale"
-          >
-            <ShieldAlert className="w-4 h-4" />
-            <span>SOS</span>
-          </button>
-        )}
-      </header>
+      <PageHeader
+        title="Flux Communautaire"
+        subtitle={`Fil d'actualité en direct • ${selectedCity.name}`}
+        icon={Newspaper}
+        onBack={onBack}
+        rightAction={
+          onOpenSOS ? (
+            <button
+              type="button"
+              onClick={onOpenSOS}
+              className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0 min-h-[44px] cursor-pointer"
+              title="Déclencher une alerte vitale"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>SOS</span>
+            </button>
+          ) : undefined
+        }
+      />
 
       {/* 2. FILTRES DE CONTENU (Android First - Horizontaux) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs" id="publications-filters">

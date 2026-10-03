@@ -45,6 +45,7 @@ import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION } from '../../config/appVersion';
 import { PublicationService } from '../../services/PublicationService';
+import { PageHeader } from '../Navigation/PageHeader';
 
 export interface SettingsViewProps {
   onBack: () => void;
@@ -498,32 +499,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className={`w-full max-w-2xl mx-auto space-y-5 animate-in fade-in duration-200 ${isModal ? 'p-3 sm:p-5' : 'px-3 sm:px-0 pb-28'}`}>
 
-      {/* Entête Paramètres */}
-      <div className="flex items-center justify-between pb-3 border-b border-gray-800/80 light:border-[#E5E0D5]">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            className="p-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all active:scale-95 flex items-center justify-center min-h-[44px] min-w-[44px]"
-            title="Retour"
-            aria-label="Retour"
-          >
-            {isModal ? <X className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
-          </button>
-          <div>
-            <h1 className="text-lg sm:text-xl font-black font-serif tracking-wider text-[#171513] dark:text-white flex items-center gap-2">
-              <Settings className="w-5 h-5 text-[#D4AF37]" />
-              <span>Paramètres</span>
-            </h1>
-            <p className="text-xs text-gray-400 light:text-[#57524D]">
-              Configuration, sécurité et accessibilité
-            </p>
-          </div>
-        </div>
-
-        <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30 font-bold whitespace-nowrap">
-          v{APP_VERSION} PROD
-        </span>
-      </div>
+      {/* Entête Paramètres Partagé */}
+      <PageHeader
+        title="Paramètres"
+        subtitle="Configuration, sécurité et accessibilité"
+        icon={Settings}
+        onBack={onBack}
+        rightAction={
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30 font-bold whitespace-nowrap">
+            v{APP_VERSION} PROD
+          </span>
+        }
+      />
 
       {/* ==========================================
           ① COMPTE ET IDENTITÉ

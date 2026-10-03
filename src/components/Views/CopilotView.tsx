@@ -42,6 +42,7 @@ import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
+import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 
 interface CopilotViewProps {
@@ -813,79 +814,56 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   return (
     <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
       
-      {/* 1. FIXED HEADER */}
-      <header className="shrink-0 px-4 py-3 border-b border-[#2A2A2A] light:border-[#E5DFD5] bg-[#0E0E0E]/95 light:bg-[#FFFFFF]/95 backdrop-blur-md z-20 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <AndroidBackButton onClick={onBack} label="Retour" />
-
-          <div className="flex items-center gap-2.5">
-            <div className="relative p-2 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] shadow-sm">
-              <Bot className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+      {/* 1. FIXED HEADER PARTAGÉ */}
+      <PageHeader
+        title="Raphaël AI"
+        subtitle={`Intelligence Territoriale • ${selectedCity.name}`}
+        icon={Bot}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20"
+        rightAction={
+          <div className="flex items-center gap-2">
+            {/* Connection status badge */}
+            <div className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-medium border ${
+              isOnline 
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+            }`}>
+              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              <span>{isOnline ? 'En direct' : 'Hors-ligne'}</span>
             </div>
 
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-sm font-extrabold font-serif tracking-tight text-[#171513] dark:text-white">
-                  Raphaël AI
-                </h1>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/30">
-                  Système Actif
+            {/* Audio Auto-Speech Toggle */}
+            {isSpeechSynthesisSupported && (
+              <button
+                onClick={toggleAutoSpeech}
+                title={autoSpeechEnabled ? "Lecture vocale automatique activée (cliquez pour désactiver)" : "Activer la lecture vocale automatique des réponses de Raphaël"}
+                className={`p-2 rounded-xl transition-all border flex items-center gap-1.5 active:scale-95 cursor-pointer ${
+                  autoSpeechEnabled
+                    ? 'bg-[var(--gold)]/20 text-[var(--gold)] border-[var(--gold)]/50 shadow-xs'
+                    : 'text-gray-400 hover:text-gray-200 bg-white/5 light:bg-black/5 border-[var(--card-border)]'
+                }`}
+              >
+                {autoSpeechEnabled ? <Volume2 className="w-4 h-4 text-[var(--gold)]" /> : <VolumeX className="w-4 h-4" />}
+                <span className="text-[10px] hidden md:inline font-medium">
+                  {autoSpeechEnabled ? 'Voix Auto' : 'Muet'}
                 </span>
-              </div>
-              <p className="text-[11px] text-gray-400 light:text-[#6B6661] flex items-center gap-1.5">
-                <span>Intelligence Territoriale</span>
-                <span>•</span>
-                <span className="font-semibold text-gray-300 light:text-[#171513]">{selectedCity.name}</span>
-              </p>
-            </div>
+              </button>
+            )}
+
+            {/* Clear Chat History */}
+            {messages.length > 0 && (
+              <button
+                onClick={handleResetConversation}
+                title="Effacer la conversation"
+                className="p-2 rounded-xl text-gray-400 hover:text-red-400 bg-white/5 light:bg-black/5 border border-[var(--card-border)] transition-all active:scale-95 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
           </div>
-        </div>
-
-        {/* Right Status Badges & Action Buttons */}
-        <div className="flex items-center gap-2">
-          {/* Audio Auto-Speech Toggle */}
-          {isSpeechSynthesisSupported && (
-            <button
-              onClick={toggleAutoSpeech}
-              title={autoSpeechEnabled ? "Lecture vocale automatique activée (cliquez pour désactiver)" : "Activer la lecture vocale automatique des réponses de Raphaël"}
-              className={`p-2 rounded-xl transition-all border flex items-center gap-1.5 active:scale-95 ${
-                autoSpeechEnabled
-                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/50 shadow-sm'
-                  : 'text-gray-400 hover:text-gray-200 bg-[#141414] light:bg-[#F0EBE1] border-transparent hover:border-gray-700'
-              }`}
-            >
-              {autoSpeechEnabled ? <Volume2 className="w-4 h-4 text-[#D4AF37]" /> : <VolumeX className="w-4 h-4" />}
-              <span className="text-[10px] hidden md:inline font-medium">
-                {autoSpeechEnabled ? 'Voix Auto' : 'Muet'}
-              </span>
-            </button>
-          )}
-
-          {/* Connection status badge */}
-          <div className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-medium border ${
-            isOnline 
-              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
-              : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-          }`}>
-            {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-            <span>{isOnline ? 'En direct' : 'Hors-ligne'}</span>
-          </div>
-
-          {/* Reset chat button / Reload */}
-          <button
-            onClick={() => {
-              handleResetConversation();
-              fetchProgress();
-            }}
-            title="Recharger et réinitialiser la session Raphaël"
-            className="p-2 rounded-xl text-gray-400 hover:text-[#D4AF37] hover:bg-[#1A1A1A] light:hover:bg-[#F0EBE1] transition-all border border-transparent hover:border-[#D4AF37]/30 flex items-center gap-1.5 active:scale-95"
-          >
-            <RefreshCw className="w-4 h-4" />
-            <span className="text-[10px] hidden sm:inline">Réinitialiser</span>
-          </button>
-        </div>
-      </header>
+        }
+      />
 
       {/* 2. SUB-TABS NAVIGATION (CHAT VS PROGRESSION) */}
       {(chatSub.visible || skillsSub.visible) && (
