@@ -3820,6 +3820,7 @@ app.post("/api/notifications/subscribe", async (req, res) => {
   }
 
   try {
+    console.log(`[Subscribe] uid: ${authUser.uid}, début du chemin: users/${authUser.uid}/push_tokens/...`);
     const crypto = require('crypto');
     const tokenId = crypto.createHash('sha256').update(subscription.endpoint).digest('hex');
 
@@ -3836,6 +3837,7 @@ app.post("/api/notifications/subscribe", async (req, res) => {
 
     if (adminDb) {
       await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").doc(tokenId).set(newSub);
+      console.log(`[Subscribe] Succès écriture token pour uid: ${authUser.uid}`);
     }
 
     res.json({
@@ -3844,7 +3846,7 @@ app.post("/api/notifications/subscribe", async (req, res) => {
       userId: authUser.uid,
     });
   } catch (err: any) {
-    console.error("[Subscribe API Error]:", err);
+    console.error(`[Subscribe Error] uid: ${authUser?.uid || 'inconnu'}, erreur:`, err);
     res.status(500).json({ error: "Erreur lors de l'enregistrement de l'abonnement push." });
   }
 });
