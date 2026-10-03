@@ -307,7 +307,7 @@ export class PushNotificationService {
     userId: string,
     idToken?: string,
     userEmail?: string
-  ): Promise<{ success: boolean; message?: string; error?: string }> {
+  ): Promise<{ success: boolean; message?: string; error?: string; sentCount?: number }> {
     try {
       const token = idToken || await auth.currentUser?.getIdToken();
       if (!token) return { success: false, error: 'Authentification requise.' };
@@ -354,7 +354,7 @@ export class PushNotificationService {
       }
 
       if (data && data.success) {
-        return { success: true, message: data.message || "Notification système transmise avec succès." };
+        return { success: true, message: data.message || "Notification système transmise avec succès.", sentCount: data.sentCount };
       }
 
       return {

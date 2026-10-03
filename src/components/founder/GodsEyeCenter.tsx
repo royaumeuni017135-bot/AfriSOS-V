@@ -8,6 +8,7 @@ import { db, auth } from '../../config/firebase';
 import { doc, setDoc, onSnapshot, collection, query, where, orderBy, getDocs, limit } from 'firebase/firestore';
 import { useAuth, SystemConfig } from '../../context/AuthContext';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   googleLoginEnabled: true,
@@ -24,6 +25,7 @@ const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
 
 export const GodsEyeCenter: React.FC = () => {
   const { user } = useAuth();
+  const { setModuleStatus } = useModuleRegistry();
   
   // Real-time system configurations
   const [config, setConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
@@ -173,13 +175,20 @@ export const GodsEyeCenter: React.FC = () => {
     // Safety warnings for sensitive cuts
     const isSensitive = (key === 'maintenanceMode' && newVal) || (key === 'googleLoginEnabled' && !newVal) || (key === 'appleLoginEnabled' && !newVal) || (key === 'signupEnabled' && !newVal);
     
-    const triggerSave = () => {
-      saveSystemConfigValue({ [key]: newVal }, `Interrupteur ${label} configuré sur ${newVal ? 'ACTIVÉ' : 'DÉSACTIVÉ'}`);
+    const triggerSave = async () => {
+      await saveSystemConfigValue({ [key]: newVal }, `Interrupteur ${label} configuré sur ${newVal ? 'ACTIVÉ' : 'DÉSACTIVÉ'}`);
+      if (key === 'topupEnabled') {
+        try {
+          await setModuleStatus('wallet_recharge', newVal ? 'ACTIVE' : 'MAINTENANCE');
+        } catch (err) {
+          console.warn('[GodsEye] Failed to sync wallet_recharge module status:', err);
+        }
+      }
     };
 
     if (isSensitive) {
       setPendingConfirmAction({
-        title: `⚠️ ACTION SENSIPLE : ${label.toUpperCase()}`,
+        title: `⚠️ ACTION SENSITIVE : ${label.toUpperCase()}`,
         description: `Êtes-vous absolument sûr de vouloir basculer la configuration de l'interrupteur "${label}" ? Cela peut affecter immédiatement l'accès de centaines de citoyens.`,
         onConfirm: () => {
           triggerSave();
@@ -217,10 +226,10 @@ export const GodsEyeCenter: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (res.ok && data.success) {
-        setLastPushResult(`✓ Push transmis à ${data.sentCount} appareil(s).`);
+      if (res.ok && data.success && data.sentCount > 0) {
+        setLastPushResult(`✓ ${data.sentCount} appareil(s) atteint(s).`);
       } else {
-        setLastPushResult(`✗ Échec : ${data.error || 'Erreur passerelle'}`);
+        setLastPushResult("✗ Échec : Aucun appareil abonné, cliquez sur Activer Push.");
       }
     } catch (err: any) {
       setLastPushResult(`✗ Erreur : ${err?.message || 'Réseau'}`);

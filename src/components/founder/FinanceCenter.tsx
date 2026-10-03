@@ -82,12 +82,14 @@ import {
 } from '../../services/walletService';
 import { CreditTopupRequest, CreditLedgerEntry, WalletAppConfig } from '../../types';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
+import { useAuth } from '../../context/AuthContext';
 
 interface FinanceCenterProps {
   onAddAuditLog: (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => void;
 }
 
 export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) => {
+  const { user } = useAuth();
   const [deposits, setDeposits] = useState<CreditTopupRequest[]>([]);
   const [ledger, setLedger] = useState<CreditLedgerEntry[]>([]);
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
@@ -142,15 +144,16 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
     setIsPushLoading(true);
     setPushFeedback(null);
     try {
+      const uId = user?.id || 'founder';
       if (pushStatus?.subscribed) {
-        const res = await PushNotificationService.unsubscribeFromPush('founder');
+        const res = await PushNotificationService.unsubscribeFromPush(uId);
         if (res.success) {
           setPushFeedback("Notifications push désactivées.");
         } else {
           setPushFeedback(`Erreur désactivation: ${res.error}`);
         }
       } else {
-        const res = await PushNotificationService.subscribeToPush('founder');
+        const res = await PushNotificationService.subscribeToPush(uId);
         if (res.success) {
           setPushFeedback("Notifications push activées avec succès pour cet appareil.");
         } else {
@@ -169,14 +172,21 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
     setIsPushLoading(true);
     setPushFeedback(null);
     try {
-      const res = await PushNotificationService.sendTestNotification('founder');
+      const uId = user?.id || 'founder';
+      const uEmail = user?.email || 'founder@afrisos.org';
+      const res = await PushNotificationService.sendTestNotification(uId, undefined, uEmail);
       if (res.success) {
-        setPushFeedback("Notification test transmise avec succès !");
+        const count = (res as any).sentCount ?? 1;
+        if (count > 0) {
+          setPushFeedback(`✓ ${count} appareil(s) atteint(s).`);
+        } else {
+          setPushFeedback("✗ Aucun appareil abonné, cliquez sur Activer Push.");
+        }
       } else {
-        setPushFeedback(`Erreur test push: ${res.error}`);
+        setPushFeedback(`✗ Échec : Aucun appareil abonné, cliquez sur Activer Push.`);
       }
     } catch (err: any) {
-      setPushFeedback(`Erreur: ${err?.message || 'Inconnue'}`);
+      setPushFeedback(`✗ Erreur : ${err?.message || 'Inconnue'}`);
     } finally {
       setIsPushLoading(false);
     }

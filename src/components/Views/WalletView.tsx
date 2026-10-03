@@ -192,6 +192,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const rechargeSub = useSubFeature('wallet_recharge');
   const historySub = useSubFeature('wallet_history');
 
+  const isRechargeVisible = rechargeSub.visible && (systemConfig?.topupEnabled !== false || isFounder);
+
   const { creditAccount: rawAccount } = useWalletBalance(userId);
   const creditAccount = rawAccount || { userId, availableCredits: 0, heldCredits: 0, currency: 'XOF', updatedAt: '' };
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
@@ -712,8 +714,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </div>
         </div>
 
-        <div className={`grid gap-2 ${rechargeSub.visible ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {rechargeSub.visible && (
+        <div className={`grid gap-2 ${isRechargeVisible ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {isRechargeVisible && (
             <button
               onClick={() => setActiveTab('recharge')}
               className="py-3 px-3.5 rounded-2xl bg-[#D4AF37] text-black font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
@@ -729,11 +731,11 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </button>
         </div>
       </div>
-
+ 
       {/* TABS */}
       <div className="flex p-1 rounded-2xl bg-black border border-gray-800 text-xs gap-1 mt-4">
         {(['overview', 'recharge', 'catalog', 'history'] as const).map(tab => {
-          if (tab === 'recharge' && !rechargeSub.visible) return null;
+          if (tab === 'recharge' && !isRechargeVisible) return null;
           if (tab === 'history' && !historySub.visible) return null;
           return (
             <button
