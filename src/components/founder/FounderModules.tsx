@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft, Eye } from 'lucide-react';
+import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft, Eye, ChevronDown, ChevronUp } from 'lucide-react';
 import { FOUNDER_MODULES } from './founderModules';
 import { FounderTab } from './founderTypes';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
@@ -22,6 +22,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   onBack
 }) => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const { counts } = useFounderPendingCounts();
 
   const getBadgeCount = (key?: string): number => {
@@ -171,89 +172,104 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         })}
       </div>
 
-      {/* MOBILE ANDROID-FIRST FIXED BOTTOM NAVIGATION BAR (< md) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-lg border-t border-[#E5E0D5] dark:border-[#D4AF37]/30 px-2 py-1.5 flex items-center justify-around shadow-lg transition-colors">
+      {/* MOBILE ANDROID-FIRST FLOATING BOTTOM NAVIGATION BAR (< md) */}
+      <div className={`md:hidden fixed bottom-2 left-0 right-0 z-40 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
         
-        {/* 1. Vue (Overview) */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('overview');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
-            activeTab === 'overview' && !isPlusMenuOpen
-              ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-              : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-          }`}
-        >
-          <Crown className="w-5 h-5" />
-          <span className="text-[10px] font-mono font-bold">Vue</span>
-        </button>
+        {/* Navigation Bar wrapper */}
+        <nav className={`w-[calc(100%-1.5rem)] max-w-sm bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-full py-1 px-4 shadow-[0_12px_45px_rgba(0,0,0,0.6)] dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex items-center justify-around h-14'}`}>
+          
+          {/* 1. Vue (Overview) */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('overview');
+              setIsPlusMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+              activeTab === 'overview' && !isPlusMenuOpen
+                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
+            }`}
+          >
+            <Crown className="w-5 h-5" />
+            <span className="text-[10px] font-mono font-bold">Vue</span>
+          </button>
 
-        {/* 2. Incidents */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('emergency');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
-            activeTab === 'emergency' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-          }`}
-        >
-          <AlertOctagon className="w-5 h-5" />
-          <span className="text-[10px] font-mono font-bold">Incidents</span>
-        </button>
+          {/* 2. Incidents */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('emergency');
+              setIsPlusMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+              activeTab === 'emergency' && !isPlusMenuOpen
+                ? 'text-[#D4AF37] font-extrabold scale-105'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            <AlertOctagon className="w-5 h-5" />
+            <span className="text-[10px] font-mono font-bold">Incidents</span>
+          </button>
 
-        {/* 3. Sentinelles */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('sentinels');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
-            activeTab === 'sentinels' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-          }`}
-        >
-          <ShieldCheck className="w-5 h-5" />
-          <span className="text-[10px] font-mono font-bold">Sentinelles</span>
-        </button>
+          {/* 3. Sentinelles */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('sentinels');
+              setIsPlusMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+              activeTab === 'sentinels' && !isPlusMenuOpen
+                ? 'text-[#D4AF37] font-extrabold scale-105'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            <ShieldCheck className="w-5 h-5" />
+            <span className="text-[10px] font-mono font-bold">Sentinelles</span>
+          </button>
 
-        {/* 4. Support */}
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('support');
-            setIsPlusMenuOpen(false);
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
-            activeTab === 'support' && !isPlusMenuOpen
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-          }`}
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span className="text-[10px] font-mono font-bold">Support</span>
-        </button>
+          {/* 4. Support */}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('support');
+              setIsPlusMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+              activeTab === 'support' && !isPlusMenuOpen
+                ? 'text-[#D4AF37] font-extrabold scale-105'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            <MessageSquare className="w-5 h-5" />
+            <span className="text-[10px] font-mono font-bold">Support</span>
+          </button>
 
-        {/* 5. Plus */}
+          {/* 5. Plus */}
+          <button
+            type="button"
+            onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+              isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
+                ? 'text-[#D4AF37] font-extrabold scale-105'
+                : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
+            }`}
+          >
+            <MoreHorizontal className="w-5 h-5" />
+            <span className="text-[10px] font-mono font-bold">Plus</span>
+          </button>
+
+        </nav>
+
+        {/* Fold / Unfold Control button */}
         <button
           type="button"
-          onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
-          className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
-            isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
-              ? 'text-[#D4AF37] font-extrabold scale-105'
-              : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
-          }`}
+          onClick={() => setIsCollapsed(!isCollapsed)}
+          className={`p-2 rounded-full bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all mt-1.5`}
+          title={isCollapsed ? "Déplier la barre de navigation" : "Replier la barre de navigation"}
         >
-          <MoreHorizontal className="w-5 h-5" />
-          <span className="text-[10px] font-mono font-bold">Plus</span>
+          {isCollapsed ? <ChevronUp className="w-4 h-4 text-[#D4AF37]" /> : <ChevronDown className="w-4 h-4 text-[#D4AF37]" />}
         </button>
 
       </div>
