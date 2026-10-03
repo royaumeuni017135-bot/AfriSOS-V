@@ -161,6 +161,9 @@ self.addEventListener('push', (event) => {
   }
 
   const title = data.title || 'AfriSOS';
+  const notifType = data.type || (data.data && data.data.type) || '';
+  const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
+
   const options = {
     body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
     icon: data.icon || '/icons/icon-192.png',
@@ -172,6 +175,7 @@ self.addEventListener('push', (event) => {
       url: data.url || `/?route=${data.route || 'notifications'}` 
     },
     renotify: data.renotify !== undefined ? data.renotify : true,
+    requireInteraction: isUrgent,
     silent: false,
     vibrate: [200, 100, 200]
   };

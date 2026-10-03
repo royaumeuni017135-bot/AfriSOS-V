@@ -3623,8 +3623,31 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
-async function sendFounderPushNotification(title: string, body: string, notifData: any) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, directSubscription?: any) {
+  let foundersFound = 0;
+  let totalSubscriptions = 0;
+  let sentCount = 0;
+  let expiredCount = 0;
+
   try {
+    const isVapidConfigured = Boolean(vapidKeys && vapidKeys.publicKey && vapidKeys.privateKey);
+    if (!isVapidConfigured) {
+      console.error("[Push VAPID Error]: Clés VAPID absentes ou non configurées. Envoi impossible.");
+      return { success: false, foundersFound, totalSubscriptions, sentCount, expiredCount, error: "VAPID keys missing" };
+    }
+
+    // Set webpush details
+    try {
+      webpush.setVapidDetails(
+        vapidKeys.subject,
+        vapidKeys.publicKey,
+        vapidKeys.privateKey
+      );
+    } catch (e: any) {
+      console.error("[Push VAPID Error]: Erreur de setVapidDetails :", e.message);
+      return { success: false, foundersFound, totalSubscriptions, sentCount, expiredCount, error: e.message };
+    }
+
     const payload = JSON.stringify({
       title,
       body,
@@ -3637,51 +3660,77 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
     });
 
     const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+    const FOUNDER_EMAIL_CONFIG = (process.env.FOUNDER_EMAIL || "fondateur@afrisos.org").toLowerCase().trim();
+    const FALLBACK_FOUNDER = "jhs.kmj7@gmail.com";
 
-    // Collect push subscriptions across in-memory map & Firestore
     let founderSubs: PushSubscriptionPayload[] = [];
-    userSubscriptions.forEach((subs) => {
-      founderSubs.push(...subs);
-    });
 
-    if (founderSubs.length === 0 && adminDb) {
+    // Support direct subscription for test route if provided
+    if (directSubscription?.endpoint && directSubscription?.keys?.p256dh && directSubscription?.keys?.auth) {
+      founderSubs.push({
+        endpoint: directSubscription.endpoint,
+        expirationTime: null,
+        keys: { p256dh: directSubscription.keys.p256dh, auth: directSubscription.keys.auth },
+        userAgent: "Direct_Test_Device",
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    // Load active tokens for the Founders from Firestore
+    if (adminDb) {
+      const founderUids = new Set<string>();
       try {
-        const usersSnap = await adminDb.collection("users").get();
-        for (const userDoc of usersSnap.docs) {
-          const uEmail = (userDoc.data()?.email || "").toLowerCase().trim();
-          const uRole = userDoc.data()?.role;
-          if (uEmail === SUPER_FOUNDER_EMAIL || uRole === "FOUNDER" || uRole === "SUPER_FOUNDER") {
-            const tokensSnap = await userDoc.ref.collection("push_tokens").get();
-            tokensSnap.forEach(tDoc => {
-              const d = tDoc.data();
-              if (d?.endpoint && d?.keys?.p256dh && d?.keys?.auth) {
-                founderSubs.push({
-                  endpoint: d.endpoint,
-                  expirationTime: null,
-                  keys: { p256dh: d.keys.p256dh, auth: d.keys.auth },
-                  userAgent: d.userAgent || "",
-                  updatedAt: d.updatedAt || new Date().toISOString()
-                });
-              }
-            });
-          }
+        // Query by role
+        const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
+        roleSnap.forEach(doc => {
+          founderUids.add(doc.id);
+        });
+
+        // Query by email
+        const founderEmails = [SUPER_FOUNDER_EMAIL, FOUNDER_EMAIL_CONFIG, FALLBACK_FOUNDER];
+        for (const email of founderEmails) {
+          if (!email) continue;
+          const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
+          emailSnap.forEach(doc => {
+            founderUids.add(doc.id);
+          });
         }
-      } catch (err) {
-        console.warn("[Push] Error fetching founder push tokens from Firestore:", err);
+
+        foundersFound = founderUids.size;
+
+        // Fetch tokens
+        for (const fUid of founderUids) {
+          const tokensSnap = await adminDb.collection("users").doc(fUid).collection("push_tokens").get();
+          tokensSnap.forEach(tDoc => {
+            const d = tDoc.data();
+            if (d?.endpoint && d?.keys?.p256dh && d?.keys?.auth) {
+              // Avoid duplicates if directSubscription is the same
+              if (founderSubs.some(s => s.endpoint === d.endpoint)) return;
+              
+              founderSubs.push({
+                endpoint: d.endpoint,
+                expirationTime: d.expirationTime || null,
+                keys: { p256dh: d.keys.p256dh, auth: d.keys.auth },
+                userAgent: d.userAgent || "",
+                updatedAt: d.updatedAt || new Date().toISOString()
+              });
+            }
+          });
+        }
+      } catch (dbErr) {
+        console.warn("[Push] Error loading founder tokens from Firestore:", dbErr);
       }
     }
 
-    if (founderSubs.length === 0) {
-      console.log("[Push] Aucun abonnement push enregistré pour le Fondateur.");
-      return;
-    }
+    totalSubscriptions = founderSubs.length;
+    console.log(`[Push] Début de l'envoi : ${foundersFound} Fondateur(s) trouvé(s), ${totalSubscriptions} abonnement(s) à traiter.`);
 
     const expiredEndpoints: string[] = [];
-    let sentCount = 0;
 
     for (const sub of founderSubs) {
+      const endpointEnd = sub.endpoint.substring(sub.endpoint.lastIndexOf('/') + 1);
       try {
-        await webpush.sendNotification(
+        const response = await webpush.sendNotification(
           {
             endpoint: sub.endpoint,
             keys: {
@@ -3701,25 +3750,56 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
           }
         );
         sentCount++;
+        console.log(`[Push Success] Envoi réussi. Endpoint: ...${endpointEnd}. Code HTTP: ${response.statusCode}`);
       } catch (err: any) {
-        console.warn("[WebPush Founder Error]:", err?.statusCode, err?.message);
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
+        const statusCode = err?.statusCode || err?.status || 500;
+        console.warn(`[Push Error] Échec de l'envoi. Endpoint: ...${endpointEnd}. Code HTTP: ${statusCode}. Message: ${err.message}`);
+        
+        if (statusCode === 404 || statusCode === 410) {
           expiredEndpoints.push(sub.endpoint);
+          expiredCount++;
         }
       }
     }
 
-    if (expiredEndpoints.length > 0) {
-      userSubscriptions.forEach((subs, uid) => {
-        const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
-        userSubscriptions.set(uid, remaining);
-      });
-      persistSubscriptions();
+    // Clean up expired endpoints from Firestore
+    if (expiredEndpoints.length > 0 && adminDb) {
+      try {
+        const crypto = require('crypto');
+        const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
+        const uids = new Set<string>();
+        roleSnap.forEach(d => uids.add(d.id));
+
+        const founderEmails = [SUPER_FOUNDER_EMAIL, FOUNDER_EMAIL_CONFIG, FALLBACK_FOUNDER];
+        for (const email of founderEmails) {
+          if (!email) continue;
+          const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
+          emailSnap.forEach(doc => uids.add(doc.id));
+        }
+
+        let deletedCount = 0;
+        for (const fUid of uids) {
+          for (const expiredEndpoint of expiredEndpoints) {
+            const tokenId = crypto.createHash('sha256').update(expiredEndpoint).digest('hex');
+            // Try to delete the token document directly
+            const docRef = adminDb.collection("users").doc(fUid).collection("push_tokens").doc(tokenId);
+            const docSnap = await docRef.get();
+            if (docSnap.exists) {
+              await docRef.delete();
+              deletedCount++;
+            }
+          }
+        }
+        console.log(`[Push Cleanup] Nettoyage terminé. ${deletedCount} abonnement(s) obsolète(s) (404/410) supprimé(s) de Firestore.`);
+      } catch (cleanErr) {
+        console.warn("[Push Cleanup Warning] Error clearing expired tokens from Firestore:", cleanErr);
+      }
     }
 
-    console.log(`[Push] Notification Fondateur transmise avec succès à ${sentCount} appareil(s).`);
-  } catch (err) {
-    console.warn("[Push] Exception notification push Fondateur:", err);
+    return { success: true, foundersFound, totalSubscriptions, sentCount, expiredCount };
+  } catch (err: any) {
+    console.warn("[Push] Exception globale lors de l'envoi push Fondateur:", err);
+    return { success: false, foundersFound, totalSubscriptions, sentCount, expiredCount, error: err.message };
   }
 }
 
@@ -3744,31 +3824,34 @@ app.post("/api/notifications/subscribe", async (req, res) => {
     return;
   }
 
-  const existing = userSubscriptions.get(authUser.uid) || [];
-  // Filter out any duplicate endpoint
-  const filtered = existing.filter((s) => s.endpoint !== subscription.endpoint);
-  
-  const newSub: PushSubscriptionPayload = {
-    endpoint: subscription.endpoint,
-    expirationTime: subscription.expirationTime || null,
-    keys: {
-      p256dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
-    },
-    userAgent: userAgent || (req.headers['user-agent'] as string) || '',
-    updatedAt: new Date().toISOString(),
-  };
+  try {
+    const crypto = require('crypto');
+    const tokenId = crypto.createHash('sha256').update(subscription.endpoint).digest('hex');
 
-  filtered.push(newSub);
-  userSubscriptions.set(authUser.uid, filtered);
-  persistSubscriptions();
+    const newSub = {
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime || null,
+      keys: {
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+      },
+      userAgent: userAgent || (req.headers['user-agent'] as string) || '',
+      updatedAt: new Date().toISOString(),
+    };
 
-  res.json({
-    success: true,
-    message: "Abonnement push enregistré avec succès.",
-    userId: authUser.uid,
-    activeSubscriptionsCount: filtered.length,
-  });
+    if (adminDb) {
+      await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").doc(tokenId).set(newSub);
+    }
+
+    res.json({
+      success: true,
+      message: "Abonnement push enregistré avec succès.",
+      userId: authUser.uid,
+    });
+  } catch (err: any) {
+    console.error("[Subscribe API Error]:", err);
+    res.status(500).json({ error: "Erreur lors de l'enregistrement de l'abonnement push." });
+  }
 });
 
 // 3. Unsubscribe Push Notification Endpoint
@@ -3785,16 +3868,22 @@ app.post("/api/notifications/unsubscribe", async (req, res) => {
     return;
   }
 
-  const existing = userSubscriptions.get(authUser.uid) || [];
-  const updated = existing.filter((s) => s.endpoint !== endpoint);
-  userSubscriptions.set(authUser.uid, updated);
-  persistSubscriptions();
+  try {
+    const crypto = require('crypto');
+    const tokenId = crypto.createHash('sha256').update(endpoint).digest('hex');
 
-  res.json({
-    success: true,
-    message: "Abonnement push révoqué avec succès.",
-    activeSubscriptionsCount: updated.length,
-  });
+    if (adminDb) {
+      await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").doc(tokenId).delete();
+    }
+
+    res.json({
+      success: true,
+      message: "Abonnement push révoqué avec succès."
+    });
+  } catch (err: any) {
+    console.error("[Unsubscribe API Error]:", err);
+    res.status(500).json({ error: "Erreur lors de la désinscription de l'abonnement push." });
+  }
 });
 
 // 4. Test Notification Endpoint
@@ -3820,135 +3909,35 @@ app.post("/api/notifications/test", async (req, res) => {
       return;
     }
 
-    let subs = userSubscriptions.get(authUser.uid) || [];
     const { subscription } = req.body || {};
 
-    // Support direct subscription passed in request payload for high reliability
-    if (subscription?.endpoint && subscription?.keys?.p256dh && subscription?.keys?.auth) {
-      const directSub: PushSubscriptionPayload = {
-        endpoint: subscription.endpoint,
-        expirationTime: subscription.expirationTime || null,
-        keys: {
-          p256dh: subscription.keys.p256dh,
-          auth: subscription.keys.auth,
-        },
-        userAgent: req.headers['user-agent'] || '',
-        updatedAt: new Date().toISOString(),
-      };
-      subs = [directSub, ...subs.filter(s => s.endpoint !== directSub.endpoint)];
-    }
-
-    // Query Firestore if no in-memory subscriptions found
-    if (subs.length === 0 && authUser.uid && authUser.uid !== 'guest_user') {
-      try {
-        const projectId = process.env.VITE_FIREBASE_PROJECT_ID || "afri-3e790";
-        const apiKey = process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
-        const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${authUser.uid}/push_tokens?key=${apiKey}`;
-        const fsRes = await fetch(url, {
-          headers: authUser.token ? { 'Authorization': `Bearer ${authUser.token}` } : {}
-        });
-        if (fsRes.ok) {
-          const fsData = await fsRes.json();
-          if (fsData.documents && Array.isArray(fsData.documents)) {
-            for (const doc of fsData.documents) {
-              const fields = doc.fields || {};
-              const endpoint = fields.endpoint?.stringValue;
-              const p256dh = fields.keys?.mapValue?.fields?.p256dh?.stringValue;
-              const auth = fields.keys?.mapValue?.fields?.auth?.stringValue;
-              if (endpoint && p256dh && auth) {
-                subs.push({
-                  endpoint,
-                  expirationTime: null,
-                  keys: { p256dh, auth },
-                  userAgent: fields.userAgent?.stringValue || '',
-                  updatedAt: fields.updatedAt?.stringValue || new Date().toISOString()
-                });
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.warn("[Server] Firestore token fetch notice:", err);
-      }
-    }
-
-    if (subs.length === 0) {
-      res.status(404).json({
-        success: false,
-        stage: 'no_subscription',
-        error: "Aucun abonnement push actif trouvé pour cet utilisateur. Veuillez d'abord activer les notifications sur l'appareil."
-      });
-      return;
-    }
-
-    const payload = JSON.stringify({
-      title: "AfriSOS",
-      body: "Les notifications AfriSOS sont maintenant activées.",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
-      tag: "afrisos_system_test",
-      data: {
+    const result = await sendFounderPushNotification(
+      "AfriSOS",
+      "Les notifications AfriSOS sont maintenant activées.",
+      {
         type: "system_test",
         route: "notifications",
         url: "/?route=notifications"
       },
-      renotify: true,
-      vibrate: [200, 100, 200]
-    });
+      subscription
+    );
 
-    let sentCount = 0;
-    const expiredEndpoints: string[] = [];
-
-    for (const sub of subs) {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: {
-              p256dh: sub.keys.p256dh,
-              auth: sub.keys.auth,
-            }
-          },
-          payload,
-          {
-            TTL: 60, // 60 seconds
-            urgency: 'high',
-            vapidDetails: {
-              subject: vapidKeys.subject,
-              publicKey: vapidKeys.publicKey,
-              privateKey: vapidKeys.privateKey,
-            }
-          }
-        );
-        sentCount++;
-      } catch (err: any) {
-        console.warn("[WebPush Send Error]:", err?.statusCode, err?.message);
-        // Clean up dead subscriptions
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
-          expiredEndpoints.push(sub.endpoint);
-        }
-      }
-    }
-
-    if (expiredEndpoints.length > 0) {
-      const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
-      userSubscriptions.set(authUser.uid, remaining);
-      persistSubscriptions();
-    }
-
-    if (sentCount > 0) {
+    if (result.success && result.sentCount > 0) {
       res.status(200).json({
         success: true,
         stage: 'sent',
-        sentCount,
-        cleanedExpiredCount: expiredEndpoints.length,
-        message: "Notification push système transmise avec succès à l'appareil."
+        sentCount: result.sentCount,
+        foundersFound: result.foundersFound,
+        totalSubscriptions: result.totalSubscriptions,
+        cleanedExpiredCount: result.expiredCount,
+        message: `Notification de test envoyée avec succès à ${result.sentCount} appareil(s).`
       });
     } else {
       res.status(502).json({
         success: false,
         stage: 'push_gateway',
-        error: "Impossible de joindre le service de notification Push de l'appareil (abonnement expiré ou passerelle injoignable)."
+        error: result.error || "Abonnements introuvables",
+        message: "Impossible de joindre le service de notification Push de l'appareil (aucun abonnement actif trouvé ou passerelle de notification injoignable)."
       });
     }
   } catch (err: any) {
