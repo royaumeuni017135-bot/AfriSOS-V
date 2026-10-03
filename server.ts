@@ -3539,10 +3539,16 @@ interface PushSubscriptionPayload {
   updatedAt: string;
 }
 
+let vapidSubject = (process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org').trim();
+if (!vapidSubject.startsWith('mailto:') && !vapidSubject.startsWith('https://')) {
+  console.warn("[VAPID Warning] VAPID_SUBJECT ne commence pas par 'mailto:' ou 'https://'. Préfixage automatique avec 'mailto:'.");
+  vapidSubject = `mailto:${vapidSubject}`;
+}
+
 const vapidKeys = {
   publicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
   privateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
-  subject: (process.env.VAPID_SUBJECT || 'mailto:security@afrisos.org').trim()
+  subject: vapidSubject
 };
 
 let isPushEnabled = false;

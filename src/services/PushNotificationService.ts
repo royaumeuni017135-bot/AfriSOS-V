@@ -336,4 +336,82 @@ export class PushNotificationService {
       return { success: false, error: `[Test Push] ${err?.message || "Erreur inattendue lors de l'envoi."}` };
     }
   }
+
+  /**
+   * Get Service Worker Diagnostic information
+   */
+  static async getServiceWorkerDiagnostic(): Promise<{ version: string; state: string; permission: string; endpointTail: string }> {
+    let version = 'v1.4.0';
+    let state = 'non enregistré';
+    let endpointTail = 'aucun';
+    const permission = this.getPermission();
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          if (reg.active) state = 'actif';
+          else if (reg.waiting) state = 'en attente';
+          else if (reg.installing) state = 'en installation';
+
+          const sub = await reg.pushManager.getSubscription();
+          if (sub && sub.endpoint) {
+            endpointTail = sub.endpoint.slice(-16);
+          }
+
+          if (reg.active) {
+            version = await new Promise((resolve) => {
+              const channel = new MessageChannel();
+              channel.port1.onmessage = (event) => {
+                if (event.data && event.data.version) resolve(event.data.version);
+                else resolve('v1.4.0');
+              };
+              try {
+                reg.active?.postMessage({ action: 'getSWVersion' }, [channel.port2]);
+                setTimeout(() => resolve('v1.4.0'), 400);
+              } catch {
+                resolve('v1.4.0');
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('[PushService] SW diagnostic error:', e);
+      }
+    }
+    return { version, state, permission, endpointTail };
+  }
+
+  /**
+   * Trigger a local notification directly using registration.showNotification (without server)
+   */
+  static async showLocalTestNotification(): Promise<boolean> {
+    if (!this.isPushSupported()) return false;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification('AfriSOS — Test Local', {
+        body: 'Notification locale réussie (sans serveur).',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: 'afrisos_local_test'
+      });
+      return true;
+    } catch (e) {
+      console.error('[PushService] Local notification error:', e);
+      return false;
+    }
+  }
+
+  /**
+   * Update Service Worker and reload
+   */
+  static async updateServiceWorker(): Promise<void> {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update();
+        window.location.reload();
+      }
+    }
+  }
 }

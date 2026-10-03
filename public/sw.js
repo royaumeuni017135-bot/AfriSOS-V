@@ -1,4 +1,6 @@
 const CACHE_NAME = 'afrisos-v0.9.1-beta';
+const SW_VERSION = 'v1.4.0';
+console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -137,10 +139,15 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Handle skipWaiting message from client for updates
+// Handle messages from client
 self.addEventListener('message', (event) => {
   if (event.data && event.data.action === 'skipWaiting') {
     self.skipWaiting();
+  }
+  if (event.data && event.data.action === 'getSWVersion') {
+    if (event.ports && event.ports[0]) {
+      event.ports[0].postMessage({ version: SW_VERSION });
+    }
   }
 });
 
@@ -150,38 +157,49 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('push', (event) => {
   console.log('[SW] Push message received');
-  let data = {};
-  
-  if (event.data) {
-    try {
-      data = event.data.json();
-    } catch (e) {
-      data = { body: event.data.text() };
-    }
-  }
-
-  const title = data.title || 'AfriSOS';
-  const notifType = data.type || (data.data && data.data.type) || '';
-  const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
-
-  const options = {
-    body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
-    icon: data.icon || '/icons/icon-192.png',
-    badge: data.badge || '/icons/icon-192.png',
-    tag: data.tag || `afrisos_notif_${Date.now()}`,
-    data: data.data || { 
-      type: data.type || 'system_alert',
-      route: data.route || 'notifications', 
-      url: data.url || `/?route=${data.route || 'notifications'}` 
-    },
-    renotify: data.renotify !== undefined ? data.renotify : true,
-    requireInteraction: isUrgent,
-    silent: false,
-    vibrate: [200, 100, 200]
-  };
-
   event.waitUntil(
-    self.registration.showNotification(title, options)
+    (async () => {
+      try {
+        let data = {};
+        if (event.data) {
+          try {
+            data = event.data.json();
+          } catch (e) {
+            data = { body: event.data.text() };
+          }
+        }
+
+        const title = data.title || 'AfriSOS';
+        const notifType = data.type || (data.data && data.data.type) || '';
+        const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
+
+        const options = {
+          body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
+          icon: data.icon || '/icons/icon-192.png',
+          badge: data.badge || '/icons/icon-192.png',
+          tag: data.tag || `afrisos_notif_${Date.now()}`,
+          data: data.data || { 
+            type: data.type || 'system_alert',
+            route: data.route || 'notifications', 
+            url: data.url || `/?route=${data.route || 'notifications'}` 
+          },
+          renotify: data.renotify !== undefined ? data.renotify : true,
+          requireInteraction: isUrgent,
+          silent: false,
+          vibrate: [200, 100, 200]
+        };
+
+        await self.registration.showNotification(title, options);
+      } catch (err) {
+        console.error('[SW] Push error fallback caught:', err);
+        await self.registration.showNotification('AfriSOS', {
+          body: 'Nouvelle alerte',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/icon-192.png',
+          tag: `afrisos_fallback_${Date.now()}`
+        });
+      }
+    })()
   );
 });
 
