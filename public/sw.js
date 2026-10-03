@@ -149,6 +149,15 @@ self.addEventListener('message', (event) => {
       event.ports[0].postMessage({ version: SW_VERSION });
     }
   }
+  if (event.data && event.data.action === 'getLastPushTime') {
+    if (event.ports && event.ports[0]) {
+      caches.open('afrisos-push-meta').then(async (cache) => {
+        const res = await cache.match('/last-push-time');
+        const timeStr = res ? await res.text() : null;
+        event.ports[0].postMessage({ lastPushTime: timeStr ? Number(timeStr) : null });
+      }).catch(() => event.ports[0].postMessage({ lastPushTime: null }));
+    }
+  }
 });
 
 // ==========================================
@@ -160,6 +169,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       try {
+        // Record last push received time in CacheStorage
+        try {
+          const cache = await caches.open('afrisos-push-meta');
+          await cache.put('/last-push-time', new Response(String(Date.now())));
+        } catch (e) {}
+
         let data = {};
         if (event.data) {
           try {

@@ -3629,7 +3629,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
-async function sendFounderPushNotification(title: string, body: string, notifData: any, directSubscription?: any) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
@@ -3654,7 +3654,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
       return { success: false, foundersFound, totalSubscriptions, sentCount, expiredCount, error: e.message };
     }
 
-    const payload = JSON.stringify({
+    const payload = emptyPayload ? JSON.stringify({}) : JSON.stringify({
       title,
       body,
       icon: "/icons/icon-192.png",
@@ -3671,19 +3671,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
 
     let founderSubs: any[] = [];
 
-    // Support direct subscription for test route if provided
-    if (directSubscription?.endpoint && directSubscription?.keys?.p256dh && directSubscription?.keys?.auth) {
-      founderSubs.push({
-        uid: "Direct_Test",
-        endpoint: directSubscription.endpoint,
-        expirationTime: null,
-        keys: { p256dh: directSubscription.keys.p256dh, auth: directSubscription.keys.auth },
-        userAgent: "Direct_Test_Device",
-        updatedAt: new Date().toISOString()
-      });
-    }
-
-    // Load active tokens for the Founders from Firestore
+    // Load active tokens for the Founders strictly from Firestore
     if (adminDb) {
       const founderUids = new Set<string>();
       try {
@@ -3711,7 +3699,6 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
           tokensSnap.forEach(tDoc => {
             const d = tDoc.data();
             if (d?.endpoint && d?.keys?.p256dh && d?.keys?.auth) {
-              // Avoid duplicates if directSubscription is the same
               if (founderSubs.some(s => s.endpoint === d.endpoint)) return;
               
               founderSubs.push({
@@ -3789,7 +3776,6 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
         for (const fUid of uids) {
           for (const expiredEndpoint of expiredEndpoints) {
             const tokenId = crypto.createHash('sha256').update(expiredEndpoint).digest('hex');
-            // Try to delete the token document directly
             const docRef = adminDb.collection("users").doc(fUid).collection("push_tokens").doc(tokenId);
             const docSnap = await docRef.get();
             if (docSnap.exists) {
@@ -3918,7 +3904,7 @@ app.post("/api/notifications/test", async (req, res) => {
       return;
     }
 
-    const { subscription } = req.body || {};
+    const { emptyPayload } = req.body || {};
 
     const result = await sendFounderPushNotification(
       "AfriSOS",
@@ -3928,7 +3914,7 @@ app.post("/api/notifications/test", async (req, res) => {
         route: "notifications",
         url: "/?route=notifications"
       },
-      subscription
+      Boolean(emptyPayload)
     );
 
     // Get the updated list of remaining devices to return to the UI
@@ -3946,6 +3932,10 @@ app.post("/api/notifications/test", async (req, res) => {
       });
     }
 
+    const message = result.totalSubscriptions === 0 
+      ? "Aucun appareil enregistré dans Firestore."
+      : "Accepté par le service push ; vérifie la réception sur ton téléphone.";
+
     res.status(200).json({
       success: true,
       stage: 'sent',
@@ -3954,7 +3944,7 @@ app.post("/api/notifications/test", async (req, res) => {
       totalSubscriptions: result.totalSubscriptions,
       cleanedExpiredCount: result.expiredCount,
       devices: list,
-      message: "Accepté par le service push ; vérifie la réception sur ton téléphone."
+      message
     });
   } catch (err: any) {
     console.error("[Test Push Server Error]:", err);

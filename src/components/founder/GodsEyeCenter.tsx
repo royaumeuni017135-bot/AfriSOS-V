@@ -61,6 +61,7 @@ export const GodsEyeCenter: React.FC = () => {
   const [devices, setDevices] = useState<any[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [swDiagnostic, setSwDiagnostic] = useState<{ version: string; state: string; permission: string; endpointTail: string } | null>(null);
+  const [lastPushTime, setLastPushTime] = useState<number | null>(null);
 
   // Subscribe to real-time public system configurations
   useEffect(() => {
@@ -150,6 +151,11 @@ export const GodsEyeCenter: React.FC = () => {
     setSwDiagnostic(diag);
   };
 
+  const fetchLastPushTime = async () => {
+    const t = await PushNotificationService.getLastPushReceivedTime();
+    setLastPushTime(t);
+  };
+
   const checkPushSubscription = async () => {
     const status = await PushNotificationService.getPushStatus();
     setPushStatus(status);
@@ -158,13 +164,37 @@ export const GodsEyeCenter: React.FC = () => {
     if (status.subscribed && user?.id) {
       try {
         const idToken = await auth.currentUser?.getIdToken();
-        await PushNotificationService.subscribeToPush(user.id, idToken);
+        const subRes = await PushNotificationService.subscribeToPush(user.id, idToken);
+        if (!subRes.success) {
+          console.warn('[GodsEye] Auto-resync subscribe error:', subRes.error);
+        }
       } catch (err) {
         console.warn('[GodsEye] Auto-sync push warning:', err);
       }
     }
     fetchDevices();
     fetchSwDiagnostic();
+    fetchLastPushTime();
+  };
+
+  const handleSendEmptyTestPush = async () => {
+    setIsPushTesting(true);
+    setLastPushResult(null);
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const res = await PushNotificationService.sendEmptyTestNotification(user?.id || 'founder', idToken);
+      if (res.success) {
+        setLastPushResult(`✓ Push sans contenu transmis (${res.sentCount || 0} atteint(s)).`);
+      } else {
+        setLastPushResult(`✗ Échec : ${res.error}`);
+      }
+    } catch (err: any) {
+      setLastPushResult(`✗ Erreur : ${err?.message || 'Réseau'}`);
+    } finally {
+      setIsPushTesting(false);
+      fetchLastPushTime();
+      fetchDevices();
+    }
   };
 
   const handleDeleteDevice = async (tokenId: string) => {
@@ -640,6 +670,12 @@ export const GodsEyeCenter: React.FC = () => {
                       <span className="text-gray-400">Fin Endpoint :</span>
                       <span className="font-mono text-[9px] text-gray-300">...{swDiagnostic?.endpointTail || 'aucun'}</span>
                     </div>
+                    <div className="flex justify-between items-center pt-1 border-t border-gray-800/80">
+                      <span className="text-gray-400">Dernier push reçu :</span>
+                      <span className="font-bold text-emerald-400">
+                        {lastPushTime ? new Date(lastPushTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Jamais'}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex gap-2 pt-1">
@@ -668,6 +704,15 @@ export const GodsEyeCenter: React.FC = () => {
                       <span>Mettre à jour SW</span>
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSendEmptyTestPush}
+                    disabled={isPushTesting}
+                    className="w-full py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-gray-700 text-[var(--gold)] font-bold text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all"
+                  >
+                    <span>Push sans contenu</span>
+                  </button>
 
                   <div className="text-[9px] text-gray-400 italic pt-1 leading-tight">
                     <strong>Interprétation :</strong> si la notification locale s'affiche, le problème est côté serveur (clés VAPID, chiffrement ou payload) ; sinon, côté service worker ou téléphone.

@@ -414,4 +414,65 @@ export class PushNotificationService {
       }
     }
   }
+
+  /**
+   * Get timestamp of last push received by SW
+   */
+  static async getLastPushReceivedTime(): Promise<number | null> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg || !reg.active) return null;
+      return await new Promise((resolve) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = (event) => {
+          if (event.data && typeof event.data.lastPushTime === 'number') {
+            resolve(event.data.lastPushTime);
+          } else {
+            resolve(null);
+          }
+        };
+        try {
+          reg.active?.postMessage({ action: 'getLastPushTime' }, [channel.port2]);
+          setTimeout(() => resolve(null), 400);
+        } catch {
+          resolve(null);
+        }
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Send an empty / silent payload push test
+   */
+  static async sendEmptyTestNotification(
+    userId: string,
+    idToken?: string
+  ): Promise<{ success: boolean; message?: string; error?: string; sentCount?: number }> {
+    try {
+      const token = idToken || await auth.currentUser?.getIdToken();
+      if (!token) {
+        return { success: false, error: "Authentification requise pour envoyer un push test vide." };
+      }
+
+      const res = await fetch('/api/notifications/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ emptyPayload: true })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        return { success: true, message: data.message || "Push sans contenu transmis.", sentCount: data.sentCount };
+      }
+      return { success: false, error: data.error || "Échec de l'envoi du push sans contenu." };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Erreur réseau." };
+    }
+  }
 }
