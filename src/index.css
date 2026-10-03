@@ -64,8 +64,8 @@
 
   /* Navigation Bar Shared Height & Floating Bottom Metric */
   --bottom-nav-height: 64px;
-  --bottom-nav-total: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
-  --sos-bottom: calc(var(--bottom-nav-total) + 16px);
+  --bottom-nav-total: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
+  --sos-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 24px);
 }
 
 /* THÈME 1: 🌑 NOIR PREMIUM */

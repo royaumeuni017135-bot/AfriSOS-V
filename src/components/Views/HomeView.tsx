@@ -1467,7 +1467,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* -------------------------------------------------- */}
       <div 
         className="fixed right-4 z-[60] animate-in fade-in zoom-in duration-300"
-        style={{ bottom: 'calc(var(--bottom-nav-total, 72px) + 16px)' }}
+        style={{ bottom: 'var(--sos-bottom)' }}
       >
         <button
           onClick={onOpenSOS}
