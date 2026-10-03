@@ -24,6 +24,7 @@ export type FounderTab =
   | 'feedback'
   | 'raphael-logs'
   | 'poles'
+  | 'gods-eye'
   | 'services';
 
 export interface AuditLog {

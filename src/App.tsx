@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
 import { BottomNav, MainTab } from './components/Navigation/BottomNav';
@@ -98,7 +99,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 function MainAppContent() {
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal } = useAuth();
+  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
@@ -829,6 +830,62 @@ function MainAppContent() {
     return <SessionLoadingScreen />;
   }
 
+  // Real-time Maintenance Mode Lock (applies to all users except the Founder)
+  if (systemConfig?.maintenanceMode && !isSuperFounder) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#0A0A0A] text-white flex flex-col justify-between p-6 select-none font-sans overflow-hidden">
+        {/* Top brand */}
+        <div className="flex flex-col items-center pt-10 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#1A1A1A] border border-gray-800 shadow-md">
+            <AfriSOSLogo variant="full" size="lg" showTagline={false} />
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-black tracking-widest uppercase">
+            MAINTENANCE CONSTITUTIONNELLE
+          </span>
+        </div>
+
+        {/* Center message */}
+        <div className="max-w-md mx-auto text-center space-y-6 px-4">
+          <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-white">
+            TRAVAUX DE SOUVERAINETÉ
+          </h2>
+          <p className="text-xs sm:text-sm text-gray-400 leading-relaxed font-medium">
+            {systemConfig.maintenanceMessage || "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment."}
+          </p>
+          <div className="flex justify-center pt-2">
+            <button
+              onClick={() => setIsSOSOpen(true)}
+              className="py-4 px-8 rounded-3xl bg-red-600 hover:bg-red-500 text-white font-black text-sm uppercase tracking-widest shadow-lg shadow-red-600/30 active:scale-95 transition-all animate-pulse flex items-center gap-2"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-white inline-block shrink-0" />
+              <span>DÉCLENCHER UN SOS D'URGENCE</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Footer info */}
+        <div className="text-center pb-8 space-y-2">
+          <p className="text-[10px] font-mono text-gray-500">
+            AfriSOS, le réseau de vigilance civique suprême.
+          </p>
+          {!firebaseUser && (
+            <button
+              onClick={() => triggerAuthRequiredModal("Connexion Fondateur")}
+              className="text-[9px] font-mono text-gray-600 hover:text-gray-400 underline transition-colors"
+            >
+              Connexion Souveraine
+            </button>
+          )}
+        </div>
+
+        {/* SOS Modal inside maintenance screen */}
+        {isSOSOpen && (
+          <SOSModal isOpen={isSOSOpen} onClose={() => setIsSOSOpen(false)} selectedCity={selectedCity} />
+        )}
+      </div>
+    );
+  }
+
   // Check if current user is an active Sentinel
   let isSentinel = false;
   try {
@@ -842,7 +899,15 @@ function MainAppContent() {
   } catch {}
 
   return (
-    <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)]">
+    <div className="min-h-screen w-full transition-colors font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] flex flex-col">
+      
+      {/* Bandeau Global d'Information (Temps réel) */}
+      {systemConfig?.globalBanner?.active && systemConfig.globalBanner.text && (
+        <div className="w-full bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 text-black py-2.5 px-4 text-xs font-black flex items-center justify-center gap-2 shrink-0 animate-in slide-in-from-top duration-300 shadow-md">
+          <span className="w-2 h-2 rounded-full bg-black animate-ping shrink-0" />
+          <span className="text-center font-extrabold tracking-wide uppercase select-none">{systemConfig.globalBanner.text}</span>
+        </div>
+      )}
       
       {/* TOAST GLOBAL */}
       {toastMessage && (

@@ -7,7 +7,7 @@ import {
   onAuthStateChanged, 
   User as FirebaseUser 
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -15,6 +15,34 @@ import { generateStablePublicPseudo } from '../utils/publicIdentity';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
+
+export interface SystemConfig {
+  googleLoginEnabled: boolean;
+  appleLoginEnabled: boolean;
+  signupEnabled: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  topupEnabled: boolean;
+  globalBanner: {
+    text: string;
+    active: boolean;
+  };
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
+  googleLoginEnabled: true,
+  appleLoginEnabled: true,
+  signupEnabled: true,
+  maintenanceMode: false,
+  maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
+  topupEnabled: true,
+  globalBanner: {
+    text: "Bienvenue sur AfriSOS, l'écosystème de vigilance citoyenne.",
+    active: false
+  }
+};
 
 export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200';
 
@@ -42,6 +70,7 @@ export interface AuthContextType {
   loading: boolean;
   isAuthenticated: boolean;
   isGuest: boolean;
+  systemConfig: SystemConfig;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   continueAsGuest: () => void;
@@ -58,6 +87,7 @@ export interface AuthContextType {
   showOnboarding: boolean;
   closeOnboarding: () => void;
   authError: string | null;
+  setAuthError: (err: string | null) => void;
   updateUserProfile: (updatedData: Partial<SentinelleUser>) => Promise<void>;
 }
 
@@ -68,6 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<SentinelleUser>(GUEST_USER);
   const [isGuest, setIsGuest] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
+  const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
@@ -156,6 +187,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return memberProfile;
   };
 
+  const isFounderEmail = (email?: string | null): boolean => {
+    if (!email) return false;
+    const cleanEmail = email.toLowerCase().trim();
+    return cleanEmail === "royaumeuni017135@gmail.com" || cleanEmail === "fondateur@afrisos.org";
+  };
+
+  // Real-time system configuration subscription (Œil de Dieu)
+  useEffect(() => {
+    if (isFirestore(db)) {
+      const systemRef = doc(db, 'publicConfig', 'system');
+      const unsubscribe = onSnapshot(systemRef, (snap) => {
+        if (snap.exists()) {
+          setSystemConfig({ ...DEFAULT_SYSTEM_CONFIG, ...snap.data() });
+        } else {
+          setSystemConfig(DEFAULT_SYSTEM_CONFIG);
+        }
+      }, (err) => {
+        console.warn('[AuthContext] System config subscription error:', err);
+      });
+      return () => unsubscribe();
+    }
+  }, []);
+
+  // Reactive Security Guard for disabled providers or blocked signups (real-time eviction)
+  useEffect(() => {
+    if (firebaseUser && systemConfig) {
+      const isFounder = isFounderEmail(firebaseUser.email);
+      if (!isFounder) {
+        const providerId = firebaseUser.providerData[0]?.providerId || '';
+        const isGoogle = providerId.includes('google');
+        const isApple = providerId.includes('apple');
+
+        let block = false;
+        let msg = "";
+
+        if (isGoogle && !systemConfig.googleLoginEnabled) {
+          block = true;
+          msg = "La connexion Google est temporairement désactivée par le Fondateur.";
+        } else if (isApple && !systemConfig.appleLoginEnabled) {
+          block = true;
+          msg = "La connexion Apple est temporairement désactivée par le Fondateur.";
+        }
+
+        if (block) {
+          setAuthError(msg);
+          executeSignOut();
+        }
+      }
+    }
+  }, [systemConfig, firebaseUser]);
+
   useEffect(() => {
     const handleUserUpdate = (e: any) => {
       if (e.detail) {
@@ -170,8 +252,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (isFirebaseConfigured && auth) {
-      const unsubscribe = onAuthStateChanged(auth, (fUser) => {
+      const unsubscribe = onAuthStateChanged(auth, async (fUser) => {
         if (fUser) {
+          // Verification of signup enabled for new users
+          const isFounder = isFounderEmail(fUser.email);
+          if (!isFounder && !systemConfig.signupEnabled && isFirestore(db)) {
+            try {
+              const userRef = doc(db, 'users', fUser.uid);
+              const userSnap = await getDoc(userRef);
+              if (!userSnap.exists()) {
+                setAuthError("Les nouvelles inscriptions sont temporairement suspendues.");
+                await executeSignOut();
+                setFirebaseUser(null);
+                setUser(GUEST_USER);
+                setIsGuest(true);
+                setLoading(false);
+                return;
+              }
+            } catch (err) {
+              console.warn('[Auth] Check existing user failed during signup lock:', err);
+            }
+          }
+
           setFirebaseUser(fUser);
           const memberProfile = createOrLoadMemberProfile(fUser);
           setUser(memberProfile);
@@ -537,6 +639,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isAuthenticated: !isGuest && user.id !== GUEST_USER_ID,
         isGuest,
+        systemConfig,
         signInWithGoogle,
         signInWithApple,
         continueAsGuest,
@@ -553,6 +656,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         showOnboarding,
         closeOnboarding,
         authError,
+        setAuthError,
         updateUserProfile
       }}
     >

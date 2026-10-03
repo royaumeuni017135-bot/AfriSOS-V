@@ -42,6 +42,7 @@ import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 import { RaphaelEngineCenter } from './RaphaelEngineCenter';
 import { FounderServicesCenter } from './FounderServicesCenter';
 import { FounderSecurityModal } from './FounderSecurityModal';
+import { GodsEyeCenter } from './GodsEyeCenter';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
@@ -478,6 +479,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         <ViewScrollContainer viewKey="founder-business" isActive={activeTab === 'business'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <BusinessCenter triggerQuickAction={triggerQuickAction} />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-gods-eye" isActive={activeTab === 'gods-eye'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <GodsEyeCenter />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-system" isActive={activeTab === 'system'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">

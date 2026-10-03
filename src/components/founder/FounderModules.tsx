@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft } from 'lucide-react';
+import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft, Eye } from 'lucide-react';
 import { FOUNDER_MODULES } from './founderModules';
 import { FounderTab } from './founderTypes';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
@@ -86,6 +86,19 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
 
           <button
             type="button"
+            onClick={() => setActiveTab('gods-eye')}
+            className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all ${
+              activeTab === 'gods-eye'
+                ? 'bg-gradient-to-r from-red-600 to-amber-600 text-white'
+                : 'bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37]'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Œil de Dieu</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsPlusMenuOpen(true)}
             className="px-2.5 py-1 rounded-xl bg-[#EFEAE1] dark:bg-gray-900 border border-[#E2DCD2] dark:border-gray-800 text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
           >
@@ -115,6 +128,19 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             <span>🧭 Pôles</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('gods-eye')}
+          className={`py-1.5 px-3 rounded-xl font-mono text-[11px] sm:text-xs font-black flex items-center gap-1.5 shrink-0 transition-all cursor-pointer border ${
+            activeTab === 'gods-eye'
+              ? 'bg-gradient-to-r from-red-600 via-amber-600 to-red-600 text-white border-transparent shadow-[0_0_15px_rgba(239,68,68,0.4)] scale-[1.02]'
+              : 'text-red-500 hover:text-white hover:bg-red-600 border-red-500/30 bg-red-500/10'
+          }`}
+        >
+          <Eye className="w-3.5 h-3.5" />
+          <span>Œil de Dieu</span>
+        </button>
 
         {FOUNDER_MODULES.map((tab) => {
           const Icon = tab.icon;

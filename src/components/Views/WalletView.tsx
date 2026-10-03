@@ -1,10 +1,129 @@
 import React, { useState, useEffect, useId } from 'react';
+import { auth } from '../../config/firebase';
 import { 
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, 
   ShieldCheck, AlertCircle, Plus, Send, CheckCircle2, X, Clock,
   ShoppingCart, RefreshCw, FileText, Lock, Upload, Image as ImageIcon,
   CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info
 } from 'lucide-react';
+
+const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isOpenModal, setIsOpenModal] = useState<boolean>(false);
+
+  const fetchSignedUrl = async () => {
+    if (proofMediaUrl && (proofMediaUrl.startsWith('http://') || proofMediaUrl.startsWith('https://') || proofMediaUrl.startsWith('data:'))) {
+      setSignedUrl(proofMediaUrl);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) {
+        setError("Authentification requise");
+        return;
+      }
+
+      const res = await fetch(`/api/wallet/proof-signed-url?topupId=${encodeURIComponent(topupId)}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success && data.signedUrl) {
+        setSignedUrl(data.signedUrl);
+      } else {
+        setError(data.error || "Reçu indisponible");
+      }
+    } catch {
+      setError("Erreur réseau");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSignedUrl();
+  }, [topupId, proofMediaUrl]);
+
+  if (loading) {
+    return (
+      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center gap-2 text-xs text-gray-400 font-mono">
+        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--gold)]" />
+        <span>Chargement sécurisé du reçu...</span>
+      </div>
+    );
+  }
+
+  if (error || !signedUrl) {
+    return (
+      <div className="p-2.5 rounded-xl bg-white/5 border border-gray-800 flex items-center justify-between text-xs text-gray-400">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+          <span className="text-[11px] font-mono">{error || "Reçu indisponible"}</span>
+        </div>
+        <button
+          type="button"
+          onClick={fetchSignedUrl}
+          className="text-[10px] font-mono px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer transition-all active:scale-95"
+        >
+          Réessayer
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="p-2 rounded-xl bg-white/5 border border-gray-800 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          <img 
+            src={signedUrl} 
+            alt="Reçu de virement" 
+            className="w-10 h-10 object-cover rounded-lg border border-gray-700 cursor-pointer hover:opacity-80 shrink-0"
+            onClick={() => setIsOpenModal(true)}
+          />
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold text-white block">Reçu de transfert</span>
+            <span className="text-[9px] text-gray-400 block font-mono">Cliquez pour agrandir</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsOpenModal(true)}
+          className="px-2.5 py-1.5 rounded-lg bg-[var(--gold)]/15 hover:bg-[var(--gold)]/25 text-[var(--gold)] text-[10px] font-bold font-mono cursor-pointer transition-all active:scale-95 shrink-0"
+        >
+          Agrandir
+        </button>
+      </div>
+
+      {isOpenModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in">
+          <div className="relative max-w-xl w-full bg-[#0A0D14] border border-[var(--gold)] rounded-3xl p-4 space-y-3">
+            <div className="flex justify-between items-center pb-2 border-b border-gray-800">
+              <span className="text-xs font-black uppercase text-[var(--gold)] font-mono">Reçu de transfert</span>
+              <button 
+                type="button"
+                onClick={() => setIsOpenModal(false)}
+                className="p-1 rounded-lg bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto flex items-center justify-center bg-black/60 rounded-2xl p-2">
+              <img src={signedUrl} alt="Reçu grand format" className="max-h-[65vh] object-contain rounded-xl" />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
 import { 
   subscribeToCreditHistory,
   subscribeToTopupRequests,
@@ -38,6 +157,7 @@ import { PageContainer } from '../Navigation/PageContainer';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface WalletViewProps {
   userId: string;
@@ -64,6 +184,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
   userName, 
   onBack 
 }) => {
+  const { systemConfig, user: authUser } = useAuth();
+  const isFounder = authUser?.email?.toLowerCase().trim() === 'royaumeuni017135@gmail.com' || authUser?.email?.toLowerCase().trim() === 'fondateur@afrisos.org';
+
   // Wallet Sub-Feature Hooks
   const balanceSub = useSubFeature('wallet_balance');
   const rechargeSub = useSubFeature('wallet_recharge');
@@ -111,7 +234,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [rechargeAccountName, setRechargeAccountName] = useState('');
   const [transferTimestamp, setTransferTimestamp] = useState<string>(getNowLocalDateTime());
   const [rechargeReference, setRechargeReference] = useState('');
-  const [proofMediaUrl, setProofMediaUrl] = useState('');
+  const [proofObjectKey, setProofObjectKey] = useState<string>('');
+  const [proofPreviewUrl, setProofPreviewUrl] = useState<string>('');
   const [isUploadingProof, setIsUploadingProof] = useState(false);
   const [proofUploadProgress, setProofUploadProgress] = useState(0);
   const [isSubmittingTopup, setIsSubmittingTopup] = useState(false);
@@ -122,6 +246,22 @@ export const WalletView: React.FC<WalletViewProps> = ({
   } | null>(null);
 
   const fileInputId = useId();
+
+  const handleRemoveProof = () => {
+    if (proofPreviewUrl && proofPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(proofPreviewUrl);
+    }
+    setProofPreviewUrl('');
+    setProofObjectKey('');
+  };
+
+  useEffect(() => {
+    return () => {
+      if (proofPreviewUrl && proofPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(proofPreviewUrl);
+      }
+    };
+  }, [proofPreviewUrl]);
 
   useEffect(() => {
     const unsubConfig = subscribeToWalletConfig(setWalletConfig);
@@ -175,6 +315,14 @@ export const WalletView: React.FC<WalletViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (proofPreviewUrl && proofPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(proofPreviewUrl);
+    }
+
+    const localUrl = URL.createObjectURL(file);
+    setProofPreviewUrl(localUrl);
+    setProofObjectKey('');
+
     setRechargeFeedback(null);
     setIsUploadingProof(true);
     setProofUploadProgress(10);
@@ -189,7 +337,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       );
 
       if (res.success && (res.objectKey || res.mediaUrl)) {
-        setProofMediaUrl(res.objectKey || res.mediaUrl);
+        setProofObjectKey(res.objectKey || res.mediaUrl);
       } else {
         setRechargeFeedback({
           type: 'error',
@@ -267,7 +415,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       return;
     }
 
-    if (!proofMediaUrl) {
+    if (!proofObjectKey) {
       setRechargeFeedback({ type: 'error', message: "La capture d'écran du reçu ou SMS de transfert est obligatoire." });
       return;
     }
@@ -283,7 +431,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
         userName,
         cleanAccountName,
         transferDate.toISOString(),
-        proofMediaUrl
+        proofObjectKey
       );
 
       if (res.success) {
@@ -293,7 +441,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           topupId: res.topupId
         });
         setRechargeReference('');
-        setProofMediaUrl('');
+        handleRemoveProof();
         setCustomRechargeAmount('');
       } else {
         setRechargeFeedback({ type: 'error', message: res.error || 'Erreur lors de la soumission.' });
@@ -652,7 +800,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
 
         {activeTab === 'recharge' && (
           <div className="space-y-4">
-            {!hasActiveMethods ? (
+            {systemConfig && systemConfig.topupEnabled === false && !isFounder ? (
+              <div className="p-6 text-center text-xs text-amber-300 bg-amber-500/10 rounded-2xl border border-amber-500/30 space-y-2">
+                <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
+                <div className="font-bold text-white text-sm">Les recharges sont temporairement désactivées</div>
+                <p className="text-gray-400 text-[11px]">Le rechargement manuel du portefeuille est temporairement suspendu par le Fondateur.</p>
+              </div>
+            ) : !hasActiveMethods ? (
               <div className="p-6 text-center text-xs text-amber-300 bg-amber-500/10 rounded-2xl border border-amber-500/30 space-y-2">
                 <AlertTriangle className="w-6 h-6 text-amber-400 mx-auto" />
                 <div className="font-bold text-white text-sm">Les recharges sont temporairement indisponibles</div>
@@ -856,22 +1010,24 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   <div>
                     <label className="block text-[10px] text-gray-400 mb-1.5 uppercase font-mono font-bold flex items-center justify-between">
                       <span>7. Capture d'écran du reçu (Obligatoire)</span>
-                      {proofMediaUrl && <span className="text-emerald-400 font-normal">Reçu prêt ✓</span>}
+                      {proofObjectKey && <span className="text-emerald-400 font-normal">Reçu prêt ✓</span>}
                     </label>
 
-                    {proofMediaUrl ? (
+                    {proofPreviewUrl ? (
                       <div className="relative p-2 rounded-2xl bg-white/5 border border-emerald-500/40 flex items-center gap-3">
-                        <img src={proofMediaUrl} alt="Preuve" className="w-14 h-14 object-cover rounded-xl border border-gray-800" />
+                        <img src={proofPreviewUrl} alt="Aperçu local du reçu" className="w-14 h-14 object-cover rounded-xl border border-gray-800" />
                         <div className="flex-1 min-w-0 text-xs">
                           <div className="text-emerald-400 font-bold flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Reçu téléversé avec succès
+                            <CheckCircle2 className="w-3.5 h-3.5" /> {proofObjectKey ? 'Prêt pour envoi' : 'Téléversement en cours...'}
                           </div>
-                          <div className="text-[10px] text-gray-400 truncate">{proofMediaUrl}</div>
+                          <div className="text-[10px] text-gray-400 truncate font-mono">
+                            {proofObjectKey || 'Optimisation de la photo...'}
+                          </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setProofMediaUrl('')}
-                          className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 cursor-pointer"
+                          onClick={handleRemoveProof}
+                          className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30 cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -894,7 +1050,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                           <span className="text-xs font-bold text-gray-300">
                             {isUploadingProof ? `Téléversement en cours... ${proofUploadProgress}%` : "Sélectionner la capture d'écran (Photo/Reçu)"}
                           </span>
-                          <span className="text-[10px] text-gray-500 font-mono">Format JPG, PNG, WEBP max 10 Mo</span>
+                          <span className="text-[10px] text-gray-500 font-mono">Format JPG, PNG, WEBP max 5 Mo</span>
                         </label>
                       </div>
                     )}
@@ -903,7 +1059,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   {/* SOUMISSION */}
                   <button
                     type="submit"
-                    disabled={isSubmittingTopup || isUploadingProof || !proofMediaUrl}
+                    disabled={isSubmittingTopup || isUploadingProof || !proofObjectKey}
                     className="w-full py-4 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs active:scale-95 transition-all shadow-lg disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isSubmittingTopup ? (
@@ -1026,6 +1182,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
                     <div>Réf: <span className="text-white font-bold">{r.operatorReference}</span></div>
                     <div className="text-right">{new Date(r.createdAt).toLocaleString('fr-FR')}</div>
                   </div>
+
+                  {/* Reçu sécurisé pour l'historique du citoyen */}
+                  <UserProofImage topupId={r.id} proofMediaUrl={r.proofMediaUrl} />
 
                   {r.status === 'REJECTED' && r.rejectionReason && (
                     <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[11px] space-y-0.5">

@@ -364,6 +364,19 @@ service cloud.firestore {
       allow write: if isFounder();
     }
 
+    match /publicConfig/{docId} {
+      // Lecture publique (invités inclus)
+      allow read: if true;
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
+    match /deploymentAuditLogs/{logId} {
+      // Lecture et création réservées au Fondateur
+      allow read, create: if isFounder();
+      allow update, delete: if false;
+    }
+
     // ========================================================
     // SYSTÈME DE CRÉDIT PRÉPAYÉ SOUVERAIN AFRISOS
     // ========================================================
