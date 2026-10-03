@@ -64,7 +64,7 @@ export class RaphaelProgressService {
    */
   static async getProgress(): Promise<RaphaelProgress> {
     const user = UserRepository.get();
-    const userId = user?.id || 'guest_user_id';
+    const userId = auth?.currentUser?.uid || user?.id || 'guest_user_id';
 
     // 1. Check LocalStorage cache first for immediate availability
     const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${userId}`;
@@ -116,7 +116,7 @@ export class RaphaelProgressService {
    */
   private static async callBackendAction(payload: { action: string; missionId?: string; missionXpReward?: number }): Promise<RaphaelProgress | null> {
     const user = UserRepository.get();
-    const userId = user?.id || 'guest_user_id';
+    const userId = auth?.currentUser?.uid || user?.id || 'guest_user_id';
 
     if (userId === 'guest_user_id' || !auth?.currentUser) {
       return null;
@@ -139,18 +139,6 @@ export class RaphaelProgressService {
         if (data.success && data.progress) {
           const cacheKey = `${PROGRESS_STORAGE_KEY_PREFIX}_${userId}`;
           localStorage.setItem(cacheKey, JSON.stringify(data.progress));
-          
-          // Persist the server-computed progression state directly into the user's Firestore (on afri-3e790 project)
-          if (db) {
-            try {
-              const { doc, setDoc } = await import('firebase/firestore');
-              const docRef = doc(db, 'users', userId, 'raphaelProgress', 'state');
-              await setDoc(docRef, data.progress);
-            } catch (fsErr) {
-              console.error('[RaphaelProgressService] Error saving server-validated progress to Firestore:', fsErr);
-            }
-          }
-          
           return data.progress as RaphaelProgress;
         }
       }

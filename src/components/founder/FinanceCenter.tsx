@@ -1,10 +1,76 @@
 import React, { useState, useEffect } from 'react';
+import { auth } from '../../config/firebase';
 import { 
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
   Save, CheckCircle
 } from 'lucide-react';
+
+const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!objectKeyOrUrl) return;
+
+    // Repli direct pour les anciennes URLs https:// (bucket public) ou data:
+    if (objectKeyOrUrl.startsWith('http://') || objectKeyOrUrl.startsWith('https://') || objectKeyOrUrl.startsWith('data:')) {
+      setSignedUrl(objectKeyOrUrl);
+      return;
+    }
+
+    const fetchSignedUrl = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const idToken = await auth?.currentUser?.getIdToken();
+        const response = await fetch(`/api/admin/wallet/proof-signed-url?key=${encodeURIComponent(objectKeyOrUrl)}`, {
+          headers: {
+            'Authorization': `Bearer ${idToken}`
+          }
+        });
+        const data = await response.json();
+        if (data.success && data.signedUrl) {
+          setSignedUrl(data.signedUrl);
+        } else {
+          setError(data.error || 'Erreur de chargement');
+        }
+      } catch {
+        setError('Erreur réseau');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchSignedUrl();
+  }, [objectKeyOrUrl]);
+
+  if (loading) {
+    return (
+      <div className={`flex items-center justify-center bg-gray-900 rounded-xl border border-gray-800 ${className || 'w-12 h-12'}`}>
+        <RefreshCw className="animate-spin w-4 h-4 text-[#D4AF37]" />
+      </div>
+    );
+  }
+
+  if (error || !signedUrl) {
+    return (
+      <div className={`flex items-center justify-center bg-gray-900 rounded-xl border border-gray-800 text-rose-400 text-[9px] p-1 font-mono text-center ${className || 'w-12 h-12'}`}>
+        {error || 'Indisponible'}
+      </div>
+    );
+  }
+
+  return (
+    <img 
+      src={signedUrl} 
+      alt={alt} 
+      className={className || 'w-12 h-12 object-cover rounded-xl border border-gray-300 dark:border-gray-700 cursor-pointer hover:opacity-80'}
+    />
+  );
+};
 import { 
   subscribeToAllTopupRequests, 
   subscribeToGlobalLedger,
@@ -15,6 +81,7 @@ import {
   DEFAULT_WALLET_CONFIG
 } from '../../services/walletService';
 import { CreditTopupRequest, CreditLedgerEntry, WalletAppConfig } from '../../types';
+import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 
 interface FinanceCenterProps {
   onAddAuditLog: (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => void;
@@ -56,6 +123,64 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [manualAmount, setManualAmount] = useState<number | ''>(5000);
   const [manualReason, setManualReason] = useState('');
   const [manualFeedback, setManualFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Push notification state for Founder
+  const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
+  const [isPushLoading, setIsPushLoading] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+
+  const checkPushStatus = async () => {
+    const status = await PushNotificationService.getPushStatus();
+    setPushStatus(status);
+  };
+
+  useEffect(() => {
+    checkPushStatus();
+  }, []);
+
+  const handleTogglePush = async () => {
+    setIsPushLoading(true);
+    setPushFeedback(null);
+    try {
+      if (pushStatus?.subscribed) {
+        const res = await PushNotificationService.unsubscribeFromPush('founder');
+        if (res.success) {
+          setPushFeedback("Notifications push désactivées.");
+        } else {
+          setPushFeedback(`Erreur désactivation: ${res.error}`);
+        }
+      } else {
+        const res = await PushNotificationService.subscribeToPush('founder');
+        if (res.success) {
+          setPushFeedback("Notifications push activées avec succès pour cet appareil.");
+        } else {
+          setPushFeedback(`Erreur activation: ${res.error}`);
+        }
+      }
+    } catch (err: any) {
+      setPushFeedback(`Erreur: ${err?.message || 'Inconnue'}`);
+    } finally {
+      await checkPushStatus();
+      setIsPushLoading(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setIsPushLoading(true);
+    setPushFeedback(null);
+    try {
+      const res = await PushNotificationService.sendTestNotification('founder');
+      if (res.success) {
+        setPushFeedback("Notification test transmise avec succès !");
+      } else {
+        setPushFeedback(`Erreur test push: ${res.error}`);
+      }
+    } catch (err: any) {
+      setPushFeedback(`Erreur: ${err?.message || 'Inconnue'}`);
+    } finally {
+      setIsPushLoading(false);
+    }
+  };
 
   useEffect(() => {
     const unsubTopups = subscribeToAllTopupRequests((reqs) => {
@@ -426,12 +551,13 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   {dep.proofMediaUrl && (
                     <div className="p-3 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <img 
-                          src={dep.proofMediaUrl} 
-                          alt="Reçu de paiement" 
-                          className="w-12 h-12 object-cover rounded-xl border border-gray-300 dark:border-gray-700 cursor-pointer hover:opacity-80"
-                          onClick={() => setPreviewImageUrl(dep.proofMediaUrl || null)}
-                        />
+                        <div onClick={() => setPreviewImageUrl(dep.proofMediaUrl || null)}>
+                          <ProofImage 
+                            objectKeyOrUrl={dep.proofMediaUrl} 
+                            alt="Reçu de paiement" 
+                            className="w-12 h-12 object-cover rounded-xl border border-gray-300 dark:border-gray-700 cursor-pointer hover:opacity-80"
+                          />
+                        </div>
                         <div>
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">Capture d'écran du transfert</span>
                           <span className="text-[10px] text-gray-500 font-mono">Cliquez pour agrandir</span>
@@ -708,6 +834,53 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
           </div>
 
+          {/* PUSH NOTIFICATIONS FONDATEUR (ALERTES RECHARGES) */}
+          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-3 text-xs">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h4 className="text-[11px] font-bold uppercase font-mono text-[#D4AF37]">
+                Abonnement Push Fondateur (Alerte Téléphone)
+              </h4>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold flex items-center gap-1.5 ${
+                pushStatus?.subscribed 
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' 
+                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${pushStatus?.subscribed ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                {pushStatus?.subscribed ? 'Notifications activées' : 'Notifications désactivées'}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-[#57524D] dark:text-gray-400 leading-relaxed">
+              Activez les notifications push VAPID sur cet appareil pour recevoir une alerte instantanée dès qu'un citoyen soumet une nouvelle demande de recharge.
+            </p>
+
+            {pushFeedback && (
+              <div className="p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px] text-[#8A6A12] dark:text-[#D4AF37] font-mono">
+                {pushFeedback}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1 flex-wrap">
+              <button
+                type="button"
+                onClick={handleTogglePush}
+                disabled={isPushLoading}
+                className="py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#c59f2f] text-black font-black text-xs shadow-xs active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {pushStatus?.subscribed ? 'Désactiver Push' : 'Activer Push sur cet appareil'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTestPush}
+                disabled={isPushLoading || !pushStatus?.subscribed}
+                className="py-2 px-3.5 rounded-xl bg-white/10 dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-gray-200 font-bold text-xs hover:border-[#D4AF37] shadow-xs active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+              >
+                Tester Notification Push
+              </button>
+            </div>
+          </div>
+
           <button
             type="submit"
             disabled={isSavingConfig}
@@ -756,7 +929,11 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               </button>
             </div>
             <div className="max-h-[75vh] overflow-auto flex items-center justify-center bg-black/60 rounded-2xl p-2">
-              <img src={previewImageUrl} alt="Reçu" className="max-h-[70vh] object-contain rounded-xl" />
+              <ProofImage 
+                objectKeyOrUrl={previewImageUrl} 
+                alt="Reçu" 
+                className="max-h-[70vh] object-contain rounded-xl"
+              />
             </div>
           </div>
         </div>

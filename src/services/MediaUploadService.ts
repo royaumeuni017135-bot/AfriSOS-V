@@ -89,21 +89,30 @@ export class MediaUploadService {
         return { success: false, error: 'Aucun fichier fourni pour le téléversement.' };
       }
 
+      const isWalletProof = targetFolder === 'wallet/proofs';
       const initialContentType = this.detectContentType(file);
       const isVideo = initialContentType.startsWith('video/');
-      const maxSize = isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE;
+      const maxSize = isWalletProof ? 5 * 1024 * 1024 : (isVideo ? MAX_VIDEO_SIZE : MAX_IMAGE_SIZE);
 
       // 1. Validation de la taille initiale
       if (file.size > maxSize) {
         const limitMb = Math.round(maxSize / (1024 * 1024));
         return {
           success: false,
-          error: `Le fichier est trop volumineux (maximum ${limitMb} Mo pour les ${isVideo ? 'vidéos' : 'photos'}).`
+          error: `Le fichier est trop volumineux (maximum ${limitMb} Mo pour les ${isWalletProof ? 'reçus' : isVideo ? 'vidéos' : 'photos'}).`
         };
       }
 
       // 2. Validation du type MIME
-      if (!ALLOWED_MIME_TYPES.has(initialContentType)) {
+      if (isWalletProof) {
+        const ALLOWED_WALLET_PROOF_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+        if (!ALLOWED_WALLET_PROOF_MIMES.has(initialContentType)) {
+          return {
+            success: false,
+            error: `Format non supporté pour un reçu (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP.`
+          };
+        }
+      } else if (!ALLOWED_MIME_TYPES.has(initialContentType)) {
         return {
           success: false,
           error: `Format non supporté (${initialContentType || 'inconnu'}). Formats acceptés : JPEG, PNG, WEBP, GIF, HEIC, MP4, WEBM, QuickTime, 3GP.`
@@ -114,9 +123,11 @@ export class MediaUploadService {
       let processedFile = file;
       if (initialContentType.startsWith('image/')) {
         try {
-          console.log('[MEDIA] Compression photo en cours (JPEG 80%, max 1920px)...');
+          const maxDim = isWalletProof ? 1600 : 1920;
+          const qual = isWalletProof ? 0.7 : 0.8;
+          console.log(`[MEDIA] Compression photo en cours (JPEG ${qual * 100}%, max ${maxDim}px)...`);
           onProgress?.('Compression photo en cours...', 10);
-          processedFile = await this.compressImage(file);
+          processedFile = await this.compressImage(file, maxDim, qual);
           console.log('[MEDIA] Compression photo terminée avec succès.');
         } catch (e) {
           console.warn('[MEDIA] Échec compression photo, utilisation du fichier original:', e);
@@ -502,7 +513,7 @@ export class MediaUploadService {
     });
   }
 
-  private static async compressImage(file: File): Promise<File> {
+  private static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);
@@ -519,9 +530,14 @@ export class MediaUploadService {
         let width = img.width;
         let height = img.height;
 
-        if (width > 1920) {
-          height = (1920 * height) / width;
-          width = 1920;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((maxDimension * height) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((maxDimension * width) / height);
+            height = maxDimension;
+          }
         }
 
         canvas.width = width;
@@ -536,7 +552,7 @@ export class MediaUploadService {
           } else {
             resolve(file);
           }
-        }, 'image/jpeg', 0.8);
+        }, 'image/jpeg', quality);
       };
 
       img.onerror = () => {

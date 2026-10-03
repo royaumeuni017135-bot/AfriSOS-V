@@ -504,6 +504,9 @@ function MainAppContent() {
           setSecondaryView('settings');
         } else if (targetRoute === 'support' || targetRoute === 'support-chat') {
           setSecondaryView('support-chat');
+        } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
+          setFounderInitialTab('finance');
+          setSecondaryView('founder');
         }
       }
     } catch (e) {
@@ -531,6 +534,9 @@ function MainAppContent() {
             setSecondaryView('settings');
           } else if (route === 'support' || route === 'support-chat') {
             setSecondaryView('support-chat');
+          } else if (route === 'founder_finance' || route === 'topup_request') {
+            setFounderInitialTab('finance');
+            setSecondaryView('founder');
           }
         }
       };

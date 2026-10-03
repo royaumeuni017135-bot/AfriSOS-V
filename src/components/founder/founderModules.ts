@@ -45,7 +45,7 @@ export interface FounderModuleItem {
   id: FounderTab;
   label: string;
   icon: LucideIcon;
-  badgeKey?: 'critical' | 'moderation' | 'sentinels';
+  badgeKey?: 'critical' | 'moderation' | 'sentinels' | 'finance' | 'services' | 'feedback' | 'business';
   desc: string;
   category: ModuleCategory;
   categoryLabel: string;
@@ -88,6 +88,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     id: 'services', 
     label: '⚙️ Services & Prestataires', 
     icon: Wrench, 
+    badgeKey: 'services',
     desc: 'Catalogue des 15 services, assignation & flux temps réel',
     category: 'governance',
     categoryLabel: 'Gouvernance',
@@ -191,6 +192,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     id: 'finance', 
     label: '💰 Finances & Trésorerie', 
     icon: Wallet, 
+    badgeKey: 'finance',
     desc: 'Recharges, retraits & flux',
     category: 'finance',
     categoryLabel: 'Wallet / Finance',
@@ -221,6 +223,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     id: 'business', 
     label: '💼 Business & Abonnements', 
     icon: Briefcase, 
+    badgeKey: 'business',
     desc: 'Pass & Partenaires Pro',
     category: 'business',
     categoryLabel: 'Wallet / Business',
@@ -271,6 +274,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     id: 'feedback', 
     label: '🛠️ Retours Utilisateurs', 
     icon: Wrench, 
+    badgeKey: 'feedback',
     desc: 'Bugs & Recommandations citoyens',
     category: 'governance',
     categoryLabel: 'Gouvernance / Retours',

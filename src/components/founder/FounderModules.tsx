@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Crown, AlertOctagon, ShieldCheck, MessageSquare, MoreHorizontal, X, ArrowLeft } from 'lucide-react';
 import { FOUNDER_MODULES } from './founderModules';
 import { FounderTab } from './founderTypes';
+import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 
 interface FounderModulesProps {
   activeTab: FounderTab;
@@ -21,11 +22,16 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   onBack
 }) => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const { counts } = useFounderPendingCounts();
 
-  const getBadgeCount = (key?: 'critical' | 'moderation' | 'sentinels'): number => {
-    if (key === 'critical') return criticalIncidentsCount;
-    if (key === 'moderation') return pendingModerationCount;
-    if (key === 'sentinels') return pendingSentinelsCount;
+  const getBadgeCount = (key?: string): number => {
+    if (key === 'critical') return counts.emergency || criticalIncidentsCount;
+    if (key === 'moderation') return counts.moderation || pendingModerationCount;
+    if (key === 'sentinels') return counts.sentinels || pendingSentinelsCount;
+    if (key === 'finance') return counts.finance;
+    if (key === 'services') return counts.services;
+    if (key === 'feedback') return counts.feedback;
+    if (key === 'business') return counts.business;
     return 0;
   };
 

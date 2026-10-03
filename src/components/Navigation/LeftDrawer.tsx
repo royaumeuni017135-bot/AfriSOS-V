@@ -30,6 +30,7 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
+import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
@@ -110,6 +111,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
   const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal } = useAuth();
+  const { totalPendingCount, formatBadge } = useFounderPendingCounts();
 
   const showMap = isModuleVisible('map', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
@@ -813,6 +815,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-[8px] font-mono font-extrabold px-1.5 py-0.2 rounded bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
                             SOUVERAIN
                           </span>
+                          {totalPendingCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-600 text-white shadow-xs animate-pulse">
+                              {formatBadge(totalPendingCount)}
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] text-gray-300 light:text-[#8C867E] block font-mono">
                           Centre de Commandement AfriSOS

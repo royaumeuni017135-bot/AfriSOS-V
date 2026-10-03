@@ -734,6 +734,47 @@ app.post("/api/wallet/topup-request", async (req, res) => {
       return { success: true, topupId };
     });
 
+    // Création notification interne + Push VAPID au Fondateur
+    if (result && result.success && result.topupId) {
+      try {
+        const notifId = `notif_topup_${result.topupId}`;
+        const notifPayload = {
+          id: notifId,
+          title: "Nouvelle demande de recharge",
+          message: `${parsedAmount.toLocaleString("fr-FR")} XOF via ${method} (${normalizedReference})`,
+          type: "TOPUP_REQUEST",
+          amount: parsedAmount,
+          operator: method,
+          topupId: result.topupId,
+          read: false,
+          createdAt: new Date().toISOString(),
+          userId: "FOUNDER_BROADCAST",
+          targetRole: "FOUNDER",
+          route: "founder_finance",
+          url: `/?route=founder_finance&topupId=${result.topupId}`
+        };
+
+        await adminDb.collection("notifications").doc(notifId).set(notifPayload);
+        await adminDb.collection("founder_notifications").doc(notifId).set(notifPayload);
+
+        // Envoi push VAPID asynchrone non-bloquant
+        sendFounderPushNotification(
+          "Nouvelle demande de recharge",
+          `${parsedAmount.toLocaleString("fr-FR")} XOF via ${method}`,
+          {
+            type: "TOPUP_REQUEST",
+            route: "founder_finance",
+            topupId: result.topupId,
+            url: `/?route=founder_finance&topupId=${result.topupId}`
+          }
+        ).catch((pErr) => {
+          console.warn("[Topup Push Warning]:", pErr);
+        });
+      } catch (notifErr) {
+        console.warn("[Topup Notif Warning]:", notifErr);
+      }
+    }
+
     return res.status(200).json(result);
   } catch (err: any) {
     console.error("[Topup Request Error]:", err);
@@ -2031,21 +2072,39 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
 
-    // Validation stricte de la taille maximale du fichier R2
-    const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
-    const MAX_VIDEO_BYTES = 10 * 1024 * 1024; // 10 Mo (Seuil réduit pour forcer la compression)
-    const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs";
 
-    if (!isNaN(declaredSize) && declaredSize > 0) {
-      if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
+    // Validation stricte de la taille maximale et du type MIME
+    if (folder === "wallet/proofs") {
+      const ALLOWED_WALLET_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+      if (!ALLOWED_WALLET_MIMES.has(cleanContentType)) {
         return res.status(400).json({
-          error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
+          error: "Format d'image non supporté pour les reçus. Seuls JPG, PNG et WebP sont autorisés."
         });
       }
-      if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
+      const MAX_WALLET_PROOF_BYTES = 5 * 1024 * 1024; // 5 Mo
+      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
+      if (!isNaN(declaredSize) && declaredSize > MAX_WALLET_PROOF_BYTES) {
         return res.status(400).json({
-          error: `Fichier vidéo trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une vidéo est de 50 Mo.`
+          error: `Fichier de reçu trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée est de 5 Mo.`
         });
+      }
+    } else {
+      const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
+      const MAX_VIDEO_BYTES = 10 * 1024 * 1024; // 10 Mo
+      const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
+
+      if (!isNaN(declaredSize) && declaredSize > 0) {
+        if (cleanContentType.startsWith("image/") && declaredSize > MAX_IMAGE_BYTES) {
+          return res.status(400).json({
+            error: `Fichier image trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une photo est de 10 Mo.`
+          });
+        }
+        if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
+          return res.status(400).json({
+            error: `Fichier vidéo trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une vidéo est de 10 Mo.`
+          });
+        }
       }
     }
 
@@ -2070,26 +2129,38 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     console.log(`[DEBUG] R2 PATH GENERATED: ${objectKey}`);
     console.log(`[DEBUG] AUTH UID USED: ${uid}`);
 
-    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
+    const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const targetBucket = isPrivateFolder ? privateBucket : publicBucket;
     const publicDomain = "pub-42f45a0e807a400c9509f46580d492f1.r2.dev";
     
-    console.log(`[DEBUG] Generating presigned URL for key: ${objectKey}`);
+    console.log(`[DEBUG] Generating presigned URL for key: ${objectKey} in bucket: ${targetBucket}`);
 
     const command = new PutObjectCommand({
-      Bucket: bucketName,
+      Bucket: targetBucket,
       Key: objectKey,
       ContentType: cleanContentType,
     });
 
     const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
+
+    if (isPrivateFolder) {
+      console.log("[DEBUG] Private presigned upload URL generated successfully (no publicUrl returned)");
+      return res.json({
+        success: true,
+        uploadUrl,
+        objectKey,
+        expiresIn,
+      });
+    }
     
     // Construct public URL if domain is available
     const publicUrl = publicDomain 
       ? `https://${publicDomain}/${objectKey}`
       : `/api/storage/media?key=${encodeURIComponent(objectKey)}`;
 
-    console.log("[DEBUG] Presigned URL generated successfully");
+    console.log("[DEBUG] Public presigned URL generated successfully");
 
     res.json({
       success: true,
@@ -2124,9 +2195,23 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
       return res.status(503).json({ error: "Stockage R2 indisponible" });
     }
 
-    const bucketName = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
+    const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+
+    // Essayer dans le bucket privé d'abord, puis repli sur le bucket public pour les anciens KYC
+    let targetBucket = privateBucket;
+    try {
+      const headCommand = new HeadObjectCommand({
+        Bucket: privateBucket,
+        Key: objectKey,
+      });
+      await s3.send(headCommand);
+    } catch {
+      targetBucket = publicBucket;
+    }
+
     const command = new GetObjectCommand({
-      Bucket: bucketName,
+      Bucket: targetBucket,
       Key: objectKey,
     });
 
@@ -2134,6 +2219,52 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
     res.json({ success: true, signedUrl });
   } catch (err: any) {
     console.error("[Identity Signed URL Error]:", err);
+    res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL signée" });
+  }
+});
+
+// Secure signed download URL endpoint for private wallet proof documents (Founder only)
+app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
+  try {
+    const authCheck = await verifyFounderAuth(req);
+    if (!authCheck.authorized) {
+      return res.status(403).json({ error: authCheck.error || "Accès non autorisé" });
+    }
+
+    const objectKey = (req.query.key as string) || "";
+    if (!objectKey || !objectKey.startsWith("wallet/proofs/")) {
+      return res.status(400).json({ error: "Clé de reçu de virement invalide" });
+    }
+
+    const s3 = getR2Client();
+    if (!s3) {
+      return res.status(503).json({ error: "Stockage R2 indisponible" });
+    }
+
+    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
+    const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
+
+    // Essayer dans le bucket privé d'abord, puis repli sur le bucket public pour les anciens reçus
+    let targetBucket = privateBucket;
+    try {
+      const headCommand = new HeadObjectCommand({
+        Bucket: privateBucket,
+        Key: objectKey,
+      });
+      await s3.send(headCommand);
+    } catch {
+      targetBucket = publicBucket;
+    }
+
+    const command = new GetObjectCommand({
+      Bucket: targetBucket,
+      Key: objectKey,
+    });
+
+    const signedUrl = await getSignedUrl(s3, command, { expiresIn: 300 }); // 5 minutes expiration
+    res.json({ success: true, signedUrl });
+  } catch (err: any) {
+    console.error("[Wallet Proof Signed URL Error]:", err);
     res.status(500).json({ error: err?.message || "Erreur lors de la génération de l'URL signée" });
   }
 });
@@ -3348,6 +3479,107 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
     console.error("[Auth Verification Error]:", err);
   }
   return null;
+}
+
+// Helper function to send VAPID Push Notification to Founder device(s)
+async function sendFounderPushNotification(title: string, body: string, notifData: any) {
+  try {
+    const payload = JSON.stringify({
+      title,
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: notifData.topupId ? `afrisos_topup_${notifData.topupId}` : `afrisos_notif_${Date.now()}`,
+      renotify: true,
+      vibrate: [200, 100, 200],
+      data: notifData
+    });
+
+    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+
+    // Collect push subscriptions across in-memory map & Firestore
+    let founderSubs: PushSubscriptionPayload[] = [];
+    userSubscriptions.forEach((subs) => {
+      founderSubs.push(...subs);
+    });
+
+    if (founderSubs.length === 0 && adminDb) {
+      try {
+        const usersSnap = await adminDb.collection("users").get();
+        for (const userDoc of usersSnap.docs) {
+          const uEmail = (userDoc.data()?.email || "").toLowerCase().trim();
+          const uRole = userDoc.data()?.role;
+          if (uEmail === SUPER_FOUNDER_EMAIL || uRole === "FOUNDER" || uRole === "SUPER_FOUNDER") {
+            const tokensSnap = await userDoc.ref.collection("push_tokens").get();
+            tokensSnap.forEach(tDoc => {
+              const d = tDoc.data();
+              if (d?.endpoint && d?.keys?.p256dh && d?.keys?.auth) {
+                founderSubs.push({
+                  endpoint: d.endpoint,
+                  expirationTime: null,
+                  keys: { p256dh: d.keys.p256dh, auth: d.keys.auth },
+                  userAgent: d.userAgent || "",
+                  updatedAt: d.updatedAt || new Date().toISOString()
+                });
+              }
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("[Push] Error fetching founder push tokens from Firestore:", err);
+      }
+    }
+
+    if (founderSubs.length === 0) {
+      console.log("[Push] Aucun abonnement push enregistré pour le Fondateur.");
+      return;
+    }
+
+    const expiredEndpoints: string[] = [];
+    let sentCount = 0;
+
+    for (const sub of founderSubs) {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: {
+              p256dh: sub.keys.p256dh,
+              auth: sub.keys.auth,
+            }
+          },
+          payload,
+          {
+            TTL: 120,
+            urgency: 'high',
+            vapidDetails: {
+              subject: vapidKeys.subject,
+              publicKey: vapidKeys.publicKey,
+              privateKey: vapidKeys.privateKey,
+            }
+          }
+        );
+        sentCount++;
+      } catch (err: any) {
+        console.warn("[WebPush Founder Error]:", err?.statusCode, err?.message);
+        if (err?.statusCode === 404 || err?.statusCode === 410) {
+          expiredEndpoints.push(sub.endpoint);
+        }
+      }
+    }
+
+    if (expiredEndpoints.length > 0) {
+      userSubscriptions.forEach((subs, uid) => {
+        const remaining = subs.filter((s) => !expiredEndpoints.includes(s.endpoint));
+        userSubscriptions.set(uid, remaining);
+      });
+      persistSubscriptions();
+    }
+
+    console.log(`[Push] Notification Fondateur transmise avec succès à ${sentCount} appareil(s).`);
+  } catch (err) {
+    console.warn("[Push] Exception notification push Fondateur:", err);
+  }
 }
 
 // 1. VAPID Public Key Endpoint

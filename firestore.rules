@@ -414,6 +414,13 @@ service cloud.firestore {
       }
     }
 
+    // Notifications System (In-App & Push Alerts)
+    match /notifications/{notifId} {
+      allow read: if isFounder() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.userId == "FOUNDER_BROADCAST"));
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
     // Push Subscriptions & Tokens (Phase 13.1)
     match /users/{userId}/push_tokens/{tokenId} {
       allow read, write: if isAuthenticated() && request.auth.uid == userId;

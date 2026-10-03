@@ -188,8 +188,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
         }
       );
 
-      if (res.success && res.mediaUrl) {
-        setProofMediaUrl(res.mediaUrl);
+      if (res.success && (res.objectKey || res.mediaUrl)) {
+        setProofMediaUrl(res.objectKey || res.mediaUrl);
       } else {
         setRechargeFeedback({
           type: 'error',
