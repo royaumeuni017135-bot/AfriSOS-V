@@ -33,10 +33,8 @@ import {
   logAnalyticsEvent
 } from '../services/businessService';
 import { SubscriptionService } from '../services/SubscriptionService';
-import { 
-  subscribeToCreditAccount, 
-  purchasePlanWithWallet 
-} from '../services/walletService';
+import { purchasePlanWithWallet } from '../services/walletService';
+import { useWalletBalance } from '../hooks/useWalletBalance';
 import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
 import { useSentinelPass } from '../hooks/useSentinelPass';
@@ -72,13 +70,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [creditAccount, setCreditAccount] = useState<AfriSOSCreditAccount | null>(null);
-
-  useEffect(() => {
-    if (!firebaseUser?.uid) return;
-    const unsub = subscribeToCreditAccount(firebaseUser.uid, setCreditAccount);
-    return () => unsub();
-  }, [firebaseUser?.uid]);
+  const { creditAccount } = useWalletBalance(firebaseUser?.uid);
 
   // Real-time payment methods configuration and user requests
   const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(() =>

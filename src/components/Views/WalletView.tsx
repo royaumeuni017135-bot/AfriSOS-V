@@ -6,7 +6,6 @@ import {
   CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info
 } from 'lucide-react';
 import { 
-  subscribeToCreditAccount,
   subscribeToCreditHistory,
   subscribeToTopupRequests,
   subscribeToPurchasedServices,
@@ -18,6 +17,7 @@ import {
   subscribeToWalletConfig,
   DEFAULT_WALLET_CONFIG
 } from '../../services/walletService';
+import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { 
   PaymentMethodType, 
   AfriSOSCreditAccount, 
@@ -69,9 +69,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const rechargeSub = useSubFeature('wallet_recharge');
   const historySub = useSubFeature('wallet_history');
 
-  const [creditAccount, setCreditAccount] = useState<AfriSOSCreditAccount>({
-    userId, availableCredits: 0, heldCredits: 0, currency: 'XOF', updatedAt: ''
-  });
+  const { creditAccount: rawAccount } = useWalletBalance(userId);
+  const creditAccount = rawAccount || { userId, availableCredits: 0, heldCredits: 0, currency: 'XOF', updatedAt: '' };
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [ledgerEntries, setLedgerEntries] = useState<CreditLedgerEntry[]>([]);
   const [topupRequests, setTopupRequests] = useState<CreditTopupRequest[]>([]);
@@ -136,7 +135,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
   useEffect(() => {
     if (!userId) return;
 
-    const unsubAccount = subscribeToCreditAccount(userId, setCreditAccount);
     const unsubHistory = subscribeToCreditHistory(userId, setLedgerEntries);
     const unsubTopups = subscribeToTopupRequests(userId, setTopupRequests);
     const unsubServices = subscribeToPurchasedServices(userId, (services) => {
@@ -145,7 +143,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
     });
 
     return () => {
-      unsubAccount();
       unsubHistory();
       unsubTopups();
       unsubServices();

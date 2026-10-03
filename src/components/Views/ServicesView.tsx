@@ -51,7 +51,8 @@ import { ServiceDiscoveryService } from '../../services/ServiceDiscoveryService'
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { PartnerService } from '../../services/PartnerService';
-import { subscribeToCreditAccount, purchaseWithWallet } from '../../services/walletService';
+import { purchaseWithWallet } from '../../services/walletService';
+import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
@@ -117,14 +118,13 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   // Request & Wallet State
   const [activeRequest, setActiveRequest] = useState<ServiceRequest | null>(null);
   const [requestHistory, setRequestHistory] = useState<ServiceRequest[]>([]);
-  const [userWalletBalance, setUserWalletBalance] = useState<number>(0);
+  const userId = user?.id || 'demo_user';
+  const { balance: userWalletBalance } = useWalletBalance(userId);
   const [isLoading, setIsLoading] = useState(false);
 
   // Rating State
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
-
-  const userId = user?.id || 'demo_user';
 
   useEffect(() => {
     // 1. Subscribe to real-time service catalog from Firestore
@@ -132,12 +132,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       setServices(catalogList);
     });
 
-    // 2. Subscribe to real-time sovereign wallet credit account from Firestore
-    const unsubscribeWallet = subscribeToCreditAccount(userId, (acc) => {
-      setUserWalletBalance(acc.availableCredits);
-    });
-
-    // 3. Fetch real active partners (excluding demo partners)
+    // 2. Fetch real active partners (excluding demo partners)
     PartnerService.getAllPartners(false).then((p) => {
       setRealPartners(p);
     });
@@ -146,7 +141,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
 
     return () => {
       unsubscribeCatalog();
-      unsubscribeWallet();
     };
   }, [userId]);
 

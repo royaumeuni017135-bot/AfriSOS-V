@@ -38,7 +38,7 @@ import {
 import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
 import { FAMILY_PLANS } from '../../config/familyPlans';
-import { subscribeToCreditAccount } from '../../services/walletService';
+import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
@@ -86,7 +86,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
-  const [walletBalance, setWalletBalance] = useState<number>(0);
 
   // Real data state
   const [myActiveSOS, setMyActiveSOS] = useState<SOSAlertData | null>(null);
@@ -111,24 +110,17 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   ]);
 
   const userId = currentUser.uid || currentUser.id || '';
+  const { balance: walletBalance } = useWalletBalance(userId);
 
-  // Load wallet balance in real-time & active states
+  // Load active states
   useEffect(() => {
     if (!userId) return;
 
-    const unsubWallet = subscribeToCreditAccount(userId, (acc) => {
-      setWalletBalance(acc.availableCredits);
-    });
-    
     const sos = SOSRepository.getActiveSOS();
     setMyActiveSOS(sos);
 
     const trip = ProtectedTripRepository.getActiveTrip();
     setMyActiveTrip(trip);
-
-    return () => {
-      unsubWallet();
-    };
   }, [userId, circle, activePanel]);
 
   // Periodic polling to keep states fresh
