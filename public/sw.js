@@ -1,5 +1,5 @@
 const CACHE_NAME = 'afrisos-v0.9.1-beta';
-const SW_VERSION = 'v1.4.0';
+const SW_VERSION = 'v1.4.1';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
@@ -16,6 +16,7 @@ const ASSETS_TO_CACHE = [
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/badge-96.png',
   '/icons/icon-maskable-192.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
@@ -190,8 +191,8 @@ self.addEventListener('push', (event) => {
 
         const options = {
           body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
-          icon: data.icon || '/icons/icon-192.png',
-          badge: data.badge || '/icons/icon-192.png',
+          icon: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
           tag: data.tag || `afrisos_notif_${Date.now()}`,
           data: data.data || { 
             type: data.type || 'system_alert',
@@ -210,7 +211,7 @@ self.addEventListener('push', (event) => {
         await self.registration.showNotification('AfriSOS', {
           body: 'Nouvelle alerte',
           icon: '/icons/icon-192.png',
-          badge: '/icons/icon-192.png',
+          badge: '/icons/badge-96.png',
           tag: `afrisos_fallback_${Date.now()}`
         });
       }
