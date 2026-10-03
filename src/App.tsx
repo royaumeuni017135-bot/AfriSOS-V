@@ -217,6 +217,7 @@ function MainAppContent() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [supportChatPrefix, setSupportChatPrefix] = useState<string | undefined>(undefined);
   const [openProfileEditRequested, setOpenProfileEditRequested] = useState(false);
+  const [copilotInitialQuery, setCopilotInitialQuery] = useState<string | undefined>(undefined);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -393,9 +394,13 @@ function MainAppContent() {
       setNavStack(newStack);
       setActiveTab(prevState.activeTab);
       setSecondaryView(prevState.secondaryView);
+      if (prevState.secondaryView !== 'copilot') {
+        setCopilotInitialQuery(undefined);
+      }
     } else {
       if (secondaryView !== 'none') {
         setSecondaryView('none');
+        setCopilotInitialQuery(undefined);
         setNavStack([{ activeTab, secondaryView: 'none' }]);
       } else if (activeTab !== 'home') {
         setActiveTab('home');
@@ -1026,7 +1031,10 @@ function MainAppContent() {
             activeAlertsCount={headerActiveAlertsCount}
             unreadNotifsCount={unreadNotifsCount}
             onOpenInbox={() => changeTab('alerts')}
-            onOpenCopilot={() => changeView('copilot')}
+            onOpenCopilot={(query) => {
+              if (query) setCopilotInitialQuery(query);
+              changeView('copilot');
+            }}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
             onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
@@ -1144,6 +1152,7 @@ function MainAppContent() {
                 onNavigateToTab={changeTab}
                 onOpenSOS={() => setIsSOSOpen(true)}
                 onOpenSecondaryView={changeView}
+                initialQuery={copilotInitialQuery}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -1382,7 +1391,10 @@ function MainAppContent() {
               window.history.pushState({ modal: 'sos' }, '');
               setIsSOSOpen(true);
             }}
-            onOpenCopilot={() => changeView('copilot')}
+            onOpenCopilot={(query) => {
+              if (query) setCopilotInitialQuery(query);
+              changeView('copilot');
+            }}
             onOpenExplore={() => changeView('explore')}
             onOpenPublications={() => {
               setPublicationsInitialFilter('ALL');

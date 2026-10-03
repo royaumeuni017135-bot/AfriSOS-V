@@ -120,6 +120,7 @@ export interface AppPreferences {
   hapticFeedback: boolean;
   assistanceNotifs: boolean;
   emergencyAlerts: boolean;
+  raphaelSummary: boolean;
 }
 
 export function getStoredPreferences(): AppPreferences {
@@ -132,6 +133,7 @@ export function getStoredPreferences(): AppPreferences {
         hapticFeedback: parsed.hapticFeedback ?? true,
         assistanceNotifs: parsed.assistanceNotifs ?? true,
         emergencyAlerts: parsed.emergencyAlerts ?? true,
+        raphaelSummary: parsed.raphaelSummary ?? true,
       };
     }
   } catch {
@@ -142,6 +144,7 @@ export function getStoredPreferences(): AppPreferences {
     hapticFeedback: true,
     assistanceNotifs: true,
     emergencyAlerts: true,
+    raphaelSummary: true,
   };
 }
 

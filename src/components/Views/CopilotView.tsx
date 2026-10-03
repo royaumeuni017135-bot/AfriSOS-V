@@ -52,6 +52,7 @@ interface CopilotViewProps {
   onNavigateToTab?: (tab: MainTab) => void;
   onOpenSOS?: () => void;
   onOpenSecondaryView?: (view: any) => void;
+  initialQuery?: string;
 }
 
 const getEvolutionStageLabel = (stage?: string) => {
@@ -82,7 +83,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onBack,
   onNavigateToTab,
   onOpenSOS,
-  onOpenSecondaryView
+  onOpenSecondaryView,
+  initialQuery
 }) => {
   const { user } = useAuth();
 
@@ -469,10 +471,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     // Trigger regular active check-in XP once per day
     RaphaelProgressService.triggerRegularCheckin().catch(() => {});
 
+    // Handle initial query if provided (e.g. from HomeView summary)
+    if (initialQuery) {
+      // Delay slightly to ensure messages are loaded/initialized
+      const timer = setTimeout(() => {
+        handleSend(initialQuery);
+      }, 600);
+      return () => {
+        mounted = false;
+        clearTimeout(timer);
+      };
+    }
+
     return () => {
       mounted = false;
     };
-  }, [selectedCity]);
+  }, [selectedCity, initialQuery]);
 
   // Handle Scroll to detect if user manually scrolled up
   const handleScroll = () => {

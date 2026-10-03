@@ -909,4 +909,60 @@ export class CopilotService {
       lower.length < 25
     );
   }
+
+  /**
+   * Generates a deterministic daily summary for the home screen (Local Engine)
+   */
+  static getDailySummaryLocal(selectedCity: CityPreset, cityIncidents: Incident[], activeAlerts: Alert[]): string {
+    const generalRisk = calculateGeneralRisk(cityIncidents);
+    const criticalIncs = cityIncidents.filter(i => i.severity === 'critique');
+    const cityName = selectedCity.name;
+
+    let summary = `Bonjour ! Voici ton point de situation pour **${cityName}**. `;
+
+    if (cityIncidents.length === 0 && activeAlerts.length === 0) {
+      summary += "La zone est actuellement calme et aucun incident majeur n'est signalé. Profites-en bien !";
+    } else {
+      const parts: string[] = [];
+      if (activeAlerts.length > 0) {
+        parts.push(`Il y a **${activeAlerts.length} alerte(s) officielle(s)** en cours.`);
+      }
+      if (criticalIncs.length > 0) {
+        parts.push(`**${criticalIncs.length} incident(s) critique(s)** demandent une attention particulière.`);
+      } else if (cityIncidents.length > 0) {
+        parts.push(`**${cityIncidents.length} signalement(s)** communautaire(s) sont actifs.`);
+      }
+      
+      summary += parts.join(' ') + ` Le niveau de risque est jugé **${generalRisk.label.toLowerCase()}**.`;
+    }
+
+    summary += `\n\n🛡️ **Conseil :** ${generalRisk.advice}`;
+    
+    return summary;
+  }
+
+  /**
+   * Generates a more detailed AI summary via Gemini
+   */
+  static async getDailySummaryAI(context: CopilotQueryContext, cityIncidents: Incident[], activeAlerts: Alert[]): Promise<string> {
+    const { selectedCity } = context;
+    const generalRisk = calculateGeneralRisk(cityIncidents);
+    
+    const prompt = `Génère un sommaire quotidien proactif de 3 phrases maximum pour la ville de ${selectedCity.name}. 
+    Utilise les données suivantes : ${cityIncidents.length} incidents actifs, ${activeAlerts.length} alertes. 
+    Indice de risque : ${generalRisk.score}/100 (${generalRisk.label}). 
+    Conseil actuel : ${generalRisk.advice}. 
+    Sois rassurant mais vigilant, utilise le tutoiement.`;
+
+    try {
+      const result = await this.query({
+        ...context,
+        prompt
+      });
+      return result.message.text;
+    } catch (err) {
+      console.warn('[CopilotService] AI Summary failed, using local version:', err);
+      return this.getDailySummaryLocal(selectedCity, cityIncidents, activeAlerts);
+    }
+  }
 }

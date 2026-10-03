@@ -68,6 +68,9 @@ import { useAuth } from '../../context/AuthContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
 import { auth } from '../../config/firebase';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
+import { CopilotService } from '../../services/CopilotService';
+import { RaphaelProgressService } from '../../services/RaphaelProgressService';
+import { getStoredPreferences } from '../../utils/storage';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -76,7 +79,7 @@ interface HomeViewProps {
   onCityChange?: (city: CityPreset) => void;
   onNavigateTab: (tab: 'map' | 'report' | 'alerts' | 'profile') => void;
   onOpenSOS: () => void;
-  onOpenCopilot: () => void;
+  onOpenCopilot: (query?: string) => void;
   onOpenExplore: () => void;
   onOpenTripProtection: () => void;
   onOpenServices?: () => void;
@@ -176,7 +179,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
 
-  // Modale / BottomSheet de commentaires en direct
+  // État du Sommaire du jour Raphaël
+  const [showRaphaelSummary, setShowRaphaelSummary] = useState(false);
+  const [raphaelSummaryText, setRaphaelSummaryText] = useState('');
+
+  // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
   const openIncidentCommentModal = (inc: Incident) => {
@@ -327,6 +334,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const cityAlerts = useMemo(() => {
     return filterAlertsForCity(alerts, selectedCity);
   }, [alerts, selectedCity]);
+
+  useEffect(() => {
+    const checkDailySummary = async () => {
+      const prefs = getStoredPreferences();
+      if (!prefs.raphaelSummary) return;
+
+      const userId = user?.id || 'guest';
+      const today = new Date().toISOString().split('T')[0];
+      const storageKey = `afrisos_raphael_summary_seen_${userId}_${selectedCity.id}`;
+      const lastSeenRaw = localStorage.getItem(storageKey);
+      
+      let lastSeenDate = '';
+      if (lastSeenRaw) {
+        try {
+          const parsed = JSON.parse(lastSeenRaw);
+          lastSeenDate = parsed.date;
+        } catch {
+          lastSeenDate = lastSeenRaw;
+        }
+      }
+
+      if (lastSeenDate !== today) {
+        // Generate summary text locally
+        const text = CopilotService.getDailySummaryLocal(selectedCity, cityIncidents, cityAlerts);
+        setRaphaelSummaryText(text);
+        setShowRaphaelSummary(true);
+        
+        // Mark as seen for today and store the text for context sharing
+        localStorage.setItem(storageKey, JSON.stringify({ date: today, text }));
+        
+        // Award XP only for connected users
+        if (!isGuest && user?.id) {
+          try {
+            await RaphaelProgressService.triggerDailySummary();
+          } catch (e) {
+            console.warn('[HomeView] Failed to award summary XP', e);
+          }
+        }
+      }
+    };
+
+    if (cityIncidents && cityAlerts) {
+      checkDailySummary();
+    }
+  }, [selectedCity.id, cityIncidents, cityAlerts, user?.id, isGuest]);
 
   // 4. Flux unifié (utilisant le hook partagé)
   const currentUid = firebaseUser?.uid || user.id;
@@ -658,6 +710,60 @@ export const HomeView: React.FC<HomeViewProps> = ({
         className="hidden"
         onChange={handleVideoSelect}
       />
+
+      {/* -------------------------------------------------- */}
+      {/* 0. SOMMAIRE DU JOUR RAPHAËL                       */}
+      {/* -------------------------------------------------- */}
+      {showRaphaelSummary && raphaelSummaryText && (
+        <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-md space-y-4 animate-in slide-in-from-top-4 duration-500">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/10 flex items-center justify-center border border-[#D4AF37]/30">
+                <Bot className="w-5 h-5 text-[#D4AF37]" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black font-serif text-[var(--gold)]">Raphaël AI</h3>
+                <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-tighter">Sommaire du jour • {selectedCity.name}</span>
+              </div>
+            </div>
+            <button 
+              onClick={() => setShowRaphaelSummary(false)}
+              className="p-1.5 rounded-full hover:bg-white/5 text-gray-400"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            <div className="text-xs text-gray-200 light:text-[#171513] leading-relaxed whitespace-pre-wrap font-medium bg-white/5 light:bg-[#FAF7F0] p-3.5 rounded-2xl border border-white/5 light:border-[#E5E0D5]">
+              {raphaelSummaryText.split('\n').map((line, i) => {
+                const parts = line.split(/(\*\*.*?\*\*)/g);
+                return (
+                  <p key={i} className={i > 0 ? "mt-2" : ""}>
+                    {parts.map((part, pi) => {
+                      if (part.startsWith('**') && part.endsWith('**')) {
+                        return <strong key={pi} className="text-[#F3C649] font-black">{part.slice(2, -2)}</strong>;
+                      }
+                      return part;
+                    })}
+                  </p>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={() => {
+                setShowRaphaelSummary(false);
+                onOpenCopilot(raphaelSummaryText);
+              }}
+              className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:bg-[#E6C65A] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Parler à Raphaël</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* -------------------------------------------------- */}
       {/* 1. CARTE COMPACTE DE SITUATION ACTUELLE            */}

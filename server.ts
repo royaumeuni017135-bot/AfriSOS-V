@@ -3130,6 +3130,11 @@ interface ServerRaphaelProgress {
   conditionsProgress: Record<string, any>;
   createdAt: string;
   updatedAt: string;
+  dailyStats?: {
+    date: string;
+    conversationCount: number;
+    summaryViewed: boolean;
+  };
 }
 
 interface ServerSkillNode {
@@ -3371,10 +3376,34 @@ app.post("/api/raphael/action", async (req, res) => {
     let xpToAdd = 0;
     let reason = "";
 
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (!progress.dailyStats || progress.dailyStats.date !== todayStr) {
+      progress.dailyStats = {
+        date: todayStr,
+        conversationCount: 0,
+        summaryViewed: false
+      };
+    }
+
     if (action === "conversation") {
-      xpToAdd = 15;
-      reason = "Utilisation de Raphaël (Conversation)";
-      progress.conditionsProgress.conversation_queries = (progress.conditionsProgress.conversation_queries || 0) + 1;
+      if (progress.dailyStats.conversationCount < 5) {
+        xpToAdd = 15;
+        reason = "Utilisation de Raphaël (Conversation)";
+        progress.dailyStats.conversationCount += 1;
+        progress.conditionsProgress.conversation_queries = (progress.conditionsProgress.conversation_queries || 0) + 1;
+      } else {
+        xpToAdd = 0;
+        reason = "Plafond quotidien de dialogue atteint (Max 5 par jour)";
+      }
+    } else if (action === "daily_summary") {
+      if (!progress.dailyStats.summaryViewed) {
+        xpToAdd = 20;
+        reason = "Consultation du sommaire quotidien Raphaël";
+        progress.dailyStats.summaryViewed = true;
+      } else {
+        xpToAdd = 0;
+        reason = "Sommaire déjà consulté aujourd'hui";
+      }
     } else if (action === "safety") {
       xpToAdd = 30;
       reason = "Action utile avec Raphaël (Vérification de sécurité)";

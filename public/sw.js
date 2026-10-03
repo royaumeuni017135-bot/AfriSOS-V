@@ -1,5 +1,5 @@
 const CACHE_NAME = 'afrisos-v0.9.1-beta';
-const SW_VERSION = 'v1.4.1';
+const SW_VERSION = 'v1.4.3';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
@@ -150,16 +150,49 @@ self.addEventListener('message', (event) => {
       event.ports[0].postMessage({ version: SW_VERSION });
     }
   }
-  if (event.data && event.data.action === 'getLastPushTime') {
-    if (event.ports && event.ports[0]) {
-      caches.open('afrisos-push-meta').then(async (cache) => {
-        const res = await cache.match('/last-push-time');
-        const timeStr = res ? await res.text() : null;
-        event.ports[0].postMessage({ lastPushTime: timeStr ? Number(timeStr) : null });
-      }).catch(() => event.ports[0].postMessage({ lastPushTime: null }));
-    }
-  }
 });
+
+// ==========================================
+// METADATA STORAGE (IndexedDB)
+// ==========================================
+
+async function storeLastPushMetadata(type) {
+  try {
+    const dbName = 'afrisos-sw-meta';
+    const storeName = 'meta';
+    
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(dbName, 1);
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains(storeName)) {
+          db.createObjectStore(storeName);
+        }
+      };
+      
+      request.onsuccess = (event) => {
+        const db = event.target.result;
+        try {
+          const transaction = db.transaction(storeName, 'readwrite');
+          const store = transaction.objectStore(storeName);
+          store.put({ timestamp: Date.now(), type }, 'lastPush');
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        } catch (e) {
+          reject(e);
+        }
+      };
+      
+      request.onerror = () => reject(request.error);
+    });
+  } catch (e) {
+    console.warn('[SW] IndexedDB storage failed:', e);
+  }
+}
 
 // ==========================================
 // PUSH NOTIFICATIONS SYSTÈME ANDROID / PWA (Phase 13.1)
@@ -170,12 +203,6 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     (async () => {
       try {
-        // Record last push received time in CacheStorage
-        try {
-          const cache = await caches.open('afrisos-push-meta');
-          await cache.put('/last-push-time', new Response(String(Date.now())));
-        } catch (e) {}
-
         let data = {};
         if (event.data) {
           try {
@@ -186,8 +213,11 @@ self.addEventListener('push', (event) => {
         }
 
         const title = data.title || 'AfriSOS';
-        const notifType = data.type || (data.data && data.data.type) || '';
+        const notifType = data.type || (data.data && data.data.type) || 'UNKNOWN';
         const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
+
+        // Record metadata in IndexedDB (Primary)
+        const storagePromise = storeLastPushMetadata(notifType);
 
         const options = {
           body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
@@ -195,7 +225,7 @@ self.addEventListener('push', (event) => {
           badge: '/icons/badge-96.png',
           tag: data.tag || `afrisos_notif_${Date.now()}`,
           data: data.data || { 
-            type: data.type || 'system_alert',
+            type: notifType,
             route: data.route || 'notifications', 
             url: data.url || `/?route=${data.route || 'notifications'}` 
           },
@@ -205,7 +235,9 @@ self.addEventListener('push', (event) => {
           vibrate: [200, 100, 200]
         };
 
-        await self.registration.showNotification(title, options);
+        const notificationPromise = self.registration.showNotification(title, options);
+        
+        await Promise.all([storagePromise, notificationPromise]);
       } catch (err) {
         console.error('[SW] Push error fallback caught:', err);
         await self.registration.showNotification('AfriSOS', {

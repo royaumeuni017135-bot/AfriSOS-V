@@ -61,7 +61,7 @@ export const GodsEyeCenter: React.FC = () => {
   const [devices, setDevices] = useState<any[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [swDiagnostic, setSwDiagnostic] = useState<{ version: string; state: string; permission: string; endpointTail: string } | null>(null);
-  const [lastPushTime, setLastPushTime] = useState<number | null>(null);
+  const [lastPushMeta, setLastPushMeta] = useState<{ timestamp: number; type: string } | null>(null);
 
   // Subscribe to real-time public system configurations
   useEffect(() => {
@@ -152,8 +152,8 @@ export const GodsEyeCenter: React.FC = () => {
   };
 
   const fetchLastPushTime = async () => {
-    const t = await PushNotificationService.getLastPushReceivedTime();
-    setLastPushTime(t);
+    const meta = await PushNotificationService.getLastPushReceivedTime();
+    setLastPushMeta(meta);
   };
 
   const checkPushSubscription = async () => {
@@ -672,8 +672,13 @@ export const GodsEyeCenter: React.FC = () => {
                     </div>
                     <div className="flex justify-between items-center pt-1 border-t border-gray-800/80">
                       <span className="text-gray-400">Dernier push reçu :</span>
-                      <span className="font-bold text-emerald-400">
-                        {lastPushTime ? new Date(lastPushTime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Jamais'}
+                      <span className="font-bold text-emerald-400 text-right">
+                        {lastPushMeta ? (
+                          <>
+                            {new Date(lastPushMeta.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                            <span className="block text-[8px] uppercase tracking-tighter opacity-80">({lastPushMeta.type})</span>
+                          </>
+                        ) : 'Jamais'}
                       </span>
                     </div>
                   </div>

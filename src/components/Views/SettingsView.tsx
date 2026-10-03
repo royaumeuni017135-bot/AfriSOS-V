@@ -962,6 +962,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </button>
         </div>
+
+        {/* Sommaire du jour Raphaël */}
+        <div className="flex items-center justify-between p-3 rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40">
+          <div className="space-y-0.5 pr-3">
+            <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Raphaël — Sommaire du jour</p>
+            <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-tight">
+              Affiche un résumé quotidien de la situation sur votre zone à l'ouverture de l'application.
+            </p>
+          </div>
+          <button
+            onClick={() => handleTogglePref('raphaelSummary')}
+            aria-label="Activer le sommaire du jour de Raphaël"
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none min-h-[44px] items-center ${
+              prefs.raphaelSummary ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-[#E5E0D5]'
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                prefs.raphaelSummary ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
       {/* ==========================================

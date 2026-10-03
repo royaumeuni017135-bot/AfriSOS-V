@@ -454,6 +454,13 @@ export class RaphaelProgressService {
     }
   }
 
+  static async triggerDailySummary(): Promise<void> {
+    const backendResult = await this.callBackendAction({ action: 'daily_summary' });
+    if (!backendResult) {
+      await this.simulateLocalXp(20, 'Consultation du sommaire quotidien Raphaël');
+    }
+  }
+
   static async triggerRegularCheckin(): Promise<void> {
     const backendResult = await this.callBackendAction({ action: 'daily_checkin' });
     if (!backendResult) {

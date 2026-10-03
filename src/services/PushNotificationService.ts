@@ -416,28 +416,46 @@ export class PushNotificationService {
   }
 
   /**
-   * Get timestamp of last push received by SW
+   * Get metadata of last push received by SW (from IndexedDB)
    */
-  static async getLastPushReceivedTime(): Promise<number | null> {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  static async getLastPushReceivedTime(): Promise<{ timestamp: number; type: string } | null> {
+    if (typeof window === 'undefined' || !('indexedDB' in window)) return null;
+    
     try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (!reg || !reg.active) return null;
-      return await new Promise((resolve) => {
-        const channel = new MessageChannel();
-        channel.port1.onmessage = (event) => {
-          if (event.data && typeof event.data.lastPushTime === 'number') {
-            resolve(event.data.lastPushTime);
-          } else {
+      return new Promise((resolve) => {
+        const dbName = 'afrisos-sw-meta';
+        const storeName = 'meta';
+        const request = indexedDB.open(dbName, 1);
+        
+        request.onsuccess = (event: any) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(storeName)) {
+            db.close();
+            resolve(null);
+            return;
+          }
+          
+          try {
+            const transaction = db.transaction(storeName, 'readonly');
+            const store = transaction.objectStore(storeName);
+            const getReq = store.get('lastPush');
+            
+            getReq.onsuccess = () => {
+              db.close();
+              resolve(getReq.result || null);
+            };
+            getReq.onerror = () => {
+              db.close();
+              resolve(null);
+            };
+          } catch {
+            db.close();
             resolve(null);
           }
         };
-        try {
-          reg.active?.postMessage({ action: 'getLastPushTime' }, [channel.port2]);
-          setTimeout(() => resolve(null), 400);
-        } catch {
-          resolve(null);
-        }
+        
+        request.onerror = () => resolve(null);
+        request.onupgradeneeded = () => resolve(null); // Should have been created by SW
       });
     } catch {
       return null;
