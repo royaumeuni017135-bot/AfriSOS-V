@@ -3663,11 +3663,12 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
     const FOUNDER_EMAIL_CONFIG = (process.env.FOUNDER_EMAIL || "fondateur@afrisos.org").toLowerCase().trim();
     const FALLBACK_FOUNDER = "jhs.kmj7@gmail.com";
 
-    let founderSubs: PushSubscriptionPayload[] = [];
+    let founderSubs: any[] = [];
 
     // Support direct subscription for test route if provided
     if (directSubscription?.endpoint && directSubscription?.keys?.p256dh && directSubscription?.keys?.auth) {
       founderSubs.push({
+        uid: "Direct_Test",
         endpoint: directSubscription.endpoint,
         expirationTime: null,
         keys: { p256dh: directSubscription.keys.p256dh, auth: directSubscription.keys.auth },
@@ -3708,6 +3709,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
               if (founderSubs.some(s => s.endpoint === d.endpoint)) return;
               
               founderSubs.push({
+                uid: fUid,
                 endpoint: d.endpoint,
                 expirationTime: d.expirationTime || null,
                 keys: { p256dh: d.keys.p256dh, auth: d.keys.auth },
@@ -3728,7 +3730,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
     const expiredEndpoints: string[] = [];
 
     for (const sub of founderSubs) {
-      const endpointEnd = sub.endpoint.substring(sub.endpoint.lastIndexOf('/') + 1);
+      const endpointEnd = sub.endpoint.substring(sub.endpoint.lastIndexOf('/') + 1).slice(-8);
       try {
         const response = await webpush.sendNotification(
           {
@@ -3750,10 +3752,10 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
           }
         );
         sentCount++;
-        console.log(`[Push Success] Envoi réussi. Endpoint: ...${endpointEnd}. Code HTTP: ${response.statusCode}`);
+        console.log(`[Push] uid: ${sub.uid || 'N/A'}, fin de l'endpoint: ...${endpointEnd}, code HTTP: ${response.statusCode}, agent: ${sub.userAgent || 'Unknown'}.`);
       } catch (err: any) {
         const statusCode = err?.statusCode || err?.status || 500;
-        console.warn(`[Push Error] Échec de l'envoi. Endpoint: ...${endpointEnd}. Code HTTP: ${statusCode}. Message: ${err.message}`);
+        console.warn(`[Push Error] uid: ${sub.uid || 'N/A'}, fin de l'endpoint: ...${endpointEnd}, code HTTP: ${statusCode}, agent: ${sub.userAgent || 'Unknown'}, message: ${err.message}.`);
         
         if (statusCode === 404 || statusCode === 410) {
           expiredEndpoints.push(sub.endpoint);
@@ -3796,6 +3798,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
       }
     }
 
+    console.log(`[Push Summary] Fondateurs trouvés: ${foundersFound}, appareils total: ${totalSubscriptions}, acceptés: ${sentCount}, supprimés: ${expiredCount}.`);
     return { success: true, foundersFound, totalSubscriptions, sentCount, expiredCount };
   } catch (err: any) {
     console.warn("[Push] Exception globale lors de l'envoi push Fondateur:", err);
@@ -3922,24 +3925,31 @@ app.post("/api/notifications/test", async (req, res) => {
       subscription
     );
 
-    if (result.success && result.sentCount > 0) {
-      res.status(200).json({
-        success: true,
-        stage: 'sent',
-        sentCount: result.sentCount,
-        foundersFound: result.foundersFound,
-        totalSubscriptions: result.totalSubscriptions,
-        cleanedExpiredCount: result.expiredCount,
-        message: `Notification de test envoyée avec succès à ${result.sentCount} appareil(s).`
-      });
-    } else {
-      res.status(502).json({
-        success: false,
-        stage: 'push_gateway',
-        error: result.error || "Abonnements introuvables",
-        message: "Impossible de joindre le service de notification Push de l'appareil (aucun abonnement actif trouvé ou passerelle de notification injoignable)."
+    // Get the updated list of remaining devices to return to the UI
+    const list: any[] = [];
+    if (adminDb) {
+      const snap = await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").get();
+      snap.forEach(doc => {
+        const d = doc.data();
+        list.push({
+          id: doc.id,
+          updatedAt: d.updatedAt || new Date().toISOString(),
+          userAgent: d.userAgent || 'Navigateur Inconnu',
+          endpoint: d.endpoint
+        });
       });
     }
+
+    res.status(200).json({
+      success: true,
+      stage: 'sent',
+      sentCount: result.sentCount,
+      foundersFound: result.foundersFound,
+      totalSubscriptions: result.totalSubscriptions,
+      cleanedExpiredCount: result.expiredCount,
+      devices: list,
+      message: "Accepté par le service push ; vérifie la réception sur ton téléphone."
+    });
   } catch (err: any) {
     console.error("[Test Push Server Error]:", err);
     res.status(500).json({
@@ -3947,6 +3957,109 @@ app.post("/api/notifications/test", async (req, res) => {
       stage: 'server_exception',
       error: err?.message || "Erreur interne lors de l'envoi de la notification test."
     });
+  }
+});
+
+// 5. Get List of Registered Devices for Founder
+app.get("/api/notifications/devices", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+  
+  // Verify founder
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+  if (!isFounder) {
+    res.status(403).json({ error: "FORBIDDEN" });
+    return;
+  }
+
+  try {
+    const list: any[] = [];
+    if (adminDb) {
+      const snap = await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").get();
+      snap.forEach(doc => {
+        const d = doc.data();
+        list.push({
+          id: doc.id,
+          updatedAt: d.updatedAt || new Date().toISOString(),
+          userAgent: d.userAgent || 'Navigateur Inconnu',
+          endpoint: d.endpoint
+        });
+      });
+    }
+    res.json({ success: true, devices: list });
+  } catch (err: any) {
+    console.error("[Get Devices API Error]:", err);
+    res.status(500).json({ error: "Erreur lors de la récupération des terminaux." });
+  }
+});
+
+// 6. Reset / Wipe all Devices for Founder
+app.post("/api/notifications/reset-devices", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  // Verify founder
+  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
+  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+  if (!isFounder) {
+    res.status(403).json({ error: "FORBIDDEN" });
+    return;
+  }
+
+  try {
+    if (adminDb) {
+      // 1. Wipe current user's push_tokens
+      const snap = await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").get();
+      for (const doc of snap.docs) {
+        await doc.ref.delete();
+      }
+
+      // 2. Wipe legacy 'founder' user document push_tokens if any
+      const legacySnap = await adminDb.collection("users").doc("founder").collection("push_tokens").get();
+      for (const doc of legacySnap.docs) {
+        await doc.ref.delete();
+      }
+      
+      // Also delete the main legacy 'founder' doc itself if it exists
+      await adminDb.collection("users").doc("founder").delete().catch(() => {});
+    }
+
+    res.json({ success: true, message: "Tous les appareils enregistrés ont été réinitialisés." });
+  } catch (err: any) {
+    console.error("[Reset Devices API Error]:", err);
+    res.status(500).json({ error: "Erreur lors du nettoyage de la base de données." });
+  }
+});
+
+// 7. Delete single push token
+app.delete("/api/notifications/devices/:tokenId", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  const { tokenId } = req.params;
+  if (!tokenId) {
+    res.status(400).json({ error: "tokenId manquant." });
+    return;
+  }
+
+  try {
+    if (adminDb) {
+      await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").doc(tokenId).delete();
+    }
+    res.json({ success: true, message: "Appareil supprimé avec succès." });
+  } catch (err: any) {
+    console.error("[Delete Device API Error]:", err);
+    res.status(500).json({ error: "Erreur de suppression." });
   }
 });
 

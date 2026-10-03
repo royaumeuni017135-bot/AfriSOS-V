@@ -57,6 +57,10 @@ export const GodsEyeCenter: React.FC = () => {
   const [isPushTesting, setIsPushTesting] = useState(false);
   const [lastPushResult, setLastPushResult] = useState<string | null>(null);
 
+  // Registered devices state
+  const [devices, setDevices] = useState<any[]>([]);
+  const [loadingDevices, setLoadingDevices] = useState(false);
+
   // Subscribe to real-time public system configurations
   useEffect(() => {
     const configRef = doc(db, 'publicConfig', 'system');
@@ -122,9 +126,124 @@ export const GodsEyeCenter: React.FC = () => {
     }
   };
 
+  const fetchDevices = async () => {
+    setLoadingDevices(true);
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/notifications/devices', {
+        headers: { 'Authorization': `Bearer ${idToken}` }
+      });
+      const data = await res.json();
+      if (data.success && data.devices) {
+        setDevices(data.devices);
+      }
+    } catch (err) {
+      console.error('[GodsEye] Devices fetch error:', err);
+    } finally {
+      setLoadingDevices(false);
+    }
+  };
+
   const checkPushSubscription = async () => {
     const status = await PushNotificationService.getPushStatus();
     setPushStatus(status);
+
+    // Auto-resync: if current subscription exists on browser but is not in sync, register it silently
+    if (status.subscribed && user?.id) {
+      try {
+        const idToken = await auth.currentUser?.getIdToken();
+        await PushNotificationService.subscribeToPush(user.id, idToken);
+      } catch (err) {
+        console.warn('[GodsEye] Auto-sync push warning:', err);
+      }
+    }
+    fetchDevices();
+  };
+
+  const handleDeleteDevice = async (tokenId: string) => {
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      const res = await fetch(`/api/notifications/devices/${tokenId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${idToken}` }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({ type: 'success', message: '✓ Appareil supprimé de Firestore.' });
+        setTimeout(() => setFeedback(null), 3000);
+        fetchDevices();
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: `Échec : ${err?.message}` });
+    }
+  };
+
+  const handleResetDevices = async () => {
+    setPendingConfirmAction({
+      title: "🚨 CONFIRMER LA RÉINITIALISATION SOUVERAINE",
+      description: "Cette action va purger tous les terminaux enregistrés pour le Fondateur dans Firestore (y compris les anciens documents btoa et 'founder'). Votre navigateur actuel sera désabonné puis proprement réabonné et enregistré sous le format unifié SHA-256. Voulez-vous continuer ?",
+      onConfirm: async () => {
+        setPendingConfirmAction(null);
+        setIsPushTesting(true);
+        try {
+          const idToken = await auth.currentUser?.getIdToken();
+          
+          // 1. Backend Wipe
+          const res = await fetch('/api/notifications/reset-devices', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${idToken}` }
+          });
+          const data = await res.json();
+          if (data.success) {
+            // 2. Unsubscribe current browser
+            if (user?.id) {
+              await PushNotificationService.unsubscribeFromPush(user.id, idToken);
+            }
+            
+            // 3. Subscribe current browser fresh
+            if (user?.id) {
+              const subRes = await PushNotificationService.subscribeToPush(user.id, idToken);
+              if (subRes.success) {
+                setFeedback({ type: 'success', message: '✓ Tous les terminaux ont été purgés et votre appareil actuel a été proprement réabonné.' });
+              } else {
+                setFeedback({ type: 'success', message: `✓ Terminaux purgés. Erreur de réabonnement : ${subRes.error}` });
+              }
+            } else {
+              setFeedback({ type: 'success', message: '✓ Tous les terminaux ont été purgés avec succès.' });
+            }
+            setTimeout(() => setFeedback(null), 5000);
+          } else {
+            setFeedback({ type: 'error', message: `Échec : ${data.error}` });
+          }
+        } catch (err: any) {
+          setFeedback({ type: 'error', message: `Erreur : ${err?.message || err}` });
+        } finally {
+          setIsPushTesting(false);
+          checkPushSubscription();
+        }
+      }
+    });
+  };
+
+  const handleEnablePushLocal = async () => {
+    setIsPushTesting(true);
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+      if (user?.id) {
+        const subRes = await PushNotificationService.subscribeToPush(user.id, idToken);
+        if (subRes.success) {
+          setFeedback({ type: 'success', message: '✓ Notifications activées avec succès sur cet appareil.' });
+        } else {
+          setFeedback({ type: 'error', message: `Échec d'activation : ${subRes.error}` });
+        }
+        setTimeout(() => setFeedback(null), 4000);
+      }
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: `Erreur : ${err?.message}` });
+    } finally {
+      setIsPushTesting(false);
+      checkPushSubscription();
+    }
   };
 
   useEffect(() => {
@@ -215,6 +334,9 @@ export const GodsEyeCenter: React.FC = () => {
     setLastPushResult(null);
     try {
       const idToken = await auth.currentUser?.getIdToken();
+      const localSub = await PushNotificationService.getCurrentSubscription();
+      const rawSub = localSub ? localSub.toJSON() : undefined;
+
       const res = await fetch('/api/notifications/test', {
         method: 'POST',
         headers: {
@@ -222,11 +344,14 @@ export const GodsEyeCenter: React.FC = () => {
           'Authorization': `Bearer ${idToken}`
         },
         body: JSON.stringify({
-          subscription: pushStatus?.subscriptionEndpoint ? { endpoint: pushStatus.subscriptionEndpoint } : undefined
+          subscription: rawSub
         })
       });
       const data = await res.json();
-      if (res.ok && data.success && data.sentCount > 0) {
+      if (res.ok && data.success) {
+        if (data.devices) {
+          setDevices(data.devices);
+        }
         setLastPushResult(`✓ ${data.sentCount} appareil(s) atteint(s).`);
       } else {
         setLastPushResult("✗ Échec : Aucun appareil abonné, cliquez sur Activer Push.");
@@ -245,6 +370,22 @@ export const GodsEyeCenter: React.FC = () => {
         subtitle="Vigilance et pilotage souverain global de l'infrastructure AfriSOS"
         icon={Eye}
       />
+
+      {pushStatus?.permission === 'granted' && !pushStatus?.subscribed && (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <span>⚠️ Notifications non activées sur cet appareil (Abonnement navigateur inactif).</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleEnablePushLocal}
+            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-black font-black text-[10px] uppercase cursor-pointer"
+          >
+            Activer sur cet appareil
+          </button>
+        </div>
+      )}
 
       {/* CONFIRM ACTION MODAL */}
       {pendingConfirmAction && (
@@ -420,10 +561,54 @@ export const GodsEyeCenter: React.FC = () => {
                   </button>
                 </div>
                 {lastPushResult && (
-                  <div className="text-[9px] font-sans font-bold text-[#D4AF37] pt-1">
-                    {lastPushResult}
+                  <div className="text-[9px] font-sans font-bold text-[#D4AF37] pt-1 space-y-0.5">
+                    <div>{lastPushResult}</div>
+                    <div className="text-[8px] text-gray-400">Accepté par le service push ; vérifie la réception sur ton téléphone.</div>
                   </div>
                 )}
+
+                {/* DEVICES LIST */}
+                <div className="border-t border-gray-800/80 pt-3.5 space-y-2">
+                  <span className="text-[10px] text-gray-400 uppercase tracking-wider block font-bold">Appareils actifs ({devices.length})</span>
+                  
+                  {loadingDevices ? (
+                    <div className="py-2 flex justify-center"><RefreshCw className="w-3.5 h-3.5 animate-spin text-gray-400" /></div>
+                  ) : devices.length === 0 ? (
+                    <div className="text-[10px] text-gray-500 italic py-1">Aucun appareil enregistré dans Firestore.</div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {devices.map((dev) => (
+                        <div key={dev.id} className="p-2 rounded-xl bg-black/40 border border-gray-800 flex justify-between items-center text-[10px] gap-2">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-gray-300 font-bold truncate">{dev.userAgent || 'Navigateur Inconnu'}</div>
+                            <div className="text-gray-500 text-[8px] font-mono flex items-center justify-between">
+                              <span>Mise à jour: {new Date(dev.updatedAt).toLocaleDateString('fr-FR')}</span>
+                              <span className="truncate ml-1">...{dev.endpoint.slice(-8)}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDevice(dev.id)}
+                            className="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-black cursor-pointer active:scale-95 transition-all text-[8px] uppercase tracking-wide shrink-0"
+                            title="Supprimer de Firestore"
+                          >
+                            Supprimer
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleResetDevices}
+                    disabled={isPushTesting}
+                    className="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 text-rose-400 font-black text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer mt-1"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isPushTesting ? 'animate-spin' : ''}`} />
+                    <span>Réinitialiser mes appareils</span>
+                  </button>
+                </div>
               </div>
 
               {/* VARIABLES ENV (Noms seulement) */}

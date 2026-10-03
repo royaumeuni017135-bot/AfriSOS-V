@@ -231,24 +231,6 @@ export class PushNotificationService {
         return { success: false, error: `${stage}${errJson.error || `Erreur serveur HTTP ${res.status}`}` };
       }
 
-      // 6. Non-blocking mirror into Firestore for cross-session redundancy if online
-      if (db && userId && userId !== 'guest_user_id' && !userId.startsWith('guest_')) {
-        try {
-          const tokenHash = btoa(rawSub.endpoint.slice(-24)).replace(/[^a-zA-Z0-9]/g, '_');
-          const tokenRef = doc(db, 'users', userId, 'push_tokens', tokenHash);
-          await setDoc(tokenRef, {
-            endpoint: rawSub.endpoint,
-            keys: rawSub.keys,
-            userAgent: navigator.userAgent,
-            active: true,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          }, { merge: true });
-        } catch (fsErr) {
-          console.warn('[PushService] Firestore mirror non-blocking warning:', fsErr);
-        }
-      }
-
       return { success: true, subscription };
     } catch (err: any) {
       console.error('[PushService] Subscription error:', err);
@@ -280,17 +262,6 @@ export class PushNotificationService {
             },
             body: JSON.stringify({ endpoint })
           }).catch((e) => console.warn('[PushService] Backend unsubscribe warn:', e));
-        }
-
-        // Delete from Firestore
-        if (db && userId && userId !== 'guest_user_id') {
-          try {
-            const tokenHash = btoa(endpoint.slice(-24)).replace(/[^a-zA-Z0-9]/g, '_');
-            const tokenRef = doc(db, 'users', userId, 'push_tokens', tokenHash);
-            await deleteDoc(tokenRef);
-          } catch (e) {
-            console.warn('[PushService] Firestore token deletion warning:', e);
-          }
         }
       }
       return { success: true };
