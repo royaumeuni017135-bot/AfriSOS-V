@@ -34,7 +34,7 @@ export function useFounderPendingCounts(): {
   
   const isFounderUser = Boolean(
     (firebaseUser?.email && firebaseUser.email.toLowerCase().trim() === FOUNDER_EMAIL.toLowerCase().trim()) ||
-    user?.role === 'SUPER_FOUNDER' ||
+    (user?.role as string) === 'SUPER_FOUNDER' ||
     user?.role === 'FOUNDER'
   );
 
