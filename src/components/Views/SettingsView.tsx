@@ -343,6 +343,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleTestSosAppearance = async () => {
+    if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) {
+      setPushFeedback({ type: 'error', message: 'Notifications non supportées.' });
+      return;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(`🚨 SOS - Test d'affichage`, {
+      body: 'Ceci est un test local uniquement.',
+      icon: '/icons/icon-sos-192.png',
+      badge: '/icons/badge-sos-96.png',
+      tag: 'afrisos_sos_test',
+      requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500]
+    });
+    setPushFeedback({ type: 'success', message: 'Test SOS affiché localement.' });
+  };
+
   // État GPS réel
   const [gpsStatus, setGpsStatus] = useState<GpsStatusType>('En attente');
   const [isCheckingGps, setIsCheckingGps] = useState(false);
@@ -1124,14 +1141,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : (
                     <>
                       {canTestPush && (
-                        <button
-                          onClick={handleSendTestPush}
-                          disabled={pushLoading}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{pushLoading ? 'Envoi...' : 'Tester la notification'}</span>
-                        </button>
+                        <>
+                          <button
+                            onClick={handleSendTestPush}
+                            disabled={pushLoading}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{pushLoading ? 'Envoi...' : 'Tester la notification'}</span>
+                          </button>
+                          <button
+                            onClick={handleTestSosAppearance}
+                            disabled={pushLoading}
+                            className="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-xs font-bold transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            <span>Tester l'apparence SOS</span>
+                          </button>
+                        </>
                       )}
                       <button
                         onClick={handleUnsubscribePush}

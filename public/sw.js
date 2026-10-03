@@ -1,5 +1,5 @@
 const CACHE_NAME = 'afrisos-v0.9.1-beta';
-const SW_VERSION = 'v1.4.3';
+const SW_VERSION = 'v1.4.2';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
@@ -17,6 +17,8 @@ const ASSETS_TO_CACHE = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/badge-96.png',
+  '/icons/badge-sos-96.png',
+  '/icons/icon-sos-192.png',
   '/icons/icon-maskable-192.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
@@ -212,8 +214,7 @@ self.addEventListener('push', (event) => {
           }
         }
 
-        const title = data.title || 'AfriSOS';
-        const notifType = data.type || (data.data && data.data.type) || 'UNKNOWN';
+        const title = notifType === 'SOS' ? `🚨 SOS - ${data.title || 'AfriSOS'}` : (data.title || 'AfriSOS');
         const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
 
         // Record metadata in IndexedDB (Primary)
@@ -221,8 +222,8 @@ self.addEventListener('push', (event) => {
 
         const options = {
           body: data.body || data.message || 'Notification de sécurité citoyenne AfriSOS.',
-          icon: '/icons/icon-192.png',
-          badge: '/icons/badge-96.png',
+          icon: notifType === 'SOS' ? '/icons/icon-sos-192.png' : '/icons/icon-192.png',
+          badge: notifType === 'SOS' ? '/icons/badge-sos-96.png' : '/icons/badge-96.png',
           tag: data.tag || `afrisos_notif_${Date.now()}`,
           data: data.data || { 
             type: notifType,
@@ -232,7 +233,7 @@ self.addEventListener('push', (event) => {
           renotify: data.renotify !== undefined ? data.renotify : true,
           requireInteraction: isUrgent,
           silent: false,
-          vibrate: [200, 100, 200]
+          vibrate: notifType === 'SOS' ? [500, 200, 500, 200, 500] : [200, 100, 200]
         };
 
         const notificationPromise = self.registration.showNotification(title, options);
