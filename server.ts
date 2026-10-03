@@ -3760,7 +3760,6 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
     // Clean up expired endpoints from Firestore
     if (expiredEndpoints.length > 0 && adminDb) {
       try {
-        const crypto = require('crypto');
         const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
         const uids = new Set<string>();
         roleSnap.forEach(d => uids.add(d.id));
@@ -3821,7 +3820,6 @@ app.post("/api/notifications/subscribe", async (req, res) => {
 
   try {
     console.log(`[Subscribe] uid: ${authUser.uid}, début du chemin: users/${authUser.uid}/push_tokens/...`);
-    const crypto = require('crypto');
     const tokenId = crypto.createHash('sha256').update(subscription.endpoint).digest('hex');
 
     const newSub = {
@@ -3866,7 +3864,6 @@ app.post("/api/notifications/unsubscribe", async (req, res) => {
   }
 
   try {
-    const crypto = require('crypto');
     const tokenId = crypto.createHash('sha256').update(endpoint).digest('hex');
 
     if (adminDb) {
