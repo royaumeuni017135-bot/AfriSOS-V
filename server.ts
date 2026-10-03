@@ -194,23 +194,12 @@ cleanupTestDispatches().catch(() => {});
 
 // Route dédiée de nettoyage d'urgence pour les tests (Authentification Fondateur requise)
 app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) {
-    return res.status(401).json({
-      success: false,
-      error: "UNAUTHORIZED",
-      message: "Authentification requise pour déclencher le nettoyage d'administration."
-    });
-  }
-
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-
-  if (!isFounder) {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
     return res.status(403).json({
       success: false,
       error: "FORBIDDEN",
-      message: "Accès refusé : Seul le compte Fondateur est autorisé à exécuter ce nettoyage."
+      message: authUser.error || "Accès refusé : Seul le compte Fondateur est autorisé à exécuter ce nettoyage."
     });
   }
 
@@ -452,12 +441,8 @@ app.post("/api/wallet/spend", async (req, res) => {
 });
 
 app.post("/api/admin/promo-codes", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
-  
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-  if (!isFounder) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
   const { code, discountPercentage, discountXof, maxUses } = req.body;
   if (!code || typeof code !== 'string') return res.status(400).json({ success: false, error: "Code promo invalide" });
@@ -481,12 +466,8 @@ app.post("/api/admin/promo-codes", async (req, res) => {
 });
 
 app.post("/api/admin/commissions", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
-
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-  if (!isFounder) return res.status(403).json({ success: false, error: "FORBIDDEN" });
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error });
 
   const { partnerId, partnerName, totalAmount, commissionRate } = req.body;
   if (!partnerId || !totalAmount || totalAmount <= 0) {
@@ -608,8 +589,8 @@ app.post("/api/wallet/topup-request", async (req, res) => {
       if (systemSnap.exists) {
         const sysData = systemSnap.data();
         if (sysData && sysData.topupEnabled === false) {
-          const cleanEmail = (authUser.email || "").toLowerCase().trim();
-          const isFounder = cleanEmail === "royaumeuni017135@gmail.com" || cleanEmail === "fondateur@afrisos.org";
+          const founderUids = await getFounderUids(authUser);
+          const isFounder = founderUids.has(authUser.uid);
           if (!isFounder) {
             return res.status(400).json({
               success: false,
@@ -820,20 +801,9 @@ app.post("/api/wallet/topup-request", async (req, res) => {
 });
 
 app.post("/api/admin/wallet/validate-topup", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
-  }
-
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-
-  if (!isFounder) {
-    return res.status(403).json({ 
-      success: false, 
-      error: "FORBIDDEN", 
-      message: "Accès strictement réservé au Fondateur AfriSOS." 
-    });
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
   }
 
   const { requestId, approved, rejectionReason, validatedAmount } = req.body || {};
@@ -925,20 +895,9 @@ app.post("/api/admin/wallet/validate-topup", async (req, res) => {
 });
 
 app.post("/api/admin/wallet/manual-credit", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
-  }
-
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-
-  if (!isFounder) {
-    return res.status(403).json({ 
-      success: false, 
-      error: "FORBIDDEN", 
-      message: "Accès strictement réservé au Fondateur AfriSOS." 
-    });
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
   }
 
   const { targetUserId, amount, reason } = req.body || {};
@@ -1020,20 +979,9 @@ app.post("/api/admin/wallet/manual-credit", async (req, res) => {
 });
 
 app.post("/api/admin/wallet/update-config", async (req, res) => {
-  const authUser = await authenticateFirebaseRequest(req);
-  if (!authUser) {
-    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
-  }
-
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-
-  if (!isFounder) {
-    return res.status(403).json({ 
-      success: false, 
-      error: "FORBIDDEN", 
-      message: "Accès strictement réservé au Fondateur AfriSOS." 
-    });
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès strictement réservé au Fondateur AfriSOS." });
   }
 
   const { minTopupAmount, maxTopupAmount, quickTopupAmounts, betaInfoText, depositDelayText, depositWarningText } = req.body || {};
@@ -1136,29 +1084,84 @@ const engineAdminRateLimiter = rateLimit({
 app.use("/api/admin/engine/*", engineAdminRateLimiter);
 
 /**
- * Strict verification of Founder status.
- * Based on verified email from Firebase Auth token.
+ * Robust helper to identify all Founder UIDs based on roles and environment variables.
  */
-async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; error?: string }> {
+async function getFounderUids(currentAuthUser?: any): Promise<Set<string>> {
+  const uids = new Set<string>();
+  if (!adminDb) return uids;
+
+  const FOUNDER_EMAIL_ENV = (process.env.FOUNDER_EMAIL || "").toLowerCase().trim();
+  const SUPER_FOUNDER_EMAIL_ENV = (process.env.SUPER_FOUNDER_EMAIL || "").toLowerCase().trim();
+
+  // 1. Session recognition (highest priority/certainty)
+  if (currentAuthUser && currentAuthUser.email && currentAuthUser.email_verified === true) {
+    const email = currentAuthUser.email.toLowerCase().trim();
+    if ((FOUNDER_EMAIL_ENV && email === FOUNDER_EMAIL_ENV) || (SUPER_FOUNDER_EMAIL_ENV && email === SUPER_FOUNDER_EMAIL_ENV)) {
+      uids.add(currentAuthUser.uid);
+      console.log(`[Founder Search] UID ${currentAuthUser.uid.slice(0, 5)}... reconnu par session email (${email}).`);
+    }
+  }
+
+  try {
+    // 2. Identification by Role in Firestore (Case-sensitive in DB)
+    const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
+    roleSnap.forEach(doc => {
+      uids.add(doc.id);
+      const data = doc.data();
+      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par rôle: ${data.role} (${data.email || 'no-email'})`);
+    });
+
+    // 3. Identification by Email in Firestore (Case-sensitive query)
+    const targetEmails = new Set<string>();
+    if (FOUNDER_EMAIL_ENV) targetEmails.add(FOUNDER_EMAIL_ENV);
+    if (SUPER_FOUNDER_EMAIL_ENV) targetEmails.add(SUPER_FOUNDER_EMAIL_ENV);
+
+    for (const email of targetEmails) {
+      // Query exactly as provided (case-sensitive)
+      const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
+      emailSnap.forEach(doc => {
+        if (!uids.has(doc.id)) {
+          uids.add(doc.id);
+          console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par requête email exacte: ${email}`);
+        }
+      });
+      
+      // Also try lowercased version if different
+      const lowerEmail = email.toLowerCase();
+      if (lowerEmail !== email) {
+        const lowerSnap = await adminDb.collection("users").where("email", "==", lowerEmail).get();
+        lowerSnap.forEach(doc => {
+          if (!uids.has(doc.id)) {
+            uids.add(doc.id);
+            console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par requête email minuscule: ${lowerEmail}`);
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[Founder Search] Erreur lors de la recherche des fondateurs:", err);
+  }
+
+  return uids;
+}
+
+/**
+ * Strict verification of Founder status.
+ * Based on verified email from Firebase Auth token and roles.
+ */
+async function verifyFounderAuth(req: express.Request): Promise<{ authorized: boolean; email?: string; uid?: string; error?: string }> {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return { authorized: false, error: "401 Unauthorized : Authentification requise." };
   }
 
-  const FOUNDER_EMAIL_ENV = (process.env.FOUNDER_EMAIL || "royaumeuni017135@gmail.com").toLowerCase().trim();
-  const SUPER_FOUNDER_EMAIL_ENV = (process.env.SUPER_FOUNDER_EMAIL || FOUNDER_EMAIL_ENV).toLowerCase().trim();
-
-  const isFounder = Boolean(
-    authUser.email && 
-    authUser.email_verified === true && 
-    (authUser.email.toLowerCase().trim() === FOUNDER_EMAIL_ENV || authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL_ENV)
-  );
-
-  if (!isFounder) {
+  const founderUids = await getFounderUids(authUser);
+  
+  if (!founderUids.has(authUser.uid)) {
     return { authorized: false, error: `403 Forbidden : Le compte ${authUser.email} n'a pas les droits Fondateur.` };
   }
 
-  return { authorized: true, email: authUser.email };
+  return { authorized: true, email: authUser.email, uid: authUser.uid };
 }
 
 let activeEngineConfig: {
@@ -1736,7 +1739,7 @@ app.post("/api/admin/versions/publish", async (req, res) => {
   const trimmedNotes = notes.trim();
   const componentName = (name && typeof name === "string") ? name.trim() : componentId;
   const now = new Date().toISOString();
-  const founderEmail = auth.email || "fondateur@afrisos.org";
+  const founderEmail = auth.email || FOUNDER_EMAIL || "SYSTEM_ADMIN";
 
   if (!adminDb) {
     return res.status(500).json({ success: false, error: "Base Firestore Admin indisponible sur le serveur." });
@@ -2214,9 +2217,9 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
 // Secure signed download URL endpoint for private identity documents (Founder only)
 app.get("/api/admin/identity/signed-url", async (req, res) => {
   try {
-    const authCheck = await verifyFounderAuth(req);
-    if (!authCheck.authorized) {
-      return res.status(403).json({ error: authCheck.error || "Accès non autorisé" });
+    const authUser = await verifyFounderAuth(req);
+    if (!authUser.authorized) {
+      return res.status(403).json({ error: authUser.error || "Accès non autorisé" });
     }
 
     const objectKey = (req.query.key as string) || "";
@@ -2260,9 +2263,9 @@ app.get("/api/admin/identity/signed-url", async (req, res) => {
 // Secure signed download URL endpoint for private wallet proof documents (Founder only)
 app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
   try {
-    const authCheck = await verifyFounderAuth(req);
-    if (!authCheck.authorized) {
-      return res.status(403).json({ error: authCheck.error || "Accès non autorisé" });
+    const authUser = await verifyFounderAuth(req);
+    if (!authUser.authorized) {
+      return res.status(403).json({ error: authUser.error || "Accès non autorisé" });
     }
 
     const objectKey = (req.query.key as string) || "";
@@ -2306,9 +2309,9 @@ app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
 // Secure endpoint to check environment variables presence (Founder only)
 app.get("/api/admin/system/env-status", async (req, res) => {
   try {
-    const authCheck = await verifyFounderAuth(req);
-    if (!authCheck.authorized) {
-      return res.status(403).json({ error: authCheck.error || "Accès non autorisé" });
+    const authUser = await verifyFounderAuth(req);
+    if (!authUser.authorized) {
+      return res.status(403).json({ error: authUser.error || "Accès non autorisé" });
     }
 
     const keysToCheck = [
@@ -2357,8 +2360,8 @@ app.get("/api/wallet/proof-signed-url", async (req, res) => {
     }
 
     const topupData = topupDoc.data() || {};
-    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-    const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
+    const founderUids = await getFounderUids(authUser);
+    const isFounder = founderUids.has(authUser.uid);
 
     if (topupData.userId !== authUser.uid && !isFounder) {
       return res.status(403).json({ error: "Accès non autorisé à ce reçu" });
@@ -3629,7 +3632,7 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
-async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
@@ -3665,37 +3668,18 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
       data: notifData
     });
 
-    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-    const FOUNDER_EMAIL_CONFIG = (process.env.FOUNDER_EMAIL || "fondateur@afrisos.org").toLowerCase().trim();
-    const FALLBACK_FOUNDER = "jhs.kmj7@gmail.com";
-
     let founderSubs: any[] = [];
 
     // Load active tokens for the Founders strictly from Firestore
     if (adminDb) {
-      const founderUids = new Set<string>();
       try {
-        // Query by role
-        const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
-        roleSnap.forEach(doc => {
-          founderUids.add(doc.id);
-        });
-
-        // Query by email
-        const founderEmails = [SUPER_FOUNDER_EMAIL, FOUNDER_EMAIL_CONFIG, FALLBACK_FOUNDER];
-        for (const email of founderEmails) {
-          if (!email) continue;
-          const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
-          emailSnap.forEach(doc => {
-            founderUids.add(doc.id);
-          });
-        }
-
+        const founderUids = await getFounderUids(currentAuthUser);
         foundersFound = founderUids.size;
 
         // Fetch tokens
         for (const fUid of founderUids) {
           const tokensSnap = await adminDb.collection("users").doc(fUid).collection("push_tokens").get();
+          let tokensCountForThisUid = 0;
           tokensSnap.forEach(tDoc => {
             const d = tDoc.data();
             if (d?.endpoint && d?.keys?.p256dh && d?.keys?.auth) {
@@ -3709,8 +3693,12 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
                 userAgent: d.userAgent || "",
                 updatedAt: d.updatedAt || new Date().toISOString()
               });
+              tokensCountForThisUid++;
             }
           });
+          if (tokensCountForThisUid > 0) {
+            console.log(`[Push] UID ${fUid.slice(0, 5)}... possède ${tokensCountForThisUid} token(s) valide(s).`);
+          }
         }
       } catch (dbErr) {
         console.warn("[Push] Error loading founder tokens from Firestore:", dbErr);
@@ -3760,17 +3748,7 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
     // Clean up expired endpoints from Firestore
     if (expiredEndpoints.length > 0 && adminDb) {
       try {
-        const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
-        const uids = new Set<string>();
-        roleSnap.forEach(d => uids.add(d.id));
-
-        const founderEmails = [SUPER_FOUNDER_EMAIL, FOUNDER_EMAIL_CONFIG, FALLBACK_FOUNDER];
-        for (const email of founderEmails) {
-          if (!email) continue;
-          const emailSnap = await adminDb.collection("users").where("email", "==", email).get();
-          emailSnap.forEach(doc => uids.add(doc.id));
-        }
-
+        const uids = await getFounderUids();
         let deletedCount = 0;
         for (const fUid of uids) {
           for (const expiredEndpoint of expiredEndpoints) {
@@ -3893,9 +3871,8 @@ app.post("/api/notifications/test", async (req, res) => {
       return;
     }
 
-    const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-    const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-    if (!isFounder) {
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) {
       res.status(403).json({
         success: false,
         error: "FORBIDDEN"
@@ -3913,7 +3890,8 @@ app.post("/api/notifications/test", async (req, res) => {
         route: "notifications",
         url: "/?route=notifications"
       },
-      Boolean(emptyPayload)
+      Boolean(emptyPayload),
+      authUser
     );
 
     // Get the updated list of remaining devices to return to the UI
@@ -3964,9 +3942,8 @@ app.get("/api/notifications/devices", async (req, res) => {
   }
   
   // Verify founder
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-  if (!isFounder) {
+  const founderUids = await getFounderUids(authUser);
+  if (!founderUids.has(authUser.uid)) {
     res.status(403).json({ error: "FORBIDDEN" });
     return;
   }
@@ -4001,9 +3978,8 @@ app.post("/api/notifications/reset-devices", async (req, res) => {
   }
 
   // Verify founder
-  const SUPER_FOUNDER_EMAIL = (process.env.SUPER_FOUNDER_EMAIL || process.env.FOUNDER_EMAIL || "jhs.kmj7@gmail.com").toLowerCase().trim();
-  const isFounder = Boolean(authUser.email && authUser.email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL);
-  if (!isFounder) {
+  const founderUids = await getFounderUids(authUser);
+  if (!founderUids.has(authUser.uid)) {
     res.status(403).json({ error: "FORBIDDEN" });
     return;
   }
