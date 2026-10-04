@@ -1070,12 +1070,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
         >
           {trendCards.map((card) => {
             const isSingleTrendCard = trendCards.length === 1;
-            const trendCardWidthClass = isSingleTrendCard ? 'w-full' : 'w-[calc(100%-48px)] sm:w-[380px]';
+            const trendCardWidthClass = isSingleTrendCard ? 'w-full' : 'w-[calc(100%-32px)] sm:w-[380px]';
             return (
               <div
                 key={card.id}
                 onClick={card.onClick}
-                className={`${trendCardWidthClass} h-[180px] min-h-[180px] max-h-[190px] shrink-0 snap-start p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all`}
+                className={`${trendCardWidthClass} h-[205px] min-h-[205px] max-h-[205px] shrink-0 snap-start p-5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all`}
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
@@ -1115,7 +1115,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Corps de la carte : Titre & Extrait */}
                 <div className="relative z-10 space-y-1 my-auto">
-                  <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug group-hover:text-[var(--afrisos-gold)] transition-colors">
+                  <h3 className="text-[13px] font-black text-[#171513] dark:text-white line-clamp-3 leading-snug group-hover:text-[var(--afrisos-gold)] transition-colors">
                     {card.title}
                   </h3>
                   <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-relaxed font-medium">
