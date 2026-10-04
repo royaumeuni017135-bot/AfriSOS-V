@@ -1,5 +1,7 @@
+importScripts('/push-handlers.js');
+
 const CACHE_NAME = 'afrisos-founder-v0.9.0-beta';
-const SW_VERSION = 'v1.4.5';
+const SW_VERSION = 'v1.4.6';
 console.log('[SW-Founder] Founder Service Worker version:', SW_VERSION);
 
 const ASSETS_TO_CACHE = [

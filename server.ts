@@ -4076,6 +4076,13 @@ async function startServer() {
     next();
   });
 
+  app.get("/push-handlers.js", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/javascript");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Service-Worker-Allowed", "/");
+    next();
+  });
+
   app.get("/manifest.json", (_req, res, next) => {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "public, max-age=3600");
@@ -4106,7 +4113,7 @@ async function startServer() {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath, {
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith('sw.js')) {
+        if (filePath.endsWith('sw.js') || filePath.endsWith('push-handlers.js')) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('Service-Worker-Allowed', '/');
         } else if (filePath.includes('/icons/') || filePath.endsWith('.png') || filePath.endsWith('.svg')) {

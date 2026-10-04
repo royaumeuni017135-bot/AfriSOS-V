@@ -23,6 +23,8 @@ export interface ServiceWorkerDiagnostic {
   state: string;
   permission: string;
   endpointTail: string;
+  scriptName?: string;
+  scope?: string;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -356,12 +358,21 @@ export class PushNotificationService {
     let activatedAt: number | undefined = undefined;
     let state = 'non enregistré';
     let endpointTail = 'aucun';
+    let scriptName: string | undefined = undefined;
+    let scope: string | undefined = undefined;
     const permission = this.getPermission();
 
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       try {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) {
+          scope = reg.scope;
+          const activeWorker = reg.active || reg.waiting || reg.installing;
+          if (activeWorker && activeWorker.scriptURL) {
+            const urlObj = new URL(activeWorker.scriptURL);
+            scriptName = urlObj.pathname.split('/').pop() || activeWorker.scriptURL;
+          }
+
           if (reg.active) state = 'actif';
           else if (reg.waiting) state = 'en attente';
           else if (reg.installing) state = 'en installation';
@@ -439,7 +450,9 @@ export class PushNotificationService {
       updateAvailable, 
       state, 
       permission, 
-      endpointTail 
+      endpointTail,
+      scriptName: scriptName || 'sw.js',
+      scope: scope || '/'
     };
   }
 

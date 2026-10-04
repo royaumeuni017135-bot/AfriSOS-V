@@ -60,6 +60,8 @@ import {
 } from '../../data/locations';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
+import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
+import { TrendsConfig } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
@@ -184,7 +186,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
-  // Index actif du carrousel de tendances pour les indicateurs (dots) et le défilement automatique
+  // Configuration dynamique du module Tendances (publicConfig/trends)
+  const [trendsConfig, setTrendsConfig] = useState<TrendsConfig>(DEFAULT_TRENDS_CONFIG);
+
+  useEffect(() => {
+    const unsubscribe = TrendsService.subscribeConfig((cfg) => {
+      setTrendsConfig(cfg);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const isFounderUser = PublicationService.isFounder(user?.email || firebaseUser?.email);
+  // Index actif du carrousel de tendances
   const [activeTrendIndex, setActiveTrendIndex] = useState(0);
   const [isUserInteractingTrends, setIsUserInteractingTrends] = useState(false);
   const trendsScrollRef = useRef<HTMLDivElement>(null);
@@ -416,18 +429,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [unifiedFeedItems, savedPubIds]);
 
   // -------------------------------------------------------------
-  // CONSTRUCTION DU CARROUSEL DE TENDANCES (Strictement 5 cartes)
-  // Priorités :
-  // 1. Incident critique ou alerte officielle (ou Situation calme & conseil du jour)
-  // 2. Publication citoyenne validée (ou Veille collective citoyenne)
-  // 3. Sommaire du jour de Raphaël (moteur local)
-  // 4. Carte éditoriale / Message souverain ou 2e publication validée
-  // 5. Géoprotection Mon Trajet / Sécurisation territoriale
+  // CONSTRUCTION DU CARROUSEL DE TENDANCES (publicConfig/trends)
+  // Source unique, pas de cartes de remplissage
   // -------------------------------------------------------------
   const trendCards: TrendCardItem[] = useMemo(() => {
     const cards: TrendCardItem[] = [];
+    const now = Date.now();
+    const hiddenSet = new Set(trendsConfig.hidden || []);
+    const maxCards = trendsConfig.maxCards || 5;
 
-    // Priorité 1 : Alerte officielle active ou Incident critique OU Situation calme
+    // 1. Alertes critiques officielles directes (toujours prioritaires si actives)
     const activeCriticalAlert = (cityAlerts || []).find(a => 
       (a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW') && 
       (a.severity === 'critique' || a.severity === 'eleve')
@@ -464,8 +475,134 @@ export const HomeView: React.FC<HomeViewProps> = ({
         ctaText: 'Voir sur la carte',
         onClick: () => onNavigateTab('map')
       });
-    } else {
-      // Pas d'incident critique : Première carte "Situation calme & conseil du jour"
+    }
+
+    // 2. Épinglées valides (non expirées, ordonnées)
+    const validPinned = (trendsConfig.pinned || [])
+      .filter(p => !p.expiresAt || new Date(p.expiresAt).getTime() > now)
+      .sort((a, b) => a.order - b.order);
+
+    const pinnedAddedIds = new Set<string>();
+
+    validPinned.forEach(pinned => {
+      const item = unifiedFeedItems.find(f => 
+        f.id === pinned.pubId || 
+        f.publicationData?.id === pinned.pubId || 
+        f.incidentData?.id === pinned.pubId
+      );
+      if (item && cards.length < maxCards) {
+        pinnedAddedIds.add(item.id);
+        if (item.publicationData) pinnedAddedIds.add(item.publicationData.id);
+
+        const humanConfs = TrendsService.getHumanConfirmationsCount(item);
+        cards.push({
+          id: `trend-pinned-${item.id}`,
+          type: 'TOP_PUBLICATION',
+          badgeLabel: `📌 ÉPINGLÉE • ${humanConfs} SOUTIENS`,
+          badgeType: 'gold',
+          title: item.title,
+          description: `${item.authorName} • ${item.locationName}`,
+          timeAgo: item.timeAgo,
+          locationName: item.locationName,
+          authorName: item.authorName,
+          mediaUrl: item.mediaUrl,
+          mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+          ctaText: 'Voir le détail',
+          onClick: () => {
+            if (item.mediaUrl) {
+              setZoomImageUrl(item.mediaUrl);
+              setZoomMediaType(item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
+            } else if (item.publicationData) {
+              setSelectedCommentPub(item.publicationData);
+            }
+          }
+        });
+      }
+    });
+
+    // 3. Automatiques si autoEnabled !== false
+    if (trendsConfig.autoEnabled !== false && cards.length < maxCards) {
+      const autoCandidates: { item: VigilanceFeedItem; score: number; humanConfs: number }[] = [];
+
+      unifiedFeedItems.forEach(item => {
+        const targetId = item.publicationData?.id || item.incidentData?.id || item.id;
+        if (pinnedAddedIds.has(targetId) || hiddenSet.has(targetId)) return;
+        if (item.status === 'RESOLVED') return;
+
+        const humanConfs = TrendsService.getHumanConfirmationsCount(item);
+        const minConfs = trendsConfig.autoMinConfirmations || 5;
+        const windowHours = trendsConfig.autoWindowHours || 24;
+
+        if (humanConfs >= minConfs) {
+          const score = TrendsService.calculateTrendScore(humanConfs, item.timestamp, windowHours);
+          if (score > 0) {
+            autoCandidates.push({ item, score, humanConfs });
+          }
+        }
+      });
+
+      autoCandidates.sort((a, b) => b.score - a.score);
+
+      for (const { item, humanConfs } of autoCandidates) {
+        if (cards.length >= maxCards) break;
+        cards.push({
+          id: `trend-auto-${item.id}`,
+          type: 'TOP_PUBLICATION',
+          badgeLabel: `⭐ TENDANCE CITOYENNE • ${humanConfs} SOUTIENS`,
+          badgeType: 'gold',
+          title: item.title,
+          description: `${item.authorName} • ${item.locationName}`,
+          timeAgo: item.timeAgo,
+          locationName: item.locationName,
+          authorName: item.authorName,
+          mediaUrl: item.mediaUrl,
+          mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+          ctaText: 'Voir le détail',
+          onClick: () => {
+            if (item.mediaUrl) {
+              setZoomImageUrl(item.mediaUrl);
+              setZoomMediaType(item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
+            } else if (item.publicationData) {
+              setSelectedCommentPub(item.publicationData);
+            }
+          }
+        });
+      }
+    }
+
+    // 4. Sommaire Raphaël si activé dans publicConfig/trends
+    if (trendsConfig.includeRaphaelSummary && cards.length < maxCards) {
+      const summaryRaw = raphaelSummaryText || `Bonjour ! Voici votre point de situation pour ${selectedCity.name}. La vigilance reste optimale sur les axes majeurs.`;
+      const summaryCleanExcerpt = summaryRaw.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
+      cards.push({
+        id: `trend-raphael-${selectedCity.id}`,
+        type: 'RAPHAEL',
+        badgeLabel: '🤖 RAPHAËL AI • SOMMAIRE DU JOUR',
+        badgeType: 'gold',
+        title: `Point de vigilance • ${selectedCity.name}`,
+        description: summaryCleanExcerpt,
+        ctaText: 'Parler à Raphaël',
+        onClick: () => onOpenCopilot(summaryRaw)
+      });
+    }
+
+    // 5. Message éditorial souverain si activé dans publicConfig/trends
+    if (trendsConfig.includeEditorial && systemConfig?.globalBanner?.text && cards.length < maxCards) {
+      cards.push({
+        id: 'trend-editorial-system',
+        type: 'EDITORIAL',
+        badgeLabel: '📢 MESSAGE SOUVERAIN',
+        badgeType: 'info',
+        title: 'Information & Consignes Générales',
+        description: systemConfig.globalBanner.text,
+        ctaText: 'Lire les consignes',
+        onClick: () => showToast(systemConfig.globalBanner.text)
+      });
+    }
+
+    // S'il n'y a AUCUNE carte créée :
+    // Afficher UNE SEULE carte "Situation calme & conseil du jour" (jamais de carte filler)
+    if (cards.length === 0) {
       cards.push({
         id: `trend-calm-${selectedCity.id}`,
         type: 'CALM',
@@ -481,146 +618,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
-    // Priorité 2 : Publications citoyennes les plus validées (ou carte communauté)
-    const topValidatedPubs = [...publications]
-      .filter(p => p.status !== 'REMOVED' && p.status !== 'HIDDEN' && p.currentStatus !== 'termine')
-      .sort((a, b) => ((b.likesCount || 0) + (b.likedBy?.length || 0)) - ((a.likesCount || 0) + (a.likedBy?.length || 0)));
-
-    if (topValidatedPubs.length > 0) {
-      const topPub = topValidatedPubs[0];
-      cards.push({
-        id: `trend-pub-${topPub.id}`,
-        type: 'TOP_PUBLICATION',
-        badgeLabel: `⭐ TENDANCE CITOYENNE • ${topPub.likesCount || topPub.likedBy?.length || 0} SOUTIENS`,
-        badgeType: 'gold',
-        title: topPub.caption ? (topPub.caption.length > 65 ? topPub.caption.slice(0, 65) + '...' : topPub.caption) : 'Observation citoyenne en vedette',
-        description: `${topPub.authorName || 'Sentinelle Citoyenne'} • ${topPub.location?.district || topPub.location?.addressName || selectedCity.name}`,
-        timeAgo: formatTimeAgo(topPub.createdAt),
-        locationName: topPub.location?.addressName || topPub.location?.district || selectedCity.name,
-        authorName: topPub.authorName,
-        mediaUrl: topPub.mediaUrl,
-        mediaType: topPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
-        ctaText: 'Voir le détail',
-        onClick: () => {
-          if (topPub.mediaUrl) {
-            setZoomImageUrl(topPub.mediaUrl);
-            setZoomMediaType(topPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
-          } else {
-            setSelectedCommentPub(topPub);
-          }
-        }
-      });
-    } else {
-      cards.push({
-        id: `trend-community-active-${selectedCity.id}`,
-        type: 'TOP_PUBLICATION',
-        badgeLabel: '👥 VEILLE COLLECTIVE',
-        badgeType: 'gold',
-        title: `Communauté Sentinelle • ${selectedCity.name}`,
-        description: 'Partagez des photos ou vidéos pour prévenir vos concitoyens et documenter le terrain.',
-        locationName: selectedCity.name,
-        ctaText: 'Publier une photo',
-        onClick: () => {
-          if (photoInputRef.current) {
-            photoInputRef.current.click();
-          } else {
-            setIsPublishModalOpen(true);
-          }
-        }
-      });
-    }
-
-    // Priorité 3 : Sommaire du jour de Raphaël (moteur local)
-    const summaryRaw = raphaelSummaryText || `Bonjour ! Voici votre point de situation pour ${selectedCity.name}. La vigilance reste optimale sur les axes majeurs.`;
-    const summaryCleanExcerpt = summaryRaw.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
-    cards.push({
-      id: `trend-raphael-${selectedCity.id}`,
-      type: 'RAPHAEL',
-      badgeLabel: '🤖 RAPHAËL AI • SOMMAIRE DU JOUR',
-      badgeType: 'gold',
-      title: `Point de vigilance • ${selectedCity.name}`,
-      description: summaryCleanExcerpt,
-      ctaText: 'Parler à Raphaël',
-      onClick: () => onOpenCopilot(summaryRaw)
-    });
-
-    // Priorité 4 : Carte éditoriale (lue depuis publicConfig/system ou globalBanner) ou 2e publication
-    if (systemConfig?.globalBanner?.text) {
-      cards.push({
-        id: 'trend-editorial-system',
-        type: 'EDITORIAL',
-        badgeLabel: '📢 MESSAGE SOUVERAIN',
-        badgeType: 'info',
-        title: 'Information & Consignes Générales',
-        description: systemConfig.globalBanner.text,
-        ctaText: 'Lire les consignes',
-        onClick: () => showToast(systemConfig.globalBanner.text)
-      });
-    } else if (topValidatedPubs.length > 1) {
-      const secondPub = topValidatedPubs[1];
-      cards.push({
-        id: `trend-pub-2-${secondPub.id}`,
-        type: 'TOP_PUBLICATION',
-        badgeLabel: `⭐ TENDANCE CITOYENNE • ${secondPub.likesCount || secondPub.likedBy?.length || 0} SOUTIENS`,
-        badgeType: 'gold',
-        title: secondPub.caption ? (secondPub.caption.length > 65 ? secondPub.caption.slice(0, 65) + '...' : secondPub.caption) : 'Témoignage terrain',
-        description: `${secondPub.authorName || 'Sentinelle Citoyenne'} • ${secondPub.location?.district || selectedCity.name}`,
-        timeAgo: formatTimeAgo(secondPub.createdAt),
-        locationName: secondPub.location?.addressName || secondPub.location?.district || selectedCity.name,
-        authorName: secondPub.authorName,
-        mediaUrl: secondPub.mediaUrl,
-        mediaType: secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
-        ctaText: 'Voir le détail',
-        onClick: () => {
-          if (secondPub.mediaUrl) {
-            setZoomImageUrl(secondPub.mediaUrl);
-            setZoomMediaType(secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
-          } else {
-            setSelectedCommentPub(secondPub);
-          }
-        }
-      });
-    } else {
-      cards.push({
-        id: `trend-editorial-safety-${selectedCity.id}`,
-        type: 'EDITORIAL',
-        badgeLabel: '💡 CONSEIL SÉCURITÉ ROUTIÈRE',
-        badgeType: 'info',
-        title: 'Circulation & Prévention',
-        description: `Respectez les distances de sécurité sur les axes denses de ${selectedCity.name}. Signalez tout ralentissement inhabituel.`,
-        locationName: selectedCity.name,
-        ctaText: 'Consulter la carte',
-        onClick: () => onNavigateTab('map')
-      });
-    }
-
-    // Priorité 5 : Géoprotection Mon Trajet / Protection Itinéraire
-    cards.push({
-      id: `trend-protection-trip-${selectedCity.id}`,
-      type: 'EDITORIAL',
-      badgeLabel: '🧭 PROTECTION MON TRAJET',
-      badgeType: 'gold',
-      title: 'Sécurisation de vos déplacements',
-      description: 'Activez la géoprotection intelligente pour partager votre position et recevoir des alertes prédictives en direct.',
-      locationName: selectedCity.name,
-      ctaText: 'Lancer un trajet',
-      onClick: onOpenTripProtection
-    });
-
-    // Garantie absolue de 5 cartes
-    return cards.slice(0, 5);
+    return cards.slice(0, maxCards);
   }, [
+    trendsConfig, 
     cityAlerts, 
     criticalIncidents, 
+    unifiedFeedItems, 
     selectedCity, 
-    hasInsufficientData, 
-    generalRisk, 
-    publications, 
     raphaelSummaryText, 
     systemConfig, 
-    onNavigateTab, 
-    onOpenCopilot, 
-    onOpenTripProtection
+    hasInsufficientData, 
+    generalRisk,
+    onNavigateTab,
+    onOpenCopilot
   ]);
 
   // -------------------------------------------------------------
@@ -948,18 +958,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ================================================== */}
       {/* 1. TENDANCES : CARROUSEL HORIZONTAL DE GRANDES CARTES */}
       {/* ================================================== */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <span className="text-base">🔥</span>
-            <h2 className="text-xs font-mono font-black uppercase tracking-wider text-gray-300 light:text-[#4A453F]">
-              TENDANCES • {selectedCity.name.toUpperCase()}
-            </h2>
+      {(!trendsConfig.enabled && !isFounderUser) ? null : (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-base">🔥</span>
+              <h2 className="text-xs font-mono font-black uppercase tracking-wider text-gray-300 light:text-[#4A453F]">
+                TENDANCES • {selectedCity.name.toUpperCase()}
+              </h2>
+              {!trendsConfig.enabled && isFounderUser && (
+                <span className="text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30">
+                  ⚠️ Désactivée (visible par vous seul)
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] font-mono font-bold text-[var(--afrisos-gold)]">
+              {activeTrendIndex + 1}/{trendCards.length}
+            </span>
           </div>
-          <span className="text-[10px] font-mono font-bold text-[var(--afrisos-gold)]">
-            {activeTrendIndex + 1}/{trendCards.length}
-          </span>
-        </div>
 
         {/* Carrousel horizontal avec scroll-snap, défilement automatique et balayage manuel fluide */}
         <div 
@@ -1067,6 +1083,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* ================================================== */}
       {/* 2. SITUATION VIGILANCE : VERSION COMPACTE           */}

@@ -664,6 +664,14 @@ export const GodsEyeCenter: React.FC = () => {
 
                   <div className="p-2.5 rounded-xl bg-black/40 border border-gray-800 space-y-1 text-[10px]">
                     <div className="flex justify-between">
+                      <span className="text-gray-400">Worker Actif :</span>
+                      <span className="font-mono font-bold text-cyan-400">{swDiagnostic?.scriptName || 'sw.js'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Portée (Scope) :</span>
+                      <span className="font-mono text-[9px] text-gray-300">{swDiagnostic?.scope || '/'}</span>
+                    </div>
+                    <div className="flex justify-between">
                       <span className="text-gray-400">Version SW Actif :</span>
                       <span className="font-bold text-[var(--gold)]">{swDiagnostic?.version || 'inconnue'}</span>
                     </div>

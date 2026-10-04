@@ -43,6 +43,7 @@ import { RaphaelEngineCenter } from './RaphaelEngineCenter';
 import { FounderServicesCenter } from './FounderServicesCenter';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { GodsEyeCenter } from './GodsEyeCenter';
+import { TrendsCenter } from './TrendsCenter';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
@@ -557,6 +558,13 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             sentinelsList={sentinelsList}
             onNavigateTab={(tab) => setActiveTab(tab)}
             onBackToOverview={() => setActiveTab('overview')}
+          />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-trends" isActive={activeTab === 'trends'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <TrendsCenter 
+            incidents={incidents}
+            onAddAuditLog={addAuditLog}
           />
         </ViewScrollContainer>
 
