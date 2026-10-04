@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { X } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
@@ -33,6 +34,7 @@ import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
 import { MyPublicationsView } from './components/Views/MyPublicationsView';
 import { ExpiredView } from './components/Views/ExpiredView';
+import { SovereignReportView } from './components/founder/SovereignReportView';
 import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
 import { UpdatesView } from './components/Views/UpdatesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -212,6 +214,7 @@ function MainAppContent() {
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isSovereignReportOpen, setIsSovereignReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -240,6 +243,12 @@ function MainAppContent() {
     }
     window.history.pushState({ modal: 'report' }, '');
     setIsReportOpen(true);
+  };
+
+  const openSovereignReport = () => {
+    if (!isSuperFounder) return;
+    window.history.pushState({ modal: 'sovereign_report' }, '');
+    setIsSovereignReportOpen(true);
   };
 
   // Data state
@@ -354,6 +363,10 @@ function MainAppContent() {
   const navigateBack = () => {
     if (isReportOpen) {
       setIsReportOpen(false);
+      return;
+    }
+    if (isSovereignReportOpen) {
+      setIsSovereignReportOpen(false);
       return;
     }
     if (isDrawerOpen) {
@@ -488,7 +501,7 @@ function MainAppContent() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isReportOpen, secondaryView, activeTab]);
+  }, [navStack, isDrawerOpen, isSettingsOpen, isSOSOpen, sharedIncident, isMonetizationOpen, isReportOpen, isSovereignReportOpen, secondaryView, activeTab]);
 
   // Support Deep-linking & Clic Notifications Système (Phase 13.1)
   useEffect(() => {
@@ -1018,6 +1031,26 @@ function MainAppContent() {
         </div>
       )}
 
+      {/* SOVEREIGN REPORT MODAL */}
+      {isSovereignReportOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-md">
+          <div className="w-full max-w-2xl h-full sm:h-[90vh] bg-[#FAF7F0] dark:bg-[#050505] rounded-3xl overflow-hidden shadow-2xl relative">
+            <button 
+              onClick={() => setIsSovereignReportOpen(false)}
+              className="absolute top-4 right-4 z-[70] p-3 rounded-full bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 transition-colors"
+              style={{ width: 44, height: 44 }}
+            >
+              <X className="w-6 h-6 text-gray-500 dark:text-gray-400" />
+            </button>
+            <SovereignReportView 
+              selectedCity={selectedCity}
+              onSuccess={() => { setIsSovereignReportOpen(false); refreshAppData(); }}
+              onClose={() => setIsSovereignReportOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Contrôle centralisé de la visibilité du Header principal AfriSOS :
           Visible UNIQUEMENT sur les 4 destinations principales :
           1. Accueil ('home')
@@ -1081,6 +1114,7 @@ function MainAppContent() {
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}
+              onOpenSovereignSignal={openSovereignReport}
             />
           ) : undefined
         }

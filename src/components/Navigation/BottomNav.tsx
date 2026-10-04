@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
+import { Home, Map, PlusCircle, SatelliteDish, Bell, MapPin, ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
 
 export type MainTab = 'home' | 'map' | 'report' | 'sentinel' | 'alerts' | 'profile';
 
@@ -10,6 +11,7 @@ interface BottomNavProps {
   unreadAlertsCount?: number;
   isSuperFounder?: boolean;
   onOpenFounderTerritory?: () => void;
+  onOpenSovereignSignal?: () => void;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -17,9 +19,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onTabChange,
   unreadAlertsCount = 0,
   isSuperFounder = false,
-  onOpenFounderTerritory
+  onOpenFounderTerritory,
+  onOpenSovereignSignal
 }) => {
   const { isModuleVisible } = useModuleRegistry();
+  const { systemConfig, updateSystemConfig } = useAuth();
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -29,24 +33,57 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showSentinel = isModuleVisible('sentinel', 'nav');
   const showAlerts = isModuleVisible('alerts', 'nav');
 
+  const handleDeactivateSovereign = async () => {
+    if (window.confirm('Voulez-vous désactiver le bouton Signal Souverain ? Vous pourrez le réactiver depuis le tableau de bord.')) {
+      await updateSystemConfig({ sovereignSignalEnabled: false });
+      setShowFounderMenu(false);
+    }
+  };
+
   return (
     <div className={`fixed bottom-0 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
       
       {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
       {!isCollapsed && showFounderMenu && isSuperFounder && (
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 bg-[#0C101A] light:bg-white border border-[#D4AF37]/50 rounded-2xl shadow-2xl p-2 w-64 z-50 animate-in fade-in slide-in-from-bottom-2 space-y-1">
-          {/* ... (keep existing founder menu) ... */}
-          <div className="text-[10px] font-mono text-[#D4AF37] px-2 py-1 uppercase font-black border-b border-gray-800 light:border-gray-200">
-            Centre de Contrôle Founder
+          <div className="flex items-center justify-between px-2 py-1 border-b border-gray-800 light:border-gray-200">
+            <div className="text-[10px] font-mono text-[#D4AF37] uppercase font-black">
+              Centre de Contrôle Founder
+            </div>
+            <button 
+              onClick={() => setShowFounderMenu(false)}
+              className="p-1 rounded-full hover:bg-white/10 light:hover:bg-black/5 transition-colors"
+              style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <X className="w-4 h-4 text-gray-400" />
+            </button>
           </div>
+
           <button onClick={() => { setShowFounderMenu(false); onTabChange('report'); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
             <PlusCircle className="w-4 h-4 text-[#D4AF37]" />
             <span>Publier un signalement</span>
           </button>
-          <button onClick={() => { setShowFounderMenu(false); if (onOpenFounderTerritory) onOpenFounderTerritory(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
-            <MapPin className="w-4 h-4 text-[#D4AF37]" />
-            <span>Territoires & Carte</span>
-          </button>
+
+          {systemConfig.sovereignSignalEnabled ? (
+            <div className="space-y-1 pt-1 border-t border-gray-800/50 light:border-gray-200/50">
+              <button onClick={() => { setShowFounderMenu(false); if (onOpenSovereignSignal) onOpenSovereignSignal(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-black text-[#D4AF37] hover:bg-[#D4AF37]/10 flex items-center gap-2 transition-colors">
+                <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                <span>Signal Souverain</span>
+              </button>
+              <button 
+                onClick={handleDeactivateSovereign}
+                className="w-full text-left px-3 py-1.5 rounded-lg text-[10px] font-bold text-red-400 hover:bg-red-500/10 flex items-center gap-2 transition-colors mt-1 opacity-70 hover:opacity-100"
+              >
+                <X className="w-3 h-3" />
+                <span>Désactiver Signal Souverain</span>
+              </button>
+            </div>
+          ) : (
+            <button onClick={() => { setShowFounderMenu(false); if (onOpenFounderTerritory) onOpenFounderTerritory(); }} className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-white light:text-gray-900 hover:bg-gray-800 light:hover:bg-gray-100 flex items-center gap-2 transition-colors">
+              <MapPin className="w-4 h-4 text-[#D4AF37]" />
+              <span>Territoires & Carte</span>
+            </button>
+          )}
         </div>
       )}
 

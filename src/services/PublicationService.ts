@@ -79,6 +79,7 @@ export class PublicationService {
         caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
         mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' as const : 'PHOTO' as const,
         mediaUrl: inc.mediaUrl,
+        posterUrl: inc.posterUrl,
         createdAt: inc.createdAt,
         location: inc.location ? {
           city: inc.location.city,
@@ -266,6 +267,7 @@ export class PublicationService {
       mediaType: input.mediaType,
       mediaUrl: input.mediaUrl,
       mediaThumbnail: input.mediaThumbnail,
+      posterUrl: input.posterUrl,
       createdAt: new Date().toISOString(),
       location: loc,
       status: 'PUBLISHED',

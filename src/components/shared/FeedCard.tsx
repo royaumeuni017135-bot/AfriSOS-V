@@ -601,91 +601,88 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       )}
 
       {/* 4. Média associé (Photo ou Vidéo avec agrandissement et ratio adaptatif style plein écran) */}
-      {pub.mediaUrl && pub.mediaType === 'PHOTO' && (
-        <div 
-          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'PHOTO')}
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
-          style={{
-            aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
-            maxHeight: '450px',
-          }}
-        >
-          <img
-            src={pub.mediaUrl}
-            alt="Illustration citoyenne"
-            loading="lazy"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (img.naturalWidth && img.naturalHeight) {
-                setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
-              }
-            }}
-            className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-200"
-            onError={(e) => {
-              console.warn('Image loading error:', pub.mediaUrl);
-              e.currentTarget.onerror = null;
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-          <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs shadow-md">
-            <Maximize2 className="w-3 h-3" />
-            <span>Agrandir</span>
-          </div>
-        </div>
-      )}
+      {(() => {
+        const mediaList = pub.media || [];
+        const hasMultipleMedia = mediaList.length > 1;
+        const firstMedia = mediaList[0] || (pub.mediaUrl ? { type: pub.mediaType, url: pub.mediaUrl, posterUrl: pub.posterUrl } : null);
+        
+        if (!firstMedia || !firstMedia.url) return null;
 
-      {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
-        <div 
-          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'VIDEO')}
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/20 dark:bg-black/40 group w-full flex items-center justify-center transition-all mx-auto cursor-pointer"
-          style={{
-            aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
-            maxHeight: '450px',
-          }}
-        >
-          {pub.posterUrl ? (
-            <img src={pub.posterUrl} alt="Aperçu vidéo" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-          ) : (
-            <video
-              src={`${pub.mediaUrl}#t=0.5`}
-              preload="metadata"
-              muted
-              playsInline
-              className="w-full h-full object-cover bg-transparent rounded-2xl group-hover:scale-105 transition-transform duration-300"
-              onError={(e) => {
-                // Fallback if video preview fails
-                e.currentTarget.style.display = 'none';
-                const parent = e.currentTarget.parentElement;
-                if (parent) {
-                  const icon = document.createElement('div');
-                  icon.className = "flex flex-col items-center justify-center gap-2 text-gray-500";
-                  icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="text-[10px] font-bold uppercase tracking-wider">Aperçu indisponible</span>';
-                  parent.appendChild(icon);
-                }
-              }}
-            />
-          )}
-          <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors pointer-events-none">
-            <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-              <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
+        const isVideo = firstMedia.type === 'VIDEO';
+
+        return (
+          <div 
+            onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
+            className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
+            style={{
+              aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
+              maxHeight: '450px',
+            }}
+          >
+            {isVideo ? (
+              <>
+                {firstMedia.posterUrl ? (
+                  <img src={firstMedia.posterUrl} alt="Aperçu vidéo" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                ) : (
+                  <video
+                    src={`${firstMedia.url}#t=0.5`}
+                    preload="metadata"
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover bg-transparent rounded-2xl group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      const parent = e.currentTarget.parentElement;
+                      if (parent) {
+                        const icon = document.createElement('div');
+                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-500";
+                        icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="text-[10px] font-bold uppercase tracking-wider">Aperçu indisponible</span>';
+                        parent.appendChild(icon);
+                      }
+                    }}
+                  />
+                )}
+                <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors pointer-events-none">
+                  <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                    <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <img
+                src={firstMedia.url}
+                alt="Illustration citoyenne"
+                loading="lazy"
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  if (img.naturalWidth && img.naturalHeight) {
+                    setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                  }
+                }}
+                className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-200"
+                onError={(e) => {
+                  console.warn('Image loading error:', firstMedia.url);
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            )}
+
+            {/* Badge +N */}
+            {hasMultipleMedia && (
+              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-black border border-white/20 backdrop-blur-md flex items-center gap-1.5 shadow-lg z-10 animate-in zoom-in-50">
+                <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>+{mediaList.length - 1}</span>
+              </div>
+            )}
+
+            <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs shadow-md">
+              <Maximize2 className="w-3 h-3" />
+              <span>Agrandir</span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onZoomMedia && pub.mediaUrl) {
-                onZoomMedia(pub.mediaUrl, 'VIDEO');
-              }
-            }}
-            className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs z-10 cursor-pointer shadow-md transition-colors"
-            title="Ouvrir le lecteur"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>Lecteur</span>
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 5. Bannière d'urgence liée */}
       {pub.emergencyEventId && (

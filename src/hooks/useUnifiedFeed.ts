@@ -26,6 +26,7 @@ export interface VigilanceFeedItem {
   mediaType?: 'PHOTO' | 'VIDEO' | 'TEXT';
   mediaUrl?: string;
   posterUrl?: string;
+  media?: any[];
   likesCount?: number;
   likedBy?: string[];
   commentsCount?: number;
@@ -185,6 +186,7 @@ export const useUnifiedFeed = (
         mediaType: pub.mediaType,
         mediaUrl: pub.mediaUrl,
         posterUrl: pub.posterUrl,
+        media: pub.media,
         likesCount: pub.likesCount || 0,
         likedBy: pub.likedBy || [],
         commentsCount: pub.commentsCount || 0,
@@ -245,6 +247,8 @@ export const useUnifiedFeed = (
         authorLevel: inc.authorLevel || 'Sentinelle',
         mediaType: (inc.mediaUrl?.includes('/videos/') || inc.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : (inc.mediaUrl ? 'PHOTO' : undefined),
         mediaUrl: inc.mediaUrl,
+        posterUrl: inc.posterUrl,
+        media: inc.media,
         likesCount: inc.confirmationsCount || 0,
         incidentData: inc
       });

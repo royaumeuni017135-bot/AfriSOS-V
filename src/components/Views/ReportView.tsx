@@ -20,9 +20,12 @@ import {
   XCircle,
   FileText,
   ChevronDown,
-  Layers
+  Layers,
+  X,
+  AlertCircle,
+  Info
 } from 'lucide-react';
-import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint } from '../../types';
+import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
@@ -77,6 +80,19 @@ const PRESET_TAGS = [
   'Véhicules accidentés'
 ];
 
+interface SelectedMedia {
+  id: string;
+  file: File;
+  preview: string;
+  type: 'PHOTO' | 'VIDEO';
+  status: 'PENDING' | 'UPLOADING' | 'SUCCESS' | 'ERROR';
+  progress: number;
+  statusText?: string;
+  error?: string;
+  url?: string;
+  posterUrl?: string;
+}
+
 export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const descSub = useSubFeature('report_desc');
@@ -96,9 +112,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [addressName, setAddressName] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
-  const [mediaPreview, setMediaPreview] = useState<string | null>(null);
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
-  const [mediaType, setMediaType] = useState<'PHOTO' | 'VIDEO' | null>(null);
+  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [selectedCoordinates, setSelectedCoordinates] = useState<{ lat: number; lng: number } | null>(null);
@@ -162,6 +176,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [witnessType, setWitnessType] = useState<string>('');
   const [incidentTime, setIncidentTime] = useState<string>('maintenant');
   const [proximityHelp, setProximityHelp] = useState<boolean>(false);
+  const [showVideoInfo, setShowVideoInfo] = useState(false);
+  const [showInfoPopup, setShowInfoPopup] = useState(false);
 
   // Sections pliables / dépliables pour minimiser le scroll vertical
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -409,64 +425,126 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowSearchModal(false);
   };
 
-  // Nettoyage de l'Object URL à la fermeture du composant
+  const mediaRef = useRef<SelectedMedia[]>([]);
+  useEffect(() => {
+    mediaRef.current = selectedMedia;
+  }, [selectedMedia]);
+
+  // Nettoyage des Object URLs à la fermeture du composant
   useEffect(() => {
     return () => {
-      if (mediaPreview && mediaType === 'VIDEO') {
-        URL.revokeObjectURL(mediaPreview);
-      }
+      mediaRef.current.forEach(m => {
+        if (m.type === 'VIDEO' && m.preview.startsWith('blob:')) {
+          URL.revokeObjectURL(m.preview);
+        }
+      });
     };
-  }, [mediaPreview, mediaType]);
+  }, []);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 25 * 1024 * 1024) {
-        alert('L\'image est trop volumineuse (max 25 Mo). Veuillez choisir une image plus légère.');
+    const files = e.target.files;
+    if (files) {
+      const currentPhotos = selectedMedia.filter(m => m.type === 'PHOTO');
+      const remainingSlots = 6 - currentPhotos.length;
+      
+      if (remainingSlots <= 0) {
+        alert('Vous avez déjà atteint la limite de 6 photos.');
+        e.target.value = '';
         return;
       }
-      if (mediaPreview && mediaType === 'VIDEO') {
-        URL.revokeObjectURL(mediaPreview);
+
+      const filesToAdd = Array.from(files).slice(0, remainingSlots);
+      
+      if (filesToAdd.length < files.length) {
+        alert(`Limite de 6 photos atteinte. Seules les ${filesToAdd.length} premières photos ont été ajoutées.`);
       }
-      setMediaAspectRatio(null);
-      setMediaFile(file);
-      setMediaType('PHOTO');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setMediaPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+
+      filesToAdd.forEach(file => {
+        if (file.size > 25 * 1024 * 1024) {
+          alert(`L'image ${file.name} est trop volumineuse (max 25 Mo).`);
+          return;
+        }
+        const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setSelectedMedia(prev => [...prev, {
+            id,
+            file,
+            preview: reader.result as string,
+            type: 'PHOTO',
+            status: 'PENDING',
+            progress: 0
+          }]);
+        };
+        reader.readAsDataURL(file);
+      });
     }
     e.target.value = '';
   };
 
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 100 * 1024 * 1024) {
-        alert('La vidéo est trop volumineuse (max 100 Mo). Veuillez choisir une vidéo plus courte.');
+    const files = e.target.files;
+    if (files) {
+      const currentVideos = selectedMedia.filter(m => m.type === 'VIDEO');
+      const remainingSlots = 2 - currentVideos.length;
+      
+      if (remainingSlots <= 0) {
+        alert('Vous avez déjà atteint la limite de 2 vidéos.');
+        e.target.value = '';
         return;
       }
-      if (mediaPreview && mediaType === 'VIDEO') {
-        URL.revokeObjectURL(mediaPreview);
+
+      const filesToAdd = Array.from(files).slice(0, remainingSlots);
+      
+      if (filesToAdd.length < files.length) {
+        alert(`Limite de 2 vidéos atteinte. Seules les ${filesToAdd.length} premières vidéos ont été ajoutées.`);
       }
-      setMediaAspectRatio(null);
-      setMediaFile(file);
-      setMediaType('VIDEO');
-      const videoObjectUrl = URL.createObjectURL(file);
-      setMediaPreview(videoObjectUrl);
+
+      filesToAdd.forEach(file => {
+        if (file.size > 150 * 1024 * 1024) {
+          alert(`La vidéo ${file.name} est trop volumineuse (maximum 150 Mo).`);
+          return;
+        }
+        
+        // On vérifie la durée de la vidéo via un élément temporaire
+        const video = document.createElement('video');
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+          window.URL.revokeObjectURL(video.src);
+          if (video.duration > 60.5) { 
+            alert("Cette vidéo dépasse 1 minute. Choisis-en une plus courte.");
+            return;
+          }
+          
+          const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+          const videoObjectUrl = URL.createObjectURL(file);
+          setSelectedMedia(prev => [...prev, {
+            id,
+            file,
+            preview: videoObjectUrl,
+            type: 'VIDEO',
+            status: 'PENDING',
+            progress: 0
+          }]);
+        };
+        video.src = URL.createObjectURL(file);
+      });
     }
     e.target.value = '';
   };
 
-  const handleClearMedia = () => {
-    if (mediaPreview && mediaType === 'VIDEO') {
-      URL.revokeObjectURL(mediaPreview);
-    }
-    setMediaPreview(null);
-    setMediaFile(null);
-    setMediaType(null);
-    setMediaAspectRatio(null);
+  const handleRemoveMedia = (id: string) => {
+    setSelectedMedia(prev => {
+      const item = prev.find(m => m.id === id);
+      if (item?.type === 'VIDEO' && item.preview.startsWith('blob:')) {
+        URL.revokeObjectURL(item.preview);
+      }
+      return prev.filter(m => m.id !== id);
+    });
+  };
+
+  const handleRetryMedia = (id: string) => {
+    setSelectedMedia(prev => prev.map(m => m.id === id ? { ...m, status: 'PENDING', error: undefined, progress: 0 } : m));
   };
 
   // AfriSOS Intelligence Analysis Simulation
@@ -507,8 +585,8 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
       return;
     }
-    if (!description.trim() && !mediaPreview && !audioUrl) {
-      alert('Veuillez fournir au moins une description textuelle, vocale ou une photo.');
+    if (!description.trim() && selectedMedia.length === 0 && !audioUrl) {
+      alert('Veuillez fournir au moins une description textuelle, vocale ou un média (photo/vidéo).');
       return;
     }
 
@@ -530,16 +608,22 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setShowConfirmationModal(true);
   };
 
-  const executeFinalSubmit = async () => {
-    // ANTI-DOUBLE-ENVOI LOCK CHECK
-    if (submissionLockRef.current) {
-      console.warn('[ReportView] Double soumission bloquée par le verrou unique.');
-      return;
-    }
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
 
+  const executeFinalSubmit = async () => {
+    if (submissionLockRef.current) return;
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Pour publier un signalement d\'incident, vous devez vous connecter avec votre compte Google.');
       return;
+    }
+
+    // 1. Filter out items that are already SUCCESS or being uploaded
+    const mediaToUpload = selectedMedia.filter(m => m.status === 'PENDING' || m.status === 'ERROR');
+    
+    if (mediaToUpload.length === 0 && selectedMedia.some(m => m.status === 'UPLOADING')) {
+       alert('Téléchargement en cours. Veuillez patienter.');
+       return;
     }
 
     submissionLockRef.current = true;
@@ -547,48 +631,112 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     setIsSubmitting(true);
     setSubmissionState('SUBMITTING');
     setSubmissionError(null);
-    setUploadStatusText(mediaFile ? ((mediaType === 'VIDEO' || mediaFile.type.startsWith('video/')) ? 'Compression et optimisation de la vidéo...' : 'Compression et optimisation de la photo...') : 'Préparation du signalement...');
-
-    const reportKey = `rep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+    setUploadStatusText('Préparation des fichiers (Ne ferme pas l\'application)...');
 
     try {
-      let finalMediaUrl: string | undefined = undefined;
-      let finalPosterUrl: string | undefined = undefined;
+      const finalMediaItems: MediaItem[] = [];
+      
+      // Process existing successful uploads
+      selectedMedia.forEach(m => {
+        if (m.status === 'SUCCESS' && m.url) {
+          finalMediaItems.push({
+            type: m.type,
+            url: m.url,
+            posterUrl: m.posterUrl
+          });
+        }
+      });
 
-      // Real direct upload to Cloudflare R2 if file selected
-      if (mediaFile && navigator.onLine) {
-        const isVideo = Boolean(
-          mediaType === 'VIDEO' || 
-          mediaFile.type.startsWith('video/') ||
-          (mediaFile.name && /\.(mp4|mov|webm|m4v|3gp|avi)$/i.test(mediaFile.name))
-        );
-        const uploadResult = await MediaUploadService.uploadFile(
-          mediaFile,
-          isVideo ? 'reports/videos' : 'reports/images',
-          (statusText) => {
-            setUploadStatusText(statusText);
+      // Upload function for a single file
+      const uploadSingle = async (mediaItem: SelectedMedia) => {
+        setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { ...m, status: 'UPLOADING', progress: 0 } : m));
+        
+        try {
+          const result = await MediaUploadService.uploadFile(
+            mediaItem.file,
+            mediaItem.type === 'VIDEO' ? 'reports/videos' : 'reports/images',
+            (status, percent) => {
+              setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+                ...m, 
+                progress: percent,
+                statusText: status
+              } : m));
+            }
+          );
+
+          if (result.success && result.mediaUrl) {
+            setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+              ...m, 
+              status: 'SUCCESS', 
+              url: result.mediaUrl, 
+              posterUrl: result.posterUrl,
+              progress: 100 
+            } : m));
+            return { success: true, url: result.mediaUrl, posterUrl: result.posterUrl, type: mediaItem.type };
+          } else {
+            throw new Error(result.error || 'Erreur inconnue');
           }
-        );
+        } catch (err: any) {
+          setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { 
+            ...m, 
+            status: 'ERROR', 
+            error: err.message || 'Échec de l\'envoi' 
+          } : m));
+          return { success: false, error: err.message };
+        }
+      };
 
-        if (!uploadResult.success) {
-          console.error('[ReportView] R2 Upload failed:', uploadResult.error);
-          throw new Error(`Échec de l'envoi du média : ${uploadResult.error}. Veuillez vérifier votre connexion ou réessayer.`);
-        } else {
-          finalMediaUrl = uploadResult.mediaUrl;
-          finalPosterUrl = uploadResult.posterUrl;
+      // Handle parallel uploads (Limit 2)
+      const queue = [...mediaToUpload];
+      const activeUploads: Promise<any>[] = [];
+      const results: any[] = [];
+
+      while (queue.length > 0 || activeUploads.length > 0) {
+        while (activeUploads.length < 2 && queue.length > 0) {
+          const item = queue.shift()!;
+          const uploadPromise = uploadSingle(item).then(res => {
+            activeUploads.splice(activeUploads.indexOf(uploadPromise), 1);
+            results.push(res);
+          });
+          activeUploads.push(uploadPromise);
+        }
+        if (activeUploads.length > 0) {
+          await Promise.race(activeUploads);
         }
       }
 
-      setUploadStatusText('Enregistrement du signalement...');
-      console.log('[MEDIA] FIRESTORE_SAVE');
+      // Check if all files in selectedMedia are now SUCCESS
+      const currentMedia = mediaRef.current; // Use ref to get latest state
+      const hasErrors = currentMedia.some(m => m.status === 'ERROR');
+      const isStillPending = currentMedia.some(m => m.status === 'PENDING' || m.status === 'UPLOADING');
 
-      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
+      if (hasErrors) {
+        setIsSubmitting(false);
+        setSubmissionState('DRAFT');
+        setUploadStatusText('Certains fichiers ont échoué. Veuillez réessayer ou les retirer.');
+        submissionLockRef.current = false;
+        return;
+      }
+
+      if (isStillPending) {
+         // Should not happen with current logic but for safety
+         submissionLockRef.current = false;
+         return;
+      }
+
+      // Final collection of all media
+      const allFinalMedia: MediaItem[] = currentMedia.map(m => ({
+        type: m.type,
+        url: m.url!,
+        posterUrl: m.posterUrl
+      }));
+
+      setUploadStatusText('Enregistrement du signalement...');
       
-      // Determine position coordinates safely without fake Abidjan fallback
+      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
       const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
       const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
-      // Construct enriched details string with clean labels for pastilles
       const enrichedDetails = [
         subtype || null,
         currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : currentStatus === 'termine' ? 'Terminé' : null,
@@ -615,21 +763,24 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           district: district
         },
         severity,
-        mediaUrl: finalMediaUrl,
-        posterUrl: finalPosterUrl,
+        media: allFinalMedia,
+        mediaUrl: allFinalMedia[0]?.url,
+        posterUrl: allFinalMedia[0]?.posterUrl,
         authorHasPass: sentinelPass.active
       };
 
-      // CHECK NETWORK CONNECTIVITY
       if (!navigator.onLine) {
-        // ENQUEUE FOR OFFLINE SYNC WITH BINARY MEDIA STORED IN INDEXEDDB
+        const reportKey = `rep_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        // Note: OfflineReportQueue needs to be updated to handle multi-media if we wanted full offline support for multiple files.
+        // For now, we use single media for offline fallback compatibility.
         await OfflineReportQueue.enqueueReport({
           reportKey,
           itemType: 'INCIDENT',
           ...reportPayload,
-          mediaType: mediaType || 'PHOTO',
+          mediaType: allFinalMedia[0]?.type || 'PHOTO',
+          mediaUrl: allFinalMedia[0]?.url, // In offline mode, this might be a local path
           queuedAt: new Date().toISOString()
-        }, mediaFile);
+        }, mediaToUpload[0]?.file);
 
         setIsSubmitting(false);
         setSubmissionState('QUEUED_OFFLINE');
@@ -637,41 +788,26 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         return;
       }
 
-      // ONLINE DIRECT SUBMISSION
       const result = addIncident(reportPayload);
-      if (finalMediaUrl) {
-        console.log('[MEDIA] COMPLETE');
-      }
+      
+      setIsSubmitting(false);
+      setSubmissionState('SUBMITTED');
+      setLastReportResult(result);
+      submissionLockRef.current = false;
 
-      // Record processed key
-      OfflineReportQueue.markReportKeyProcessed(reportKey);
-
-      // Dispatch real in-app notification
       NotificationService.dispatchNotification({
         title: `📢 Signalement enregistré : ${title}`,
-        message: `Votre signalement de type "${type}" à ${district} a été enregistré avec succès et transmis aux sentinelles pour validation.`,
+        message: `Votre signalement avec ${allFinalMedia.length} média(s) a été enregistré avec succès.`,
         type: 'community',
         severity: 'faible',
         incidentId: result.newIncident?.id
       });
 
-      setIsSubmitting(false);
-      setSubmissionState('SUBMITTED');
-      setLastReportResult(result);
-      submissionLockRef.current = false;
     } catch (err: any) {
       setIsSubmitting(false);
       setSubmissionState('FAILED');
-      const msg = err?.message || 'Échec de transmission du signalement.';
-      setSubmissionError(msg);
+      setSubmissionError(err?.message || 'Échec de transmission.');
       submissionLockRef.current = false;
-
-      NotificationService.dispatchNotification({
-        title: `⚠️ Échec de transmission`,
-        message: `Votre signalement n'a pas pu être transmis : ${msg}`,
-        type: 'system',
-        severity: 'modere'
-      });
     }
   };
 
@@ -683,7 +819,9 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
           <div>
-            <h1 className="text-sm font-extrabold text-[#171513] dark:text-white">Signaler un Incident Citoyen</h1>
+            <h1 className="text-sm font-extrabold text-[#171513] dark:text-white flex items-center gap-2">
+              Signaler un Incident Citoyen
+            </h1>
             <p className="text-[11px] text-gray-300 light:text-[#57524D]">Transmission géolocalisée & Modération communautaire</p>
           </div>
         </div>
@@ -738,10 +876,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               photoSub.active ? (
                 <label className="flex-1 p-2.5 rounded-2xl border bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/60 hover:bg-[#D4AF37]/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
                   <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#8C6D14]" />
-                  <span className="text-[#D4AF37] light:text-[#52400A] truncate">📷 Photo</span>
+                  <span className="text-[#D4AF37] light:text-[#52400A] truncate">📷 Photo ({selectedMedia.filter(m => m.type === 'PHOTO').length}/6)</span>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     onChange={handlePhotoUpload}
                     className="hidden"
                   />
@@ -763,10 +902,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               videoSub.active ? (
                 <label className="flex-1 p-2.5 rounded-2xl border bg-purple-500/15 light:bg-purple-100 text-purple-300 light:text-purple-950 border-purple-500/40 light:border-purple-300 hover:bg-purple-500/25 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] sm:text-xs font-black transition-all cursor-pointer shadow-md active:scale-95 min-h-[48px]">
                   <Video className="w-4 h-4 text-purple-400 light:text-purple-800" />
-                  <span className="text-purple-300 light:text-purple-950 truncate">🎥 Vidéo</span>
+                  <span className="text-purple-300 light:text-purple-950 truncate">🎥 Vidéo ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)</span>
                   <input
                     type="file"
                     accept="video/*"
+                    multiple
                     onChange={handleVideoUpload}
                     className="hidden"
                   />
@@ -786,8 +926,111 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         )}
 
-        {/* TRANSCRIPTION REVIEW MODAL */}
-        {showTranscriptReview && (
+        <div className="flex items-center gap-2">
+           <button
+                type="button"
+                onClick={() => setShowInfoPopup(true)}
+                className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                aria-label="Informations"
+            >
+              <AlertCircle className="w-5 h-5 text-[#D4AF37]" />
+            </button>
+            <span className="text-[11px] font-black uppercase text-gray-500">Informations sur les médias</span>
+        </div>
+
+        {/* Multi-Media Thumbnails Grid */}
+        {selectedMedia.length > 0 && (
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
+            {selectedMedia.map((m) => (
+              <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`}>
+                {m.type === 'PHOTO' ? (
+                  <img src={m.preview} className="w-full h-full object-cover" alt="Preview" />
+                ) : (
+                  <video src={m.preview} className="w-full h-full object-cover" muted />
+                )}
+                
+                {/* Remove button */}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveMedia(m.id)}
+                  className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 hover:bg-red-600 text-white transition-colors z-20"
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+
+                {/* Status Overlay */}
+                {m.status === 'UPLOADING' && (
+                  <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10 p-1">
+                     <RefreshCw className="w-4 h-4 text-white animate-spin mb-1" />
+                     <span className="text-[8px] font-black text-white text-center leading-tight">
+                       {m.statusText || `${m.progress}%`}
+                     </span>
+                     {m.type === 'VIDEO' && (
+                       <div className="w-full h-1 bg-gray-700 rounded-full mt-1.5 overflow-hidden">
+                         <div 
+                           className="h-full bg-purple-500 transition-all duration-300" 
+                           style={{ width: `${m.progress}%` }}
+                         />
+                       </div>
+                     )}
+                  </div>
+                )}
+                
+                {m.status === 'SUCCESS' && (
+                  <div className="absolute inset-0 bg-emerald-500/20 flex items-center justify-center pointer-events-none">
+                    <Check className="w-5 h-5 text-emerald-400 drop-shadow-md" />
+                  </div>
+                )}
+
+                {m.status === 'ERROR' && (
+                  <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center p-1 z-10">
+                    <AlertCircle className="w-4 h-4 text-white mb-0.5" />
+                    <button 
+                      type="button"
+                      onClick={() => handleRetryMedia(m.id)} 
+                      className="text-[8px] font-black text-white underline uppercase tracking-tighter"
+                    >
+                      Réessayer
+                    </button>
+                  </div>
+                )}
+
+                {/* Video Indicator */}
+                {m.type === 'VIDEO' && (
+                  <div className="absolute bottom-0.5 left-0.5 p-0.5 rounded bg-purple-600/80 text-white pointer-events-none">
+                    <Video className="w-2 h-2" />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+      {/* Info Popup for Video limit */}
+      {showInfoPopup && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
+          <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl relative" onClick={e => e.stopPropagation()}>
+            <button 
+              onClick={() => setShowInfoPopup(false)}
+              className="absolute top-2 right-2 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5"
+            >
+              <X className="w-5 h-5 text-gray-500" />
+            </button>
+            <p className="text-sm text-gray-800 dark:text-gray-200 mb-6">
+              Bêta : 2 vidéos de 1 minute maximum chacune. Cette limite sera augmentée plus tard.
+            </p>
+            <button 
+              onClick={() => setShowInfoPopup(false)}
+              className="w-full py-3 rounded-xl bg-purple-600 text-white font-bold"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TRANSCRIPTION REVIEW MODAL */}
+      {showTranscriptReview && (
           <div className="p-4 rounded-2xl bg-[#1A1A1E] light:bg-[#FAF7F0] border border-sky-500/60 light:border-sky-300 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-sky-400 light:text-sky-800 uppercase font-mono flex items-center gap-1.5">
@@ -1519,91 +1762,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         )}
 
-        {/* Step 6: Photo / Video Preview (Pliable) */}
-        {mediaPreview && (
-          <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 overflow-hidden shadow-xs transition-colors">
-            <div className="p-3.5 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => toggleSection('media')}
-                className="flex items-center gap-2 min-w-0 pr-2 cursor-pointer select-none text-left"
-                aria-expanded={openSections.media}
-              >
-                <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5 truncate">
-                  {mediaType === 'VIDEO' ? (
-                    <>
-                      <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" /> Vidéo jointe {mediaFile ? `(${(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)` : ''}
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" /> Photo jointe (Preuve visuelle)
-                    </>
-                  )}
-                </span>
-                <div className={`p-1 rounded-lg text-gray-400 transition-transform duration-200 ${openSections.media ? 'rotate-180 text-[#D4AF37]' : ''}`}>
-                  <ChevronDown className="w-4 h-4" />
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClearMedia}
-                className="text-xs text-red-500 hover:text-red-400 font-bold px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
-              >
-                Supprimer
-              </button>
-            </div>
-
-            {openSections.media && (
-              <div className="p-3.5 pt-0 space-y-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
-                {/* Conteneur adaptatif au ratio naturel (paysage 4:3, portrait 9:16, carré) */}
-                <div 
-                  className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black flex items-center justify-center w-full transition-all mx-auto pt-2"
-                  style={{
-                    aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
-                    minHeight: mediaAspectRatio ? undefined : '220px',
-                    maxHeight: '80vh',
-                  }}
-                >
-                  {mediaType === 'VIDEO' ? (
-                    <video
-                      key={mediaPreview}
-                      src={mediaPreview}
-                      controls
-                      playsInline
-                      muted
-                      preload="auto"
-                      controlsList="nodownload"
-                      onLoadedMetadata={(e) => {
-                        const v = e.currentTarget;
-                        if (v.videoWidth && v.videoHeight) {
-                          setMediaAspectRatio(v.videoWidth / v.videoHeight);
-                        }
-                      }}
-                      className="w-full max-h-[80vh] object-contain rounded-2xl bg-black my-auto"
-                    >
-                      <source src={mediaPreview} type={mediaFile?.type || 'video/mp4'} />
-                      Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
-                    </video>
-                  ) : (
-                    <img 
-                      src={mediaPreview} 
-                      alt="Aperçu de la preuve" 
-                      onLoad={(e) => {
-                        const img = e.currentTarget;
-                        if (img.naturalWidth && img.naturalHeight) {
-                          setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
-                        }
-                      }}
-                      className="w-full h-full max-h-[80vh] object-contain rounded-2xl" 
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Submit Button */}
         <button
           type="submit"
@@ -1617,7 +1775,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           ) : (
             <>
               <Send className="w-4 h-4" />
-              <span>Vérifier et Publier le Signalement (+{(mediaPreview ? 10 : 0) + 20} XP)</span>
+              <span>Vérifier et Publier le Signalement (+{(selectedMedia.length > 0 ? 10 : 0) + 20} XP)</span>
             </>
           )}
         </button>
@@ -1674,17 +1832,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 <span className="text-gray-400 light:text-[#57524D] block mb-1">Description :</span>
                 <p className="italic text-gray-200 light:text-[#171513] bg-gray-900/80 light:bg-[#F4F0E6] p-2 rounded-xl border border-transparent light:border-[#E5E0D5]">"{description || 'Signalement rapide'}"</p>
               </div>
-              {mediaPreview && (
-                <div className="flex items-center gap-2 text-emerald-400 light:text-emerald-800 font-bold">
-                  {mediaFile?.type.startsWith('video/') ? (
-                    <>
-                      <Video className="w-3.5 h-3.5" /> <span>Vidéo jointe ({(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-3.5 h-3.5" /> <span>Photo jointe incluse</span>
-                    </>
-                  )}
+              {selectedMedia.length > 0 && (
+                <div className="flex items-center gap-2 text-emerald-400 light:text-emerald-800 font-bold bg-emerald-500/10 p-2 rounded-xl border border-emerald-500/20">
+                  <Camera className="w-4 h-4" />
+                  <span>{selectedMedia.length} média{selectedMedia.length > 1 ? 's' : ''} joint{selectedMedia.length > 1 ? 's' : ''}</span>
                 </div>
               )}
             </div>
@@ -1823,6 +1974,28 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             setShowMapPicker(false);
           }}
         />
+      )}
+
+      {/* Info Popup */}
+      {showInfoPopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
+          <div className="bg-white dark:bg-[#0A0A0A] rounded-2xl p-6 max-w-sm w-full border border-[#E5E0D5] dark:border-gray-800 shadow-2xl relative" onClick={e => e.stopPropagation()}>
+            <button 
+              onClick={() => setShowInfoPopup(false)}
+              className="absolute top-3 right-3 p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full"
+            >
+              <X className="w-5 h-5 text-gray-500" />
+            </button>
+            <h3 className="text-lg font-black mb-3">Informations</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-6">Bêta : 2 vidéos de 1 minute maximum chacune. Cette limite sera augmentée plus tard.</p>
+            <button 
+              onClick={() => setShowInfoPopup(false)}
+              className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-black text-sm uppercase"
+            >
+              OK
+            </button>
+          </div>
+        </div>
       )}
 
     </div>

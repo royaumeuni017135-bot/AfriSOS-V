@@ -7,7 +7,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc } from 'firebase/firestore';
-import { X, Send, MessageSquare, ShieldCheck, Heart } from 'lucide-react';
+import { X, Send, MessageSquare, ShieldCheck, Heart, Play, Maximize2, Camera, Video } from 'lucide-react';
 
 interface CommentsBottomSheetProps {
   isOpen: boolean;
@@ -185,6 +185,52 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Section Média (Carrousel si plusieurs, Image/Vidéo si une seule) */}
+        {(() => {
+          const mediaList = publication.media || [];
+          if (mediaList.length === 0 && !publication.mediaUrl) return null;
+          
+          const items = mediaList.length > 0 ? mediaList : [{ type: publication.mediaType, url: publication.mediaUrl, posterUrl: publication.posterUrl }];
+
+          return (
+            <div className="bg-black/5 dark:bg-black/40 border-b border-gray-200 dark:border-gray-800/70">
+              <div className="flex gap-2 overflow-x-auto snap-x snap-mandatory no-scrollbar p-3">
+                {items.map((m, idx) => {
+                  const isVideo = m.type === 'VIDEO';
+                  return (
+                    <div 
+                      key={idx} 
+                      className="relative flex-shrink-0 w-64 aspect-video rounded-xl overflow-hidden bg-black snap-center border border-gray-200/50 dark:border-white/5 shadow-sm"
+                    >
+                      {isVideo ? (
+                        <>
+                          {m.posterUrl ? (
+                            <img src={m.posterUrl} className="w-full h-full object-cover" alt="Poster" />
+                          ) : (
+                            <video src={`${m.url}#t=0.5`} className="w-full h-full object-cover" muted playsInline />
+                          )}
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                             <div className="w-10 h-10 rounded-full bg-black/60 border border-white/20 flex items-center justify-center">
+                                <Play className="w-5 h-5 fill-white text-white ml-0.5" />
+                             </div>
+                          </div>
+                        </>
+                      ) : (
+                        <img src={m.url} className="w-full h-full object-cover" alt={`Media ${idx + 1}`} />
+                      )}
+                      
+                      <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-md text-[9px] text-white font-bold uppercase tracking-wider flex items-center gap-1 border border-white/10">
+                        {isVideo ? <Video className="w-2.5 h-2.5" /> : <Camera className="w-2.5 h-2.5" />}
+                        <span>{idx + 1} / {items.length}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Extrait de la publication */}
         <div className="px-4 py-2.5 bg-gray-50 dark:bg-[#1A1A1A] border-b border-gray-200 dark:border-gray-800/70 text-xs text-gray-700 dark:text-gray-300 italic shrink-0 line-clamp-2 flex items-center justify-between gap-3">

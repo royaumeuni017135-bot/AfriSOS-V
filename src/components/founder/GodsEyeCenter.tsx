@@ -17,6 +17,7 @@ const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
   topupEnabled: true,
+  sovereignSignalEnabled: true,
   globalBanner: {
     text: "Bienvenue sur AfriSOS, l'écosystème de vigilance citoyenne.",
     active: false

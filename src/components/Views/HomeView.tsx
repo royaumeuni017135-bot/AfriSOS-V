@@ -118,6 +118,7 @@ interface TrendCardItem {
   locationName?: string;
   authorName?: string;
   mediaUrl?: string;
+  posterUrl?: string;
   mediaType?: 'PHOTO' | 'VIDEO';
   onClick: () => void;
   ctaText?: string;
@@ -470,6 +471,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           description: ann.summary,
           timeAgo: formatTimeAgo(ann.startAt || ann.createdAt),
           mediaUrl: ann.mediaUrl || undefined,
+          posterUrl: (ann as any).posterUrl,
           mediaType: (ann.mediaUrl?.includes('/videos/') || ann.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
           ctaText: 'Lire l\'annonce',
           onClick: () => {
@@ -517,6 +519,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         timeAgo: formatTimeAgo(mostRecentCriticalIncident.createdAt),
         locationName: `${mostRecentCriticalIncident.location.addressName} (${mostRecentCriticalIncident.location.district || mostRecentCriticalIncident.location.city})`,
         mediaUrl: mostRecentCriticalIncident.mediaUrl,
+        posterUrl: mostRecentCriticalIncident.posterUrl,
         mediaType: (mostRecentCriticalIncident.mediaUrl?.includes('/videos/') || mostRecentCriticalIncident.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
         ctaText: 'Voir sur la carte',
         onClick: () => onNavigateTab('map')
@@ -552,6 +555,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           locationName: item.locationName,
           authorName: item.authorName,
           mediaUrl: item.mediaUrl,
+          posterUrl: item.posterUrl,
           mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
           ctaText: 'Voir le détail',
           onClick: () => {
@@ -631,6 +635,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           locationName: item.locationName,
           authorName: item.authorName,
           mediaUrl: item.mediaUrl,
+          posterUrl: item.posterUrl,
           mediaType: item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
           ctaText: 'Voir le détail',
           onClick: () => {
@@ -877,6 +882,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         caption: quickCaption.trim(),
         mediaType: quickMediaType,
         mediaUrl: finalMediaUrl,
+        posterUrl: uploadRes.posterUrl,
         location: {
           city: selectedCity.name,
           district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
@@ -1352,14 +1358,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       >
                         {isVideo ? (
                           <div className="relative w-full h-full flex items-center justify-center bg-black">
-                            <video 
-                              src={mediaUrl} 
-                              preload="metadata"
-                              muted 
-                              playsInline 
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors">
+                            {item.posterUrl ? (
+                              <img src={item.posterUrl} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                            ) : (
+                              <video 
+                                src={`${mediaUrl}#t=0.5`} 
+                                preload="metadata"
+                                muted 
+                                playsInline 
+                                className="w-full h-full object-cover bg-transparent group-hover:scale-105 transition-transform duration-300"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                  const parent = e.currentTarget.parentElement;
+                                  if (parent) {
+                                    const placeholder = document.createElement('div');
+                                    placeholder.className = "flex flex-col items-center justify-center gap-2 text-gray-500";
+                                    placeholder.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>';
+                                    parent.appendChild(placeholder);
+                                  }
+                                }}
+                              />
+                            )}
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors">
                               <div className="w-10 h-10 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                                 <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
                               </div>

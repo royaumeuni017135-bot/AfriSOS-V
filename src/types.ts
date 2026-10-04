@@ -40,6 +40,12 @@ export interface LocationCoordinates {
   district?: string;
 }
 
+export interface MediaItem {
+  type: 'PHOTO' | 'VIDEO';
+  url: string;
+  posterUrl?: string;
+}
+
 export interface Incident {
   id: string;
   type: IncidentType;
@@ -60,6 +66,8 @@ export interface Incident {
   authorLevel: SentinelleLevel;
   authorHasPass?: boolean;
   mediaUrl?: string;
+  posterUrl?: string;
+  media?: MediaItem[];
   distanceKm?: number;
   confidenceScore?: number; // 0 - 100
   intelligenceStatus?: SituationStatus;
@@ -70,6 +78,9 @@ export interface Incident {
   statusUpdatedBy?: string; // Nom/ID de l'auteur ou de la Sentinelle
   simulation?: boolean;
   isDemo?: boolean;
+  isOfficial?: boolean;
+  validFrom?: string;
+  validUntil?: string;
   confirmerIds?: string[];
   sentinelConfirmerIds?: string[];
   contesterIds?: string[];
@@ -1270,6 +1281,7 @@ export interface CitizenPublication {
   mediaUrl?: string; // Data URL or Blob URL or External CDN URL
   mediaThumbnail?: string;
   posterUrl?: string;
+  media?: MediaItem[];
   createdAt: string; // ISO string
   updatedAt?: string; // ISO string
   location?: CitizenPublicationLocation;
@@ -1293,6 +1305,9 @@ export interface CitizenPublication {
   statusUpdatedAt?: string;
   statusUpdatedBy?: string;
   expiresAt?: string; // ISO date de fin de visibilité
+  isOfficial?: boolean;
+  validFrom?: string;
+  validUntil?: string;
 }
 
 export interface CreatePublicationInput {
@@ -1304,10 +1319,15 @@ export interface CreatePublicationInput {
   mediaType: CitizenPublicationMediaType;
   mediaUrl?: string;
   mediaThumbnail?: string;
+  posterUrl?: string;
+  media?: MediaItem[];
   location?: CitizenPublicationLocation;
   emergencyEventId?: string;
   emergencyTitle?: string;
   visibility?: CitizenPublicationVisibility;
+  isOfficial?: boolean;
+  validFrom?: string;
+  validUntil?: string;
 }
 
 // ============================================================================

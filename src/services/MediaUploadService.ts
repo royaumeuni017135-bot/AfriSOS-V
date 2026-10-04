@@ -36,9 +36,9 @@ const ALLOWED_MIME_TYPES = new Set([
   'video/avi'
 ]);
 
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
-const MAX_VIDEO_SIZE = 10 * 1024 * 1024; // 10 MB (Seuil réduit pour AfriSOS)
-const MAX_VIDEO_DURATION_SEC = 30; // 30 secondes max
+const MAX_IMAGE_SIZE = 25 * 1024 * 1024; // 25 MB
+const MAX_VIDEO_SIZE = 150 * 1024 * 1024; // 150 MB (Nouveau)
+const MAX_VIDEO_DURATION_SEC = 60; // 60 secondes max (Nouveau)
 
 export class MediaUploadService {
   /**
@@ -138,19 +138,30 @@ export class MediaUploadService {
         }
       } else if (initialContentType.startsWith('video/')) {
         try {
-          // [CORRECTION POINT 6] Compression vidéo avant envoi
+          // [MISSION MULTI-MEDIA] Compression vidéo avec progression
+          const startTime = Date.now();
           console.log('[MEDIA] Encodage et compression vidéo en cours (max 720p, 1.2 Mbps)...');
-          onProgress?.('Compression vidéo en cours...', 0);
+          onProgress?.('Compression vidéo (Ne ferme pas l\'application)...', 0);
           processedFile = await this.compressVideo(file, (percent) => {
-            onProgress?.(`Compression vidéo (${percent}%)...`, Math.round(percent * 0.5));
+            onProgress?.(`Compression vidéo (${percent}%) - Ne ferme pas l'application...`, Math.round(percent * 0.3)); // 0-30% pour compression
           });
+          const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+          console.log(`[MEDIA] Compression terminée en ${duration}s.`);
           
           if (processedFile.size > MAX_VIDEO_SIZE) {
-             console.warn('[MEDIA] Vidéo toujours trop grande après compression.');
+             console.warn(`[MEDIA] Vidéo toujours trop grande après compression (> ${MAX_VIDEO_SIZE / (1024*1024)} Mo).`);
+             // Si la compression échoue à réduire sous la limite, on s'arrête là
+             if (processedFile.size > MAX_VIDEO_SIZE) {
+               return { success: false, error: `La vidéo compressée (${(processedFile.size / (1024 * 1024)).toFixed(1)} Mo) dépasse la limite de ${MAX_VIDEO_SIZE / (1024*1024)} Mo.` };
+             }
           }
         } catch (e) {
-          console.warn('[MEDIA] Échec compression vidéo, utilisation du fichier original:', e);
-          processedFile = file;
+          console.warn('[MEDIA] Échec compression vidéo, tentative avec original:', e);
+          if (file.size <= MAX_VIDEO_SIZE) {
+            processedFile = file;
+          } else {
+            return { success: false, error: `La compression a échoué et le fichier original dépasse ${MAX_VIDEO_SIZE / (1024*1024)} Mo.` };
+          }
         }
       }
 
@@ -254,7 +265,8 @@ export class MediaUploadService {
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {
             const rawPercent = Math.round((event.loaded / event.total) * 100);
-            const globalPercent = Math.round(60 + (rawPercent * 0.4)); // 60% à 100%
+            // On ajuste le pourcentage global : compression (0-30%) + upload (30-100%)
+            const globalPercent = Math.round(30 + (rawPercent * 0.7)); 
             if (isVideo) {
               console.log(`[VIDEO_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
               onProgress?.(`Envoi de la vidéo vers R2 (${rawPercent}%)...`, globalPercent);

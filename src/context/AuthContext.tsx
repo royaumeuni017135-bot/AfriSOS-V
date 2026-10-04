@@ -23,6 +23,7 @@ export interface SystemConfig {
   maintenanceMode: boolean;
   maintenanceMessage: string;
   topupEnabled: boolean;
+  sovereignSignalEnabled: boolean;
   globalBanner: {
     text: string;
     active: boolean;
@@ -38,6 +39,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
   topupEnabled: true,
+  sovereignSignalEnabled: true,
   globalBanner: {
     text: "Bienvenue sur AfriSOS, l'écosystème de vigilance citoyenne.",
     active: false
@@ -89,6 +91,7 @@ export interface AuthContextType {
   authError: string | null;
   setAuthError: (err: string | null) => void;
   updateUserProfile: (updatedData: Partial<SentinelleUser>) => Promise<void>;
+  updateSystemConfig: (updatedData: Partial<SystemConfig>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -105,6 +108,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const [showSignOutModal, setShowSignOutModal] = useState<boolean>(false);
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
+
+  const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
+    if (!isFounderEmail(firebaseUser?.email)) {
+      console.warn('[AuthContext] Only Founder can update system config.');
+      return;
+    }
+    if (isFirestore(db)) {
+      const systemRef = doc(db, 'publicConfig', 'system');
+      await setDoc(systemRef, {
+        ...updatedData,
+        updatedAt: new Date().toISOString(),
+        updatedBy: firebaseUser?.email || 'Founder'
+      }, { merge: true });
+    }
+  };
 
   // Helper to construct/load user profile from Firebase User & sync to Firestore
   const createOrLoadMemberProfile = (fUser: FirebaseUser): SentinelleUser => {
@@ -657,7 +675,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         closeOnboarding,
         authError,
         setAuthError,
-        updateUserProfile
+        updateUserProfile,
+        updateSystemConfig
       }}
     >
       {children}
