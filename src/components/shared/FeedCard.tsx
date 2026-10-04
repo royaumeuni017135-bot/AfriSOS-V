@@ -19,44 +19,16 @@ import {
   X,
   MessageCircle,
   AlertCircle,
-  Play
+  Play,
+  Camera
 } from 'lucide-react';
-
-export function parseCardText(rawTitle?: string, rawCaption?: string, rawDetails?: string) {
-  let title = rawTitle || '';
-  let detailString = rawDetails || '';
-
-  const splitParts = title.split(/ - 📋 Précisions\s*:\s*| - Précisions\s*:\s*|Précisions\s*:\s*/i);
-  if (splitParts.length > 1) {
-    title = splitParts[0].trim();
-    if (!detailString) {
-      detailString = splitParts.slice(1).join(' • ').trim();
-    }
-  }
-
-  if (!detailString && rawCaption) {
-    const capSplit = rawCaption.split(/📋 Précisions\s*:\s*/i);
-    if (capSplit.length > 1) {
-      detailString = capSplit[1].trim();
-    }
-  }
-
-  const pastilles: string[] = [];
-  if (detailString) {
-    const items = detailString.split(/•|,|\n/).map(s => s.trim()).filter(Boolean);
-    pastilles.push(...items);
-  }
-
-  return {
-    cleanTitle: title,
-    pastilles
-  };
-}
+import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { 
   CitizenPublication, 
   CitizenPublicationLocation, 
   CitizenPublicationStatus, 
-  SentinelleUser 
+  SentinelleUser,
+  Incident 
 } from '../../types';
 import { formatTimeAgo, updateIncidentSituationStatus } from '../../utils/storage';
 import { VoteButtons } from '../VoteButtons';
@@ -64,6 +36,48 @@ import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { PublicProfileModal } from '../PublicProfileModal';
+
+/**
+ * Nettoie le titre et extrait les pastilles de précision.
+ * Gère les anciens formats concaténés et les nouveaux champs séparés.
+ */
+export function parseCardText(rawTitle?: string, rawCaption?: string, rawDetails?: string) {
+  let cleanTitle = (rawTitle || '').trim();
+  let pastilles: string[] = [];
+
+  // 1. Découpage pour les anciens titres concaténés
+  // Motif : "Titre - 📋 Précisions : ..." ou "Titre · Précisions : ..."
+  const splitMotifs = [' - 📋 Précisions', '📋 Précisions', 'Précisions :'];
+  
+  for (const motif of splitMotifs) {
+    if (cleanTitle.includes(motif)) {
+      const parts = cleanTitle.split(motif);
+      const potentialDetails = parts[1]?.replace(/^[:\s·]+/, '').trim();
+      cleanTitle = parts[0].replace(/[:\s·]+$/, '').trim();
+      
+      // Si on a extrait des détails du titre, on les ajoute aux pastilles
+      if (potentialDetails) {
+        const extracted = potentialDetails.split(/[•·]+/).map(s => s.trim()).filter(Boolean);
+        pastilles.push(...extracted);
+      }
+      break;
+    }
+  }
+
+  // 2. Intégration des détails du champ dédié (nouveau format)
+  if (rawDetails) {
+    const detailsPastilles = rawDetails.split(/[•·]+/).map(s => s.trim()).filter(Boolean);
+    pastilles.push(...detailsPastilles);
+  }
+
+  // 3. Déduplication des pastilles
+  pastilles = Array.from(new Set(pastilles));
+
+  return {
+    cleanTitle: cleanTitle || 'Signalement citoyen',
+    pastilles
+  };
+}
 
 export interface FeedCardProps {
   publication: CitizenPublication;
@@ -623,7 +637,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
         <div 
           onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'VIDEO')}
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black group w-full flex items-center justify-center transition-all mx-auto cursor-pointer"
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/20 dark:bg-black/40 group w-full flex items-center justify-center transition-all mx-auto cursor-pointer"
           style={{
             aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
             maxHeight: '450px',
@@ -633,14 +647,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             <img src={pub.posterUrl} alt="Aperçu vidéo" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           ) : (
             <video
-              src={`${pub.mediaUrl}#t=0.1`}
+              src={`${pub.mediaUrl}#t=0.5`}
               preload="metadata"
               muted
               playsInline
-              className="w-full h-full object-cover bg-black rounded-2xl group-hover:scale-105 transition-transform duration-300"
+              className="w-full h-full object-cover bg-transparent rounded-2xl group-hover:scale-105 transition-transform duration-300"
+              onError={(e) => {
+                // Fallback if video preview fails
+                e.currentTarget.style.display = 'none';
+                const parent = e.currentTarget.parentElement;
+                if (parent) {
+                  const icon = document.createElement('div');
+                  icon.className = "flex flex-col items-center justify-center gap-2 text-gray-500";
+                  icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="text-[10px] font-bold uppercase tracking-wider">Aperçu indisponible</span>';
+                  parent.appendChild(icon);
+                }
+              }}
             />
           )}
-          <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors pointer-events-none">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors pointer-events-none">
             <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
             </div>
@@ -687,59 +712,69 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {/* 4. 🗺️ Voir sur la carte                                           */}
       {/* 5. ⋯ (Plus d'options pop-up : Partager, Favoris, Modifier, etc.)   */}
       {/* ------------------------------------------------------------------ */}
-      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-hidden">
+        <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
           {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié */}
-          <VoteButtons
-            itemId={pub.id}
-            itemType="publication"
-            likesCount={likesCount}
-            likedBy={likedBy}
-            dislikesCount={dislikesCount}
-            dislikedBy={dislikedBy}
-            firebaseUser={firebaseUser}
-            isGuest={isGuest}
-            triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
-            onVoteChange={handleVoteChange}
-            serviceToggleLike={handleServiceToggleLike}
-            serviceToggleDislike={handleServiceToggleDislike}
-          />
+          <div className="flex-shrink-0">
+            <VoteButtons
+              itemId={pub.id}
+              itemType="publication"
+              likesCount={likesCount}
+              likedBy={likedBy}
+              dislikesCount={dislikesCount}
+              dislikedBy={dislikedBy}
+              firebaseUser={firebaseUser}
+              isGuest={isGuest}
+              triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+              onVoteChange={handleVoteChange}
+              serviceToggleLike={handleServiceToggleLike}
+              serviceToggleDislike={handleServiceToggleDislike}
+            />
+          </div>
 
           {/* 3. 💬 Commenter (avec compteur commentsCount) */}
           <button
             type="button"
             id={`feed-comment-btn-${pub.id}`}
             onClick={() => onOpenComments(pub)}
-            className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer"
+            className="w-[44px] h-[44px] flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold gap-1 transition-all active:scale-95 cursor-pointer"
             title="Commenter cette publication"
+            aria-label="Commenter"
           >
-            <MessageCircle className="w-4 h-4 text-amber-600 dark:text-[#D4AF37]" />
-            <span>{commentsCount}</span>
+            <MessageCircle className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
+            <span className="text-[11px]">{commentsCount}</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 flex-shrink min-w-0">
           {/* 4. 🗺️ Voir sur la carte (ouvre MapView centré sur cet élément) */}
           {onOpenMap && (
             <button
               type="button"
               id={`feed-map-btn-${pub.id}`}
+              disabled={isPublicationExpired(pub) || pub.currentStatus === 'termine'}
               onClick={handleMapClick}
-              className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 min-h-[40px] active:scale-95 transition-all cursor-pointer"
-              title="Voir sur la carte"
+              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 min-h-[40px] flex-shrink min-w-0 active:scale-95 transition-all cursor-pointer ${
+                isPublicationExpired(pub) || pub.currentStatus === 'termine'
+                  ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 grayscale cursor-not-allowed'
+                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30'
+              }`}
+              title={isPublicationExpired(pub) || pub.currentStatus === 'termine' ? 'Plus sur la carte' : 'Voir sur la carte'}
             >
-              <Navigation className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Carte</span>
+              <Navigation className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="truncate">
+                {isPublicationExpired(pub) || pub.currentStatus === 'termine' ? 'Plus sur la carte' : 'Carte'}
+              </span>
             </button>
           )}
 
           {/* 5. ⋯ Bouton 'Plus d'options' avec pop-up */}
-          <div className="relative" ref={menuRef}>
+          <div className="relative flex-shrink-0" ref={menuRef}>
             <button
               type="button"
               id={`feed-more-btn-${pub.id}`}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className={`p-2 rounded-xl border transition-all min-h-[40px] min-w-[40px] flex items-center justify-center cursor-pointer ${
+              className={`w-[40px] h-[40px] rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
                 isMenuOpen
                   ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
                   : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300'

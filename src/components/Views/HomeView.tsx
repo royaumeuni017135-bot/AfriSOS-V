@@ -1079,13 +1079,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
-                  <div className="absolute inset-0 z-0">
+                  <div className="absolute inset-0 z-0 bg-black/20">
                     {card.mediaType === 'VIDEO' ? (
-                      <video src={card.mediaUrl} muted playsInline className="w-full h-full object-cover" />
+                      <video 
+                        src={card.posterUrl ? undefined : `${card.mediaUrl}#t=0.5`} 
+                        poster={card.posterUrl}
+                        muted 
+                        playsInline 
+                        className="w-full h-full object-cover" 
+                      />
                     ) : (
                       <img src={card.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                     )}
-                    <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/90 to-transparent pointer-events-none" />
+                    {/* Dégradé uniquement sur la moitié basse pour la lisibilité des textes */}
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/70 to-transparent pointer-events-none" />
                   </div>
                 ) : (
                   <div className="absolute top-0 right-0 w-36 h-36 bg-[var(--afrisos-gold)]/10 rounded-full blur-2xl pointer-events-none" />
@@ -1912,48 +1919,45 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* ================================================== */}
-      {/* 7. MODALE DE ZOOM D'IMAGE ET DE VIDÉO              */}
+      {/* 7. MODALE DE ZOOM D'IMAGE ET DE VIDÉO (LECTEUR RÉDUIT) */}
       {/* ================================================== */}
       {zoomImageUrl && (
         <div 
           onClick={() => setZoomImageUrl(null)}
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
+          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
         >
-          <div className="relative w-full max-w-xl bg-[var(--afrisos-surface)] rounded-3xl border border-white/10 p-4 shadow-2xl overflow-hidden space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-2 border-b border-white/10">
-              <span className="text-xs font-bold text-gray-300 uppercase font-mono">Lecteur média</span>
+          <div 
+            className="relative w-[92%] max-w-lg bg-[var(--afrisos-surface)] rounded-3xl border border-white/10 shadow-2xl overflow-hidden flex flex-col" 
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxHeight: '55vh' }}
+          >
+            {/* Titre et Bouton Fermer discrets et visibles */}
+            <div className="absolute top-3 right-3 z-10">
               <button
                 onClick={() => setZoomImageUrl(null)}
-                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                className="p-1.5 rounded-full bg-black/50 hover:bg-black/70 text-white backdrop-blur-sm transition-colors border border-white/10"
                 title="Fermer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="relative w-full max-h-[60vh] bg-black rounded-2xl overflow-hidden flex items-center justify-center">
+
+            <div className="w-full h-full bg-black flex items-center justify-center overflow-hidden">
               {zoomMediaType === 'VIDEO' ? (
                 <video 
                   src={zoomImageUrl} 
                   controls 
                   autoPlay
                   playsInline
-                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                  className="w-full h-full max-h-[55vh] object-contain mx-auto"
                 />
               ) : (
                 <img 
                   src={zoomImageUrl} 
                   alt="Agrandissement" 
-                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                  className="w-full h-full max-h-[55vh] object-contain mx-auto"
                 />
               )}
-            </div>
-            <div className="flex justify-end pt-1">
-              <button
-                onClick={() => setZoomImageUrl(null)}
-                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs shadow cursor-pointer min-h-[44px]"
-              >
-                Fermer le lecteur
-              </button>
             </div>
           </div>
         </div>

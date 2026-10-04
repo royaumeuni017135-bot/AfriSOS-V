@@ -274,14 +274,56 @@ export class MediaUploadService {
             }
             onProgress?.('Envoi terminé avec succès !', 100);
             const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
-            let posterUrl: string | undefined = undefined;
+            
+            let finalPosterUrl: string | undefined = undefined;
+            
+            // Si c'est une vidéo, on tente de générer et d'uploader une miniature réelle vers R2
             if (isVideo) {
-              posterUrl = await this.generateVideoPoster(processedFile);
+              try {
+                const posterBlob = await this.generateVideoPosterBlob(processedFile);
+                if (posterBlob) {
+                  const posterFileName = (processedFile.name || 'video').replace(/\.[^/.]+$/, '') + '_poster.jpg';
+                  const posterFile = new File([posterBlob], posterFileName, { type: 'image/jpeg' });
+                  
+                  // Récupération d'un lien présigné pour la miniature
+                  const pResponse = await fetch('/api/storage/presigned-url', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                      fileName: posterFile.name,
+                      contentType: 'image/jpeg',
+                      folder: folder, // Même dossier que la vidéo
+                      fileSize: posterFile.size
+                    })
+                  });
+
+                  if (pResponse.ok) {
+                    const { uploadUrl: pUploadUrl, publicUrl: pPublicUrl } = await pResponse.json();
+                    
+                    // Upload synchrone de la miniature (car petite taille)
+                    const pXhr = new XMLHttpRequest();
+                    pXhr.open('PUT', pUploadUrl, false); // synchrone pour simplifier ici
+                    pXhr.setRequestHeader('Content-Type', 'image/jpeg');
+                    pXhr.send(posterFile);
+                    
+                    if (pXhr.status >= 200 && pXhr.status < 300) {
+                      finalPosterUrl = pPublicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${folder}/${posterFile.name}`;
+                      console.log('[VIDEO] POSTER_UPLOAD_OK:', finalPosterUrl);
+                    }
+                  }
+                }
+              } catch (posterErr) {
+                console.warn('[VIDEO] Failed to upload poster:', posterErr);
+              }
             }
+
             resolve({
               success: true,
               mediaUrl: finalPublicUrl,
-              posterUrl,
+              posterUrl: finalPosterUrl,
               objectKey
             });
           } else {
@@ -573,7 +615,7 @@ export class MediaUploadService {
     });
   }
 
-  private static async generateVideoPoster(videoFile: File): Promise<string | undefined> {
+  private static async generateVideoPosterBlob(videoFile: File): Promise<Blob | undefined> {
     return new Promise((resolve) => {
       try {
         const video = document.createElement('video');
@@ -584,7 +626,7 @@ export class MediaUploadService {
         video.src = objectUrl;
 
         video.onloadeddata = () => {
-          video.currentTime = 0.5;
+          video.currentTime = 0.5; // Capture à 0.5s comme demandé
         };
 
         video.onseeked = () => {
@@ -607,9 +649,10 @@ export class MediaUploadService {
             const ctx = canvas.getContext('2d');
             if (ctx) {
               ctx.drawImage(video, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
-              URL.revokeObjectURL(objectUrl);
-              resolve(dataUrl);
+              canvas.toBlob((blob) => {
+                URL.revokeObjectURL(objectUrl);
+                resolve(blob || undefined);
+              }, 'image/jpeg', 0.7);
               return;
             }
           } catch (err) {
@@ -627,7 +670,7 @@ export class MediaUploadService {
         setTimeout(() => {
           URL.revokeObjectURL(objectUrl);
           resolve(undefined);
-        }, 3000);
+        }, 5000);
       } catch {
         resolve(undefined);
       }

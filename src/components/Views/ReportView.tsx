@@ -588,18 +588,18 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
       const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
 
-      // Construct enriched details string
+      // Construct enriched details string with clean labels for pastilles
       const enrichedDetails = [
-        subtype ? `Sous-type: ${subtype}` : null,
-        currentStatus ? `Situation: ${currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : 'Terminé'}` : null,
-        hasCasualties ? `Blessés/Touchés: ${hasCasualties === 'oui' ? 'Oui' : hasCasualties === 'non' ? 'Non' : 'Je ne sais pas'}` : null,
-        servicesNeeded.length > 0 ? `Secours requis: ${servicesNeeded.join(', ')}` : null,
-        ongoingDanger ? `Danger présent: ${ongoingDanger === 'oui' ? 'Oui' : 'Non'}` : null,
-        (peopleCountSub.active && peopleCount) ? `Personnes concernées: ${peopleCount === '1' ? '1' : peopleCount === '2_5' ? '2 à 5' : peopleCount === '6_10' ? '6 à 10' : 'Plus de 10'}` : null,
-        (accessibilitySub.active && accessibility) ? `Accessibilité: ${accessibility === 'voiture' ? '🚗 Accessible en voiture' : accessibility === 'pied' ? '🚶 À pied uniquement' : '🚧 Route coupée / inaccessible'}` : null,
-        (witnessTypeSub.active && witnessType) ? `Témoignage: ${witnessType === 'direct' ? '👁️ Vu directement' : '📢 Rapporté par quelqu\'un d\'autre'}` : null,
-        (incidentTimeSub.active && incidentTime) ? `Heure des faits: ${incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a environ 15 min' : incidentTime === '1h' ? 'Il y a environ 1h' : 'Il y a plusieurs heures'}` : null,
-        (proximityHelpSub.active && proximityHelp) ? `Besoin d'aide de proximité: Oui 🚨` : null
+        subtype || null,
+        currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : currentStatus === 'termine' ? 'Terminé' : null,
+        hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
+        servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
+        ongoingDanger === 'oui' ? 'Danger présent' : null,
+        (peopleCountSub.active && peopleCount) ? (peopleCount === '1' ? '1 personne' : peopleCount === '2_5' ? '2-5 personnes' : peopleCount === '6_10' ? '6-10 personnes' : 'Plus de 10 personnes') : null,
+        (accessibilitySub.active && accessibility) ? (accessibility === 'voiture' ? 'Accessible 🚗' : accessibility === 'pied' ? 'À pied 🚶' : 'Inaccessible 🚧') : null,
+        (witnessTypeSub.active && witnessType) ? (witnessType === 'direct' ? 'Vu directement' : 'Rapporté') : null,
+        (incidentTimeSub.active && incidentTime) ? (incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a 15 min' : incidentTime === '1h' ? 'Il y a 1h' : 'Plusieurs heures') : null,
+        (proximityHelpSub.active && proximityHelp) ? 'Aide requise 🚨' : null
       ].filter(Boolean).join(' • ');
 
       const reportPayload = {

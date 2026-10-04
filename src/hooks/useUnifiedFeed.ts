@@ -25,6 +25,7 @@ export interface VigilanceFeedItem {
   authorLevel?: string;
   mediaType?: 'PHOTO' | 'VIDEO' | 'TEXT';
   mediaUrl?: string;
+  posterUrl?: string;
   likesCount?: number;
   likedBy?: string[];
   commentsCount?: number;
@@ -183,6 +184,7 @@ export const useUnifiedFeed = (
         authorLevel: pub.authorLevel || 'Sentinelle Citoyenne',
         mediaType: pub.mediaType,
         mediaUrl: pub.mediaUrl,
+        posterUrl: pub.posterUrl,
         likesCount: pub.likesCount || 0,
         likedBy: pub.likedBy || [],
         commentsCount: pub.commentsCount || 0,
