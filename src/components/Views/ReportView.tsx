@@ -1006,28 +1006,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         )}
 
-      {/* Info Popup for Video limit */}
-      {showInfoPopup && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
-          <div className="bg-white dark:bg-gray-900 rounded-3xl p-6 max-w-sm w-full shadow-2xl relative" onClick={e => e.stopPropagation()}>
-            <button 
-              onClick={() => setShowInfoPopup(false)}
-              className="absolute top-2 right-2 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5"
-            >
-              <X className="w-5 h-5 text-gray-500" />
-            </button>
-            <p className="text-sm text-gray-800 dark:text-gray-200 mb-6">
-              Bêta : 2 vidéos de 1 minute maximum chacune. Cette limite sera augmentée plus tard.
-            </p>
-            <button 
-              onClick={() => setShowInfoPopup(false)}
-              className="w-full py-3 rounded-xl bg-purple-600 text-white font-bold"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
+
 
       {/* TRANSCRIPTION REVIEW MODAL */}
       {showTranscriptReview && (
@@ -1979,18 +1958,25 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* Info Popup */}
       {showInfoPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowInfoPopup(false)}>
-          <div className="bg-white dark:bg-[#0A0A0A] rounded-2xl p-6 max-w-sm w-full border border-[#E5E0D5] dark:border-gray-800 shadow-2xl relative" onClick={e => e.stopPropagation()}>
+          <div className="bg-white dark:bg-[#0A0A0A] rounded-2xl p-6 max-w-sm w-full border border-[#D4AF37]/30 shadow-2xl relative" onClick={e => e.stopPropagation()}>
             <button 
               onClick={() => setShowInfoPopup(false)}
-              className="absolute top-3 right-3 p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full"
+              className="absolute top-3 right-3 p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors"
             >
               <X className="w-5 h-5 text-gray-500" />
             </button>
-            <h3 className="text-lg font-black mb-3">Informations</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-300 mb-6">Bêta : 2 vidéos de 1 minute maximum chacune. Cette limite sera augmentée plus tard.</p>
+            <h3 className="text-lg font-black mb-3 text-[#171513] dark:text-white">Guide Médias (Bêta)</h3>
+            <div className="space-y-3 text-sm text-gray-600 dark:text-gray-300 mb-6">
+              <p>Pour optimiser la transmission de vos alertes :</p>
+              <ul className="list-disc pl-4 space-y-1">
+                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Vidéo :</span> Limité à 2 clips de 60 secondes chacun pour garantir une publication instantanée.</li>
+                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Compression :</span> L'application compresse automatiquement vos fichiers. Ne quittez pas l'écran pendant le traitement.</li>
+                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Note :</span> Ces limites sont temporaires et seront augmentées lors de la prochaine phase de déploiement.</li>
+              </ul>
+            </div>
             <button 
               onClick={() => setShowInfoPopup(false)}
-              className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-black text-sm uppercase"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#B8860B] text-black font-black text-sm uppercase tracking-widest active:scale-[0.98] transition-all"
             >
               OK
             </button>
