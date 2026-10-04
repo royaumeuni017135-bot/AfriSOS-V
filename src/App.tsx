@@ -33,6 +33,8 @@ import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
 import { MyPublicationsView } from './components/Views/MyPublicationsView';
 import { ExpiredView } from './components/Views/ExpiredView';
+import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
+import { UpdatesView } from './components/Views/UpdatesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
@@ -186,7 +188,8 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates'>('none');
+  const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
   );
@@ -200,7 +203,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -513,6 +516,14 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_finance' || targetRoute === 'topup_request') {
           setFounderInitialTab('finance');
           setSecondaryView('founder');
+        } else if (targetRoute === 'announcement') {
+          const annId = urlParams.get('id');
+          if (annId) {
+            setSelectedAnnouncementId(annId);
+            setSecondaryView('announcement');
+          }
+        } else if (targetRoute === 'updates' || targetRoute === 'whats-new') {
+          setSecondaryView('updates');
         }
       }
     } catch (e) {
@@ -1372,6 +1383,40 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Détail de l'Annonce du Fondateur */}
+        {secondaryView === 'announcement' && selectedAnnouncementId && (
+          <ViewScrollContainer viewKey="sec_announcement" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <AnnouncementDetailView
+              announcementId={selectedAnnouncementId}
+              onBack={navigateBack}
+              onNavigateRoute={(route) => {
+                if (route === 'updates') {
+                  setSecondaryView('updates');
+                } else if (route === 'map') {
+                  setActiveTab('map');
+                  setSecondaryView('none');
+                } else if (route === 'alerts') {
+                  setActiveTab('alerts');
+                  setSecondaryView('none');
+                }
+              }}
+            />
+          </ViewScrollContainer>
+        )}
+
+        {/* Secondary View: Nouveautés & Feuille de Route */}
+        {secondaryView === 'updates' && (
+          <ViewScrollContainer viewKey="sec_updates" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
+            <UpdatesView
+              onBack={navigateBack}
+              onOpenAnnouncement={(id) => {
+                setSelectedAnnouncementId(id);
+                setSecondaryView('announcement');
+              }}
+            />
+          </ViewScrollContainer>
+        )}
+
         {/* Primary Tabs - Each with 100% Independent Scroll State */}
         <ViewScrollContainer
           viewKey="home"
@@ -1407,6 +1452,11 @@ function MainAppContent() {
             onOpenInbox={() => changeView('inbox')}
             onOpenFounderDashboard={isSuperFounder ? () => changeView('founder') : undefined}
             onOpenFamily={() => changeView('family')}
+            onSelectAnnouncement={(id) => {
+              setSelectedAnnouncementId(id);
+              setSecondaryView('announcement');
+            }}
+            onOpenUpdates={() => setSecondaryView('updates')}
             onVoteIncident={handleVoteIncident}
             onShareIncident={(incident) => {
               window.history.pushState({ modal: 'share' }, '');

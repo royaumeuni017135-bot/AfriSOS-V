@@ -1353,3 +1353,33 @@ export interface TrendsConfig {
   updatedBy: string;
 }
 
+export type AnnouncementType = 'INFO' | 'NOUVEAUTE' | 'MISE_A_JOUR_A_VENIR';
+export type AnnouncementStatus = 'draft' | 'published';
+
+export interface AnnouncementFeature {
+  title: string;
+  description: string;
+}
+
+export interface FounderAnnouncement {
+  id: string;
+  type: AnnouncementType;
+  title: string;
+  summary: string;
+  body: string;
+  mediaUrl: string | null;
+  ctaLabel: string | null;
+  ctaRoute: string | null;
+  priority: boolean;
+  startAt: string;
+  endAt: string | null;
+  status: AnnouncementStatus;
+  versionTag: string | null;
+  plannedDate: string | null;
+  features: AnnouncementFeature[];
+  notified?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+

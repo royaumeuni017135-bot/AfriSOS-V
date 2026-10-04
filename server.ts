@@ -1701,6 +1701,8 @@ const ALLOWED_R2_FOLDERS = new Set([
   "publications/videos",
   "identity/sentinel-applications",
   "wallet/proofs",
+  "announcements/images",
+  "announcements/videos",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([

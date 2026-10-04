@@ -371,6 +371,13 @@ service cloud.firestore {
       allow write: if isFounder();
     }
 
+    match /founderAnnouncements/{announcementId} {
+      // Lecture publique des annonces publiées (invités inclus) ; le Fondateur peut tout lire
+      allow read: if isFounder() || resource.data.status == 'published';
+      // Écriture strictement réservée au Fondateur
+      allow write: if isFounder();
+    }
+
     match /deploymentAuditLogs/{logId} {
       // Lecture et création réservées au Fondateur
       allow read, create: if isFounder();

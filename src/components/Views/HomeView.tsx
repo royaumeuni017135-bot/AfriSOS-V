@@ -61,7 +61,8 @@ import {
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { TrendsService, DEFAULT_TRENDS_CONFIG } from '../../services/TrendsService';
-import { TrendsConfig } from '../../types';
+import { FounderAnnouncementService } from '../../services/FounderAnnouncementService';
+import { TrendsConfig, FounderAnnouncement } from '../../types';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
@@ -95,6 +96,8 @@ interface HomeViewProps {
   onOpenFamily?: () => void;
   onOpenPublications?: () => void;
   onOpenExpiredView?: () => void;
+  onSelectAnnouncement?: (announcementId: string) => void;
+  onOpenUpdates?: () => void;
   initialFilter?: FeedFilter;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
@@ -136,6 +139,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenFamily,
   onOpenPublications,
   onOpenExpiredView,
+  onSelectAnnouncement,
+  onOpenUpdates,
   initialFilter = 'ALL',
   onVoteIncident,
   onShareIncident
@@ -188,12 +193,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Configuration dynamique du module Tendances (publicConfig/trends)
   const [trendsConfig, setTrendsConfig] = useState<TrendsConfig>(DEFAULT_TRENDS_CONFIG);
+  const [publishedAnnouncements, setPublishedAnnouncements] = useState<FounderAnnouncement[]>([]);
 
   useEffect(() => {
-    const unsubscribe = TrendsService.subscribeConfig((cfg) => {
+    const unsubConfig = TrendsService.subscribeConfig((cfg) => {
       setTrendsConfig(cfg);
     });
-    return () => unsubscribe();
+
+    const unsubAnnouncements = FounderAnnouncementService.subscribeAnnouncements((items) => {
+      setPublishedAnnouncements(items);
+    }, false); // false = seulement les annonces publiées et actives pour citoyens
+
+    return () => {
+      unsubConfig();
+      unsubAnnouncements();
+    };
   }, []);
 
   const isFounderUser = PublicationService.isFounder(user?.email || firebaseUser?.email);
@@ -438,6 +452,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const hiddenSet = new Set(trendsConfig.hidden || []);
     const maxCards = trendsConfig.maxCards || 5;
 
+    // 0. Annonces du Fondateur Prioritaires (Badge "À LA UNE", plafonnées à 2 max)
+    const priorityAnnouncements = (publishedAnnouncements || [])
+      .filter(a => a.priority === true)
+      .slice(0, 2);
+
+    priorityAnnouncements.forEach(ann => {
+      if (cards.length < maxCards) {
+        cards.push({
+          id: `trend-announcement-priority-${ann.id}`,
+          type: 'EDITORIAL',
+          badgeLabel: '🚨 À LA UNE • ANNONCE',
+          badgeType: 'critical',
+          title: ann.title,
+          description: ann.summary,
+          timeAgo: formatTimeAgo(ann.startAt || ann.createdAt),
+          mediaUrl: ann.mediaUrl || undefined,
+          mediaType: (ann.mediaUrl?.includes('/videos/') || ann.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
+          ctaText: 'Lire l\'annonce',
+          onClick: () => {
+            if (onSelectAnnouncement) {
+              onSelectAnnouncement(ann.id);
+            } else {
+              window.history.pushState({}, '', `/?route=announcement&id=${ann.id}`);
+              window.dispatchEvent(new Event('popstate'));
+            }
+          }
+        });
+      }
+    });
+
     // 1. Alertes critiques officielles directes (toujours prioritaires si actives)
     const activeCriticalAlert = (cityAlerts || []).find(a => 
       (a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW') && 
@@ -514,6 +558,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
               setZoomMediaType(item.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
             } else if (item.publicationData) {
               setSelectedCommentPub(item.publicationData);
+            }
+          }
+        });
+      }
+    });
+
+    // 2.5. Annonces du Fondateur Standards (non prioritaires)
+    const standardAnnouncements = (publishedAnnouncements || [])
+      .filter(a => !a.priority);
+
+    standardAnnouncements.forEach(ann => {
+      if (cards.length < maxCards) {
+        cards.push({
+          id: `trend-announcement-${ann.id}`,
+          type: 'EDITORIAL',
+          badgeLabel: ann.type === 'NOUVEAUTE' ? '✨ NOUVEAUTÉ' : ann.type === 'MISE_A_JOUR_A_VENIR' ? '🚀 À VENIR' : '📢 ANNONCE FONDATEUR',
+          badgeType: 'info',
+          title: ann.title,
+          description: ann.summary,
+          timeAgo: formatTimeAgo(ann.startAt || ann.createdAt),
+          mediaUrl: ann.mediaUrl || undefined,
+          mediaType: (ann.mediaUrl?.includes('/videos/') || ann.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
+          ctaText: 'Consulter',
+          onClick: () => {
+            if (onSelectAnnouncement) {
+              onSelectAnnouncement(ann.id);
+            } else {
+              window.history.pushState({}, '', `/?route=announcement&id=${ann.id}`);
+              window.dispatchEvent(new Event('popstate'));
             }
           }
         });
@@ -630,7 +703,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     hasInsufficientData, 
     generalRisk,
     onNavigateTab,
-    onOpenCopilot
+    onOpenCopilot,
+    publishedAnnouncements,
+    onSelectAnnouncement
   ]);
 
   // -------------------------------------------------------------
