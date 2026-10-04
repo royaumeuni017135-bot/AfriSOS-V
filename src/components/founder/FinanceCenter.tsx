@@ -50,7 +50,7 @@ const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: st
   if (loading) {
     return (
       <div className={`flex items-center justify-center bg-gray-900 rounded-xl border border-gray-800 ${className || 'w-12 h-12'}`}>
-        <RefreshCw className="animate-spin w-4 h-4 text-[#D4AF37]" />
+        <RefreshCw className="animate-spin w-4 h-4 text-[var(--afrisos-gold)]" />
       </div>
     );
   }
@@ -389,18 +389,18 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in text-[#171513] dark:text-white select-none">
+    <div className="space-y-6 animate-in fade-in text-[var(--afrisos-text)] select-none">
       
       {/* 1. EN-TÊTE SOUVERAIN DU CENTRE FINANCIER */}
-      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4 transition-colors">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#FAF7F0] dark:bg-black/50 border border-[#D4AF37]/50 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/50 border border-[var(--afrisos-gold)]/50 flex items-center justify-center text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] shadow-2xs shrink-0">
               <WalletIcon className="w-6 h-6 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/30">
                   PÔLE 4 · ÉCOSYSTÈME & FINANCES
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
@@ -408,10 +408,10 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   LEDGER FIRESTORE LIVE
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
+              <h1 className="text-xl sm:text-2xl font-black font-serif text-[var(--afrisos-text)] tracking-wide mt-1">
                 Finances & Trésorerie Souveraine
               </h1>
-              <p className="text-xs text-[#57524D] dark:text-gray-400">
+              <p className="text-xs text-[var(--afrisos-text-secondary)] dark:text-gray-400">
                 Supervision des recharges et audit en direct du grand livre comptable AfriSOS sécurisé.
               </p>
             </div>
@@ -419,7 +419,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
           <button
             onClick={() => setIsManualModalOpen(true)}
-            className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#c59f2f] text-black font-black text-xs flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all cursor-pointer shrink-0"
+            className="py-3 px-4 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all cursor-pointer shrink-0"
           >
             <PlusCircle className="w-4 h-4" /> <span>Crédit Manuel</span>
           </button>
@@ -428,54 +428,54 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* 2. BLOCS DES CARTES MÉTRIQUES */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-amber-500/30 space-y-1 shadow-sm">
-          <div className="flex items-center justify-between text-[#57524D] dark:text-gray-400">
+        <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-amber-500/30 space-y-1 shadow-sm">
+          <div className="flex items-center justify-between text-[var(--afrisos-text-secondary)] dark:text-gray-400">
             <span className="text-[10px] uppercase font-mono font-bold">Recharges en attente</span>
             <Clock className="w-4 h-4 text-amber-500 animate-spin" />
           </div>
           <span className="text-xl font-serif font-black text-amber-700 dark:text-amber-400">{pendingDepositsCount}</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-emerald-500/30 space-y-1 shadow-sm">
-          <div className="flex items-center justify-between text-[#57524D] dark:text-gray-400">
+        <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-emerald-500/30 space-y-1 shadow-sm">
+          <div className="flex items-center justify-between text-[var(--afrisos-text-secondary)] dark:text-gray-400">
             <span className="text-[10px] uppercase font-mono font-bold">Total Recharges</span>
             <ArrowDownRight className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
           <span className="text-lg font-serif font-black text-emerald-700 dark:text-emerald-400">{validatedDepositsSum.toLocaleString()} XOF</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 space-y-1 shadow-sm">
-          <div className="flex items-center justify-between text-[#57524D] dark:text-gray-400">
+        <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)]/50 space-y-1 shadow-sm">
+          <div className="flex items-center justify-between text-[var(--afrisos-text-secondary)] dark:text-gray-400">
             <span className="text-[10px] uppercase font-mono font-bold">Volume Global Ledger</span>
-            <DollarSign className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+            <DollarSign className="w-4 h-4 text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)]" />
           </div>
-          <span className="text-lg font-serif font-black text-[#8A6A12] dark:text-[#D4AF37]">{totalVolume.toLocaleString()} XOF</span>
+          <span className="text-lg font-serif font-black text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)]">{totalVolume.toLocaleString()} XOF</span>
         </div>
       </div>
 
       {/* 3. SUB-TABS NAVIGATION */}
-      <div className="flex p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-xs gap-1.5 shadow-sm">
+      <div className="flex p-1.5 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/60 border border-[var(--afrisos-border)] dark:border-gray-800 text-xs gap-1.5 shadow-sm">
         <button
           onClick={() => setActiveSubTab('deposits')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'deposits' ? 'bg-[#D4AF37] text-black shadow-md font-black' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'deposits' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           💰 Demandes ({deposits.length}) {pendingDepositsCount > 0 && `· ${pendingDepositsCount} PENDING`}
         </button>
         <button
           onClick={() => setActiveSubTab('ledger')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'ledger' ? 'bg-[#D4AF37] text-black shadow-md font-black' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'ledger' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           📜 Grand Livre ({ledger.length})
         </button>
         <button
           onClick={() => setActiveSubTab('config')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'config' ? 'bg-[#D4AF37] text-black shadow-md font-black' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'config' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           ⚙️ Paramètres Wallet
         </button>
         <button
           onClick={() => setActiveSubTab('metrics')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'metrics' ? 'bg-[#D4AF37] text-black shadow-md font-black' : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'metrics' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           📊 Stats
         </button>
@@ -485,8 +485,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {activeSubTab === 'deposits' && (
         <div className="space-y-3.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[#171513] dark:text-white">Demandes de Recharge Wallet</h3>
-            <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 font-bold">Vérification manuelle souveraine</span>
+            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">Demandes de Recharge Wallet</h3>
+            <span className="text-[10px] font-mono text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-bold">Vérification manuelle souveraine</span>
           </div>
 
           <div className="space-y-3.5">
@@ -497,16 +497,16 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               return (
                 <div 
                   key={dep.id}
-                  className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50 transition-all space-y-3 shadow-sm"
+                  className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-border)] dark:border-gray-800 hover:border-[var(--afrisos-gold)]/50 transition-all space-y-3 shadow-sm"
                 >
                   {/* HEADER DU CARD */}
-                  <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+                  <div className="flex items-center justify-between border-b border-[var(--afrisos-border)] dark:border-gray-800 pb-2.5">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-sm text-[#171513] dark:text-white">{dep.userName || dep.userId}</span>
+                        <span className="font-extrabold text-sm text-[var(--afrisos-text)]">{dep.userName || dep.userId}</span>
                         <span className="text-[9px] font-mono px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500">UID: {dep.userId.slice(0, 10)}...</span>
                       </div>
-                      <div className="text-[10px] font-mono text-[#57524D] dark:text-gray-400">
+                      <div className="text-[10px] font-mono text-[var(--afrisos-text-secondary)] dark:text-gray-400">
                         Soumis le : {new Date(dep.createdAt).toLocaleString('fr-FR')}
                       </div>
                     </div>
@@ -533,24 +533,24 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   {/* DETAILS DE LA TRANSACTION */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                     <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
-                      <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Montant Déclaré</span>
-                      <span className="font-mono font-black text-[#8A6A12] dark:text-[#D4AF37] text-sm">+{dep.amount.toLocaleString('fr-FR')} XOF</span>
+                      <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Montant Déclaré</span>
+                      <span className="font-mono font-black text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] text-sm">+{dep.amount.toLocaleString('fr-FR')} XOF</span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
-                      <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Réseau & Émetteur</span>
-                      <span className="font-bold text-[#171513] dark:text-white block">{dep.method}</span>
+                      <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Réseau & Émetteur</span>
+                      <span className="font-bold text-[var(--afrisos-text)] block">{dep.method}</span>
                       <span className="text-[10px] font-mono text-gray-500">{dep.senderPhone || dep.userPhone}</span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
-                      <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Titulaire Compte</span>
-                      <span className="font-bold text-[#171513] dark:text-gray-200">{dep.accountName || 'Non précisé'}</span>
+                      <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Titulaire Compte</span>
+                      <span className="font-bold text-[var(--afrisos-text)]">{dep.accountName || 'Non précisé'}</span>
                     </div>
 
                     <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
-                      <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Réf & Heure Transfert</span>
-                      <span className="font-mono font-black text-[#171513] dark:text-white text-[11px] block">{dep.operatorReference}</span>
+                      <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Réf & Heure Transfert</span>
+                      <span className="font-mono font-black text-[var(--afrisos-text)] text-[11px] block">{dep.operatorReference}</span>
                       <span className="text-[9px] text-gray-500 font-mono">
                         {dep.transferTimestamp ? new Date(dep.transferTimestamp).toLocaleString('fr-FR') : 'Non précisé'}
                       </span>
@@ -569,15 +569,15 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                           />
                         </div>
                         <div>
-                          <span className="text-xs font-bold text-[#171513] dark:text-white block">Capture d'écran du transfert</span>
+                          <span className="text-xs font-bold text-[var(--afrisos-text)] block">Capture d'écran du transfert</span>
                           <span className="text-[10px] text-gray-500 font-mono">Cliquez pour agrandir</span>
                         </div>
                       </div>
                       <button
                         onClick={() => setPreviewImageUrl(dep.proofMediaUrl || null)}
-                        className="py-1.5 px-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-xs font-bold flex items-center gap-1.5 hover:border-[#D4AF37]"
+                        className="py-1.5 px-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-xs font-bold flex items-center gap-1.5 hover:border-[var(--afrisos-gold)]"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#D4AF37]" /> Voir reçu
+                        <Eye className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" /> Voir reçu
                       </button>
                     </div>
                   )}
@@ -591,7 +591,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
                   {/* ACTIONS POUR REQUÊTE PENDING */}
                   {dep.status === 'PENDING' && (
-                    <div className="space-y-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
+                    <div className="space-y-2 pt-2 border-t border-[var(--afrisos-border)] dark:border-gray-800">
                       <div className="flex items-center gap-3">
                         <div className="flex-1">
                           <label className="block text-[10px] uppercase font-mono font-bold text-gray-500 mb-1">
@@ -603,7 +603,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                               min={1}
                               value={currentEditAmount}
                               onChange={(e) => setCustomAmounts({ ...customAmounts, [dep.id]: Number(e.target.value) })}
-                              className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white font-mono font-black text-xs focus:border-[#D4AF37] outline-none"
+                              className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] font-mono font-black text-xs focus:border-[var(--afrisos-gold)] outline-none"
                             />
                             <span className="absolute right-3 top-2.5 text-[10px] font-mono text-gray-500">XOF</span>
                           </div>
@@ -633,7 +633,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             })}
 
             {deposits.length === 0 && !isLoading && (
-              <p className="text-xs text-[#57524D] dark:text-gray-400 text-center py-8">Aucune demande de recharge.</p>
+              <p className="text-xs text-[var(--afrisos-text-secondary)] dark:text-gray-400 text-center py-8">Aucune demande de recharge.</p>
             )}
           </div>
         </div>
@@ -643,15 +643,15 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {activeSubTab === 'ledger' && (
         <div className="space-y-3.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[#171513] dark:text-white">Grand Livre Financier Global</h3>
-            <span className="text-[10px] font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold">Traçabilité Absolue</span>
+            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">Grand Livre Financier Global</h3>
+            <span className="text-[10px] font-mono text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] font-bold">Traçabilité Absolue</span>
           </div>
 
           <div className="space-y-2.5">
             {ledger.map((entry) => (
               <div 
                 key={entry.id}
-                className="p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between text-xs shadow-sm"
+                className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-border)] dark:border-gray-800 flex items-center justify-between text-xs shadow-sm"
               >
                 <div className="flex items-center gap-3">
                   <div className={`p-2.5 rounded-xl ${
@@ -661,12 +661,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                     {entry.type === 'TOPUP' || entry.type === 'REFUND' ? <ArrowDownRight className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
                   </div>
                   <div>
-                    <h4 className="font-extrabold text-[#171513] dark:text-white">
+                    <h4 className="font-extrabold text-[var(--afrisos-text)]">
                       {entry.type === 'TOPUP' ? 'RECHARGE WALLET' : 
                        entry.type === 'SERVICE_PAYMENT' ? 'ACHAT SERVICE' :
                        entry.type === 'REFUND' ? 'REMBOURSEMENT' : entry.type}
                     </h4>
-                    <p className="text-[10px] text-[#57524D] dark:text-gray-400 font-mono">
+                    <p className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-mono">
                       UID: {entry.userId.slice(0, 10)}... • Par: {entry.validatedBy || 'Système'}
                       {entry.reason && ` • Motif: ${entry.reason}`}
                     </p>
@@ -679,7 +679,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   }`}>
                     {entry.type === 'TOPUP' || entry.type === 'REFUND' ? '+' : '-'}{entry.amount.toLocaleString()} XOF
                   </span>
-                  <span className="text-[9px] font-mono text-[#57524D] dark:text-gray-400">{new Date(entry.createdAt).toLocaleDateString()}</span>
+                  <span className="text-[9px] font-mono text-[var(--afrisos-text-secondary)] dark:text-gray-400">{new Date(entry.createdAt).toLocaleDateString()}</span>
                 </div>
               </div>
             ))}
@@ -689,17 +689,17 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* SUB-TAB: CONFIGURATION DES BORNES WALLET */}
       {activeSubTab === 'config' && (
-        <form onSubmit={handleSaveConfig} className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 space-y-5 shadow-sm">
+        <form onSubmit={handleSaveConfig} className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)]/50 space-y-5 shadow-sm">
           <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37]">
+              <div className="p-2 rounded-xl bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)]">
                 <Settings className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[#171513] dark:text-white">
+                <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">
                   Configuration Souveraine du Wallet
                 </h3>
-                <p className="text-[10px] text-[#57524D] dark:text-gray-400 font-mono">
+                <p className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-mono">
                   Stockée dans Firestore (collection appConfig/wallet) • Aucune valeur en dur
                 </p>
               </div>
@@ -727,8 +727,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             {/* MINIMUM DE RECHARGE */}
-            <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-1.5">
-              <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400">
+            <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-1.5">
+              <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400">
                 Montant Minimum de Recharge (XOF) *
               </label>
               <div className="relative">
@@ -738,7 +738,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   min={1}
                   value={minAmountInput}
                   onChange={(e) => setMinAmountInput(Number(e.target.value))}
-                  className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white font-mono font-black text-sm focus:border-[#D4AF37] outline-none"
+                  className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] font-mono font-black text-sm focus:border-[var(--afrisos-gold)] outline-none"
                 />
                 <span className="absolute right-3.5 top-3.5 text-[10px] font-mono text-gray-500 font-bold">XOF</span>
               </div>
@@ -748,8 +748,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
 
             {/* MAXIMUM DE RECHARGE */}
-            <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-1.5">
-              <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400">
+            <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-1.5">
+              <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400">
                 Montant Maximum de Recharge (XOF) *
               </label>
               <div className="relative">
@@ -759,7 +759,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   min={minAmountInput}
                   value={maxAmountInput}
                   onChange={(e) => setMaxAmountInput(Number(e.target.value))}
-                  className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white font-mono font-black text-sm focus:border-[#D4AF37] outline-none"
+                  className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] font-mono font-black text-sm focus:border-[var(--afrisos-gold)] outline-none"
                 />
                 <span className="absolute right-3.5 top-3.5 text-[10px] font-mono text-gray-500 font-bold">XOF</span>
               </div>
@@ -770,8 +770,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           </div>
 
           {/* MONTANTS RAPIDES PROPOSÉS */}
-          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-2 text-xs">
-            <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400">
+          <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-2 text-xs">
+            <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400">
               Boutons de montants rapides proposés aux citoyens (séparés par des virgules) *
             </label>
             <input
@@ -780,7 +780,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               placeholder="Ex: 1000, 2000, 5000, 10000"
               value={quickAmountsInput}
               onChange={(e) => setQuickAmountsInput(e.target.value)}
-              className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white font-mono font-bold text-xs focus:border-[#D4AF37] outline-none"
+              className="w-full p-3 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] font-mono font-bold text-xs focus:border-[var(--afrisos-gold)] outline-none"
             />
             <div className="flex items-center gap-2 flex-wrap pt-1">
               <span className="text-[10px] text-gray-500 font-mono">Aperçu direct :</span>
@@ -788,7 +788,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 const num = Number(val.trim());
                 if (!Number.isFinite(num) || num <= 0) return null;
                 return (
-                  <span key={idx} className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] font-mono font-bold text-[10px] border border-[#D4AF37]/30">
+                  <span key={idx} className="px-2.5 py-1 rounded-lg bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] font-mono font-bold text-[10px] border border-[var(--afrisos-gold)]/30">
                     {num.toLocaleString('fr-FR')} XOF
                   </span>
                 );
@@ -797,13 +797,13 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           </div>
 
           {/* TEXTES DE COMMUNICATION BÊTA & AVERTISSEMENT */}
-          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-3 text-xs">
-            <h4 className="text-[11px] font-bold uppercase font-mono text-[#D4AF37]">
+          <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-3 text-xs">
+            <h4 className="text-[11px] font-bold uppercase font-mono text-[var(--afrisos-gold)]">
               Textes officiels d'information et de prudence (Wallet)
             </h4>
 
             <div>
-              <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+              <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400 mb-1">
                 Message d'information Bêta (Pop-up "Info bêta")
               </label>
               <textarea
@@ -811,13 +811,13 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 value={betaInfoTextInput}
                 onChange={(e) => setBetaInfoTextInput(e.target.value)}
                 placeholder="Ex: AfriSOS est actuellement en phase bêta test. Le rechargement du wallet se fait manuellement."
-                className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none"
+                className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] text-xs focus:border-[var(--afrisos-gold)] outline-none"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+                <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400 mb-1">
                   Délai indicatif de validation
                 </label>
                 <input
@@ -825,12 +825,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   value={depositDelayTextInput}
                   onChange={(e) => setDepositDelayTextInput(e.target.value)}
                   placeholder="Ex: 1 à 2 heures ouvrées"
-                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none font-mono"
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] text-xs focus:border-[var(--afrisos-gold)] outline-none font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase font-mono font-bold text-[#57524D] dark:text-gray-400 mb-1">
+                <label className="block text-[10px] uppercase font-mono font-bold text-[var(--afrisos-text-secondary)] dark:text-gray-400 mb-1">
                   Avertissement de prudence
                 </label>
                 <input
@@ -838,16 +838,16 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   value={depositWarningTextInput}
                   onChange={(e) => setDepositWarningTextInput(e.target.value)}
                   placeholder="Ex: N'envoyez jamais d'argent à un autre numéro..."
-                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[#171513] dark:text-white text-xs focus:border-[#D4AF37] outline-none"
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-[var(--afrisos-text)] text-xs focus:border-[var(--afrisos-gold)] outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* PUSH NOTIFICATIONS FONDATEUR (ALERTES RECHARGES) */}
-          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 space-y-3 text-xs">
+          <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-3 text-xs">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <h4 className="text-[11px] font-bold uppercase font-mono text-[#D4AF37]">
+              <h4 className="text-[11px] font-bold uppercase font-mono text-[var(--afrisos-gold)]">
                 Abonnement Push Fondateur (Alerte Téléphone)
               </h4>
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold flex items-center gap-1.5 ${
@@ -860,12 +860,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               </span>
             </div>
 
-            <p className="text-[11px] text-[#57524D] dark:text-gray-400 leading-relaxed">
+            <p className="text-[11px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 leading-relaxed">
               Activez les notifications push VAPID sur cet appareil pour recevoir une alerte instantanée dès qu'un citoyen soumet une nouvelle demande de recharge.
             </p>
 
             {pushFeedback && (
-              <div className="p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px] text-[#8A6A12] dark:text-[#D4AF37] font-mono">
+              <div className="p-2.5 rounded-xl bg-[var(--afrisos-gold)]/10 border border-[var(--afrisos-gold)]/30 text-[11px] text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)] font-mono">
                 {pushFeedback}
               </div>
             )}
@@ -875,7 +875,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 type="button"
                 onClick={handleTogglePush}
                 disabled={isPushLoading}
-                className="py-2 px-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#c59f2f] text-black font-black text-xs shadow-xs active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+                className="py-2 px-3.5 rounded-xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs shadow-xs active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
               >
                 {pushStatus?.subscribed ? 'Désactiver Push' : 'Activer Push sur cet appareil'}
               </button>
@@ -884,7 +884,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 type="button"
                 onClick={handleTestPush}
                 disabled={isPushLoading || !pushStatus?.subscribed}
-                className="py-2 px-3.5 rounded-xl bg-white/10 dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-700 text-[#171513] dark:text-gray-200 font-bold text-xs hover:border-[#D4AF37] shadow-xs active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                className="py-2 px-3.5 rounded-xl bg-white/10 dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-700 text-[var(--afrisos-text)] font-bold text-xs hover:border-[var(--afrisos-gold)] shadow-xs active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
               >
                 Tester Notification Push
               </button>
@@ -894,7 +894,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           <button
             type="submit"
             disabled={isSavingConfig}
-            className="w-full py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#c59f2f] text-black font-black text-xs shadow-lg active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer transition-all"
+            className="w-full py-3.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs shadow-lg active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer transition-all"
           >
             {isSavingConfig ? (
               <>
@@ -911,15 +911,15 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* SUB-TAB: METRICS */}
       {activeSubTab === 'metrics' && (
-        <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 space-y-4 shadow-sm">
-          <h3 className="text-xs font-serif font-black uppercase text-[#8A6A12] dark:text-[#D4AF37]">Indicateurs Financiers AfriSOS</h3>
+        <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)]/50 space-y-4 shadow-sm">
+          <h3 className="text-xs font-serif font-black uppercase text-[var(--afrisos-gold-dark)] dark:text-[var(--afrisos-gold)]">Indicateurs Financiers AfriSOS</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-            <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800">
-              <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Total Recharges Validées</span>
+            <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800">
+              <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Total Recharges Validées</span>
               <span className="text-base font-serif font-black text-emerald-700 dark:text-emerald-400">{validatedDepositsSum.toLocaleString()} XOF</span>
             </div>
-            <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800">
-              <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono">Volume Total Ledger</span>
+            <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800">
+              <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Volume Total Ledger</span>
               <span className="text-base font-serif font-black text-amber-700 dark:text-amber-400">{totalVolume.toLocaleString()} XOF</span>
             </div>
           </div>
@@ -929,9 +929,9 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {/* MODAL: IMAGE PREVIEW */}
       {previewImageUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
-          <div className="relative max-w-2xl w-full bg-[#0A0D14] border border-[#D4AF37] rounded-3xl p-4 space-y-3">
+          <div className="relative max-w-2xl w-full bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)] rounded-3xl p-4 space-y-3">
             <div className="flex justify-between items-center pb-2 border-b border-gray-800">
-              <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-2">
+              <h3 className="text-xs font-black uppercase text-[var(--afrisos-gold)] flex items-center gap-2">
                 <Eye className="w-4 h-4" /> Reçu de transfert
               </h3>
               <button onClick={() => setPreviewImageUrl(null)} className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20">
@@ -952,7 +952,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {/* MODAL: REJECTION (MOTIF OBLIGATOIRE) */}
       {rejectingId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-sm bg-[#0A0D14] light:bg-[#FFFFFF] text-white light:text-[#1C1A17] border border-rose-500/50 rounded-3xl p-5 space-y-4 shadow-2xl">
+          <div className="w-full max-w-sm bg-[var(--afrisos-surface)] light:bg-[var(--afrisos-surface-card)] text-white light:text-[var(--afrisos-text)] border border-rose-500/50 rounded-3xl p-5 space-y-4 shadow-2xl">
             <h3 className="text-xs font-black uppercase text-rose-500 flex items-center gap-1.5">
               <XCircle className="w-4 h-4" /> Motif Obligatoire du Refus
             </h3>
@@ -965,7 +965,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               placeholder="Ex: Référence introuvable sur les relevés Wave ou capture d'écran illisible."
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              className="w-full p-3 rounded-xl bg-black light:bg-[#FAF7F0] border border-gray-800 light:border-[#E2DCD2] text-xs text-white light:text-[#1C1A17] focus:outline-none focus:border-rose-400"
+              className="w-full p-3 rounded-xl bg-black light:bg-[var(--afrisos-bg)] border border-gray-800 light:border-[var(--afrisos-border)] text-xs text-white light:text-[var(--afrisos-text)] focus:outline-none focus:border-rose-400"
             />
             <div className="flex gap-2">
               <button
@@ -978,7 +978,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               <button
                 onClick={() => { setRejectingId(null); setRejectionReason(''); }}
                 disabled={isActionLoading}
-                className="px-4 py-3 rounded-xl bg-gray-800 light:bg-[#EFEAE1] text-gray-300 light:text-[#1C1A17] font-bold text-xs min-h-[44px] cursor-pointer"
+                className="px-4 py-3 rounded-xl bg-gray-800 light:bg-[var(--afrisos-surface-elevated)] text-gray-300 light:text-[var(--afrisos-text)] font-bold text-xs min-h-[44px] cursor-pointer"
               >
                 Annuler
               </button>
@@ -990,14 +990,14 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {/* MODAL: CRÉDIT MANUEL PAR LE FONDATEUR */}
       {isManualModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <form onSubmit={handleManualCreditSubmit} className="w-full max-w-md bg-[#0A0D14] border-2 border-[#D4AF37] rounded-3xl p-6 space-y-4 shadow-2xl">
+          <form onSubmit={handleManualCreditSubmit} className="w-full max-w-md bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)] rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-[#D4AF37]/20 text-[#D4AF37]">
+                <div className="p-2 rounded-xl bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)]">
                   <PlusCircle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black uppercase text-[#D4AF37]">Crédit Manuel Souverain</h3>
+                  <h3 className="text-sm font-black uppercase text-[var(--afrisos-gold)]">Crédit Manuel Souverain</h3>
                   <p className="text-[10px] text-gray-400">Attribution directe de crédits à un compte</p>
                 </div>
               </div>
@@ -1027,7 +1027,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   placeholder="Ex: u_abc123 ou UID Firebase"
                   value={manualUid}
                   onChange={(e) => setManualUid(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white font-mono focus:border-[#D4AF37] outline-none"
+                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white font-mono focus:border-[var(--afrisos-gold)] outline-none"
                 />
               </div>
 
@@ -1041,7 +1041,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   min={1}
                   value={manualAmount}
                   onChange={(e) => setManualAmount(Number(e.target.value))}
-                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white font-mono font-black focus:border-[#D4AF37] outline-none"
+                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white font-mono font-black focus:border-[var(--afrisos-gold)] outline-none"
                 />
               </div>
 
@@ -1055,7 +1055,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                   placeholder="Ex: Geste commercial suite incident technique, régularisation virement direct..."
                   value={manualReason}
                   onChange={(e) => setManualReason(e.target.value)}
-                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white focus:border-[#D4AF37] outline-none"
+                  className="w-full p-3 rounded-xl bg-white/5 border border-gray-800 text-white focus:border-[var(--afrisos-gold)] outline-none"
                 />
               </div>
             </div>
@@ -1064,7 +1064,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               <button
                 type="submit"
                 disabled={isActionLoading}
-                className="flex-1 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#c59f2f] text-black font-black text-xs shadow-lg active:scale-95 disabled:opacity-50 cursor-pointer"
+                className="flex-1 py-3.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs shadow-lg active:scale-95 disabled:opacity-50 cursor-pointer"
               >
                 {isActionLoading ? 'Traitement sécurisé...' : 'Confirmer le Crédit'}
               </button>

@@ -427,7 +427,7 @@ export const GodsEyeCenter: React.FC = () => {
       {/* CONFIRM ACTION MODAL */}
       {pendingConfirmAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-md bg-[#0E131F] border-2 border-red-500 rounded-3xl p-6 space-y-4 text-white shadow-2xl">
+          <div className="w-full max-w-md bg-[var(--card)] border-2 border-red-500 rounded-3xl p-6 space-y-4 text-white shadow-2xl">
             <h3 className="text-base font-black font-serif text-red-400 flex items-center gap-2">
               <ShieldAlert className="w-5 h-5 text-red-500 animate-pulse" />
               <span>{pendingConfirmAction.title}</span>
@@ -553,7 +553,7 @@ export const GodsEyeCenter: React.FC = () => {
               <button
                 onClick={handleSaveTextInputs}
                 disabled={isSaving}
-                className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:bg-[#E6C65A] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50"
+                className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:bg-[var(--gold-bright)] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-4.5 h-4.5" />
                 <span>Sauvegarder les messages</span>
@@ -598,7 +598,7 @@ export const GodsEyeCenter: React.FC = () => {
                   </button>
                 </div>
                 {lastPushResult && (
-                  <div className="text-[9px] font-sans font-bold text-[#D4AF37] pt-1 space-y-0.5">
+                  <div className="text-[9px] font-sans font-bold text-[var(--gold)] pt-1 space-y-0.5">
                     <div>{lastPushResult}</div>
                     <div className="text-[8px] text-gray-400">Accepté par le service push ; vérifie la réception sur ton téléphone.</div>
                   </div>
@@ -695,7 +695,7 @@ export const GodsEyeCenter: React.FC = () => {
                         }
                         setTimeout(() => setFeedback(null), 5000);
                       }}
-                      className="flex-1 py-2 rounded-xl bg-[var(--gold)] hover:bg-[#E6C65A] text-black font-black text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all shadow-sm"
+                      className="flex-1 py-2 rounded-xl bg-[var(--gold)] hover:bg-[var(--gold-bright)] text-black font-black text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all shadow-sm"
                     >
                       <span>Notification locale</span>
                     </button>

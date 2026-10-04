@@ -573,6 +573,48 @@ app.get("/api/wallet/balance", async (req, res) => {
   }
 });
 
+async function isTopupAllowed(authUser: FirebaseUserToken): Promise<{ allowed: boolean; reason?: string }> {
+  // Fondateur bypass
+  const founderUids = await getFounderUids(authUser);
+  if (founderUids.has(authUser.uid)) {
+    return { allowed: true };
+  }
+
+  if (!adminDb) {
+    return { allowed: true };
+  }
+
+  try {
+    // 1. Vérification publicConfig/system.topupEnabled
+    const systemSnap = await adminDb.collection("publicConfig").doc("system").get();
+    if (systemSnap.exists) {
+      const sysData = systemSnap.data();
+      if (sysData && sysData.topupEnabled === false) {
+        return {
+          allowed: false,
+          reason: "Le rechargement du Wallet est temporairement suspendu par le Fondateur."
+        };
+      }
+    }
+
+    // 2. Vérification systemModules/wallet_recharge
+    const moduleSnap = await adminDb.collection("systemModules").doc("wallet_recharge").get();
+    if (moduleSnap.exists) {
+      const moduleData = moduleSnap.data();
+      if (moduleData && moduleData.status && moduleData.status !== "ACTIVE") {
+        return {
+          allowed: false,
+          reason: "Le module de rechargement du Wallet est actuellement en maintenance."
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("[Topup Helper] Verification error, defaulting to permissive:", err);
+  }
+
+  return { allowed: true };
+}
+
 app.post("/api/wallet/topup-request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -582,26 +624,13 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  // Vérification de la configuration système (Œil de Dieu)
-  if (adminDb) {
-    try {
-      const systemSnap = await adminDb.collection("publicConfig").doc("system").get();
-      if (systemSnap.exists) {
-        const sysData = systemSnap.data();
-        if (sysData && sysData.topupEnabled === false) {
-          const founderUids = await getFounderUids(authUser);
-          const isFounder = founderUids.has(authUser.uid);
-          if (!isFounder) {
-            return res.status(400).json({
-              success: false,
-              error: "Le rechargement du Wallet est temporairement suspendu par le Fondateur."
-            });
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("[Topup Request] Public system config verification error:", err);
-    }
+  // Vérification de la disponibilité du rechargement (publicConfig/system.topupEnabled + systemModules/wallet_recharge)
+  const topupCheck = await isTopupAllowed(authUser);
+  if (!topupCheck.allowed) {
+    return res.status(400).json({
+      success: false,
+      error: topupCheck.reason || "Le rechargement du Wallet est temporairement suspendu par le Fondateur."
+    });
   }
 
   const {
@@ -3558,7 +3587,6 @@ app.post("/api/raphael/action", async (req, res) => {
 // ========================================================
 
 const VAPID_KEYS_FILE = path.join(process.cwd(), '.vapid-keys.json');
-const SUBSCRIPTIONS_FILE = path.join(process.cwd(), '.push-subscriptions.json');
 
 interface PushSubscriptionPayload {
   endpoint: string;
@@ -3598,40 +3626,6 @@ if (vapidKeys.publicKey && vapidKeys.privateKey) {
   }
 } else {
   console.log("[VAPID] Clés VAPID absentes : les notifications Push Web sont désactivées.");
-}
-
-// In-memory subscriptions store: Map<userId, PushSubscriptionPayload[]>
-const userSubscriptions = new Map<string, PushSubscriptionPayload[]>();
-
-// Load existing subscriptions from disk if available
-if (fs.existsSync(SUBSCRIPTIONS_FILE)) {
-  try {
-    const raw = JSON.parse(fs.readFileSync(SUBSCRIPTIONS_FILE, 'utf-8'));
-    for (const [uid, subs] of Object.entries(raw)) {
-      if (Array.isArray(subs)) {
-        userSubscriptions.set(uid, subs as PushSubscriptionPayload[]);
-      }
-    }
-    console.log(`[Push] Loaded subscriptions for ${userSubscriptions.size} user(s).`);
-  } catch (e) {
-    console.warn("[Push] Could not read .push-subscriptions.json:", e);
-  }
-}
-
-function persistSubscriptions() {
-  try {
-    const obj: Record<string, PushSubscriptionPayload[]> = {};
-    for (const [uid, subs] of userSubscriptions.entries()) {
-      obj[uid] = subs;
-    }
-    try {
-      fs.writeFileSync(SUBSCRIPTIONS_FILE, JSON.stringify(obj, null, 2), 'utf-8');
-    } catch {
-      fs.writeFileSync(path.join('/tmp', '.push-subscriptions.json'), JSON.stringify(obj, null, 2), 'utf-8');
-    }
-  } catch (e) {
-    console.warn("[Push] Could not save subscriptions to file:", e);
-  }
 }
 
 // Secure token verification helper using Firebase Admin SDK

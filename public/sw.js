@@ -1,5 +1,5 @@
 const CACHE_NAME = 'afrisos-v0.9.1-beta';
-const SW_VERSION = 'v1.4.2';
+const SW_VERSION = 'v1.4.4';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
@@ -214,7 +214,7 @@ self.addEventListener('push', (event) => {
           }
         }
 
-        const notifType = data.type || (data.data && data.data.type) || 'UNKNOWN';
+        const notifType = data.type || (data.data && data.data.type) || "INFO";
         const title = notifType === 'SOS' ? `🚨 SOS - ${data.title || 'AfriSOS'}` : (data.title || 'AfriSOS');
         const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
 

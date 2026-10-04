@@ -57,7 +57,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   </span>
                   {Boolean(badgeCount > 0) && (
                     <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shadow-sm">
-                      {badgeCount}
+                      {formatPendingBadge(badgeCount)}
                     </span>
                   )}
                 </div>
@@ -164,7 +164,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                 <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono ${
                   isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white shadow-sm'
                 }`}>
-                  {badgeCount}
+                  {formatPendingBadge(badgeCount)}
                 </span>
               )}
             </button>
@@ -202,13 +202,20 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('emergency');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
               activeTab === 'emergency' && !isPlusMenuOpen
                 ? 'text-[#D4AF37] font-extrabold scale-105'
                 : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
             }`}
           >
-            <AlertOctagon className="w-5 h-5" />
+            <div className="relative">
+              <AlertOctagon className="w-5 h-5" />
+              {Boolean(getBadgeCount('critical') > 0) && (
+                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
+                  {formatPendingBadge(getBadgeCount('critical'))}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] font-mono font-bold">Incidents</span>
           </button>
 
@@ -219,13 +226,20 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('sentinels');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
               activeTab === 'sentinels' && !isPlusMenuOpen
                 ? 'text-[#D4AF37] font-extrabold scale-105'
                 : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
             }`}
           >
-            <ShieldCheck className="w-5 h-5" />
+            <div className="relative">
+              <ShieldCheck className="w-5 h-5" />
+              {Boolean(getBadgeCount('sentinels') > 0) && (
+                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
+                  {formatPendingBadge(getBadgeCount('sentinels'))}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] font-mono font-bold">Sentinelles</span>
           </button>
 
@@ -236,13 +250,20 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               setActiveTab('support');
               setIsPlusMenuOpen(false);
             }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] ${
+            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative ${
               activeTab === 'support' && !isPlusMenuOpen
                 ? 'text-[#D4AF37] font-extrabold scale-105'
                 : 'text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513]'
             }`}
           >
-            <MessageSquare className="w-5 h-5" />
+            <div className="relative">
+              <MessageSquare className="w-5 h-5" />
+              {Boolean(getBadgeCount('feedback') > 0) && (
+                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
+                  {formatPendingBadge(getBadgeCount('feedback'))}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] font-mono font-bold">Support</span>
           </button>
 
@@ -302,6 +323,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               {FOUNDER_MODULES.filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id)).map((item) => {
                 const Icon = item.icon;
                 const isItemActive = activeTab === item.id;
+                const badgeCount = getBadgeCount(item.badgeKey);
                 return (
                   <button
                     key={item.id}
@@ -320,6 +342,11 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                         <Icon className="w-4 h-4 shrink-0" style={{ color: item.colorHex }} />
                         <span className="font-extrabold text-xs leading-tight">{item.label}</span>
                       </div>
+                      {Boolean(badgeCount > 0) && (
+                        <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white shadow-sm shrink-0">
+                          {formatPendingBadge(badgeCount)}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center justify-between pt-0.5">
                       <span className="text-[10px] text-gray-400 light:text-[#6B645C] block font-mono line-clamp-1">{item.desc}</span>
