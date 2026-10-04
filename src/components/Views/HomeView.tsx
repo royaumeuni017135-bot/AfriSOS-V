@@ -40,7 +40,9 @@ import {
   User,
   TrendingUp,
   Play,
-  Volume2
+  Volume2,
+  Map,
+  Brain
 } from 'lucide-react';
 import { 
   Incident, 
@@ -1175,89 +1177,90 @@ export const HomeView: React.FC<HomeViewProps> = ({
           )}
 
           {/* Ligne En-tête : Titre & Liens Carte / Synthèse IA */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
-              SITUATION VIGILANCE • {selectedCity.name.toUpperCase()}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E] truncate min-w-0" title={`Vigilance • ${selectedCity.name}`}>
+              Vigilance • {selectedCity.name}
             </span>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 shrink-0">
               {showMap && (
                 <button
                   onClick={() => onNavigateTab('map')}
-                  className="text-[11px] font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer"
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-[var(--afrisos-gold)] border border-white/5 active:scale-95 transition-all cursor-pointer"
+                  title="Carte"
+                  aria-label="Carte"
                 >
-                  <span>Carte</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <Map className="w-4 h-4" />
                 </button>
               )}
 
               {isModuleCitizenVisible('intelligence') && onOpenIntelligence && (
                 <button
                   onClick={onOpenIntelligence}
-                  className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] hover:text-[var(--afrisos-gold)] flex items-center gap-1 cursor-pointer"
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 light:text-[#6B6661] hover:text-[var(--afrisos-gold)] border border-white/5 active:scale-95 transition-all cursor-pointer"
+                  title="Synthèse IA"
+                  aria-label="Synthèse IA"
                 >
-                  <span>🧠 Synthèse IA</span>
-                  <ChevronRight className="w-3 h-3" />
+                  <Brain className="w-4 h-4" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Ligne Statut et Métriques compactes sur une seule ligne */}
-          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-            {/* Pastille de statut */}
+          {/* Ligne Statut */}
+          <div className="flex justify-start">
             {hasInsufficientData ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-xs shrink-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-[10px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                 <span>SITUATION CALME</span>
               </div>
             ) : (
               <div 
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-black text-xs shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-black text-[10px]"
                 style={{ 
                   backgroundColor: `${generalRisk.color}18`, 
                   borderColor: `${generalRisk.color}40`, 
                   color: generalRisk.color 
                 }}
               >
-                <span className="w-2 h-2 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
                 <span>{generalRisk.label.toUpperCase()}</span>
               </div>
             )}
+          </div>
 
-            {/* 3 Métriques compactes sur une seule ligne */}
-            <div className="flex items-center gap-2 flex-1 justify-end min-w-[200px]">
-              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
-                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
-                  {cityIncidents.length}
-                </span>
-                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
-                  Incidents
-                </span>
-              </div>
+          {/* Grille de 3 compteurs sur 3 colonnes égales, pleine largeur */}
+          <div className="grid grid-cols-3 gap-2 w-full">
+            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
+                {cityIncidents.length}
+              </span>
+              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
+                Incidents
+              </span>
+            </div>
 
-              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
-                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
-                  {generalRisk.interruptedRoutes}
-                </span>
-                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
-                  Perturbations
-                </span>
-              </div>
+            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
+                {generalRisk.interruptedRoutes}
+              </span>
+              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
+                Perturbations
+              </span>
+            </div>
 
-              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
-                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
-                  {totalCriticalCount}
-                </span>
-                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
-                  Critiques
-                </span>
-              </div>
+            <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
+              <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
+                {totalCriticalCount}
+              </span>
+              <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
+                Critiques
+              </span>
             </div>
           </div>
 
-          {/* Phrase d'explication réduite à une seule ligne */}
-          <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-tight truncate pt-0.5">
+          {/* Phrase d'explication réduite à une seule ligne avec ellipsis */}
+          <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-tight truncate pt-0.5" title={`${selectedCity.name} : ${hasInsufficientData ? "Trafic et conditions sécuritaires fluides." : generalRisk.advice}`}>
             💡 <strong className="text-gray-200 light:text-[#171513]">{selectedCity.name} :</strong>{' '}
             {hasInsufficientData
               ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau."
@@ -1279,10 +1282,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           )}
 
           {/* En-tête du fil et bouton Voir tout */}
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between px-1 gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
-              <h2 className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
+              <h2 className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider truncate" title="Fil communautaire en direct">
                 Fil communautaire en direct
               </h2>
             </div>
@@ -1290,7 +1293,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {onOpenPublications && (
               <button
                 onClick={onOpenPublications}
-                className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0"
               >
                 <span>Voir tout ({unifiedFeedItems.length})</span>
                 <ChevronRight className="w-3.5 h-3.5" />
