@@ -1031,8 +1031,7 @@ function MainAppContent() {
             activeAlertsCount={headerActiveAlertsCount}
             unreadNotifsCount={unreadNotifsCount}
             onOpenInbox={() => changeTab('alerts')}
-            onOpenCopilot={(query) => {
-              if (query) setCopilotInitialQuery(query);
+            onOpenCopilot={() => {
               changeView('copilot');
             }}
             onOpenSentinelHub={() => changeView('sentinel')}

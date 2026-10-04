@@ -356,7 +356,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       tag: 'afrisos_sos_test',
       requireInteraction: true,
       vibrate: [500, 200, 500, 200, 500]
-    });
+    } as any);
     setPushFeedback({ type: 'success', message: 'Test SOS affiché localement.' });
   };
 

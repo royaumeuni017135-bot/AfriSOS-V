@@ -30,7 +30,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const showAlerts = isModuleVisible('alerts', 'nav');
 
   return (
-    <div className={`fixed bottom-1 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
+    <div className={`fixed bottom-0 left-0 right-0 z-50 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-3' : 'pb-0.5'}`}>
       
       {/* Menu popup Founder (Uniquement si nav ouverte ou bouton seul) */}
       {!isCollapsed && showFounderMenu && isSuperFounder && (
@@ -106,10 +106,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       {/* Bouton de contrôle (Pliage/Dépliage) */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
-        className={`p-2.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all ${isCollapsed ? 'mb-6' : 'mb-2'}`}
+        className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all -mt-0.5 ${isCollapsed ? 'mb-3' : 'mb-0.5'}`}
         title={isCollapsed ? "Ouvrir" : "Réduire"}
       >
-        {isCollapsed ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+        {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </button>
     </div>
   );
