@@ -18,7 +18,7 @@ dotenv.config();
 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, Firestore } from "firebase-admin/firestore";
+import { getFirestore, Firestore, FieldValue } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
@@ -4008,6 +4008,77 @@ app.post("/api/notifications/test-sos", async (req, res) => {
   }
 });
 
+// 4.6. Test SMS Endpoint for Founder
+app.post("/api/sms/test", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({ success: false, error: "Authentification requise." });
+      return;
+    }
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) {
+      res.status(403).json({ success: false, error: "Accès refusé. Réservé au Fondateur." });
+      return;
+    }
+
+    if (!adminDb) {
+      res.status(500).json({ success: false, error: "Base de données indisponible." });
+      return;
+    }
+
+    const configSnap = await adminDb.collection("publicConfig").doc("system").get();
+    const configData = configSnap.exists ? configSnap.data() : {};
+    const smsEnabled = Boolean(configData?.smsServerEnabled);
+
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL;
+    const apiKeyEnv = process.env.SMS_API_KEY;
+    const senderIdEnv = process.env.SMS_SENDER_ID;
+
+    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
+      res.status(400).json({
+        success: false,
+        error: "Le serveur SMS est désactivé ou les variables d'environnement sont incomplètes."
+      });
+      return;
+    }
+
+    const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+    const userData = userSnap.data();
+    const founderPhone = userData?.phone || userData?.phoneNumber || req.body?.phone;
+
+    if (!founderPhone) {
+      res.status(400).json({ success: false, error: "Numéro de téléphone du Fondateur introuvable dans son profil." });
+      return;
+    }
+
+    const smsProvider: SmsProvider = providerEnv === 'HTTP'
+      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+      : new EmptySmsProvider();
+
+    const testMessage = cleanSmsText(`[TEST] Ceci est un SMS de test du serveur AfriSOS. Système opérationnel.`);
+    const result = await smsProvider.send(normalizePhoneNumber(founderPhone), testMessage, { type: 'TEST' });
+
+    await adminDb.collection("deploymentAuditLogs").add({
+      timestamp: new Date().toISOString(),
+      who: authUser.email || "founder",
+      action: "SMS_TEST",
+      status: result.status,
+      providerMessageId: result.id
+    });
+
+    res.json({
+      success: true,
+      message: `SMS de test envoyé avec succès à ${founderPhone} (Statut: ${result.status})`,
+      result
+    });
+  } catch (err: any) {
+    console.error("[Test SMS Error]:", err);
+    res.status(500).json({ success: false, error: err.message || "Erreur serveur SMS test." });
+  }
+});
+
 // 5. Get List of Registered Devices for Founder
 app.get("/api/notifications/devices", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
@@ -4109,19 +4180,91 @@ app.delete("/api/notifications/devices/:tokenId", async (req, res) => {
   }
 });
 
-// SmsProvider interface & Dummy Implementation
-interface SmsProvider {
-  sendSms(to: string, message: string): Promise<{ success: boolean; messageId?: string; error?: string }>;
+// SmsProvider interface & Implementations (Http / Dummy)
+interface SmsResult {
+  id: string;
+  status: 'envoyé' | 'livré' | 'échec';
 }
 
-class DummySmsProvider implements SmsProvider {
-  async sendSms(to: string, message: string): Promise<{ success: boolean; messageId?: string; error?: string }> {
-    console.log(`[DummySmsProvider] SMS send requested to ${to}: "${message}"`);
-    return { success: true, messageId: `dummy_sms_${Date.now()}` };
+interface SmsProvider {
+  send(to: string, text: string, meta?: any): Promise<SmsResult>;
+}
+
+class EmptySmsProvider implements SmsProvider {
+  async send(to: string, text: string, meta?: any): Promise<SmsResult> {
+    console.log(`[EmptySmsProvider] Mock SMS request to ${to}: "${text}"`);
+    return { id: `empty_sms_${Date.now()}_${Math.random().toString(36).substring(7)}`, status: 'envoyé' };
   }
 }
 
-// 8. POST /api/sos/notify-contacts (Phase B Preparation, disabled by default)
+class HttpSmsProvider implements SmsProvider {
+  private apiUrl: string;
+  private apiKey: string;
+  private senderId: string;
+
+  constructor(apiUrl: string, apiKey: string, senderId: string) {
+    this.apiUrl = apiUrl;
+    this.apiKey = apiKey;
+    this.senderId = senderId;
+  }
+
+  async send(to: string, text: string, meta?: any): Promise<SmsResult> {
+    console.log(`[HttpSmsProvider] Envoi de SMS à ${to} via ${this.apiUrl}...`);
+    try {
+      const response = await fetch(this.apiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${this.apiKey}`
+        },
+        body: JSON.stringify({
+          to,
+          message: text,
+          sender: this.senderId,
+          meta
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP Error ${response.status}`);
+      }
+
+      const resData = await response.json();
+      return {
+        id: resData.messageId || resData.id || `http_sms_${Date.now()}`,
+        status: 'envoyé'
+      };
+    } catch (e: any) {
+      console.error("[HttpSmsProvider Error]:", e.message);
+      return {
+        id: `failed_sms_${Date.now()}`,
+        status: 'échec'
+      };
+    }
+  }
+}
+
+// Helpers for Server-Side SMS Normalization & Accents removal
+function cleanSmsText(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // remove accents
+    .replace(/[^\x00-\x7F]/g, ""); // remove non-ascii characters
+}
+
+function normalizePhoneNumber(phone: string): string {
+  let clean = phone.replace(/[^0-9+]/g, '');
+  if (!clean.startsWith('+')) {
+    if (clean.startsWith('00')) {
+      clean = '+' + clean.slice(2);
+    } else {
+      clean = '+225' + clean.replace(/^0+/, '');
+    }
+  }
+  return clean;
+}
+
+// 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
 app.post("/api/sos/notify-contacts", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -4161,28 +4304,43 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 3. Fetch publicConfig for SMS status
-    const configSnap = await adminDb.collection("publicConfig").doc("system").get();
-    const smsEnabled = configSnap.exists ? Boolean(configSnap.data()?.smsServerEnabled) : false;
+    // 3. Fetch publicConfig for SMS status, monthly count and limit
+    const configDocRef = adminDb.collection("publicConfig").doc("system");
+    const configSnap = await configDocRef.get();
+    const configData = configSnap.exists ? configSnap.data() : {};
+
+    const smsEnabled = Boolean(configData?.smsServerEnabled);
+    const smsMonthlyLimit = Number(configData?.smsMonthlyLimit || 1000);
+    const smsMonthlyCount = Number(configData?.smsMonthlyCount || 0);
 
     const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
 
     // 4. Verification if SMS Server is enabled and environment variables are present
-    if (!smsEnabled || !providerEnv || !apiKeyEnv || !senderIdEnv) {
+    if (!smsEnabled || !providerEnv || !apiUrlEnv || !apiKeyEnv || !senderIdEnv) {
       res.status(200).json({
         success: false,
         disabled: true,
-        message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré (publicConfig/system.smsServerEnabled = false)."
+        message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré."
       });
       return;
     }
 
-    // 5. Fetch user's emergency contacts strictly from the server database
+    // 5. Ceiling Limit Check (Monthly Count vs Limit)
+    if (smsMonthlyCount >= smsMonthlyLimit) {
+      res.status(403).json({ error: "Plafond global de SMS mensuels atteint par le système." });
+      return;
+    }
+
+    // 6. Fetch user's emergency contacts strictly from the server database
     const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
     const userData = userSnap.data();
-    const contacts: any[] = userData?.emergencyContacts || [];
+    const allContacts: any[] = userData?.emergencyContacts || [];
+
+    // Limit strictly to 5 contacts per SOS
+    const contacts = allContacts.slice(0, 5);
 
     if (contacts.length === 0) {
       res.status(200).json({
@@ -4192,9 +4350,8 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       return;
     }
 
-    // 6. Rate Limit Protection
-    // Check if user has exceeded their daily limit of 10 notification requests
-    const dailyLimit = 10;
+    // 7. Rate Limit Protection (maximum 3 SOS notified per user and per day)
+    const dailyLimit = 3;
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
@@ -4205,44 +4362,230 @@ app.post("/api/sos/notify-contacts", async (req, res) => {
       .get();
 
     if (recentLogs.size >= dailyLimit) {
-      res.status(429).json({ error: "Limite quotidienne d'envois de SMS d'urgence dépassée pour aujourd'hui." });
+      res.status(429).json({ error: "Limite de 3 SOS notifiés par jour par le serveur dépassée." });
       return;
     }
 
-    // 7. Envoi par SmsProvider
-    const smsProvider: SmsProvider = new DummySmsProvider();
-    const messageToSend = `Alerte SOS AfriSOS ! ${sosData?.userName || 'Un proche'} a déclenché une alerte.`;
+    // 8. Choose SmsProvider
+    const smsProvider: SmsProvider = providerEnv === 'HTTP' 
+      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv)
+      : new EmptySmsProvider();
 
-    const sendPromises = contacts.map(c => {
-      if (c.phone) {
-        return smsProvider.sendSms(c.phone, messageToSend);
+    // Clean text for optimal characters count & removing accents
+    const firstName = (sosData?.userName || "Un proche").split(' ')[0];
+    const zoneName = sosData?.city || "Sa position";
+    const positionText = sosData?.location?.lat 
+      ? `Position : https://maps.google.com/?q=${sosData.location.lat.toFixed(5)},${sosData.location.lng.toFixed(5)}`
+      : "Position indisponible";
+    const rawMessage = `${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`;
+    const messageToSend = cleanSmsText(rawMessage);
+
+    // 9. Process and send SMS notifications
+    const serverSmsNotified = sosData?.serverSmsNotified || {};
+    const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
+    let smsSentCount = 0;
+
+    for (const c of contacts) {
+      if (!c.phone) continue;
+      const cleanPhone = normalizePhoneNumber(c.phone);
+
+      const smsResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+      serverSmsNotified[c.id] = {
+        providerMessageId: smsResult.id,
+        status: smsResult.status,
+        timestamp: new Date().toISOString()
+      };
+      if (smsResult.id) notifiedIds.push(smsResult.id);
+
+      if (smsResult.status === 'envoyé') {
+        smsSentCount++;
       }
-      return Promise.resolve({ success: false, error: "No phone" });
+
+      // Automatic Retry Sequence after 20 seconds on failures
+      if (smsResult.status === 'échec') {
+        setTimeout(async () => {
+          console.log(`[SmsRetry] Retrying SMS to ${cleanPhone} (SOS: ${sosId})...`);
+          const retryResult = await smsProvider.send(cleanPhone, messageToSend, { sosId, contactId: c.id });
+          if (retryResult.status !== 'échec') {
+            const freshSnap = await sosDocRef.get();
+            if (freshSnap.exists) {
+              const freshData = freshSnap.data();
+              const freshNotified = { ...freshData?.serverSmsNotified };
+              freshNotified[c.id] = {
+                providerMessageId: retryResult.id,
+                status: retryResult.status,
+                timestamp: new Date().toISOString()
+              };
+              const freshIds = Array.from(new Set([...(freshData?.serverSmsNotifiedIds || []), retryResult.id]));
+              await sosDocRef.update({
+                serverSmsNotified: freshNotified,
+                serverSmsNotifiedIds: freshIds
+              });
+              // Increment monthly counts on retry success
+              await configDocRef.update({
+                smsMonthlyCount: FieldValue.increment(1)
+              });
+            }
+          }
+        }, 20000);
+      }
+    }
+
+    // 10. Update Monthly Global Counts & Alert at 80%
+    const nextMonthlyCount = smsMonthlyCount + smsSentCount;
+    await configDocRef.update({
+      smsMonthlyCount: FieldValue.increment(smsSentCount)
     });
 
-    await Promise.all(sendPromises);
+    const isCeilingAlertActive = nextMonthlyCount >= (smsMonthlyLimit * 0.8);
 
-    // 8. Update SOS Alert with notifying details
+    // 11. Update SOS Alert Document
     const notifiedAt = new Date().toISOString();
     await sosDocRef.update({
-      serverContactsNotifiedAt: notifiedAt
+      serverContactsNotifiedAt: notifiedAt,
+      serverSmsNotified,
+      serverSmsNotifiedIds: notifiedIds
     });
 
-    // 9. Log Event
+    // 12. Log in deploymentAuditLogs
     await adminDb.collection("deploymentAuditLogs").add({
       timestamp: notifiedAt,
       who: authUser.email || "unknown",
       action: "SMS_NOTIFY_CONTACTS",
-      sosId
+      sosId,
+      sentCount: smsSentCount,
+      warningAt80: isCeilingAlertActive
     });
 
     res.json({
       success: true,
-      message: `${contacts.length} contact(s) notifié(s) avec succès par le serveur.`
+      message: `${smsSentCount} SMS envoyé(s) avec succès par le serveur.`,
+      warningAt80: isCeilingAlertActive
     });
   } catch (err: any) {
     console.error("[Notify Contacts server error]:", err);
     res.status(500).json({ error: "Erreur serveur lors de la notification des contacts." });
+  }
+});
+
+// 9. POST /api/sms/delivery-status Webhook (Secured by Secret Token)
+app.post("/api/sms/delivery-status", async (req, res) => {
+  const authHeader = req.headers['authorization'];
+  const querySecret = req.query.secret;
+  const webhookSecret = process.env.SMS_WEBHOOK_SECRET;
+
+  const providedToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '').trim() : querySecret;
+  if (!webhookSecret || providedToken !== webhookSecret) {
+    res.status(401).json({ error: "Non autorise. Jeton de securite non valide." });
+    return;
+  }
+
+  const { providerMessageId, status } = req.body || {};
+  if (!providerMessageId || !status) {
+    res.status(400).json({ error: "providerMessageId et status requis." });
+    return;
+  }
+
+  try {
+    if (!adminDb) {
+      res.status(500).json({ error: "Base de donnees non disponible." });
+      return;
+    }
+
+    // Find the SOS Alert containing this message ID in serverSmsNotifiedIds array
+    const qSnap = await adminDb.collection("sosAlerts")
+      .where("serverSmsNotifiedIds", "array-contains", providerMessageId)
+      .limit(1)
+      .get();
+
+    if (qSnap.empty) {
+      res.status(404).json({ error: "Alerte SOS correspondante non trouvee." });
+      return;
+    }
+
+    const sosDoc = qSnap.docs[0];
+    const sosData = sosDoc.data();
+    const updatedNotified = { ...sosData.serverSmsNotified };
+
+    for (const contactId in updatedNotified) {
+      if (updatedNotified[contactId].providerMessageId === providerMessageId) {
+        updatedNotified[contactId].status = status === 'delivered' ? 'livré' : 'échec';
+        updatedNotified[contactId].timestamp = new Date().toISOString();
+      }
+    }
+
+    await sosDoc.ref.update({
+      serverSmsNotified: updatedNotified
+    });
+
+    res.json({ success: true, message: "Statut mis a jour." });
+  } catch (err: any) {
+    console.error("[SMS Webhook Error]:", err);
+    res.status(500).json({ error: "Erreur serveur." });
+  }
+});
+
+// 10. POST /api/sos/test-sms-founder (Sovereign Founder Only Test SMS)
+app.post("/api/sos/test-sms-founder", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  try {
+    if (!adminDb) {
+      res.status(500).json({ error: "Base de donnees non disponible." });
+      return;
+    }
+
+    // Check founder status strictly
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) {
+      res.status(403).json({ error: "FORBIDDEN - Reserve aux Fondateurs" });
+      return;
+    }
+
+    // Get Founder's registered phone
+    const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+    const userData = userSnap.data();
+    const founderPhone = userData?.phone;
+
+    if (!founderPhone) {
+      res.status(400).json({ error: "Aucun numero de telephone enregistre dans votre profil Fondateur." });
+      return;
+    }
+
+    const cleanPhone = normalizePhoneNumber(founderPhone);
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiUrlEnv = process.env.SMS_API_URL;
+    const apiKeyEnv = process.env.SMS_API_KEY;
+    const senderIdEnv = process.env.SMS_SENDER_ID;
+
+    const smsProvider: SmsProvider = (providerEnv === 'HTTP' && apiUrlEnv && apiKeyEnv)
+      ? new HttpSmsProvider(apiUrlEnv, apiKeyEnv, senderIdEnv || 'AfriSOS')
+      : new EmptySmsProvider();
+
+    const textToSend = "TEST : Ceci est un SMS d'alerte de test AfriSOS.";
+    const result = await smsProvider.send(cleanPhone, textToSend);
+
+    await adminDb.collection("deploymentAuditLogs").add({
+      timestamp: new Date().toISOString(),
+      who: authUser.email,
+      action: "SMS_TEST_FOUNDER",
+      to: cleanPhone,
+      status: result.status
+    });
+
+    res.json({
+      success: true,
+      phone: cleanPhone,
+      status: result.status,
+      message: `SMS de test envoye au ${cleanPhone} (statut : ${result.status}).`
+    });
+  } catch (err: any) {
+    console.error("[Test SMS Founder Error]:", err);
+    res.status(500).json({ error: err.message || "Erreur interne" });
   }
 });
 

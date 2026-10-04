@@ -1065,7 +1065,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onMouseUp={handleUserInteractionEnd}
           onMouseEnter={handleUserInteractionStart}
           onMouseLeave={handleUserInteractionEnd}
-          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 px-4 scroll-px-4 sm:px-0 sm:scroll-px-0"
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
           style={{ touchAction: 'pan-y' }}
         >
           {trendCards.map((card) => {
@@ -1142,7 +1142,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             );
           })}
-          {trendCards.length > 1 && <div className="w-1 shrink-0 h-1" />}
+          {trendCards.length > 1 && <div className="w-4 shrink-0 h-1" />}
         </div>
 
         {/* Indicateurs de position (Dots) */}
@@ -1315,7 +1315,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ) : (
             <div 
               ref={feedScrollRef}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 px-4 scroll-px-4 sm:px-0 sm:scroll-px-0"
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
               style={{ touchAction: 'pan-y' }}
             >
               {carouselFeedItems.map((item) => {
@@ -1554,7 +1554,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </button>
                 </div>
               )}
-              {(carouselFeedItems.length > 0 || onOpenPublications) && <div className="w-1 shrink-0 h-1" />}
+              {(carouselFeedItems.length > 0 || onOpenPublications) && <div className="w-4 shrink-0 h-1" />}
             </div>
           )}
         </section>

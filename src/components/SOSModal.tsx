@@ -75,6 +75,7 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [newContactName, setNewContactName] = useState('');
   const [newContactRelation, setNewContactRelation] = useState('Proche');
   const [newContactPhone, setNewContactPhone] = useState('');
+  const [newContactWhatsapp, setNewContactWhatsapp] = useState(true);
   const [hasConsent, setHasConsent] = useState(false);
   const [autoContactIndex, setAutoContactIndex] = useState<number | null>(null);
 
@@ -392,12 +393,13 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       name: newContactName.trim(),
       relation: newContactRelation,
       phone: newContactPhone.trim(),
-      whatsappEnabled: true
+      whatsappEnabled: newContactWhatsapp
     });
 
     setContacts(updated);
     setNewContactName('');
     setNewContactPhone('');
+    setNewContactWhatsapp(true);
     setHasConsent(false);
     setShowAddContact(false);
     setNoticeMessage("Contact d'urgence ajouté avec succès.");
@@ -1086,6 +1088,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
           {showAddContact && (
             <form onSubmit={handleAddContact} className="p-3 rounded-xl bg-black/50 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-2 text-xs animate-in fade-in">
+              <p className="text-[10px] text-gray-400 light:text-[#57524D] font-bold">
+                Indique un numéro qui reçoit des SMS. WhatsApp est un plus, pas une garantie.
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
@@ -1115,6 +1120,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 required
                 className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
               />
+
+              <label className="flex items-center gap-2 text-[10px] text-gray-300 light:text-[#333] cursor-pointer py-0.5 select-none">
+                <input
+                  type="checkbox"
+                  checked={newContactWhatsapp}
+                  onChange={(e) => setNewContactWhatsapp(e.target.checked)}
+                />
+                <span>Ce contact dispose de WhatsApp (optionnel)</span>
+              </label>
               
               <label className="flex items-start gap-2 text-[10px] text-gray-400 light:text-[#57524D] cursor-pointer py-1 select-none">
                 <input

@@ -232,7 +232,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       unsubscribe();
       window.removeEventListener('afrisos_offline_queue_updated', handleQueueUpdate);
     };
-  }, [user.id, user.email, commentModalPub?.id]);
+  }, [user.id, user.email, commentModalPub?.id, incidents, firebaseUser?.uid]);
 
   // Mise à jour de la localisation par défaut lors d'un changement de métropole
   useEffect(() => {
