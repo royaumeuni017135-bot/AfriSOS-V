@@ -1035,33 +1035,45 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {/* -------------------------------------------------- */}
       {zoomImageUrl && (
         <div 
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 animate-in fade-in cursor-zoom-out"
           onClick={() => setZoomImageUrl(null)}
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
         >
-          <button
-            type="button"
-            onClick={() => setZoomImageUrl(null)}
-            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white min-h-[44px] min-w-[44px] flex items-center justify-center z-10"
-            title="Fermer"
-          >
-            <X className="w-6 h-6" />
-          </button>
-          <div className="relative max-w-full max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
-            {zoomMediaType === 'VIDEO' ? (
-              <video
-                src={zoomImageUrl}
-                controls
-                autoPlay
-                playsInline
-                className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl mx-auto"
-              />
-            ) : (
-              <img
-                src={zoomImageUrl}
-                alt="Média agrandi"
-                className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl mx-auto"
-              />
-            )}
+          <div className="relative w-full max-w-xl bg-[var(--afrisos-surface)] rounded-3xl border border-white/10 p-4 shadow-2xl overflow-hidden space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <span className="text-xs font-bold text-gray-300 uppercase font-mono">Lecteur média</span>
+              <button
+                onClick={() => setZoomImageUrl(null)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                title="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="relative w-full max-h-[60vh] bg-black rounded-2xl overflow-hidden flex items-center justify-center">
+              {zoomMediaType === 'VIDEO' ? (
+                <video 
+                  src={zoomImageUrl} 
+                  controls 
+                  autoPlay
+                  playsInline
+                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                />
+              ) : (
+                <img 
+                  src={zoomImageUrl} 
+                  alt="Agrandissement" 
+                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                />
+              )}
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                onClick={() => setZoomImageUrl(null)}
+                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs shadow cursor-pointer min-h-[44px]"
+              >
+                Fermer le lecteur
+              </button>
+            </div>
           </div>
         </div>
       )}

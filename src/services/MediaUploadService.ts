@@ -14,6 +14,7 @@ export type R2Folder =
 export interface UploadResult {
   success: boolean;
   mediaUrl?: string;
+  posterUrl?: string;
   objectKey?: string;
   error?: string;
 }
@@ -264,7 +265,7 @@ export class MediaUploadService {
           }
         };
 
-        xhr.onload = () => {
+        xhr.onload = async () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             if (isVideo) {
               console.log('[VIDEO] UPLOAD_OK');
@@ -273,9 +274,14 @@ export class MediaUploadService {
             }
             onProgress?.('Envoi terminé avec succès !', 100);
             const finalPublicUrl = publicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${objectKey}`;
+            let posterUrl: string | undefined = undefined;
+            if (isVideo) {
+              posterUrl = await this.generateVideoPoster(processedFile);
+            }
             resolve({
               success: true,
               mediaUrl: finalPublicUrl,
+              posterUrl,
               objectKey
             });
           } else {
@@ -564,6 +570,67 @@ export class MediaUploadService {
       };
 
       img.src = objectUrl;
+    });
+  }
+
+  private static async generateVideoPoster(videoFile: File): Promise<string | undefined> {
+    return new Promise((resolve) => {
+      try {
+        const video = document.createElement('video');
+        video.preload = 'metadata';
+        video.muted = true;
+        video.playsInline = true;
+        const objectUrl = URL.createObjectURL(videoFile);
+        video.src = objectUrl;
+
+        video.onloadeddata = () => {
+          video.currentTime = 0.5;
+        };
+
+        video.onseeked = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            let w = video.videoWidth || 640;
+            let h = video.videoHeight || 360;
+            const maxDim = 640;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(video, 0, 0, w, h);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+              URL.revokeObjectURL(objectUrl);
+              resolve(dataUrl);
+              return;
+            }
+          } catch (err) {
+            console.warn('[MEDIA] Error drawing poster canvas:', err);
+          }
+          URL.revokeObjectURL(objectUrl);
+          resolve(undefined);
+        };
+
+        video.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(undefined);
+        };
+
+        setTimeout(() => {
+          URL.revokeObjectURL(objectUrl);
+          resolve(undefined);
+        }, 3000);
+      } catch {
+        resolve(undefined);
+      }
     });
   }
 }

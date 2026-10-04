@@ -1263,10 +1263,13 @@ export interface CitizenPublication {
   authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
+  title?: string;
+  details?: string;
   caption: string;
   mediaType: CitizenPublicationMediaType;
   mediaUrl?: string; // Data URL or Blob URL or External CDN URL
   mediaThumbnail?: string;
+  posterUrl?: string;
   createdAt: string; // ISO string
   updatedAt?: string; // ISO string
   location?: CitizenPublicationLocation;

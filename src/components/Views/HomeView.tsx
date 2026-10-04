@@ -69,7 +69,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { CommentsBottomSheet } from '../publications/CommentsBottomSheet';
 import { CommentButton } from '../publications/CommentButton';
-import { FeedCard } from '../shared/FeedCard';
+import { FeedCard, parseCardText } from '../shared/FeedCard';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -1065,8 +1065,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onMouseUp={handleUserInteractionEnd}
           onMouseEnter={handleUserInteractionStart}
           onMouseLeave={handleUserInteractionEnd}
-          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
-          style={{ touchAction: 'pan-y' }}
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 cursor-grab active:cursor-grabbing"
+          style={{ touchAction: 'pan-x pan-y' }}
         >
           {trendCards.map((card) => {
             const isSingleTrendCard = trendCards.length === 1;
@@ -1079,16 +1079,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
-                  <div className="absolute inset-0 z-0 opacity-20 group-hover:opacity-30 transition-opacity">
+                  <div className="absolute inset-0 z-0">
                     {card.mediaType === 'VIDEO' ? (
                       <video src={card.mediaUrl} muted playsInline className="w-full h-full object-cover" />
                     ) : (
                       <img src={card.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/90 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/90 to-transparent pointer-events-none" />
                   </div>
                 ) : (
-                  <div className="absolute top-0 right-0 w-36 h-36 bg-[var(--afrisos-gold)]/5 rounded-full blur-2xl pointer-events-none" />
+                  <div className="absolute top-0 right-0 w-36 h-36 bg-[var(--afrisos-gold)]/10 rounded-full blur-2xl pointer-events-none" />
                 )}
 
                 {/* En-tête de la carte : Badge + Localisation / Heure */}
@@ -1315,8 +1315,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ) : (
             <div 
               ref={feedScrollRef}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
-              style={{ touchAction: 'pan-y' }}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 cursor-grab active:cursor-grabbing"
+              style={{ touchAction: 'pan-x pan-y' }}
             >
               {carouselFeedItems.map((item) => {
                 const isAlert = item.itemType === 'ALERT';
@@ -1411,17 +1411,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </span>
                     </div>
 
-                    {/* 3. Titre (2 lignes) & Précisions (2 lignes) */}
-                    <div className="space-y-1">
-                      <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug">
-                        {item.title}
-                      </h3>
-                      {item.content && (
-                        <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-tight">
-                          {item.content}
-                        </p>
-                      )}
-                    </div>
+                    {/* 3. Titre propre & Pastilles */}
+                    {(() => {
+                      const parsed = parseCardText(item.title, item.content);
+                      const displayTitle = parsed.cleanTitle || item.title || 'Signalement';
+                      const hasDuplicateCaption = item.content && (item.content.trim() === displayTitle.trim() || displayTitle.includes(item.content.trim()) || item.content.startsWith('📋 Précisions'));
+                      return (
+                        <div className="space-y-1.5">
+                          <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug">
+                            {displayTitle}
+                          </h3>
+                          {parsed.pastilles.length > 0 && (
+                            <div className="flex flex-wrap gap-1 items-center pt-0.5">
+                              {parsed.pastilles.slice(0, 3).map((p, idx) => (
+                                <span key={idx} className="px-2 py-0.5 rounded-lg bg-black/30 light:bg-[#F0ECE1] border border-white/10 light:border-[#E5E0D5] text-[10px] font-semibold text-gray-300 light:text-gray-700">
+                                  {p}
+                                </span>
+                              ))}
+                              {parsed.pastilles.length > 3 && (
+                                <span className="px-1.5 py-0.5 rounded-lg bg-[var(--afrisos-gold)]/15 text-[var(--afrisos-gold)] text-[10px] font-black">
+                                  +{parsed.pastilles.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {item.content && !hasDuplicateCaption && (
+                            <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-tight">
+                              {item.content}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* 4. Localisation */}
                     <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold truncate">
@@ -1896,30 +1917,44 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {zoomImageUrl && (
         <div 
           onClick={() => setZoomImageUrl(null)}
-          className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200 cursor-zoom-out"
         >
-          <div className="relative max-w-2xl max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
-            {zoomMediaType === 'VIDEO' ? (
-              <video 
-                src={zoomImageUrl} 
-                controls 
-                autoPlay
-                playsInline
-                className="max-w-full max-h-[85vh] object-contain rounded-2xl mx-auto"
-              />
-            ) : (
-              <img 
-                src={zoomImageUrl} 
-                alt="Plein écran" 
-                className="max-w-full max-h-[85vh] object-contain rounded-2xl mx-auto"
-              />
-            )}
-            <button
-              onClick={() => setZoomImageUrl(null)}
-              className="absolute top-2 right-2 p-2 rounded-full bg-black/70 text-white hover:bg-black cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+          <div className="relative w-full max-w-xl bg-[var(--afrisos-surface)] rounded-3xl border border-white/10 p-4 shadow-2xl overflow-hidden space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <span className="text-xs font-bold text-gray-300 uppercase font-mono">Lecteur média</span>
+              <button
+                onClick={() => setZoomImageUrl(null)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center"
+                title="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="relative w-full max-h-[60vh] bg-black rounded-2xl overflow-hidden flex items-center justify-center">
+              {zoomMediaType === 'VIDEO' ? (
+                <video 
+                  src={zoomImageUrl} 
+                  controls 
+                  autoPlay
+                  playsInline
+                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                />
+              ) : (
+                <img 
+                  src={zoomImageUrl} 
+                  alt="Agrandissement" 
+                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                />
+              )}
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                onClick={() => setZoomImageUrl(null)}
+                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs shadow cursor-pointer min-h-[44px]"
+              >
+                Fermer le lecteur
+              </button>
+            </div>
           </div>
         </div>
       )}

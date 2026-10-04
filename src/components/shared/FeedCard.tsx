@@ -18,8 +18,40 @@ import {
   Check,
   X,
   MessageCircle,
-  AlertCircle
+  AlertCircle,
+  Play
 } from 'lucide-react';
+
+export function parseCardText(rawTitle?: string, rawCaption?: string, rawDetails?: string) {
+  let title = rawTitle || '';
+  let detailString = rawDetails || '';
+
+  const splitParts = title.split(/ - 📋 Précisions\s*:\s*| - Précisions\s*:\s*|Précisions\s*:\s*/i);
+  if (splitParts.length > 1) {
+    title = splitParts[0].trim();
+    if (!detailString) {
+      detailString = splitParts.slice(1).join(' • ').trim();
+    }
+  }
+
+  if (!detailString && rawCaption) {
+    const capSplit = rawCaption.split(/📋 Précisions\s*:\s*/i);
+    if (capSplit.length > 1) {
+      detailString = capSplit[1].trim();
+    }
+  }
+
+  const pastilles: string[] = [];
+  if (detailString) {
+    const items = detailString.split(/•|,|\n/).map(s => s.trim()).filter(Boolean);
+    pastilles.push(...items);
+  }
+
+  return {
+    cleanTitle: title,
+    pastilles
+  };
+}
 import { 
   CitizenPublication, 
   CitizenPublicationLocation, 
@@ -466,21 +498,45 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       </div>
 
       {/* 3. Texte descriptif de la publication */}
-      {pub.caption && (
-        <div className="space-y-1">
-          <p className={`text-xs text-gray-800 dark:text-gray-200 leading-relaxed whitespace-pre-line font-normal ${!isExpanded ? 'line-clamp-3' : ''}`}>
-            {pub.caption}
-          </p>
-          {pub.caption.split('\n').length > MAX_CAPTION_LINES || pub.caption.length > 150 ? (
-            <button 
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="text-[10px] font-bold text-[#D4AF37] hover:underline transition-all"
-            >
-              {isExpanded ? 'Voir moins' : 'Voir plus'}
-            </button>
-          ) : null}
-        </div>
-      )}
+      {(() => {
+        const parsed = parseCardText(pub.title, pub.caption, pub.details);
+        const displayTitle = parsed.cleanTitle || pub.title || 'Signalement citoyen';
+        const hasDuplicateCaption = pub.caption && (pub.caption.trim() === displayTitle.trim() || displayTitle.includes(pub.caption.trim()) || pub.caption.startsWith('📋 Précisions'));
+        return (
+          <div className="space-y-1.5">
+            <h3 className="text-xs font-black text-gray-900 dark:text-white line-clamp-2 leading-snug">
+              {displayTitle}
+            </h3>
+            {parsed.pastilles.length > 0 && (
+              <div className="flex flex-wrap gap-1 items-center pt-0.5">
+                {parsed.pastilles.slice(0, 3).map((p, idx) => (
+                  <span key={idx} className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 text-[10px] font-semibold text-gray-700 dark:text-gray-300">
+                    {p}
+                  </span>
+                ))}
+                {parsed.pastilles.length > 3 && (
+                  <span className="px-1.5 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] text-[10px] font-black">
+                    +{parsed.pastilles.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
+            {pub.caption && !hasDuplicateCaption && (
+              <p className={`text-xs text-gray-700 dark:text-gray-300 leading-relaxed font-normal ${!isExpanded ? 'line-clamp-2' : ''}`}>
+                {pub.caption}
+              </p>
+            )}
+            {pub.caption && (pub.caption.split('\n').length > MAX_CAPTION_LINES || pub.caption.length > 150) && !hasDuplicateCaption && (
+              <button 
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="text-[10px] font-bold text-[#D4AF37] hover:underline transition-all cursor-pointer"
+              >
+                {isExpanded ? 'Voir moins' : 'Voir plus'}
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Badge Situation Actuelle */}
       <div className="flex flex-wrap gap-2 items-center text-[11px] pt-1">
@@ -566,30 +622,29 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
       {pub.mediaUrl && pub.mediaType === 'VIDEO' && (
         <div 
-          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black group w-full flex items-center justify-center transition-all mx-auto"
+          onClick={() => onZoomMedia && onZoomMedia(pub.mediaUrl!, 'VIDEO')}
+          className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black group w-full flex items-center justify-center transition-all mx-auto cursor-pointer"
           style={{
             aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
             maxHeight: '450px',
           }}
         >
-          <video
-            key={pub.mediaUrl}
-            src={pub.mediaUrl}
-            preload="auto"
-            playsInline
-            controls
-            controlsList="nodownload"
-            onLoadedMetadata={(e) => {
-              const vid = e.currentTarget;
-              if (vid.videoWidth && vid.videoHeight) {
-                setMediaAspectRatio(vid.videoWidth / vid.videoHeight);
-              }
-            }}
-            onError={(e) => console.warn('[VIDEO] Error loading video stream:', pub.mediaUrl, e)}
-            className="w-full h-full object-cover bg-black rounded-2xl"
-          >
-            Votre navigateur ne supporte pas la lecture de cette vidéo.
-          </video>
+          {pub.posterUrl ? (
+            <img src={pub.posterUrl} alt="Aperçu vidéo" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          ) : (
+            <video
+              src={`${pub.mediaUrl}#t=0.1`}
+              preload="metadata"
+              muted
+              playsInline
+              className="w-full h-full object-cover bg-black rounded-2xl group-hover:scale-105 transition-transform duration-300"
+            />
+          )}
+          <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors pointer-events-none">
+            <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+              <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
+            </div>
+          </div>
           <button
             type="button"
             onClick={(e) => {
@@ -599,10 +654,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               }
             }}
             className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 hover:bg-black/90 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs z-10 cursor-pointer shadow-md transition-colors"
-            title="Plein écran"
+            title="Ouvrir le lecteur"
           >
             <Maximize2 className="w-3 h-3" />
-            <span>Plein écran</span>
+            <span>Lecteur</span>
           </button>
         </div>
       )}

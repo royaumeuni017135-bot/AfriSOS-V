@@ -553,6 +553,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
     try {
       let finalMediaUrl: string | undefined = undefined;
+      let finalPosterUrl: string | undefined = undefined;
 
       // Real direct upload to Cloudflare R2 if file selected
       if (mediaFile && navigator.onLine) {
@@ -574,13 +575,14 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           throw new Error(`Échec de l'envoi du média : ${uploadResult.error}. Veuillez vérifier votre connexion ou réessayer.`);
         } else {
           finalMediaUrl = uploadResult.mediaUrl;
+          finalPosterUrl = uploadResult.posterUrl;
         }
       }
 
       setUploadStatusText('Enregistrement du signalement...');
       console.log('[MEDIA] FIRESTORE_SAVE');
 
-      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} - ${district}`;
+      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
       
       // Determine position coordinates safely without fake Abidjan fallback
       const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
@@ -600,14 +602,11 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         (proximityHelpSub.active && proximityHelp) ? `Besoin d'aide de proximité: Oui 🚨` : null
       ].filter(Boolean).join(' • ');
 
-      const fullDescription = description.trim() 
-        ? (enrichedDetails ? `${description.trim()}\n\n📋 Précisions : ${enrichedDetails}` : description.trim())
-        : (enrichedDetails ? `📋 Précisions : ${enrichedDetails}` : `Signalement rapide pour ${type} à ${district}.`);
-
       const reportPayload = {
         type,
         title,
-        description: fullDescription,
+        details: enrichedDetails || undefined,
+        description: description.trim() || undefined,
         location: {
           lat,
           lng,
@@ -617,6 +616,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         },
         severity,
         mediaUrl: finalMediaUrl,
+        posterUrl: finalPosterUrl,
         authorHasPass: sentinelPass.active
       };
 
