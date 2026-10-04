@@ -1075,7 +1075,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div
                 key={card.id}
                 onClick={card.onClick}
-                className={`${trendCardWidthClass} h-[205px] min-h-[205px] max-h-[205px] shrink-0 snap-start p-5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all`}
+                className={`${trendCardWidthClass} h-[230px] min-h-[230px] max-h-[230px] shrink-0 snap-start p-5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all`}
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
