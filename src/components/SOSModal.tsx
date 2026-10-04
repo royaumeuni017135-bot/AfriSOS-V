@@ -75,6 +75,8 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [newContactName, setNewContactName] = useState('');
   const [newContactRelation, setNewContactRelation] = useState('Proche');
   const [newContactPhone, setNewContactPhone] = useState('');
+  const [hasConsent, setHasConsent] = useState(false);
+  const [autoContactIndex, setAutoContactIndex] = useState<number | null>(null);
 
   // Notifications & Feedback Toast
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -380,6 +382,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   const handleAddContact = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newContactName.trim() || !newContactPhone.trim()) return;
+    if (!hasConsent) {
+      setNoticeMessage("Veuillez confirmer le consentement du contact d'urgence.");
+      setTimeout(() => setNoticeMessage(null), 3000);
+      return;
+    }
 
     const updated = EmergencyContactRepository.add({
       name: newContactName.trim(),
@@ -391,6 +398,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     setContacts(updated);
     setNewContactName('');
     setNewContactPhone('');
+    setHasConsent(false);
     setShowAddContact(false);
     setNoticeMessage("Contact d'urgence ajouté avec succès.");
     setTimeout(() => setNoticeMessage(null), 3000);
@@ -400,6 +408,51 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   const handleRemoveContact = (id: string) => {
     const updated = EmergencyContactRepository.remove(id);
     setContacts(updated);
+  };
+
+  const handleRecordProposedContact = async (contactId: string) => {
+    if (!activeSOS) return;
+    try {
+      const proposedAt = new Date().toISOString();
+      const updatedProposed = {
+        ...((activeSOS as any).proposedContactsNotified || {}),
+        [contactId]: proposedAt
+      };
+      const updatedSos = { ...activeSOS, proposedContactsNotified: updatedProposed };
+      setActiveSOS(updatedSos);
+      SOSRepository.setActiveSOS(updatedSos);
+
+      if (navigator.onLine) {
+        const { db } = await import('../config/firebase');
+        if (db) {
+          const { doc, updateDoc } = await import('firebase/firestore');
+          const docRef = doc(db, 'sosAlerts', activeSOS.id);
+          await updateDoc(docRef, {
+            proposedContactsNotified: updatedProposed,
+            updatedAt: proposedAt
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('[SOSModal] Error recording proposed contact:', e);
+    }
+  };
+
+  const normalizePhoneNumber = (phone: string): string => {
+    let clean = phone.replace(/[^0-9+]/g, '');
+    if (!clean.startsWith('+')) {
+      if (clean.startsWith('00')) {
+        clean = '+' + clean.slice(2);
+      } else {
+        clean = '+225' + clean.replace(/^0+/, '');
+      }
+    }
+    return clean;
+  };
+
+  const isValidPhone = (phone: string): boolean => {
+    const clean = phone.replace(/[^0-9]/g, '');
+    return clean.length >= 8;
   };
 
   return (
@@ -522,6 +575,247 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   </button>
                 </div>
               )}
+
+              {/* SECTION: PRÉVENIR MES PROCHES */}
+              <div className="border-t border-red-900/50 light:border-red-200 pt-3 mt-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase text-red-400 light:text-red-700 tracking-wider flex items-center gap-1.5 font-serif">
+                    <Users className="w-4 h-4 shrink-0" />
+                    <span>📢 Prévenir mes proches</span>
+                  </h3>
+                  {contacts.length > 1 && (
+                    <button
+                      onClick={() => setAutoContactIndex(0)}
+                      className="px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-[10px] tracking-wide uppercase transition-all shadow cursor-pointer active:scale-95"
+                    >
+                      🚀 Prévenir tout le monde
+                    </button>
+                  )}
+                </div>
+
+                {/* Séquence automatique (Prévenir tout le monde) */}
+                {autoContactIndex !== null && contacts[autoContactIndex] && (() => {
+                  const currentContact = contacts[autoContactIndex];
+                  const normPhone = normalizePhoneNumber(currentContact.phone);
+                  const isPhoneOk = isValidPhone(currentContact.phone);
+                  const isOnline = navigator.onLine;
+
+                  // Pre-filled short message construction
+                  const firstName = user.name.split(' ')[0];
+                  const zoneName = positionResult?.addressName || selectedCity.name;
+                  const positionLink = hasRealGps && positionResult
+                    ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}`
+                    : null;
+                  const positionText = positionLink ? `Position : ${positionLink}` : "Position indisponible";
+                  const shortMsg = `${firstName} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
+
+                  return (
+                    <div className="p-3.5 rounded-2xl bg-red-950/60 light:bg-red-50/80 border-2 border-red-500 space-y-2 animate-in zoom-in-95">
+                      <div className="flex justify-between items-center">
+                        <span className="text-[10px] font-mono font-black text-red-400 uppercase tracking-widest">
+                          Séquence en cours : {autoContactIndex + 1} / {contacts.length}
+                        </span>
+                        <button
+                          onClick={() => setAutoContactIndex(null)}
+                          className="text-gray-400 hover:text-white"
+                          title="Arrêter la séquence"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <p className="text-xs font-semibold text-gray-200 light:text-gray-800">
+                        Envoyez l'alerte à <strong className="text-white light:text-black">{currentContact.name}</strong> ({currentContact.relation}) :
+                      </p>
+                      
+                      {!isPhoneOk && (
+                        <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-[10px] font-bold">
+                          ⚠️ Numéro invalide : {currentContact.phone}
+                        </div>
+                      )}
+
+                      <div className="flex gap-2">
+                        <a
+                          href={`sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`}
+                          onClick={() => {
+                            handleRecordProposedContact(currentContact.id);
+                            if (autoContactIndex + 1 < contacts.length) {
+                              setAutoContactIndex(autoContactIndex + 1);
+                            } else {
+                              setAutoContactIndex(null);
+                              setNoticeMessage("✓ Tous vos contacts ont été traités !");
+                              setTimeout(() => setNoticeMessage(null), 3000);
+                            }
+                          }}
+                          className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                          <span>SMS</span>
+                        </a>
+
+                        {currentContact.whatsappEnabled && (
+                          <a
+                            href={isOnline ? `https://wa.me/${normPhone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(shortMsg)}` : '#'}
+                            onClick={(e) => {
+                              if (!isOnline) {
+                                e.preventDefault();
+                                return;
+                              }
+                              handleRecordProposedContact(currentContact.id);
+                              if (autoContactIndex + 1 < contacts.length) {
+                                setAutoContactIndex(autoContactIndex + 1);
+                              } else {
+                                setAutoContactIndex(null);
+                                setNoticeMessage("✓ Tous vos contacts ont été traités !");
+                                setTimeout(() => setNoticeMessage(null), 3000);
+                              }
+                            }}
+                            className={`flex-1 py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 shadow ${
+                              isOnline
+                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                : 'bg-gray-800 text-gray-500 border border-gray-700/40 cursor-not-allowed'
+                            }`}
+                            title={isOnline ? "WhatsApp" : "WhatsApp nécessite Internet (Hors ligne)"}
+                          >
+                            <Send className="w-4 h-4" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
+                      {!isOnline && currentContact.whatsappEnabled && (
+                        <p className="text-[9px] font-mono text-amber-500 text-center">
+                          ℹ️ WhatsApp est désactivé hors ligne (SMS disponible).
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Liste standard des contacts avec bouton unitaire */}
+                {contacts.length === 0 ? (
+                  <div className="p-3.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center space-y-2">
+                    <p className="text-xs text-gray-400 light:text-[#57524D] font-bold">
+                      ⚠️ Aucun contact de confiance enregistré pour vous aider.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setShowAddContact(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-light)] text-black font-black text-[10px] uppercase tracking-wide cursor-pointer transition-all active:scale-95"
+                    >
+                      Ajouter un contact d'urgence
+                    </button>
+                    <div className="border-t border-gray-800/80 light:border-[#E5E0D5] pt-2 mt-2 space-y-1">
+                      <span className="text-[10px] uppercase tracking-wider text-gray-400 block font-bold">Secours Officiels Directs :</span>
+                      <div className="flex items-center justify-center gap-2">
+                        <button onClick={() => triggerEmergencyCall('Police Secours', '170')} className="px-3 py-1 rounded-xl bg-white/5 border border-gray-800 text-[10px] text-gray-300 font-bold hover:text-white">Police (170)</button>
+                        <button onClick={() => triggerEmergencyCall('Sapeurs-Pompiers', '180')} className="px-3 py-1 rounded-xl bg-white/5 border border-gray-800 text-[10px] text-gray-300 font-bold hover:text-white">Pompiers (180)</button>
+                        <button onClick={() => triggerEmergencyCall('SAMU', '185')} className="px-3 py-1 rounded-xl bg-white/5 border border-gray-800 text-[10px] text-gray-300 font-bold hover:text-white">SAMU (185)</button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {contacts.map((c) => {
+                      const normPhone = normalizePhoneNumber(c.phone);
+                      const isPhoneOk = isValidPhone(c.phone);
+                      const isOnline = navigator.onLine;
+
+                      // Pre-filled short message construction
+                      const firstName = user.name.split(' ')[0];
+                      const zoneName = positionResult?.addressName || selectedCity.name;
+                      const positionLink = hasRealGps && positionResult
+                        ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}`
+                        : null;
+                      const positionText = positionLink ? `Position : ${positionLink}` : "Position indisponible";
+                      const shortMsg = `${firstName} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
+
+                      const isProposed = Boolean((activeSOS as any).proposedContactsNotified?.[c.id]);
+
+                      return (
+                        <div 
+                          key={c.id} 
+                          className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-white/5 light:border-[#E5E0D5] flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-[#171513] dark:text-white block truncate">
+                              {c.name} <span className="text-[10px] text-[var(--afrisos-gold)] font-bold">({c.relation})</span>
+                            </span>
+                            <span className="text-[10px] text-gray-400 font-mono font-bold block truncate">
+                              {c.phone} {!isPhoneOk && <span className="text-red-500 ml-1 font-bold font-sans">(Invalide)</span>}
+                            </span>
+                            {isProposed && (
+                              <span className="text-[9px] text-emerald-400 light:text-emerald-700 font-bold flex items-center gap-0.5 mt-0.5 animate-pulse font-sans">
+                                <Check className="w-3.5 h-3.5" /> Alerte proposée ({new Date((activeSOS as any).proposedContactsNotified[c.id]).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <a
+                              href={isPhoneOk ? `sms:${normPhone}?body=${encodeURIComponent(shortMsg)}` : '#'}
+                              onClick={(e) => {
+                                if (!isPhoneOk) {
+                                  e.preventDefault();
+                                  setNoticeMessage(`⚠️ Numéro de téléphone invalide pour ${c.name}.`);
+                                  setTimeout(() => setNoticeMessage(null), 3000);
+                                  return;
+                                }
+                                handleRecordProposedContact(c.id);
+                              }}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 min-h-[38px] ${
+                                isPhoneOk
+                                  ? 'bg-blue-600/20 text-blue-400 hover:bg-blue-600 hover:text-white transition-all'
+                                  : 'bg-gray-800 text-gray-500 border border-gray-700/40 cursor-not-allowed'
+                              }`}
+                              title="Envoyer SMS"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>SMS</span>
+                            </a>
+
+                            {c.whatsappEnabled && (
+                              <a
+                                href={(isPhoneOk && isOnline) ? `https://wa.me/${normPhone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(shortMsg)}` : '#'}
+                                target={(isPhoneOk && isOnline) ? "_blank" : undefined}
+                                rel={(isPhoneOk && isOnline) ? "noopener noreferrer" : undefined}
+                                onClick={(e) => {
+                                  if (!isPhoneOk) {
+                                    e.preventDefault();
+                                    setNoticeMessage(`⚠️ Numéro de téléphone invalide.`);
+                                    setTimeout(() => setNoticeMessage(null), 3000);
+                                    return;
+                                  }
+                                  if (!isOnline) {
+                                    e.preventDefault();
+                                    setNoticeMessage("⚠️ Hors connexion : WhatsApp nécessite une connexion Internet.");
+                                    setTimeout(() => setNoticeMessage(null), 3500);
+                                    return;
+                                  }
+                                  handleRecordProposedContact(c.id);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 min-h-[38px] ${
+                                  (isPhoneOk && isOnline)
+                                    ? 'bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600 hover:text-white transition-all'
+                                    : 'bg-gray-800 text-gray-500 border border-gray-700/40 cursor-not-allowed'
+                                }`}
+                                title={isOnline ? "WhatsApp" : "WhatsApp désactivé hors ligne"}
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>WhatsApp</span>
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {!hasRealGps && (
+                  <p className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                    ⚠️ Position GPS indisponible : les messages d'alerte SOS seront envoyés sans lien de cartographie.
+                  </p>
+                )}
+              </div>
 
               <div className="flex gap-2 pt-1">
                 {onViewOnMap && activeSOS.location && (
@@ -821,6 +1115,20 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 required
                 className="w-full px-3 py-2 rounded-xl bg-[#0A0A0A] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#857F76] focus:outline-none focus:border-[#D4AF37]"
               />
+              
+              <label className="flex items-start gap-2 text-[10px] text-gray-400 light:text-[#57524D] cursor-pointer py-1 select-none">
+                <input
+                  type="checkbox"
+                  checked={hasConsent}
+                  onChange={(e) => setHasConsent(e.target.checked)}
+                  className="mt-0.5"
+                  required
+                />
+                <span>
+                  Cette personne sera prévenue par SMS en cas de SOS. Je confirme que ce contact est d'accord.
+                </span>
+              </label>
+
               <button
                 type="submit"
                 className="w-full py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-xs hover:brightness-105 transition-all cursor-pointer"

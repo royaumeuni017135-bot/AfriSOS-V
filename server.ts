@@ -4109,6 +4109,143 @@ app.delete("/api/notifications/devices/:tokenId", async (req, res) => {
   }
 });
 
+// SmsProvider interface & Dummy Implementation
+interface SmsProvider {
+  sendSms(to: string, message: string): Promise<{ success: boolean; messageId?: string; error?: string }>;
+}
+
+class DummySmsProvider implements SmsProvider {
+  async sendSms(to: string, message: string): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    console.log(`[DummySmsProvider] SMS send requested to ${to}: "${message}"`);
+    return { success: true, messageId: `dummy_sms_${Date.now()}` };
+  }
+}
+
+// 8. POST /api/sos/notify-contacts (Phase B Preparation, disabled by default)
+app.post("/api/sos/notify-contacts", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    res.status(401).json({ error: "Authentification requise." });
+    return;
+  }
+
+  const { sosId } = req.body || {};
+  if (!sosId) {
+    res.status(400).json({ error: "sosId manquant." });
+    return;
+  }
+
+  try {
+    if (!adminDb) {
+      res.status(500).json({ error: "Base de données non disponible." });
+      return;
+    }
+
+    // 1. Fetch the SOS Alert to verify ownership
+    const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
+    const sosSnap = await sosDocRef.get();
+    if (!sosSnap.exists) {
+      res.status(404).json({ error: "Alerte SOS introuvable." });
+      return;
+    }
+
+    const sosData = sosSnap.data();
+    if (sosData?.userId !== authUser.uid) {
+      res.status(403).json({ error: "Vous n'êtes pas l'auteur de ce SOS." });
+      return;
+    }
+
+    // 2. Idempotence Check
+    if (sosData?.serverContactsNotifiedAt) {
+      res.status(400).json({ error: "Les contacts de confiance ont déjà été notifiés par le serveur pour ce SOS." });
+      return;
+    }
+
+    // 3. Fetch publicConfig for SMS status
+    const configSnap = await adminDb.collection("publicConfig").doc("system").get();
+    const smsEnabled = configSnap.exists ? Boolean(configSnap.data()?.smsServerEnabled) : false;
+
+    const providerEnv = process.env.SMS_PROVIDER;
+    const apiKeyEnv = process.env.SMS_API_KEY;
+    const senderIdEnv = process.env.SMS_SENDER_ID;
+
+    // 4. Verification if SMS Server is enabled and environment variables are present
+    if (!smsEnabled || !providerEnv || !apiKeyEnv || !senderIdEnv) {
+      res.status(200).json({
+        success: false,
+        disabled: true,
+        message: "L'envoi automatique de SMS par le serveur est actuellement désactivé ou non configuré (publicConfig/system.smsServerEnabled = false)."
+      });
+      return;
+    }
+
+    // 5. Fetch user's emergency contacts strictly from the server database
+    const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+    const userData = userSnap.data();
+    const contacts: any[] = userData?.emergencyContacts || [];
+
+    if (contacts.length === 0) {
+      res.status(200).json({
+        success: true,
+        message: "Aucun contact de confiance configuré."
+      });
+      return;
+    }
+
+    // 6. Rate Limit Protection
+    // Check if user has exceeded their daily limit of 10 notification requests
+    const dailyLimit = 10;
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const recentLogs = await adminDb.collection("deploymentAuditLogs")
+      .where("who", "==", authUser.email)
+      .where("action", "==", "SMS_NOTIFY_CONTACTS")
+      .where("timestamp", ">=", todayStart.toISOString())
+      .get();
+
+    if (recentLogs.size >= dailyLimit) {
+      res.status(429).json({ error: "Limite quotidienne d'envois de SMS d'urgence dépassée pour aujourd'hui." });
+      return;
+    }
+
+    // 7. Envoi par SmsProvider
+    const smsProvider: SmsProvider = new DummySmsProvider();
+    const messageToSend = `Alerte SOS AfriSOS ! ${sosData?.userName || 'Un proche'} a déclenché une alerte.`;
+
+    const sendPromises = contacts.map(c => {
+      if (c.phone) {
+        return smsProvider.sendSms(c.phone, messageToSend);
+      }
+      return Promise.resolve({ success: false, error: "No phone" });
+    });
+
+    await Promise.all(sendPromises);
+
+    // 8. Update SOS Alert with notifying details
+    const notifiedAt = new Date().toISOString();
+    await sosDocRef.update({
+      serverContactsNotifiedAt: notifiedAt
+    });
+
+    // 9. Log Event
+    await adminDb.collection("deploymentAuditLogs").add({
+      timestamp: notifiedAt,
+      who: authUser.email || "unknown",
+      action: "SMS_NOTIFY_CONTACTS",
+      sosId
+    });
+
+    res.json({
+      success: true,
+      message: `${contacts.length} contact(s) notifié(s) avec succès par le serveur.`
+    });
+  } catch (err: any) {
+    console.error("[Notify Contacts server error]:", err);
+    res.status(500).json({ error: "Erreur serveur lors de la notification des contacts." });
+  }
+});
+
 // Vite middleware & Static serving
 async function startServer() {
   // 1. API Routes (Always before Vite/SPA middleware)
