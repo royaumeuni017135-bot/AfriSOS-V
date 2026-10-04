@@ -96,6 +96,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
   },
   { 
+    id: 'trends', 
+    label: '🔥 Module Tendances', 
+    icon: Sparkles, 
+    desc: 'Épinglage, règles automatiques et carrousel d\'accueil',
+    category: 'governance',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#F59E0B',
+    badgeClass: 'text-amber-500 border-amber-500/30 bg-amber-500/10'
+  },
+  { 
     id: 'deployment', 
     label: '🚀 Déploiement & Modules', 
     icon: Rocket, 

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'afrisos-v0.9.1-beta';
-const SW_VERSION = 'v1.4.4';
+const CACHE_NAME = 'afrisos-v0.9.2-beta';
+const SW_VERSION = 'v1.4.5';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const ASSETS_TO_CACHE = [
   '/',
@@ -45,6 +45,7 @@ self.addEventListener('install', (event) => {
 
 // Activation: Clean up stale caches & claim clients immediately
 self.addEventListener('activate', (event) => {
+  self.__activatedAt = Date.now();
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -144,12 +145,17 @@ self.addEventListener('fetch', (event) => {
 
 // Handle messages from client
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.action === 'skipWaiting') {
-    self.skipWaiting();
-  }
-  if (event.data && event.data.action === 'getSWVersion') {
-    if (event.ports && event.ports[0]) {
-      event.ports[0].postMessage({ version: SW_VERSION });
+  if (event.data) {
+    if (event.data.action === 'skipWaiting' || event.data.type === 'SKIP_WAITING') {
+      self.skipWaiting();
+    }
+    if (event.data.action === 'getSWVersion' || event.data.type === 'GET_VERSION') {
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage({
+          version: SW_VERSION,
+          activatedAt: self.__activatedAt || Date.now()
+        });
+      }
     }
   }
 });

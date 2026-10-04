@@ -1,4 +1,7 @@
 const CACHE_NAME = 'afrisos-founder-v0.9.0-beta';
+const SW_VERSION = 'v1.4.5';
+console.log('[SW-Founder] Founder Service Worker version:', SW_VERSION);
+
 const ASSETS_TO_CACHE = [
   '/The_Throne_Of_Sylvester_Founder',
   '/index.html',
@@ -52,4 +55,21 @@ self.addEventListener('fetch', (event) => {
       return response || fetch(event.request);
     })
   );
+});
+
+// Handle messages from client
+self.addEventListener('message', (event) => {
+  if (event.data) {
+    if (event.data.action === 'skipWaiting' || event.data.type === 'SKIP_WAITING') {
+      self.skipWaiting();
+    }
+    if (event.data.action === 'getSWVersion' || event.data.type === 'GET_VERSION') {
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage({
+          version: SW_VERSION,
+          activatedAt: self.__activatedAt || Date.now()
+        });
+      }
+    }
+  }
 });

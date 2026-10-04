@@ -15,6 +15,16 @@ export interface PushStatus {
   error?: string;
 }
 
+export interface ServiceWorkerDiagnostic {
+  version: string;
+  expectedVersion: string;
+  activatedAt?: number;
+  updateAvailable: boolean;
+  state: string;
+  permission: string;
+  endpointTail: string;
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding)
@@ -340,8 +350,10 @@ export class PushNotificationService {
   /**
    * Get Service Worker Diagnostic information
    */
-  static async getServiceWorkerDiagnostic(): Promise<{ version: string; state: string; permission: string; endpointTail: string }> {
-    let version = 'v1.4.0';
+  static async getServiceWorkerDiagnostic(): Promise<ServiceWorkerDiagnostic> {
+    let version = 'inconnue';
+    let expectedVersion = 'inconnue';
+    let activatedAt: number | undefined = undefined;
     let state = 'non enregistré';
     let endpointTail = 'aucun';
     const permission = this.getPermission();
@@ -360,26 +372,75 @@ export class PushNotificationService {
           }
 
           if (reg.active) {
-            version = await new Promise((resolve) => {
+            const activeSw = reg.active;
+            const swResult = await new Promise<{ version: string; activatedAt?: number }>((resolve) => {
               const channel = new MessageChannel();
+              let isResolved = false;
+
               channel.port1.onmessage = (event) => {
-                if (event.data && event.data.version) resolve(event.data.version);
-                else resolve('v1.4.0');
+                if (!isResolved) {
+                  isResolved = true;
+                  if (event.data && event.data.version) {
+                    resolve({ version: event.data.version, activatedAt: event.data.activatedAt });
+                  } else {
+                    resolve({ version: 'inconnue' });
+                  }
+                }
               };
+
               try {
-                reg.active?.postMessage({ action: 'getSWVersion' }, [channel.port2]);
-                setTimeout(() => resolve('v1.4.0'), 400);
+                activeSw.postMessage({ action: 'getSWVersion', type: 'GET_VERSION' }, [channel.port2]);
+                setTimeout(() => {
+                  if (!isResolved) {
+                    isResolved = true;
+                    resolve({ version: 'inconnue' });
+                  }
+                }, 500);
               } catch {
-                resolve('v1.4.0');
+                if (!isResolved) {
+                  isResolved = true;
+                  resolve({ version: 'inconnue' });
+                }
               }
             });
+
+            version = swResult.version || 'inconnue';
+            activatedAt = swResult.activatedAt;
           }
         }
+
+        // Récupération de la version attendue du SW servi sur le réseau (fetch no-store)
+        try {
+          const isFounderRoute = typeof window !== 'undefined' && window.location.pathname === '/The_Throne_Of_Sylvester_Founder';
+          const swPath = isFounderRoute ? '/founder-sw.js' : '/sw.js';
+          const res = await fetch(swPath, { cache: 'no-store' });
+          if (res.ok) {
+            const scriptText = await res.text();
+            const match = scriptText.match(/SW_VERSION\s*=\s*['"]([^'"]+)['"]/);
+            if (match && match[1]) {
+              expectedVersion = match[1];
+            }
+          }
+        } catch (fetchErr) {
+          console.warn('[PushService] Failed to fetch expected SW script version:', fetchErr);
+        }
+
       } catch (e) {
         console.warn('[PushService] SW diagnostic error:', e);
       }
     }
-    return { version, state, permission, endpointTail };
+
+    const updateAvailable = version !== 'inconnue' && expectedVersion !== 'inconnue' && version !== expectedVersion;
+
+    return { 
+      version, 
+      expectedVersion, 
+      activatedAt, 
+      updateAvailable, 
+      state, 
+      permission, 
+      endpointTail 
+    };
   }
 
   /**
@@ -405,13 +466,41 @@ export class PushNotificationService {
   /**
    * Update Service Worker and reload
    */
-  static async updateServiceWorker(): Promise<void> {
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  static async updateServiceWorker(): Promise<{ success: boolean; message: string }> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return { success: false, message: 'Service Worker non supporté sur cet appareil.' };
+    }
+
+    try {
       const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        await reg.update();
-        window.location.reload();
+      if (!reg) {
+        return { success: false, message: 'Aucun Service Worker actuellement enregistré.' };
       }
+
+      await reg.update();
+
+      const waitingWorker = reg.waiting || reg.installing;
+      if (waitingWorker) {
+        waitingWorker.postMessage({ action: 'skipWaiting', type: 'SKIP_WAITING' });
+      }
+
+      let reloaded = false;
+      const reloadPage = () => {
+        if (!reloaded) {
+          reloaded = true;
+          window.location.reload();
+        }
+      };
+
+      navigator.serviceWorker.addEventListener('controllerchange', reloadPage);
+
+      setTimeout(() => {
+        reloadPage();
+      }, 1200);
+
+      return { success: true, message: 'Mise à jour démarrée, rechargement...' };
+    } catch (err: any) {
+      return { success: false, message: `Échec mise à jour SW: ${err?.message || 'erreur'}` };
     }
   }
 

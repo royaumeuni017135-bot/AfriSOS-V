@@ -45,7 +45,7 @@ export const GodsEyeCenter: React.FC = () => {
   
   // Actions states
   const [isSaving, setIsSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [pendingConfirmAction, setPendingConfirmAction] = useState<{
     title: string;
     description: string;
@@ -60,7 +60,7 @@ export const GodsEyeCenter: React.FC = () => {
   // Registered devices state
   const [devices, setDevices] = useState<any[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
-  const [swDiagnostic, setSwDiagnostic] = useState<{ version: string; state: string; permission: string; endpointTail: string } | null>(null);
+  const [swDiagnostic, setSwDiagnostic] = useState<import('../../services/PushNotificationService').ServiceWorkerDiagnostic | null>(null);
   const [lastPushMeta, setLastPushMeta] = useState<{ timestamp: number; type: string } | null>(null);
 
   // Subscribe to real-time public system configurations
@@ -457,6 +457,8 @@ export const GodsEyeCenter: React.FC = () => {
         <div className={`p-4 rounded-2xl text-xs flex items-center gap-2.5 border ${
           feedback.type === 'success' 
             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25' 
+            : feedback.type === 'info'
+            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25'
             : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/25'
         }`}>
           {feedback.type === 'success' ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
@@ -651,12 +653,23 @@ export const GodsEyeCenter: React.FC = () => {
                 <div className="border-t border-gray-800/80 pt-3.5 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Diagnostic Service Worker</span>
-                    <button type="button" onClick={fetchSwDiagnostic} className="text-gray-400 hover:text-white" title="Rafraîchir diagnostic SW"><RefreshCw className="w-3 h-3" /></button>
+                    <button type="button" onClick={fetchSwDiagnostic} className="text-gray-400 hover:text-white cursor-pointer" title="Rafraîchir diagnostic SW"><RefreshCw className="w-3 h-3" /></button>
                   </div>
+
+                  {swDiagnostic?.updateAvailable && (
+                    <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 font-bold text-[10px] flex items-center justify-between gap-2">
+                      <span>⚠️ Mise à jour disponible : active ({swDiagnostic.version}) vs serveur ({swDiagnostic.expectedVersion})</span>
+                    </div>
+                  )}
+
                   <div className="p-2.5 rounded-xl bg-black/40 border border-gray-800 space-y-1 text-[10px]">
                     <div className="flex justify-between">
-                      <span className="text-gray-400">Version SW :</span>
-                      <span className="font-bold text-[var(--gold)]">{swDiagnostic?.version || 'v1.4.0'}</span>
+                      <span className="text-gray-400">Version SW Actif :</span>
+                      <span className="font-bold text-[var(--gold)]">{swDiagnostic?.version || 'inconnue'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-400">Version SW Attendu :</span>
+                      <span className="font-bold text-gray-300">{swDiagnostic?.expectedVersion || 'inconnue'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-400">État SW :</span>
@@ -681,6 +694,9 @@ export const GodsEyeCenter: React.FC = () => {
                         ) : 'Jamais'}
                       </span>
                     </div>
+                    <p className="text-[9px] text-gray-500 italic pt-1 border-t border-gray-800/60 leading-tight">
+                      💡 "Jamais" signifie qu'aucun push n'est arrivé depuis la dernière installation ou réinitialisation du Service Worker.
+                    </p>
                   </div>
 
                   <div className="flex gap-2 pt-1">
@@ -702,7 +718,10 @@ export const GodsEyeCenter: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        await PushNotificationService.updateServiceWorker();
+                        setFeedback({ type: 'info', message: 'Vérification et mise à jour du Service Worker...' });
+                        const res = await PushNotificationService.updateServiceWorker();
+                        setFeedback({ type: res.success ? 'success' : 'error', message: res.message });
+                        setTimeout(() => setFeedback(null), 5000);
                       }}
                       className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-gray-700 text-gray-200 font-bold text-[10px] uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer active:scale-95 transition-all"
                     >

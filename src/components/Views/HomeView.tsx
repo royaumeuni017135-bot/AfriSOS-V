@@ -184,10 +184,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
 
-  // Index actif du carrousel de tendances pour les indicateurs (dots)
+  // Index actif du carrousel de tendances pour les indicateurs (dots) et le défilement automatique
   const [activeTrendIndex, setActiveTrendIndex] = useState(0);
+  const [isUserInteractingTrends, setIsUserInteractingTrends] = useState(false);
   const trendsScrollRef = useRef<HTMLDivElement>(null);
   const feedScrollRef = useRef<HTMLDivElement>(null);
+  const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const openIncidentCommentModal = (inc: Incident) => {
     const pubRepresentation: CitizenPublication = {
@@ -414,18 +416,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [unifiedFeedItems, savedPubIds]);
 
   // -------------------------------------------------------------
-  // CONSTRUCTION DU CARROUSEL DE TENDANCES (Maximum 5 cartes)
+  // CONSTRUCTION DU CARROUSEL DE TENDANCES (Strictement 5 cartes)
   // Priorités :
-  // 1. Incident critique ou alerte officielle la plus récente
-  // 2. Publications les plus validées
+  // 1. Incident critique ou alerte officielle (ou Situation calme & conseil du jour)
+  // 2. Publication citoyenne validée (ou Veille collective citoyenne)
   // 3. Sommaire du jour de Raphaël (moteur local)
-  // 4. Carte éditoriale lue depuis publicConfig/system (globalBanner)
-  // Fallback si rien de critique : première carte "Situation calme & conseil du jour"
+  // 4. Carte éditoriale / Message souverain ou 2e publication validée
+  // 5. Géoprotection Mon Trajet / Sécurisation territoriale
   // -------------------------------------------------------------
   const trendCards: TrendCardItem[] = useMemo(() => {
     const cards: TrendCardItem[] = [];
 
-    // Priorité 1 : Alerte officielle active ou Incident critique
+    // Priorité 1 : Alerte officielle active ou Incident critique OU Situation calme
     const activeCriticalAlert = (cityAlerts || []).find(a => 
       (a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW') && 
       (a.severity === 'critique' || a.severity === 'eleve')
@@ -479,7 +481,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
     }
 
-    // Priorité 2 : Publications citoyennes les plus validées
+    // Priorité 2 : Publications citoyennes les plus validées (ou carte communauté)
     const topValidatedPubs = [...publications]
       .filter(p => p.status !== 'REMOVED' && p.status !== 'HIDDEN' && p.currentStatus !== 'termine')
       .sort((a, b) => ((b.likesCount || 0) + (b.likedBy?.length || 0)) - ((a.likesCount || 0) + (a.likedBy?.length || 0)));
@@ -508,24 +510,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
           }
         }
       });
-    }
-
-    // Priorité 3 : Sommaire du jour de Raphaël (moteur local)
-    if (raphaelSummaryText) {
-      const summaryCleanExcerpt = raphaelSummaryText.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
+    } else {
       cards.push({
-        id: `trend-raphael-${selectedCity.id}`,
-        type: 'RAPHAEL',
-        badgeLabel: '🤖 RAPHAËL AI • SOMMAIRE DU JOUR',
+        id: `trend-community-active-${selectedCity.id}`,
+        type: 'TOP_PUBLICATION',
+        badgeLabel: '👥 VEILLE COLLECTIVE',
         badgeType: 'gold',
-        title: `Point de vigilance • ${selectedCity.name}`,
-        description: summaryCleanExcerpt,
-        ctaText: 'Parler à Raphaël',
-        onClick: () => onOpenCopilot(raphaelSummaryText)
+        title: `Communauté Sentinelle • ${selectedCity.name}`,
+        description: 'Partagez des photos ou vidéos pour prévenir vos concitoyens et documenter le terrain.',
+        locationName: selectedCity.name,
+        ctaText: 'Publier une photo',
+        onClick: () => {
+          if (photoInputRef.current) {
+            photoInputRef.current.click();
+          } else {
+            setIsPublishModalOpen(true);
+          }
+        }
       });
     }
 
-    // Priorité 4 : Carte éditoriale (lue depuis publicConfig/system ou globalBanner)
+    // Priorité 3 : Sommaire du jour de Raphaël (moteur local)
+    const summaryRaw = raphaelSummaryText || `Bonjour ! Voici votre point de situation pour ${selectedCity.name}. La vigilance reste optimale sur les axes majeurs.`;
+    const summaryCleanExcerpt = summaryRaw.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
+    cards.push({
+      id: `trend-raphael-${selectedCity.id}`,
+      type: 'RAPHAEL',
+      badgeLabel: '🤖 RAPHAËL AI • SOMMAIRE DU JOUR',
+      badgeType: 'gold',
+      title: `Point de vigilance • ${selectedCity.name}`,
+      description: summaryCleanExcerpt,
+      ctaText: 'Parler à Raphaël',
+      onClick: () => onOpenCopilot(summaryRaw)
+    });
+
+    // Priorité 4 : Carte éditoriale (lue depuis publicConfig/system ou globalBanner) ou 2e publication
     if (systemConfig?.globalBanner?.text) {
       cards.push({
         id: 'trend-editorial-system',
@@ -537,47 +556,58 @@ export const HomeView: React.FC<HomeViewProps> = ({
         ctaText: 'Lire les consignes',
         onClick: () => showToast(systemConfig.globalBanner.text)
       });
-    } else {
-      // Deuxième publication validée si disponible
-      if (topValidatedPubs.length > 1) {
-        const secondPub = topValidatedPubs[1];
-        cards.push({
-          id: `trend-pub-2-${secondPub.id}`,
-          type: 'TOP_PUBLICATION',
-          badgeLabel: `⭐ TENDANCE CITOYENNE • ${secondPub.likesCount || secondPub.likedBy?.length || 0} SOUTIENS`,
-          badgeType: 'gold',
-          title: secondPub.caption ? (secondPub.caption.length > 65 ? secondPub.caption.slice(0, 65) + '...' : secondPub.caption) : 'Témoignage terrain',
-          description: `${secondPub.authorName || 'Sentinelle Citoyenne'} • ${secondPub.location?.district || selectedCity.name}`,
-          timeAgo: formatTimeAgo(secondPub.createdAt),
-          locationName: secondPub.location?.addressName || secondPub.location?.district || selectedCity.name,
-          authorName: secondPub.authorName,
-          mediaUrl: secondPub.mediaUrl,
-          mediaType: secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
-          ctaText: 'Voir le détail',
-          onClick: () => {
-            if (secondPub.mediaUrl) {
-              setZoomImageUrl(secondPub.mediaUrl);
-              setZoomMediaType(secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
-            } else {
-              setSelectedCommentPub(secondPub);
-            }
+    } else if (topValidatedPubs.length > 1) {
+      const secondPub = topValidatedPubs[1];
+      cards.push({
+        id: `trend-pub-2-${secondPub.id}`,
+        type: 'TOP_PUBLICATION',
+        badgeLabel: `⭐ TENDANCE CITOYENNE • ${secondPub.likesCount || secondPub.likedBy?.length || 0} SOUTIENS`,
+        badgeType: 'gold',
+        title: secondPub.caption ? (secondPub.caption.length > 65 ? secondPub.caption.slice(0, 65) + '...' : secondPub.caption) : 'Témoignage terrain',
+        description: `${secondPub.authorName || 'Sentinelle Citoyenne'} • ${secondPub.location?.district || selectedCity.name}`,
+        timeAgo: formatTimeAgo(secondPub.createdAt),
+        locationName: secondPub.location?.addressName || secondPub.location?.district || selectedCity.name,
+        authorName: secondPub.authorName,
+        mediaUrl: secondPub.mediaUrl,
+        mediaType: secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+        ctaText: 'Voir le détail',
+        onClick: () => {
+          if (secondPub.mediaUrl) {
+            setZoomImageUrl(secondPub.mediaUrl);
+            setZoomMediaType(secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
+          } else {
+            setSelectedCommentPub(secondPub);
           }
-        });
-      } else {
-        cards.push({
-          id: 'trend-editorial-safety',
-          type: 'EDITORIAL',
-          badgeLabel: '💡 CONSEIL SÉCURITÉ ROUTIÈRE',
-          badgeType: 'info',
-          title: 'Protection des déplacements',
-          description: 'Activez la protection Mon Trajet pour partager vos coordonnées avec vos proches.',
-          ctaText: 'Lancer un trajet',
-          onClick: onOpenTripProtection
-        });
-      }
+        }
+      });
+    } else {
+      cards.push({
+        id: `trend-editorial-safety-${selectedCity.id}`,
+        type: 'EDITORIAL',
+        badgeLabel: '💡 CONSEIL SÉCURITÉ ROUTIÈRE',
+        badgeType: 'info',
+        title: 'Circulation & Prévention',
+        description: `Respectez les distances de sécurité sur les axes denses de ${selectedCity.name}. Signalez tout ralentissement inhabituel.`,
+        locationName: selectedCity.name,
+        ctaText: 'Consulter la carte',
+        onClick: () => onNavigateTab('map')
+      });
     }
 
-    // Limiter strictement à 5 cartes maximum
+    // Priorité 5 : Géoprotection Mon Trajet / Protection Itinéraire
+    cards.push({
+      id: `trend-protection-trip-${selectedCity.id}`,
+      type: 'EDITORIAL',
+      badgeLabel: '🧭 PROTECTION MON TRAJET',
+      badgeType: 'gold',
+      title: 'Sécurisation de vos déplacements',
+      description: 'Activez la géoprotection intelligente pour partager votre position et recevoir des alertes prédictives en direct.',
+      locationName: selectedCity.name,
+      ctaText: 'Lancer un trajet',
+      onClick: onOpenTripProtection
+    });
+
+    // Garantie absolue de 5 cartes
     return cards.slice(0, 5);
   }, [
     cityAlerts, 
@@ -593,7 +623,58 @@ export const HomeView: React.FC<HomeViewProps> = ({
     onOpenTripProtection
   ]);
 
-  // Gestion du défilement du carrousel de tendances
+  // -------------------------------------------------------------
+  // DÉFILEMENT AUTOMATIQUE HORIZONTAL DES TENDANCES (Autoplay)
+  // Défile seul toutes les 4.5 secondes + interaction manuelle au toucher
+  // -------------------------------------------------------------
+  useEffect(() => {
+    if (isUserInteractingTrends || trendCards.length <= 1) return;
+
+    const interval = setInterval(() => {
+      setActiveTrendIndex((prevIndex) => {
+        const nextIndex = (prevIndex + 1) % trendCards.length;
+        if (trendsScrollRef.current) {
+          const container = trendsScrollRef.current;
+          const cardElement = container.children[nextIndex] as HTMLElement | undefined;
+          if (cardElement) {
+            container.scrollTo({
+              left: cardElement.offsetLeft - container.offsetLeft,
+              behavior: 'smooth'
+            });
+          } else {
+            const cardWidth = container.clientWidth * 0.86;
+            container.scrollTo({
+              left: nextIndex * (cardWidth + 12),
+              behavior: 'smooth'
+            });
+          }
+        }
+        return nextIndex;
+      });
+    }, 4500);
+
+    return () => clearInterval(interval);
+  }, [isUserInteractingTrends, trendCards.length]);
+
+  // Pause pendant l'interaction utilisateur (toucher, swipe, souris)
+  const handleUserInteractionStart = () => {
+    setIsUserInteractingTrends(true);
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+  };
+
+  const handleUserInteractionEnd = () => {
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+    // Reprise du défilement automatique après 4 secondes d'inactivité
+    resumeTimerRef.current = setTimeout(() => {
+      setIsUserInteractingTrends(false);
+    }, 4000);
+  };
+
+  // Gestion du défilement manuel du carrousel de tendances
   const handleTrendsScroll = () => {
     if (!trendsScrollRef.current) return;
     const { scrollLeft, clientWidth } = trendsScrollRef.current;
@@ -606,14 +687,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const scrollToTrendIndex = (index: number) => {
-    if (!trendsScrollRef.current) return;
-    const { clientWidth } = trendsScrollRef.current;
-    const cardWidth = clientWidth * 0.86;
-    trendsScrollRef.current.scrollTo({
-      left: index * (cardWidth + 12),
-      behavior: 'smooth'
-    });
+    handleUserInteractionStart();
+    if (trendsScrollRef.current) {
+      const container = trendsScrollRef.current;
+      const cardElement = container.children[index] as HTMLElement | undefined;
+      if (cardElement) {
+        container.scrollTo({
+          left: cardElement.offsetLeft - container.offsetLeft,
+          behavior: 'smooth'
+        });
+      } else {
+        const cardWidth = container.clientWidth * 0.86;
+        container.scrollTo({
+          left: index * (cardWidth + 12),
+          behavior: 'smooth'
+        });
+      }
+    }
     setActiveTrendIndex(index);
+    handleUserInteractionEnd();
   };
 
   // -------------------------------------------------------------
@@ -869,10 +961,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </span>
         </div>
 
-        {/* Carrousel horizontal avec scroll-snap et touch-action vertical fluide */}
+        {/* Carrousel horizontal avec scroll-snap, défilement automatique et balayage manuel fluide */}
         <div 
           ref={trendsScrollRef}
           onScroll={handleTrendsScroll}
+          onTouchStart={handleUserInteractionStart}
+          onTouchEnd={handleUserInteractionEnd}
+          onTouchCancel={handleUserInteractionEnd}
+          onMouseDown={handleUserInteractionStart}
+          onMouseUp={handleUserInteractionEnd}
+          onMouseEnter={handleUserInteractionStart}
+          onMouseLeave={handleUserInteractionEnd}
           className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
           style={{ touchAction: 'pan-y' }}
         >

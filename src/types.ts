@@ -1333,3 +1333,23 @@ export interface SharedLocation {
 
 export * from './types/raphaelProgress';
 
+export interface PinnedTrend {
+  pubId: string;
+  order: number;
+  expiresAt: string | null;
+}
+
+export interface TrendsConfig {
+  enabled: boolean;
+  maxCards: number;
+  autoEnabled: boolean;
+  autoMinConfirmations: number;
+  autoWindowHours: number;
+  pinned: PinnedTrend[];
+  hidden: string[];
+  includeRaphaelSummary?: boolean;
+  includeEditorial?: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
