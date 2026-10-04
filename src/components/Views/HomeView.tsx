@@ -1063,15 +1063,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           onMouseUp={handleUserInteractionEnd}
           onMouseEnter={handleUserInteractionStart}
           onMouseLeave={handleUserInteractionEnd}
-          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 px-4 scroll-px-4 sm:px-0 sm:scroll-px-0"
           style={{ touchAction: 'pan-y' }}
         >
           {trendCards.map((card) => {
+            const isSingleTrendCard = trendCards.length === 1;
+            const trendCardWidthClass = isSingleTrendCard ? 'w-full' : 'w-[calc(100%-48px)] sm:w-[380px]';
             return (
               <div
                 key={card.id}
                 onClick={card.onClick}
-                className="w-[86%] sm:w-[380px] h-[180px] min-h-[180px] max-h-[190px] shrink-0 snap-start p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all"
+                className={`${trendCardWidthClass} h-[180px] min-h-[180px] max-h-[190px] shrink-0 snap-start p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all`}
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
@@ -1138,6 +1140,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             );
           })}
+          {trendCards.length > 1 && <div className="w-1 shrink-0 h-1" />}
         </div>
 
         {/* Indicateurs de position (Dots) */}
@@ -1309,7 +1312,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ) : (
             <div 
               ref={feedScrollRef}
-              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 px-4 scroll-px-4 sm:px-0 sm:scroll-px-0"
               style={{ touchAction: 'pan-y' }}
             >
               {carouselFeedItems.map((item) => {
@@ -1320,10 +1323,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 const mediaUrl = item.mediaUrl;
                 const isVideo = item.mediaType === 'VIDEO';
 
+                const isSingleFeedCard = (carouselFeedItems.length === 1) && !onOpenPublications;
+                const feedCardWidthClass = isSingleFeedCard ? 'w-full' : 'w-[calc(100%-48px)] sm:w-[360px]';
+
                 return (
                   <div
                     key={item.id}
-                    className="w-[85%] sm:w-[360px] shrink-0 snap-start p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm space-y-2.5 flex flex-col justify-between transition-all"
+                    className={`${feedCardWidthClass} shrink-0 snap-start p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm space-y-2.5 flex flex-col justify-between transition-all`}
                   >
                     {/* 1. Média au ratio fixe 16/9 (object-fit: cover, aucune bande vide) */}
                     {mediaUrl ? (
@@ -1526,7 +1532,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {onOpenPublications && (
                 <div
                   onClick={onOpenPublications}
-                  className="w-[85%] sm:w-[360px] shrink-0 snap-start p-6 rounded-3xl bg-gradient-to-br from-[var(--afrisos-surface)] to-[var(--afrisos-surface-secondary)] border border-[var(--afrisos-gold)]/40 hover:border-[var(--afrisos-gold)] shadow-md flex flex-col items-center justify-center text-center space-y-3 cursor-pointer group active:scale-[0.99] transition-all"
+                  className="w-[calc(100%-48px)] sm:w-[360px] shrink-0 snap-start p-6 rounded-3xl bg-gradient-to-br from-[var(--afrisos-surface)] to-[var(--afrisos-surface-secondary)] border border-[var(--afrisos-gold)]/40 hover:border-[var(--afrisos-gold)] shadow-md flex flex-col items-center justify-center text-center space-y-3 cursor-pointer group active:scale-[0.99] transition-all"
                 >
                   <div className="w-12 h-12 rounded-2xl bg-[var(--afrisos-gold)]/10 flex items-center justify-center border border-[var(--afrisos-gold)]/30 group-hover:scale-110 transition-transform">
                     <Newspaper className="w-6 h-6 text-[var(--afrisos-gold)]" />
@@ -1545,6 +1551,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </button>
                 </div>
               )}
+              {(carouselFeedItems.length > 0 || onOpenPublications) && <div className="w-1 shrink-0 h-1" />}
             </div>
           )}
         </section>

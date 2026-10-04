@@ -154,9 +154,6 @@ export const useUnifiedFeed = (
 
       const isExpired = isPublicationExpired(pub, incidents) || pub.currentStatus === 'termine';
 
-      // Si expiré/résolu mais pas l'auteur, on masque dans le fil par défaut (ALL)
-      if (isExpired && !isAuthor) return;
-
       const validDate = parseValidDate(pub.createdAt);
       if (!validDate) return; // Exclusion des documents sans date valide
 
@@ -202,9 +199,6 @@ export const useUnifiedFeed = (
       if (options?.excludeMine && isAuthor) return;
 
       const isExpired = isIncidentExpired(inc) || inc.currentStatus === 'termine';
-
-      // Si expiré/résolu mais pas l'auteur, on masque
-      if (isExpired && !isAuthor) return;
 
       if (seenIncidentIds.has(inc.id) || seenFeedIds.has(inc.id)) return; // Déjà présent via une publication
 

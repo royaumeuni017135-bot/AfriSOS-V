@@ -3687,9 +3687,10 @@ async function sendFounderPushNotification(title: string, body: string, notifDat
       body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      tag: notifData.topupId ? `afrisos_topup_${notifData.topupId}` : `afrisos_notif_${Date.now()}`,
+      tag: notifData.type === 'SOS' ? 'afrisos_sos_tag' : (notifData.topupId ? `afrisos_topup_${notifData.topupId}` : `afrisos_notif_${Date.now()}`),
       renotify: true,
       vibrate: [200, 100, 200],
+      type: notifData.type || "INFO",
       data: notifData
     });
 
@@ -3954,6 +3955,55 @@ app.post("/api/notifications/test", async (req, res) => {
       success: false,
       stage: 'server_exception',
       error: err?.message || "Erreur interne lors de l'envoi de la notification test."
+    });
+  }
+});
+
+// 4.5. Test SOS Notification Endpoint
+app.post("/api/notifications/test-sos", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({
+        success: false,
+        error: "Authentification requise pour déclencher un test SOS."
+      });
+      return;
+    }
+
+    const founderUids = await getFounderUids(authUser);
+    if (!founderUids.has(authUser.uid)) {
+      res.status(403).json({
+        success: false,
+        error: "FORBIDDEN"
+      });
+      return;
+    }
+
+    const result = await sendFounderPushNotification(
+      "TEST SOS",
+      "Test d'affichage, aucune alerte réelle",
+      {
+        type: "SOS",
+        route: "notifications",
+        url: "/?route=notifications"
+      },
+      false,
+      authUser
+    );
+
+    res.status(200).json({
+      success: true,
+      sentCount: result.sentCount,
+      foundersFound: result.foundersFound,
+      totalSubscriptions: result.totalSubscriptions,
+      message: "Test SOS envoyé aux abonnements du Fondateur."
+    });
+  } catch (err: any) {
+    console.error("[Test SOS Server Error]:", err);
+    res.status(500).json({
+      success: false,
+      error: err.message || "Erreur interne"
     });
   }
 });

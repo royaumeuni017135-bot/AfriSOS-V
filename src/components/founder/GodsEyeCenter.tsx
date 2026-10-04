@@ -55,6 +55,7 @@ export const GodsEyeCenter: React.FC = () => {
   // Push status & test states
   const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
   const [isPushTesting, setIsPushTesting] = useState(false);
+  const [isPushSosTesting, setIsPushSosTesting] = useState(false);
   const [lastPushResult, setLastPushResult] = useState<string | null>(null);
 
   // Registered devices state
@@ -400,6 +401,32 @@ export const GodsEyeCenter: React.FC = () => {
     }
   };
 
+  const handleTestPushSosNotification = async () => {
+    setIsPushSosTesting(true);
+    setLastPushResult(null);
+    try {
+      const idToken = await auth.currentUser?.getIdToken();
+
+      const res = await fetch('/api/notifications/test-sos', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        }
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setLastPushResult(`✓ TEST SOS : ${data.sentCount} appareil(s) atteint(s).`);
+      } else {
+        setLastPushResult("✗ Échec SOS : " + (data.error || "Aucun appareil abonné"));
+      }
+    } catch (err: any) {
+      setLastPushResult(`✗ Erreur SOS : ${err?.message || 'Réseau'}`);
+    } finally {
+      setIsPushSosTesting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[var(--text-primary)]">
       <PageHeader 
@@ -582,21 +609,31 @@ export const GodsEyeCenter: React.FC = () => {
                     {pushStatus?.subscribed ? 'ACTIF (OUI)' : 'INACTIF (NON)'}
                   </span>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleTestPushNotification}
+                      disabled={isPushTesting || isPushSosTesting}
+                      className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[var(--text-primary)] border border-gray-700 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                    >
+                      <Play className="w-3.5 h-3.5 text-[var(--gold)]" />
+                      <span>{isPushTesting ? 'Envoi...' : 'Tester le Push'}</span>
+                    </button>
+                    <button
+                      onClick={checkPushSubscription}
+                      className="p-2 rounded-xl bg-white/5 border border-gray-700 text-gray-400 hover:text-white"
+                      title="Vérifier le statut"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   <button
-                    onClick={handleTestPushNotification}
-                    disabled={isPushTesting}
-                    className="flex-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[var(--text-primary)] border border-gray-700 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                    onClick={handleTestPushSosNotification}
+                    disabled={isPushSosTesting || isPushTesting}
+                    className="w-full py-2 rounded-xl bg-red-500/10 hover:bg-red-500/15 text-red-500 border border-red-500/30 text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                   >
-                    <Play className="w-3.5 h-3.5 text-[var(--gold)]" />
-                    <span>{isPushTesting ? 'Envoi...' : 'Tester le Push'}</span>
-                  </button>
-                  <button
-                    onClick={checkPushSubscription}
-                    className="p-2 rounded-xl bg-white/5 border border-gray-700 text-gray-400 hover:text-white"
-                    title="Vérifier le statut"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                    <span>{isPushSosTesting ? 'Envoi...' : 'Tester le push SOS'}</span>
                   </button>
                 </div>
                 {lastPushResult && (

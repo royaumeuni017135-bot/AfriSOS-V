@@ -143,6 +143,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
   const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
 
@@ -154,7 +155,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: true });
+  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: false });
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
   const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);
@@ -483,18 +484,22 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Filtering feed items according to active filter tab
   const filteredFeedItems = useMemo(() => {
+    let items: VigilanceFeedItem[] = [];
     switch (filter) {
       case 'PHOTOS':
-        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
+        items = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
+        break;
       case 'VIDEOS':
-        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
+        items = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO');
+        break;
       case 'SAVED':
-        return allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
-
+        items = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id));
+        break;
       case 'EMERGENCIES':
-        return allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical);
+        items = allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical);
+        break;
       case 'EXPIRED':
-        return allFeedItems.filter(i => {
+        items = allFeedItems.filter(i => {
           if (i.itemType === 'INCIDENT' && i.incidentData) {
             return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
           }
@@ -503,19 +508,38 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           }
           return i.status === 'RESOLVED';
         });
+        break;
       case 'ALL':
       default:
-        return allFeedItems.filter(i => {
-          if (i.itemType === 'INCIDENT' && i.incidentData) {
-            return !isIncidentExpired(i.incidentData);
-          }
-          if (i.itemType === 'PUBLICATION' && i.publicationData) {
-            return !isPublicationExpired(i.publicationData, incidents);
-          }
-          return true;
-        });
+        items = allFeedItems;
+        break;
     }
-  }, [allFeedItems, filter, savedIds, firebaseUser?.uid, user.id, incidents, calendarSelectedDate]);
+
+    // Appliquer le filtre de statut (ACTIVE, RESOLVED)
+    if (statusFilter === 'ACTIVE') {
+      items = items.filter(i => {
+        if (i.itemType === 'INCIDENT' && i.incidentData) {
+          return !isIncidentExpired(i.incidentData) && i.status !== 'RESOLVED';
+        }
+        if (i.itemType === 'PUBLICATION' && i.publicationData) {
+          return !isPublicationExpired(i.publicationData, incidents) && i.publicationData.currentStatus !== 'termine';
+        }
+        return i.status !== 'RESOLVED';
+      });
+    } else if (statusFilter === 'RESOLVED') {
+      items = items.filter(i => {
+        if (i.itemType === 'INCIDENT' && i.incidentData) {
+          return isIncidentExpired(i.incidentData) || i.status === 'RESOLVED';
+        }
+        if (i.itemType === 'PUBLICATION' && i.publicationData) {
+          return isPublicationExpired(i.publicationData, incidents) || i.publicationData.currentStatus === 'termine';
+        }
+        return i.status === 'RESOLVED';
+      });
+    }
+
+    return items;
+  }, [allFeedItems, filter, statusFilter, savedIds, firebaseUser?.uid, user.id, incidents, calendarSelectedDate]);
 
   // Date de référence pour le regroupement par périodes calendaires (Aujourd'hui, Hier, Avant-hier, ...)
   const [referenceDate, setReferenceDate] = useState<Date>(() => new Date());
@@ -552,29 +576,21 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // Compteurs réels exacts
   const counts = useMemo(() => {
-    const activeItems = allFeedItems.filter(i => {
-      if (i.itemType === 'INCIDENT' && i.incidentData) return !isIncidentExpired(i.incidentData);
-      if (i.itemType === 'PUBLICATION' && i.publicationData) return !isPublicationExpired(i.publicationData, incidents);
-      return true;
-    });
-
-    const expiredItems = allFeedItems.filter(i => {
-      if (i.itemType === 'INCIDENT' && i.incidentData) return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
-      if (i.itemType === 'PUBLICATION' && i.publicationData) return isPublicationExpired(i.publicationData, incidents);
-      return i.status === 'RESOLVED';
-    });
-
     return {
-      all: activeItems.length,
-      photos: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO').length,
-      videos: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO').length,
-      saved: activeItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id)).length,
-      emergencies: activeItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical).length,
-      mine: activeItems.filter(i => {
+      all: allFeedItems.length,
+      photos: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO').length,
+      videos: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO').length,
+      saved: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedIds.includes(i.publicationData.id)).length,
+      emergencies: allFeedItems.filter(i => i.itemType === 'ALERT' || i.itemType === 'INCIDENT' || i.isCritical).length,
+      mine: allFeedItems.filter(i => {
         const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
         return authorId === firebaseUser?.uid || authorId === user.id;
       }).length,
-      expired: expiredItems.length
+      expired: allFeedItems.filter(i => {
+        if (i.itemType === 'INCIDENT' && i.incidentData) return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
+        if (i.itemType === 'PUBLICATION' && i.publicationData) return isPublicationExpired(i.publicationData, incidents);
+        return i.status === 'RESOLVED';
+      }).length
     };
   }, [allFeedItems, savedIds, firebaseUser?.uid, user.id, incidents]);
 
@@ -734,6 +750,44 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
               {counts.expired}
             </span>
           )}
+        </button>
+      </div>
+
+      {/* Sous-filtre de statut : En cours / Terminées */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 pt-1 no-scrollbar text-[10px] font-mono select-none" id="publications-status-filters">
+        <span className="text-gray-500 uppercase tracking-wider pl-1 font-bold">Statut :</span>
+        <button
+          type="button"
+          onClick={() => setStatusFilter('ALL')}
+          className={`px-2.5 py-1 rounded-full font-bold border transition-all ${
+            statusFilter === 'ALL'
+              ? 'bg-gray-800 text-[#D4AF37] border-[#D4AF37] dark:bg-white/10 dark:text-[var(--afrisos-gold)] dark:border-[var(--afrisos-gold)]'
+              : 'bg-transparent text-gray-500 border-gray-200 dark:border-gray-800 hover:text-white'
+          }`}
+        >
+          Toutes
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatusFilter('ACTIVE')}
+          className={`px-2.5 py-1 rounded-full font-bold border transition-all ${
+            statusFilter === 'ACTIVE'
+              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+              : 'bg-transparent text-gray-500 border-gray-200 dark:border-gray-800 hover:text-white'
+          }`}
+        >
+          En cours
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatusFilter('RESOLVED')}
+          className={`px-2.5 py-1 rounded-full font-bold border transition-all ${
+            statusFilter === 'RESOLVED'
+              ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30'
+              : 'bg-transparent text-gray-500 border-gray-200 dark:border-gray-800 hover:text-white'
+          }`}
+        >
+          Terminées
         </button>
       </div>
 
