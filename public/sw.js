@@ -214,6 +214,7 @@ self.addEventListener('push', (event) => {
           }
         }
 
+        const notifType = data.type || (data.data && data.data.type) || 'UNKNOWN';
         const title = notifType === 'SOS' ? `🚨 SOS - ${data.title || 'AfriSOS'}` : (data.title || 'AfriSOS');
         const isUrgent = notifType === 'TOPUP_REQUEST' || notifType === 'SOS';
 

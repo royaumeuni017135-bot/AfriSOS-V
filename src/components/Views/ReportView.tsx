@@ -18,7 +18,9 @@ import {
   Clock,
   RefreshCw,
   XCircle,
-  FileText
+  FileText,
+  ChevronDown,
+  Layers
 } from 'lucide-react';
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
@@ -160,6 +162,72 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [witnessType, setWitnessType] = useState<string>('');
   const [incidentTime, setIncidentTime] = useState<string>('maintenant');
   const [proximityHelp, setProximityHelp] = useState<boolean>(false);
+
+  // Sections pliables / dépliables pour minimiser le scroll vertical
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    type: true,
+    details: false, // Replié par défaut pour économiser l'énorme hauteur des précisions facultatives
+    location: true,
+    severity: true,
+    description: true,
+    media: true
+  });
+
+  const toggleSection = (sectionKey: string) => {
+    setOpenSections(prev => ({
+      ...prev,
+      [sectionKey]: !prev[sectionKey]
+    }));
+  };
+
+  const handleExpandAll = () => {
+    setOpenSections({
+      type: true,
+      details: true,
+      location: true,
+      severity: true,
+      description: true,
+      media: true
+    });
+  };
+
+  const handleCollapseAll = () => {
+    setOpenSections({
+      type: false,
+      details: false,
+      location: false,
+      severity: false,
+      description: false,
+      media: false
+    });
+  };
+
+  const areAllCollapsed = Object.values(openSections).every(v => !v);
+  const areAllExpanded = Object.values(openSections).every(v => v);
+
+  const countPrecisions = () => {
+    let count = 0;
+    if (subtype) count++;
+    if (hasCasualties) count++;
+    if (servicesNeeded.length > 0) count++;
+    if (ongoingDanger) count++;
+    if (peopleCount) count++;
+    if (accessibility) count++;
+    if (witnessType) count++;
+    if (incidentTime && incidentTime !== 'maintenant') count++;
+    if (proximityHelp) count++;
+    return count;
+  };
+
+  const currentTypeObj = INCIDENT_TYPES.find(t => t.type === type);
+  const typeSummary = currentTypeObj ? `${currentTypeObj.icon} ${currentTypeObj.label}` : 'Non sélectionné';
+  const locationSummary = selectedCoordinates
+    ? (addressName ? `${addressName} (${district || selectedCity.name})` : `${district || selectedCity.name}`)
+    : (district ? `${district}, ${selectedCity.name}` : selectedCity.name);
+  const severitySummary = severity === 'faible' ? '🟢 Faible' : severity === 'modere' ? '🟡 Modéré' : severity === 'eleve' ? '🟠 Élevé' : '🔴 Critique';
+  const descriptionSummary = description.trim()
+    ? `"${description.trim().slice(0, 26)}${description.trim().length > 26 ? '…' : ''}"`
+    : 'Non renseignée';
 
 
 
@@ -761,590 +829,778 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
           </div>
         )}
 
-        {/* Step 2: Type Selection Grid */}
-        <div className="space-y-2">
-          <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
-            1. Type d'incident <span className="text-red-400 light:text-red-600">*</span>
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            {INCIDENT_TYPES.map((t) => (
-              <button
-                type="button"
-                key={t.type}
-                onClick={() => setType(t.type)}
-                className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all min-h-[48px] cursor-pointer ${
-                  type === t.type
-                    ? 'bg-[#D4AF37]/20 light:bg-[#F3E6BA] border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-[#171513] dark:text-white font-black scale-[1.02] shadow-sm'
-                    : `bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-200 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]`
-                }`}
-              >
-                <span className="text-xl">{t.icon}</span>
-                <span className="text-xs font-bold leading-tight text-gray-200 light:text-[#171513]">{t.label}</span>
-              </button>
-            ))}
-          </div>
-          {/* Notification de durée de visibilité */}
-          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/10 light:bg-[#F9F4E8] border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#8C6D1F] text-xs font-bold animate-in fade-in">
-            <Clock className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D1F]" />
-            <span>Cette alerte restera visible {getExpirationDurationHours(type)}h</span>
+        {/* Sections Collapsible Quick Controller */}
+        <div className="flex items-center justify-between px-1 text-xs">
+          <span className="text-[11px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D1F]" />
+            <span>Formulaire du Signalement</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCollapseAll}
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-bold font-mono border transition-all cursor-pointer active:scale-95 ${
+                areAllCollapsed
+                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D1F] border-[#D4AF37]/40 shadow-xs'
+                  : 'bg-white/5 light:bg-black/5 text-gray-400 light:text-[#6B6661] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
+              }`}
+            >
+              Tout replier
+            </button>
+            <button
+              type="button"
+              onClick={handleExpandAll}
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-bold font-mono border transition-all cursor-pointer active:scale-95 ${
+                areAllExpanded
+                  ? 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D1F] border-[#D4AF37]/40 shadow-xs'
+                  : 'bg-white/5 light:bg-black/5 text-gray-400 light:text-[#6B6661] border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
+              }`}
+            >
+              Tout déplier
+            </button>
           </div>
         </div>
 
-        {/* SECTION PRÉCISIONS ENRICHIES */}
-        <div className="space-y-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
-          <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
-            Précisions sur l'événement <span className="text-gray-500 font-normal lowercase">(facultatif)</span>
-          </label>
-
-          {/* 1. Sous-type dynamique */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-[#D4AF37] block">Sous-type selon la catégorie</span>
-            <div className="flex flex-wrap gap-1.5">
-              {(SUBTYPES_BY_INCIDENT_TYPE[type] || ['Autre']).map((sub) => (
-                <button
-                  type="button"
-                  key={sub}
-                  onClick={() => setSubtype(prev => prev === sub ? '' : sub)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                    subtype === sub
-                      ? 'bg-[#D4AF37] text-black shadow-xs font-black'
-                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300 hover:border-[#D4AF37]'
-                  }`}
-                >
-                  {subtype === sub ? `✓ ${sub}` : sub}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 2. Blessés ou personnes touchées */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'oui', label: '⚠️ Oui' },
-                { id: 'non', label: '✅ Non' },
-                { id: 'inconnu', label: '❓ Je ne sais pas' }
-              ].map((cas) => (
-                <button
-                  type="button"
-                  key={cas.id}
-                  onClick={() => setHasCasualties(prev => prev === cas.id ? '' : (cas.id as any))}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                    hasCasualties === cas.id
-                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                  }`}
-                >
-                  {cas.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 4. Secours nécessaire (choix multiple) */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-gray-400 block">Secours requis (choix multiple)</span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {[
-                { id: 'Pompiers', label: '🚒 Pompiers' },
-                { id: 'Ambulance', label: '🚑 Ambulance' },
-                { id: 'Police', label: '🚔 Police' },
-                { id: 'Aucun', label: '⚪ Aucun' }
-              ].map((srv) => {
-                const isSelected = servicesNeeded.includes(srv.id);
-                return (
-                  <button
-                    type="button"
-                    key={srv.id}
-                    onClick={() => {
-                      if (srv.id === 'Aucun') {
-                        setServicesNeeded(isSelected ? [] : ['Aucun']);
-                      } else {
-                        setServicesNeeded(prev => {
-                          const filtered = prev.filter(s => s !== 'Aucun');
-                          if (filtered.includes(srv.id)) {
-                            return filtered.filter(s => s !== srv.id);
-                          }
-                          return [...filtered, srv.id];
-                        });
-                      }
-                    }}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                      isSelected
-                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                    }`}
-                  >
-                    {isSelected ? `✓ ${srv.label}` : srv.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 5. Danger toujours présent */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold text-gray-400 block">Danger toujours présent sur place ?</span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {[
-                { id: 'oui', label: '🚨 Oui, danger en cours' },
-                { id: 'non', label: '🛡️ Non, zone sécurisée' }
-              ].map((dng) => (
-                <button
-                  type="button"
-                  key={dng.id}
-                  onClick={() => setOngoingDanger(prev => prev === dng.id ? '' : (dng.id as any))}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
-                    ongoingDanger === dng.id
-                      ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                      : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                  }`}
-                >
-                  {dng.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 6. Nombre de personnes concernées (Request #5) */}
-          {peopleCountSub.active && (
-            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-              <span className="text-[11px] font-bold text-gray-400 block">Nombre de personnes concernées</span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { id: '1', label: '1' },
-                  { id: '2_5', label: '2 à 5' },
-                  { id: '6_10', label: '6 à 10' },
-                  { id: '10_plus', label: 'Plus de 10' }
-                ].map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => setPeopleCount(prev => prev === item.id ? '' : item.id)}
-                    className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                      peopleCount === item.id
-                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 7. Accessibilité du lieu (Request #5) */}
-          {accessibilitySub.active && (
-            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-              <span className="text-[11px] font-bold text-gray-400 block">Accessibilité du lieu</span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                {[
-                  { id: 'voiture', label: '🚗 Accessible en voiture' },
-                  { id: 'pied', label: '🚶 À pied uniquement' },
-                  { id: 'bloque', label: '🚧 Route coupée / inaccessible' }
-                ].map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => setAccessibility(prev => prev === item.id ? '' : item.id)}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-left truncate ${
-                      accessibility === item.id
-                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 8. Nature du témoignage (Request #5) */}
-          {witnessTypeSub.active && (
-            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-              <span className="text-[11px] font-bold text-gray-400 block">Nature du témoignage</span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {[
-                  { id: 'direct', label: '👁️ Vu directement' },
-                  { id: 'rapporte', label: '📢 Rapporté par quelqu\'un d\'autre' }
-                ].map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => setWitnessType(prev => prev === item.id ? '' : item.id)}
-                    className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                      witnessType === item.id
-                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 9. Heure approximative des faits (Request #5) */}
-          {incidentTimeSub.active && (
-            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-              <span className="text-[11px] font-bold text-gray-400 block">Heure approximative des faits</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {[
-                  { id: 'maintenant', label: '⏱️ Maintenant' },
-                  { id: '15min', label: '⏳ ~15 min' },
-                  { id: '1h', label: '⏳ ~1h' },
-                  { id: 'heures', label: '⏳ Plusieurs heures' }
-                ].map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => setIncidentTime(item.id)}
-                    className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
-                      incidentTime === item.id
-                        ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
-                        : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 10. Besoin d'aide de proximité (Request #5) */}
-          {proximityHelpSub.active && (
-            <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
-              <span className="text-[11px] font-bold text-gray-400 block">Besoin d'aide de proximité</span>
-              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-gray-900/60 light:bg-white border border-gray-800 light:border-gray-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={proximityHelp}
-                  onChange={(e) => setProximityHelp(e.target.checked)}
-                  className="w-4 h-4 rounded bg-gray-900 border-gray-700 text-[#D4AF37] focus:ring-0 cursor-pointer shrink-0"
-                />
-                <span className="text-xs text-gray-300 light:text-gray-800 font-bold">🚨 Demander l'assistance immédiate du voisinage</span>
-              </label>
-            </div>
-          )}
-        </div>
-
-        {/* Step 3: Location with GPS, Search Place, or Interactive Map */}
-        <div className="space-y-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> 2. Localisation ({selectedCity.name})
-            </label>
-          </div>
-
-          {/* Quick Choice: 3 Options */}
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={handleRequestGPS}
-              disabled={isLocating}
-              className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
-                locationSource === 'GPS' && selectedCoordinates
-                  ? 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-400'
-                  : 'bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/40 hover:bg-[#D4AF37]/25'
-              }`}
-            >
-              <Navigation className={`w-4 h-4 shrink-0 ${isLocating ? 'animate-spin' : ''}`} />
-              <span className="truncate">{isLocating ? 'GPS...' : locationSource === 'GPS' ? '📍 GPS OK' : '📍 Position GPS'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowSearchModal(true)}
-              className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
-                locationSource === 'SEARCH' && selectedCoordinates
-                  ? 'bg-blue-500/20 light:bg-blue-100 text-blue-300 light:text-blue-900 border-blue-500/50 light:border-blue-400'
-                  : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
-              }`}
-            >
-              <Search className={`w-4 h-4 shrink-0 ${locationSource === 'SEARCH' && selectedCoordinates ? 'text-blue-400 light:text-blue-700' : 'text-[#D4AF37]'}`} />
-              <span className="truncate">{locationSource === 'SEARCH' && selectedCoordinates ? '🔎 Lieu OK' : '🔎 Rechercher'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowMapPicker(true)}
-              className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
-                locationSource === 'MAP' && selectedCoordinates
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
-              }`}
-            >
-              <MapPin className={`w-4 h-4 shrink-0 ${locationSource === 'MAP' && selectedCoordinates ? 'text-black' : 'text-[#D4AF37]'}`} />
-              <span className="truncate">{locationSource === 'MAP' && selectedCoordinates ? '🗺️ Carte OK' : '🗺️ Sur carte'}</span>
-            </button>
-          </div>
-
-          {/* GPS Error Banners */}
-          {gpsErrorMessage && (
-            <div className="p-2.5 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-500/30 light:border-amber-300 text-[11px] text-amber-300 light:text-amber-900 font-bold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 light:text-amber-800" />
-              <span>{gpsErrorMessage}</span>
-            </div>
-          )}
-
-          {/* Location Summary if set */}
-          {selectedCoordinates && (
-            <div className="p-3 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#D5CEBF] space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> Position sélectionnée :
+        {/* Step 2: Type Selection Grid (Pliable) */}
+        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
+          <button
+            type="button"
+            onClick={() => toggleSection('type')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            aria-expanded={openSections.type}
+          >
+            <div className="flex items-center gap-2 min-w-0 pr-2">
+              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
+                <span>1. Type d'incident</span>
+                <span className="text-red-400 light:text-red-600">*</span>
+              </span>
+              {!openSections.type && (
+                <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] bg-[#D4AF37]/10 light:bg-[#F3E6BA] px-2 py-0.5 rounded-lg border border-[#D4AF37]/30 truncate animate-in fade-in">
+                  {typeSummary}
                 </span>
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
-                  locationSource === 'GPS'
-                    ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-900 border border-emerald-500/30'
-                    : locationSource === 'SEARCH'
-                    ? 'bg-blue-500/20 text-blue-400 light:text-blue-900 border border-blue-500/30'
-                    : 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40'
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {openSections.type && (
+                <span className="text-[11px] font-bold text-[#D4AF37] light:text-[#8C6D1F] hidden xs:inline">
+                  {typeSummary}
+                </span>
+              )}
+              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.type ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                <ChevronDown className="w-4 h-4" />
+              </div>
+            </div>
+          </button>
+
+          {openSections.type && (
+            <div className="p-3.5 pt-0 space-y-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                {INCIDENT_TYPES.map((t) => (
+                  <button
+                    type="button"
+                    key={t.type}
+                    onClick={() => setType(t.type)}
+                    className={`p-3 rounded-2xl border text-left flex items-center gap-2.5 transition-all min-h-[48px] cursor-pointer ${
+                      type === t.type
+                        ? 'bg-[#D4AF37]/20 light:bg-[#F3E6BA] border-[#D4AF37] ring-2 ring-[#D4AF37]/30 text-[#171513] dark:text-white font-black scale-[1.02] shadow-sm'
+                        : `bg-gray-900 light:bg-[#FFFFFF] border-gray-800 light:border-[#D5CEBF] text-gray-200 light:text-[#171513] font-bold hover:bg-gray-800 light:hover:bg-[#EDE8DC]`
+                    }`}
+                  >
+                    <span className="text-xl">{t.icon}</span>
+                    <span className="text-xs font-bold leading-tight text-gray-200 light:text-[#171513]">{t.label}</span>
+                  </button>
+                ))}
+              </div>
+              {/* Notification de durée de visibilité */}
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-[#D4AF37]/10 light:bg-[#F9F4E8] border border-[#D4AF37]/30 text-[#D4AF37] light:text-[#8C6D1F] text-xs font-bold animate-in fade-in">
+                <Clock className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D1F]" />
+                <span>Cette alerte restera visible {getExpirationDurationHours(type)}h</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* SECTION PRÉCISIONS ENRICHIES (Pliable) */}
+        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
+          <button
+            type="button"
+            onClick={() => toggleSection('details')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            aria-expanded={openSections.details}
+          >
+            <div className="flex items-center gap-2 min-w-0 pr-2">
+              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
+                <span>Précisions sur l'événement</span>
+                <span className="text-gray-500 text-[10px] font-normal lowercase">(facultatif)</span>
+              </span>
+              {!openSections.details && (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border truncate animate-in fade-in ${
+                  countPrecisions() > 0 
+                    ? 'bg-emerald-500/15 text-emerald-400 light:text-emerald-800 border-emerald-500/30'
+                    : 'bg-gray-800/40 light:bg-black/5 text-gray-400 light:text-gray-600 border-gray-700/40 light:border-gray-300'
                 }`}>
-                  {locationSource === 'GPS' ? '📍 GPS CERTIFIÉ' : locationSource === 'SEARCH' ? '🔎 LIEU RECHERCHÉ' : '🗺️ POINTÉ SUR CARTE'}
+                  {countPrecisions() > 0 ? `✓ ${countPrecisions()} renseignée${countPrecisions() > 1 ? 's' : ''}` : 'À compléter'}
                 </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {openSections.details && countPrecisions() > 0 && (
+                <span className="text-[11px] font-bold text-emerald-400 light:text-emerald-800 hidden xs:inline">
+                  {countPrecisions()} sélectionnée{countPrecisions() > 1 ? 's' : ''}
+                </span>
+              )}
+              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.details ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                <ChevronDown className="w-4 h-4" />
               </div>
-              <div className="text-[#171513] dark:text-white font-semibold text-xs flex items-center justify-between gap-2">
-                <span className="truncate">{addressName ? `${addressName} (${district})` : `${district}, ${selectedCity.name}`}</span>
+            </div>
+          </button>
+
+          {openSections.details && (
+            <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+              {/* 1. Sous-type dynamique */}
+              <div className="space-y-1.5 pt-2">
+                <span className="text-[11px] font-bold text-[#D4AF37] block">Sous-type selon la catégorie</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(SUBTYPES_BY_INCIDENT_TYPE[type] || ['Autre']).map((sub) => (
+                    <button
+                      type="button"
+                      key={sub}
+                      onClick={() => setSubtype(prev => prev === sub ? '' : sub)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                        subtype === sub
+                          ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300 hover:border-[#D4AF37]'
+                      }`}
+                    >
+                      {subtype === sub ? `✓ ${sub}` : sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Blessés ou personnes touchées */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Blessés ou personnes touchées ?</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'oui', label: '⚠️ Oui' },
+                    { id: 'non', label: '✅ Non' },
+                    { id: 'inconnu', label: '❓ Je ne sais pas' }
+                  ].map((cas) => (
+                    <button
+                      type="button"
+                      key={cas.id}
+                      onClick={() => setHasCasualties(prev => prev === cas.id ? '' : (cas.id as any))}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                        hasCasualties === cas.id
+                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                      }`}
+                    >
+                      {cas.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Secours nécessaire (choix multiple) */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Secours requis (choix multiple)</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: 'Pompiers', label: '🚒 Pompiers' },
+                    { id: 'Ambulance', label: '🚑 Ambulance' },
+                    { id: 'Police', label: '🚔 Police' },
+                    { id: 'Aucun', label: '⚪ Aucun' }
+                  ].map((srv) => {
+                    const isSelected = servicesNeeded.includes(srv.id);
+                    return (
+                      <button
+                        type="button"
+                        key={srv.id}
+                        onClick={() => {
+                          if (srv.id === 'Aucun') {
+                            setServicesNeeded(isSelected ? [] : ['Aucun']);
+                          } else {
+                            setServicesNeeded(prev => {
+                              const filtered = prev.filter(s => s !== 'Aucun');
+                              if (filtered.includes(srv.id)) {
+                                return filtered.filter(s => s !== srv.id);
+                              }
+                              return [...filtered, srv.id];
+                            });
+                          }
+                        }}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                          isSelected
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {isSelected ? `✓ ${srv.label}` : srv.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 5. Danger toujours présent */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-400 block">Danger toujours présent sur place ?</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'oui', label: '🚨 Oui, danger en cours' },
+                    { id: 'non', label: '🛡️ Non, zone sécurisée' }
+                  ].map((dng) => (
+                    <button
+                      type="button"
+                      key={dng.id}
+                      onClick={() => setOngoingDanger(prev => prev === dng.id ? '' : (dng.id as any))}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center ${
+                        ongoingDanger === dng.id
+                          ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                          : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                      }`}
+                    >
+                      {dng.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 6. Nombre de personnes concernées (Request #5) */}
+              {peopleCountSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Nombre de personnes concernées</span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { id: '1', label: '1' },
+                      { id: '2_5', label: '2 à 5' },
+                      { id: '6_10', label: '6 à 10' },
+                      { id: '10_plus', label: 'Plus de 10' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setPeopleCount(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                          peopleCount === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 7. Accessibilité du lieu (Request #5) */}
+              {accessibilitySub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Accessibilité du lieu</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'voiture', label: '🚗 Accessible en voiture' },
+                      { id: 'pied', label: '🚶 À pied uniquement' },
+                      { id: 'bloque', label: '🚧 Route coupée / inaccessible' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setAccessibility(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-left truncate ${
+                          accessibility === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 8. Nature du témoignage (Request #5) */}
+              {witnessTypeSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Nature du témoignage</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'direct', label: '👁️ Vu directement' },
+                      { id: 'rapporte', label: '📢 Rapporté par quelqu\'un d\'autre' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setWitnessType(prev => prev === item.id ? '' : item.id)}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                          witnessType === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 9. Heure approximative des faits (Request #5) */}
+              {incidentTimeSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Heure approximative des faits</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {[
+                      { id: 'maintenant', label: '⏱️ Maintenant' },
+                      { id: '15min', label: '⏳ ~15 min' },
+                      { id: '1h', label: '⏳ ~1h' },
+                      { id: 'heures', label: '⏳ Plusieurs heures' }
+                    ].map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => setIncidentTime(item.id)}
+                        className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center truncate ${
+                          incidentTime === item.id
+                            ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                            : 'bg-gray-900 light:bg-white text-gray-300 light:text-gray-800 border border-gray-800 light:border-gray-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 10. Besoin d'aide de proximité (Request #5) */}
+              {proximityHelpSub.active && (
+                <div className="space-y-1.5 border-t border-gray-800/40 dark:border-white/5 pt-2.5">
+                  <span className="text-[11px] font-bold text-gray-400 block">Besoin d'aide de proximité</span>
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl bg-gray-900/60 light:bg-white border border-gray-800 light:border-gray-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={proximityHelp}
+                      onChange={(e) => setProximityHelp(e.target.checked)}
+                      className="w-4 h-4 rounded bg-gray-900 border-gray-700 text-[#D4AF37] focus:ring-0 cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs text-gray-300 light:text-gray-800 font-bold">🚨 Demander l'assistance immédiate du voisinage</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Step 3: Location with GPS, Search Place, or Interactive Map (Pliable) */}
+        <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors">
+          <button
+            type="button"
+            onClick={() => toggleSection('location')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            aria-expanded={openSections.location}
+          >
+            <div className="flex items-center gap-2 min-w-0 pr-2">
+              <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                <span>2. Localisation ({selectedCity.name})</span>
+                <span className="text-red-400 light:text-red-600">*</span>
+              </span>
+              {!openSections.location && (
+                <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] bg-black/40 light:bg-[#FFFFFF] px-2 py-0.5 rounded-lg border border-gray-700/60 light:border-[#D5CEBF] truncate animate-in fade-in">
+                  {locationSummary}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {openSections.location && (
+                <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#8C6D14] hidden xs:inline truncate max-w-[140px]">
+                  {locationSummary}
+                </span>
+              )}
+              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.location ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                <ChevronDown className="w-4 h-4" />
+              </div>
+            </div>
+          </button>
+
+          {openSections.location && (
+            <div className="p-3.5 pt-0 space-y-3 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+              {/* Quick Choice: 3 Options */}
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handleRequestGPS}
+                  disabled={isLocating}
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                    locationSource === 'GPS' && selectedCoordinates
+                      ? 'bg-emerald-500/20 light:bg-emerald-100 text-emerald-300 light:text-emerald-900 border-emerald-500/50 light:border-emerald-400'
+                      : 'bg-[#D4AF37]/15 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#52400A] border-[#D4AF37]/40 light:border-[#D4AF37]/40 hover:bg-[#D4AF37]/25'
+                  }`}
+                >
+                  <Navigation className={`w-4 h-4 shrink-0 ${isLocating ? 'animate-spin' : ''}`} />
+                  <span className="truncate">{isLocating ? 'GPS...' : locationSource === 'GPS' ? '📍 GPS OK' : '📍 Position GPS'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowSearchModal(true)}
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                    locationSource === 'SEARCH' && selectedCoordinates
+                      ? 'bg-blue-500/20 light:bg-blue-100 text-blue-300 light:text-blue-900 border-blue-500/50 light:border-blue-400'
+                      : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
+                  }`}
+                >
+                  <Search className={`w-4 h-4 shrink-0 ${locationSource === 'SEARCH' && selectedCoordinates ? 'text-blue-400 light:text-blue-700' : 'text-[#D4AF37]'}`} />
+                  <span className="truncate">{locationSource === 'SEARCH' && selectedCoordinates ? '🔎 Lieu OK' : '🔎 Rechercher'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setShowMapPicker(true)}
-                  className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] hover:underline flex items-center gap-1 font-bold shrink-0 min-h-[32px] px-1.5"
+                  className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row items-center justify-center gap-1.5 text-[11px] font-extrabold transition-all shadow-md active:scale-95 min-h-[48px] ${
+                    locationSource === 'MAP' && selectedCoordinates
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                      : 'bg-gray-900 light:bg-[#FFFFFF] text-gray-200 light:text-[#171513] border-gray-700 light:border-[#D5CEBF] hover:border-[#D4AF37]'
+                  }`}
                 >
-                  <Edit3 className="w-3 h-3" /> Ajuster sur carte
+                  <MapPin className={`w-4 h-4 shrink-0 ${locationSource === 'MAP' && selectedCoordinates ? 'text-black' : 'text-[#D4AF37]'}`} />
+                  <span className="truncate">{locationSource === 'MAP' && selectedCoordinates ? '🗺️ Carte OK' : '🗺️ Sur carte'}</span>
                 </button>
               </div>
-              <div className="text-[10px] text-gray-400 light:text-[#57524D] font-mono">
-                Coordonnées : {selectedCoordinates.lat.toFixed(5)}, {selectedCoordinates.lng.toFixed(5)}
+
+              {/* GPS Error Banners */}
+              {gpsErrorMessage && (
+                <div className="p-2.5 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-500/30 light:border-amber-300 text-[11px] text-amber-300 light:text-amber-900 font-bold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 light:text-amber-800" />
+                  <span>{gpsErrorMessage}</span>
+                </div>
+              )}
+
+              {/* Location Summary if set */}
+              {selectedCoordinates && (
+                <div className="p-3 rounded-xl bg-black/40 light:bg-[#FFFFFF] border border-gray-800 light:border-[#D5CEBF] space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-gray-300 light:text-[#171513] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720]" /> Position sélectionnée :
+                    </span>
+                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                      locationSource === 'GPS'
+                        ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-900 border border-emerald-500/30'
+                        : locationSource === 'SEARCH'
+                        ? 'bg-blue-500/20 text-blue-400 light:text-blue-900 border border-blue-500/30'
+                        : 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/40'
+                    }`}>
+                      {locationSource === 'GPS' ? '📍 GPS CERTIFIÉ' : locationSource === 'SEARCH' ? '🔎 LIEU RECHERCHÉ' : '🗺️ POINTÉ SUR CARTE'}
+                    </span>
+                  </div>
+                  <div className="text-[#171513] dark:text-white font-semibold text-xs flex items-center justify-between gap-2">
+                    <span className="truncate">{addressName ? `${addressName} (${district})` : `${district}, ${selectedCity.name}`}</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowMapPicker(true)}
+                      className="text-[10px] text-[#D4AF37] light:text-[#8C6D14] hover:underline flex items-center gap-1 font-bold shrink-0 min-h-[32px] px-1.5"
+                    >
+                      <Edit3 className="w-3 h-3" /> Ajuster sur carte
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-gray-400 light:text-[#57524D] font-mono">
+                    Coordonnées : {selectedCoordinates.lat.toFixed(5)}, {selectedCoordinates.lng.toFixed(5)}
+                  </div>
+                </div>
+              )}
+              
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <span className="text-[10px] text-gray-300 light:text-[#171513] font-bold block mb-1">Quartier</span>
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37]"
+                  >
+                    {selectedCity.districts.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <span className="text-[10px] text-gray-300 light:text-[#171513] font-bold block mb-1">Repère précis</span>
+                  <input
+                    type="text"
+                    placeholder="Ex: Carrefour, Face Pharmacie..."
+                    value={addressName}
+                    onChange={(e) => setAddressName(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
+                  />
+                </div>
               </div>
             </div>
           )}
-          
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <span className="text-[10px] text-gray-300 light:text-[#171513] font-bold block mb-1">Quartier</span>
-              <select
-                value={district}
-                onChange={(e) => setDistrict(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37]"
-              >
-                {selectedCity.districts.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-gray-300 light:text-[#171513] font-bold block mb-1">Repère précis</span>
-              <input
-                type="text"
-                placeholder="Ex: Carrefour, Face Pharmacie..."
-                value={addressName}
-                onChange={(e) => setAddressName(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37]"
-              />
-            </div>
-          </div>
         </div>
 
-        {/* Step 4: Severity Level */}
-        <div className="space-y-2.5 p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 shadow-xs">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider block">
-              3. Niveau de gravité <span className="text-red-500">*</span>
-            </label>
-            <span className="text-[11px] font-bold text-[#D4AF37]">
-              {severity === 'faible' ? '🟢 Faible' : severity === 'modere' ? '🟡 Modéré' : severity === 'eleve' ? '🟠 Élevé' : '🔴 Critique'}
-            </span>
-          </div>
-          
-          <div className="grid grid-cols-4 gap-2">
-            {[
-              { 
-                id: 'faible', 
-                label: 'Faible', 
-                icon: '🟢',
-                activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-md font-black ring-2 ring-emerald-400/40',
-                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-emerald-500/50'
-              },
-              { 
-                id: 'modere', 
-                label: 'Modéré', 
-                icon: '🟡',
-                activeClass: 'bg-amber-500 text-black border-amber-500 shadow-md font-black ring-2 ring-amber-400/50',
-                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-amber-500/50'
-              },
-              { 
-                id: 'eleve', 
-                label: 'Élevé', 
-                icon: '🟠',
-                activeClass: 'bg-orange-600 text-white border-orange-600 shadow-md font-black ring-2 ring-orange-400/40',
-                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-orange-500/50'
-              },
-              { 
-                id: 'critique', 
-                label: 'Critique', 
-                icon: '🔴',
-                activeClass: 'bg-red-600 text-white border-red-600 shadow-md font-black ring-2 ring-red-400/40',
-                inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-red-500/50'
-              }
-            ].map((s) => (
-              <button
-                type="button"
-                key={s.id}
-                onClick={() => setSeverity(s.id as any)}
-                className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-bold transition-all min-h-[48px] cursor-pointer active:scale-95 ${
-                  severity === s.id ? s.activeClass : s.inactiveClass
-                }`}
-              >
-                <span className="text-xs">{s.icon}</span>
-                <span className="truncate">{s.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Step 5: Description & AfriSOS Intelligence Assistant */}
-        {descSub.visible && (
-          <div className={`space-y-2 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] shadow-xs ${!descSub.active ? 'opacity-60' : ''}`}>
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-gray-300 light:text-[#171513] uppercase tracking-wider block">
-                4. Description & Analyse IA {!descSub.active && '(Désactivée)'}
-              </label>
-
-              <button
-                type="button"
-                onClick={handleRunAiAnalysis}
-                disabled={!descSub.active || isAnalyzingAi || !description.trim()}
-                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50 min-h-[36px]"
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {PRESET_TAGS.map((tag) => (
-                <button
-                  type="button"
-                  key={tag}
-                  disabled={!descSub.active}
-                  onClick={() => handleAddTag(tag)}
-                  className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  + {tag}
-                </button>
-              ))}
-            </div>
-
-            <textarea
-              rows={3}
-              disabled={!descSub.active}
-              placeholder={descSub.active ? "Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')" : "Saisie de texte désactivée par le Fondateur."}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37] disabled:bg-gray-800/50 disabled:cursor-not-allowed"
-            />
-
-          {aiAnalysis && (
-            <div className="p-3 rounded-xl bg-sky-950/30 light:bg-sky-50 border border-sky-500/40 light:border-sky-300 text-xs space-y-1">
-              <div className="flex items-center justify-between text-sky-300 light:text-sky-900 font-bold font-mono">
-                <span className="flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" /> Suggestion AfriSOS Intelligence
+        {/* Step 4: Severity Level (Pliable) */}
+        <div className="rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800 overflow-hidden shadow-xs transition-colors">
+          <button
+            type="button"
+            onClick={() => toggleSection('severity')}
+            className="w-full p-3.5 flex items-center justify-between text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+            aria-expanded={openSections.severity}
+          >
+            <div className="flex items-center gap-2 min-w-0 pr-2">
+              <span className="text-xs font-black text-gray-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5 truncate">
+                <span>3. Niveau de gravité</span>
+                <span className="text-red-500">*</span>
+              </span>
+              {!openSections.severity && (
+                <span className="text-[11px] font-bold text-[#D4AF37] bg-[#D4AF37]/10 px-2 py-0.5 rounded-lg border border-[#D4AF37]/30 truncate animate-in fade-in">
+                  {severitySummary}
                 </span>
-                <span>Cohérence: {aiAnalysis.confidence}%</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {openSections.severity && (
+                <span className="text-[11px] font-bold text-[#D4AF37]">
+                  {severitySummary}
+                </span>
+              )}
+              <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.severity ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                <ChevronDown className="w-4 h-4" />
               </div>
-              <p className="text-gray-300 light:text-[#171513] text-[11px]">{aiAnalysis.explanation}</p>
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setType(aiAnalysis.suggestedType);
-                    setSeverity(aiAnalysis.suggestedSeverity);
-                    setAiAnalysis(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-sky-500 light:bg-sky-600 text-white font-bold text-[10px]"
-                >
-                  Appliquer la suggestion IA
-                </button>
+            </div>
+          </button>
+
+          {openSections.severity && (
+            <div className="p-3.5 pt-0 space-y-2.5 border-t border-gray-200 dark:border-gray-800/80 mt-1 animate-in fade-in duration-150">
+              <div className="grid grid-cols-4 gap-2 pt-2">
+                {[
+                  { 
+                    id: 'faible', 
+                    label: 'Faible', 
+                    icon: '🟢',
+                    activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-md font-black ring-2 ring-emerald-400/40',
+                    inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-emerald-500/50'
+                  },
+                  { 
+                    id: 'modere', 
+                    label: 'Modéré', 
+                    icon: '🟡',
+                    activeClass: 'bg-amber-500 text-black border-amber-500 shadow-md font-black ring-2 ring-amber-400/50',
+                    inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-amber-500/50'
+                  },
+                  { 
+                    id: 'eleve', 
+                    label: 'Élevé', 
+                    icon: '🟠',
+                    activeClass: 'bg-orange-600 text-white border-orange-600 shadow-md font-black ring-2 ring-orange-400/40',
+                    inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-orange-500/50'
+                  },
+                  { 
+                    id: 'critique', 
+                    label: 'Critique', 
+                    icon: '🔴',
+                    activeClass: 'bg-red-600 text-white border-red-600 shadow-md font-black ring-2 ring-red-400/40',
+                    inactiveClass: 'bg-gray-50 dark:bg-gray-900/80 border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200 hover:border-red-500/50'
+                  }
+                ].map((s) => (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() => setSeverity(s.id as any)}
+                    className={`py-2.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-bold transition-all min-h-[48px] cursor-pointer active:scale-95 ${
+                      severity === s.id ? s.activeClass : s.inactiveClass
+                    }`}
+                  >
+                    <span className="text-xs">{s.icon}</span>
+                    <span className="truncate">{s.label}</span>
+                  </button>
+                ))}
               </div>
             </div>
           )}
         </div>
+
+        {/* Step 5: Description & AfriSOS Intelligence Assistant (Pliable) */}
+        {descSub.visible && (
+          <div className={`rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] overflow-hidden shadow-xs transition-colors ${!descSub.active ? 'opacity-60' : ''}`}>
+            <button
+              type="button"
+              onClick={() => toggleSection('description')}
+              className="w-full p-3.5 flex items-center justify-between text-left hover:bg-white/[0.02] light:hover:bg-black/[0.02] transition-colors cursor-pointer min-h-[48px] select-none"
+              aria-expanded={openSections.description}
+            >
+              <div className="flex items-center gap-2 min-w-0 pr-2">
+                <span className="text-xs font-black text-gray-200 light:text-[#171513] uppercase tracking-wider flex items-center gap-1.5 truncate">
+                  <FileText className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                  <span>4. Description & Analyse IA</span>
+                  {!descSub.active && <span className="text-gray-500 text-[10px] lowercase">(Désactivée)</span>}
+                </span>
+                {!openSections.description && (
+                  <span className="text-[11px] font-mono text-gray-400 light:text-[#57524D] truncate max-w-[120px] sm:max-w-[200px] animate-in fade-in">
+                    {descriptionSummary}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className={`p-1 rounded-lg text-gray-400 light:text-[#6B6661] transition-transform duration-200 ${openSections.description ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </div>
+            </button>
+
+            {openSections.description && (
+              <div className="p-3.5 pt-0 space-y-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-[11px] font-bold text-gray-400">Détails de l'observation</span>
+                  <button
+                    type="button"
+                    onClick={handleRunAiAnalysis}
+                    disabled={!descSub.active || isAnalyzingAi || !description.trim()}
+                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-500/20 light:bg-sky-100 text-sky-300 light:text-sky-900 border border-sky-500/40 light:border-sky-300 flex items-center gap-1 hover:bg-sky-500/30 disabled:opacity-50 min-h-[36px]"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>{isAnalyzingAi ? 'Analyse IA...' : 'Analyser avec AfriSOS Intelligence'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {PRESET_TAGS.map((tag) => (
+                    <button
+                      type="button"
+                      key={tag}
+                      disabled={!descSub.active}
+                      onClick={() => handleAddTag(tag)}
+                      className="text-[10px] px-2.5 py-1.5 rounded-lg bg-gray-900 light:bg-[#FFFFFF] hover:bg-[#D4AF37]/20 hover:text-[#D4AF37] text-gray-200 light:text-[#171513] border border-gray-700 light:border-[#D5CEBF] font-bold transition-colors min-h-[36px] disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  rows={3}
+                  disabled={!descSub.active}
+                  placeholder={descSub.active ? "Décrivez ce que vous observez (ex: 'Collision entre deux véhicules au carrefour...')" : "Saisie de texte désactivée par le Fondateur."}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-gray-900 light:bg-[#FFFFFF] border border-gray-700 light:border-[#D5CEBF] text-xs text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-[#6B6661] focus:border-[#D4AF37] disabled:bg-gray-800/50 disabled:cursor-not-allowed"
+                />
+
+                {aiAnalysis && (
+                  <div className="p-3 rounded-xl bg-sky-950/30 light:bg-sky-50 border border-sky-500/40 light:border-sky-300 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-sky-300 light:text-sky-900 font-bold font-mono">
+                      <span className="flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5" /> Suggestion AfriSOS Intelligence
+                      </span>
+                      <span>Cohérence: {aiAnalysis.confidence}%</span>
+                    </div>
+                    <p className="text-gray-300 light:text-[#171513] text-[11px]">{aiAnalysis.explanation}</p>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setType(aiAnalysis.suggestedType);
+                          setSeverity(aiAnalysis.suggestedSeverity);
+                          setAiAnalysis(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-sky-500 light:bg-sky-600 text-white font-bold text-[10px]"
+                      >
+                        Appliquer la suggestion IA
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
-        {/* Step 6: Photo / Video Preview */}
+        {/* Step 6: Photo / Video Preview (Pliable) */}
         {mediaPreview && (
-          <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 space-y-2 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5">
-                {mediaType === 'VIDEO' ? (
-                  <>
-                    <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Vidéo jointe {mediaFile ? `(${(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)` : ''}
-                  </>
-                ) : (
-                  <>
-                    <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Photo jointe (Preuve visuelle)
-                  </>
-                )}
-              </span>
+          <div className="rounded-2xl bg-[#0A0A0A] light:bg-[#FAF7F0] border border-[#D4AF37]/50 light:border-[#D4AF37]/30 overflow-hidden shadow-xs transition-colors">
+            <div className="p-3.5 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => toggleSection('media')}
+                className="flex items-center gap-2 min-w-0 pr-2 cursor-pointer select-none text-left"
+                aria-expanded={openSections.media}
+              >
+                <span className="text-xs font-bold text-[#171513] dark:text-white flex items-center gap-1.5 truncate">
+                  {mediaType === 'VIDEO' ? (
+                    <>
+                      <Video className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" /> Vidéo jointe {mediaFile ? `(${(mediaFile.size / (1024 * 1024)).toFixed(1)} Mo)` : ''}
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-4 h-4 text-[#D4AF37] light:text-[#A98720] shrink-0" /> Photo jointe (Preuve visuelle)
+                    </>
+                  )}
+                </span>
+                <div className={`p-1 rounded-lg text-gray-400 transition-transform duration-200 ${openSections.media ? 'rotate-180 text-[#D4AF37]' : ''}`}>
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </button>
+
               <button
                 type="button"
                 onClick={handleClearMedia}
-                className="text-xs text-red-500 hover:text-red-400 font-bold px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer"
+                className="text-xs text-red-500 hover:text-red-400 font-bold px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
               >
                 Supprimer
               </button>
             </div>
-            
-            {/* Conteneur adaptatif au ratio naturel (paysage 4:3, portrait 9:16, carré) */}
-            <div 
-              className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black flex items-center justify-center w-full transition-all mx-auto"
-              style={{
-                aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
-                minHeight: mediaAspectRatio ? undefined : '220px',
-                maxHeight: '80vh',
-              }}
-            >
-              {mediaType === 'VIDEO' ? (
-                <video
-                  key={mediaPreview}
-                  src={mediaPreview}
-                  controls
-                  playsInline
-                  muted
-                  preload="auto"
-                  controlsList="nodownload"
-                  onLoadedMetadata={(e) => {
-                    const v = e.currentTarget;
-                    if (v.videoWidth && v.videoHeight) {
-                      setMediaAspectRatio(v.videoWidth / v.videoHeight);
-                    }
+
+            {openSections.media && (
+              <div className="p-3.5 pt-0 space-y-2 border-t border-gray-800/60 light:border-[#E5E0D5]/80 mt-1 animate-in fade-in duration-150">
+                {/* Conteneur adaptatif au ratio naturel (paysage 4:3, portrait 9:16, carré) */}
+                <div 
+                  className="relative rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black flex items-center justify-center w-full transition-all mx-auto pt-2"
+                  style={{
+                    aspectRatio: mediaAspectRatio ? `${mediaAspectRatio}` : undefined,
+                    minHeight: mediaAspectRatio ? undefined : '220px',
+                    maxHeight: '80vh',
                   }}
-                  className="w-full max-h-[80vh] object-contain rounded-2xl bg-black my-auto"
                 >
-                  <source src={mediaPreview} type={mediaFile?.type || 'video/mp4'} />
-                  Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
-                </video>
-              ) : (
-                <img 
-                  src={mediaPreview} 
-                  alt="Aperçu de la preuve" 
-                  onLoad={(e) => {
-                    const img = e.currentTarget;
-                    if (img.naturalWidth && img.naturalHeight) {
-                      setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
-                    }
-                  }}
-                  className="w-full h-full max-h-[80vh] object-contain rounded-2xl" 
-                />
-              )}
-            </div>
+                  {mediaType === 'VIDEO' ? (
+                    <video
+                      key={mediaPreview}
+                      src={mediaPreview}
+                      controls
+                      playsInline
+                      muted
+                      preload="auto"
+                      controlsList="nodownload"
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget;
+                        if (v.videoWidth && v.videoHeight) {
+                          setMediaAspectRatio(v.videoWidth / v.videoHeight);
+                        }
+                      }}
+                      className="w-full max-h-[80vh] object-contain rounded-2xl bg-black my-auto"
+                    >
+                      <source src={mediaPreview} type={mediaFile?.type || 'video/mp4'} />
+                      Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
+                    </video>
+                  ) : (
+                    <img 
+                      src={mediaPreview} 
+                      alt="Aperçu de la preuve" 
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth && img.naturalHeight) {
+                          setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
+                        }
+                      }}
+                      className="w-full h-full max-h-[80vh] object-contain rounded-2xl" 
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
