@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useUnifiedFeed } from '../../hooks/useUnifiedFeed';
+import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { 
   AlertTriangle, 
   MapPin, 
@@ -37,7 +37,10 @@ import {
   MessageSquare,
   Bookmark,
   Navigation,
-  User
+  User,
+  TrendingUp,
+  Play,
+  Volume2
 } from 'lucide-react';
 import { 
   Incident, 
@@ -45,7 +48,7 @@ import {
   CityPreset, 
   IncidentType, 
   Alert, 
-  CitizenPublication,
+  CitizenPublication, 
   CitizenPublicationMediaType,
   CitizenPublicationStatus
 } from '../../types';
@@ -97,25 +100,20 @@ interface HomeViewProps {
 
 export type FeedFilter = 'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED';
 
-type VigilanceItemType = 'ALERT' | 'INCIDENT' | 'PUBLICATION';
-
-interface VigilanceFeedItem {
+interface TrendCardItem {
   id: string;
-  itemType: VigilanceItemType;
-  timestamp: string; // ISO String
-  timeAgo: string;
-  title?: string;
-  content: string;
+  type: 'CRITICAL_ALERT' | 'CRITICAL_INCIDENT' | 'TOP_PUBLICATION' | 'RAPHAEL' | 'EDITORIAL' | 'CALM';
   badgeLabel: string;
-  badgeType: 'critical' | 'warning' | 'community' | 'info';
-  status: 'ACTIVE' | 'RECENT' | 'RESOLVED';
-  isCritical: boolean;
-  isNearby: boolean;
-  locationName: string;
-  // Payload for specific renderer
-  alertData?: Alert;
-  incidentData?: Incident;
-  publicationData?: CitizenPublication;
+  badgeType: 'critical' | 'gold' | 'emerald' | 'info';
+  title: string;
+  description: string;
+  timeAgo?: string;
+  locationName?: string;
+  authorName?: string;
+  mediaUrl?: string;
+  mediaType?: 'PHOTO' | 'VIDEO';
+  onClick: () => void;
+  ctaText?: string;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -141,7 +139,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onShareIncident
 }) => {
   const { isModuleCitizenVisible } = useModuleRegistry();
-  const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
   const quickReportSub = useSubFeature('home_quick_report');
   const riskBannerSub = useSubFeature('home_risk_banner');
   const activeAlertsSub = useSubFeature('home_active_alerts');
@@ -175,7 +173,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [reportingPubId, setReportingPubId] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState('Contenu trompeur ou fausse information');
 
-  // Modale de zoom image
+  // Modale de zoom image / vidéo
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [zoomMediaType, setZoomMediaType] = useState<'PHOTO' | 'VIDEO'>('PHOTO');
 
@@ -185,6 +183,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // BottomSheet de commentaires en direct
   const [selectedCommentPub, setSelectedCommentPub] = useState<CitizenPublication | null>(null);
+
+  // Index actif du carrousel de tendances pour les indicateurs (dots)
+  const [activeTrendIndex, setActiveTrendIndex] = useState(0);
+  const trendsScrollRef = useRef<HTMLDivElement>(null);
+  const feedScrollRef = useRef<HTMLDivElement>(null);
 
   const openIncidentCommentModal = (inc: Incident) => {
     const pubRepresentation: CitizenPublication = {
@@ -335,54 +338,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return filterAlertsForCity(alerts, selectedCity);
   }, [alerts, selectedCity]);
 
+  // Calcul du sommaire Raphaël (moteur local sans appel IA externe)
   useEffect(() => {
-    const checkDailySummary = async () => {
-      const prefs = getStoredPreferences();
-      if (!prefs.raphaelSummary) return;
-
-      const userId = user?.id || 'guest';
-      const today = new Date().toISOString().split('T')[0];
-      const storageKey = `afrisos_raphael_summary_seen_${userId}_${selectedCity.id}`;
-      const lastSeenRaw = localStorage.getItem(storageKey);
-      
-      let lastSeenDate = '';
-      if (lastSeenRaw) {
-        try {
-          const parsed = JSON.parse(lastSeenRaw);
-          lastSeenDate = parsed.date;
-        } catch {
-          lastSeenDate = lastSeenRaw;
-        }
-      }
-
-      if (lastSeenDate !== today) {
-        // Generate summary text locally
-        const text = CopilotService.getDailySummaryLocal(selectedCity, cityIncidents, cityAlerts);
-        setRaphaelSummaryText(text);
-        setShowRaphaelSummary(true);
-        
-        // Mark as seen for today and store the text for context sharing
-        localStorage.setItem(storageKey, JSON.stringify({ date: today, text }));
-        
-        // Award XP only for connected users
-        if (!isGuest && user?.id) {
-          try {
-            await RaphaelProgressService.triggerDailySummary();
-          } catch (e) {
-            console.warn('[HomeView] Failed to award summary XP', e);
-          }
-        }
-      }
-    };
-
-    if (cityIncidents && cityAlerts) {
-      checkDailySummary();
+    try {
+      const text = CopilotService.getDailySummaryLocal(selectedCity, cityIncidents, cityAlerts);
+      setRaphaelSummaryText(text);
+    } catch (e) {
+      console.warn('[HomeView] Erreur génération sommaire Raphaël local:', e);
     }
-  }, [selectedCity.id, cityIncidents, cityAlerts, user?.id, isGuest]);
+  }, [selectedCity, cityIncidents, cityAlerts]);
 
-  // 4. Flux unifié (utilisant le hook partagé)
+  // 4. Flux unifié (utilisant le hook partagé - Source unique de données)
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: true });
+  const { feedItems: unifiedFeedItems, criticalIncidents } = useUnifiedFeed(
+    alerts, 
+    cityIncidents, 
+    publications, 
+    selectedCity, 
+    currentUid, 
+    { excludeMine: false }
+  );
 
   const criticalCityAlertsCount = useMemo(() => {
     const nowMs = Date.now();
@@ -422,34 +397,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       case 'accident': return <Car className="w-4 h-4 text-amber-500 shrink-0" />;
       case 'inondation': return <Droplets className="w-4 h-4 text-blue-500 shrink-0" />;
       case 'incendie': return <Flame className="w-4 h-4 text-red-500 shrink-0" />;
-      case 'coupure': return <Zap className="w-4 h-4 text-[#D4AF37] shrink-0" />;
+      case 'coupure': return <Zap className="w-4 h-4 text-[var(--gold)] shrink-0" />;
       default: return <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />;
     }
   };
 
-  // 5. Aperçu des 6 premiers éléments du fil unifié pour l'accueil
-  const previewFeedItems = useMemo(() => {
-    return unifiedFeedItems.slice(0, 6);
-  }, [unifiedFeedItems]);
-
-  // Filtrage actif pour la rétro-compatibilité
-  const filteredFeedItems = useMemo(() => {
-    switch (activeFilter) {
-      case 'EMERGENCIES':
-        return unifiedFeedItems.filter(item => item.itemType === 'ALERT' || item.itemType === 'INCIDENT' || item.isCritical);
-      case 'NEARBY':
-        return unifiedFeedItems.filter(item => item.isNearby);
-      case 'PUBLICATIONS':
-        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' || (item.itemType === 'INCIDENT' && Boolean(item.incidentData?.mediaUrl)));
-      case 'SAVED':
-        return unifiedFeedItems.filter(item => item.itemType === 'PUBLICATION' && item.publicationData && savedPubIds.includes(item.publicationData.id));
-      case 'ALL':
-      default:
-        return unifiedFeedItems;
-    }
-  }, [unifiedFeedItems, activeFilter, savedPubIds, firebaseUser, user.id]);
-
-  // Compteurs réels pour les filtres
+  // Compteurs réels pour les filtres et modules
   const counts = useMemo(() => {
     return {
       all: unifiedFeedItems.length,
@@ -459,6 +412,216 @@ export const HomeView: React.FC<HomeViewProps> = ({
       saved: unifiedFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData && savedPubIds.includes(i.publicationData.id)).length
     };
   }, [unifiedFeedItems, savedPubIds]);
+
+  // -------------------------------------------------------------
+  // CONSTRUCTION DU CARROUSEL DE TENDANCES (Maximum 5 cartes)
+  // Priorités :
+  // 1. Incident critique ou alerte officielle la plus récente
+  // 2. Publications les plus validées
+  // 3. Sommaire du jour de Raphaël (moteur local)
+  // 4. Carte éditoriale lue depuis publicConfig/system (globalBanner)
+  // Fallback si rien de critique : première carte "Situation calme & conseil du jour"
+  // -------------------------------------------------------------
+  const trendCards: TrendCardItem[] = useMemo(() => {
+    const cards: TrendCardItem[] = [];
+
+    // Priorité 1 : Alerte officielle active ou Incident critique
+    const activeCriticalAlert = (cityAlerts || []).find(a => 
+      (a.status === 'ACTIVE' || a.status === 'PENDING_REVIEW') && 
+      (a.severity === 'critique' || a.severity === 'eleve')
+    );
+    const mostRecentCriticalIncident = criticalIncidents[0];
+
+    if (activeCriticalAlert) {
+      const alertId = activeCriticalAlert.alertId || (activeCriticalAlert as any).id || 'alert-critical';
+      const alertLocation = formatAlertTerritory(activeCriticalAlert) || activeCriticalAlert.location?.addressName || selectedCity.name;
+      cards.push({
+        id: `trend-alert-${alertId}`,
+        type: 'CRITICAL_ALERT',
+        badgeLabel: '🔴 ALERTE OFFICIELLE',
+        badgeType: 'critical',
+        title: activeCriticalAlert.title,
+        description: activeCriticalAlert.description,
+        timeAgo: formatTimeAgo(activeCriticalAlert.createdAt),
+        locationName: alertLocation,
+        ctaText: 'Voir sur la carte',
+        onClick: () => onNavigateTab('map')
+      });
+    } else if (mostRecentCriticalIncident) {
+      cards.push({
+        id: `trend-crit-${mostRecentCriticalIncident.id}`,
+        type: 'CRITICAL_INCIDENT',
+        badgeLabel: '🔴 INCIDENT CRITIQUE',
+        badgeType: 'critical',
+        title: mostRecentCriticalIncident.title,
+        description: mostRecentCriticalIncident.description || 'Intervention recommandée dans la zone.',
+        timeAgo: formatTimeAgo(mostRecentCriticalIncident.createdAt),
+        locationName: `${mostRecentCriticalIncident.location.addressName} (${mostRecentCriticalIncident.location.district || mostRecentCriticalIncident.location.city})`,
+        mediaUrl: mostRecentCriticalIncident.mediaUrl,
+        mediaType: (mostRecentCriticalIncident.mediaUrl?.includes('/videos/') || mostRecentCriticalIncident.mediaUrl?.endsWith('.mp4')) ? 'VIDEO' : 'PHOTO',
+        ctaText: 'Voir sur la carte',
+        onClick: () => onNavigateTab('map')
+      });
+    } else {
+      // Pas d'incident critique : Première carte "Situation calme & conseil du jour"
+      cards.push({
+        id: `trend-calm-${selectedCity.id}`,
+        type: 'CALM',
+        badgeLabel: '🟢 SITUATION CALME',
+        badgeType: 'emerald',
+        title: `Sérénité territoriale • ${selectedCity.name}`,
+        description: hasInsufficientData 
+          ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner la communauté."
+          : generalRisk.advice,
+        locationName: selectedCity.name,
+        ctaText: 'Consulter la carte',
+        onClick: () => onNavigateTab('map')
+      });
+    }
+
+    // Priorité 2 : Publications citoyennes les plus validées
+    const topValidatedPubs = [...publications]
+      .filter(p => p.status !== 'REMOVED' && p.status !== 'HIDDEN' && p.currentStatus !== 'termine')
+      .sort((a, b) => ((b.likesCount || 0) + (b.likedBy?.length || 0)) - ((a.likesCount || 0) + (a.likedBy?.length || 0)));
+
+    if (topValidatedPubs.length > 0) {
+      const topPub = topValidatedPubs[0];
+      cards.push({
+        id: `trend-pub-${topPub.id}`,
+        type: 'TOP_PUBLICATION',
+        badgeLabel: `⭐ TENDANCE CITOYENNE • ${topPub.likesCount || topPub.likedBy?.length || 0} SOUTIENS`,
+        badgeType: 'gold',
+        title: topPub.caption ? (topPub.caption.length > 65 ? topPub.caption.slice(0, 65) + '...' : topPub.caption) : 'Observation citoyenne en vedette',
+        description: `${topPub.authorName || 'Sentinelle Citoyenne'} • ${topPub.location?.district || topPub.location?.addressName || selectedCity.name}`,
+        timeAgo: formatTimeAgo(topPub.createdAt),
+        locationName: topPub.location?.addressName || topPub.location?.district || selectedCity.name,
+        authorName: topPub.authorName,
+        mediaUrl: topPub.mediaUrl,
+        mediaType: topPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+        ctaText: 'Voir le détail',
+        onClick: () => {
+          if (topPub.mediaUrl) {
+            setZoomImageUrl(topPub.mediaUrl);
+            setZoomMediaType(topPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
+          } else {
+            setSelectedCommentPub(topPub);
+          }
+        }
+      });
+    }
+
+    // Priorité 3 : Sommaire du jour de Raphaël (moteur local)
+    if (raphaelSummaryText) {
+      const summaryCleanExcerpt = raphaelSummaryText.replace(/\*\*/g, '').slice(0, 130).trim() + '...';
+      cards.push({
+        id: `trend-raphael-${selectedCity.id}`,
+        type: 'RAPHAEL',
+        badgeLabel: '🤖 RAPHAËL AI • SOMMAIRE DU JOUR',
+        badgeType: 'gold',
+        title: `Point de vigilance • ${selectedCity.name}`,
+        description: summaryCleanExcerpt,
+        ctaText: 'Parler à Raphaël',
+        onClick: () => onOpenCopilot(raphaelSummaryText)
+      });
+    }
+
+    // Priorité 4 : Carte éditoriale (lue depuis publicConfig/system ou globalBanner)
+    if (systemConfig?.globalBanner?.text) {
+      cards.push({
+        id: 'trend-editorial-system',
+        type: 'EDITORIAL',
+        badgeLabel: '📢 MESSAGE SOUVERAIN',
+        badgeType: 'info',
+        title: 'Information & Consignes Générales',
+        description: systemConfig.globalBanner.text,
+        ctaText: 'Lire les consignes',
+        onClick: () => showToast(systemConfig.globalBanner.text)
+      });
+    } else {
+      // Deuxième publication validée si disponible
+      if (topValidatedPubs.length > 1) {
+        const secondPub = topValidatedPubs[1];
+        cards.push({
+          id: `trend-pub-2-${secondPub.id}`,
+          type: 'TOP_PUBLICATION',
+          badgeLabel: `⭐ TENDANCE CITOYENNE • ${secondPub.likesCount || secondPub.likedBy?.length || 0} SOUTIENS`,
+          badgeType: 'gold',
+          title: secondPub.caption ? (secondPub.caption.length > 65 ? secondPub.caption.slice(0, 65) + '...' : secondPub.caption) : 'Témoignage terrain',
+          description: `${secondPub.authorName || 'Sentinelle Citoyenne'} • ${secondPub.location?.district || selectedCity.name}`,
+          timeAgo: formatTimeAgo(secondPub.createdAt),
+          locationName: secondPub.location?.addressName || secondPub.location?.district || selectedCity.name,
+          authorName: secondPub.authorName,
+          mediaUrl: secondPub.mediaUrl,
+          mediaType: secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO',
+          ctaText: 'Voir le détail',
+          onClick: () => {
+            if (secondPub.mediaUrl) {
+              setZoomImageUrl(secondPub.mediaUrl);
+              setZoomMediaType(secondPub.mediaType === 'VIDEO' ? 'VIDEO' : 'PHOTO');
+            } else {
+              setSelectedCommentPub(secondPub);
+            }
+          }
+        });
+      } else {
+        cards.push({
+          id: 'trend-editorial-safety',
+          type: 'EDITORIAL',
+          badgeLabel: '💡 CONSEIL SÉCURITÉ ROUTIÈRE',
+          badgeType: 'info',
+          title: 'Protection des déplacements',
+          description: 'Activez la protection Mon Trajet pour partager vos coordonnées avec vos proches.',
+          ctaText: 'Lancer un trajet',
+          onClick: onOpenTripProtection
+        });
+      }
+    }
+
+    // Limiter strictement à 5 cartes maximum
+    return cards.slice(0, 5);
+  }, [
+    cityAlerts, 
+    criticalIncidents, 
+    selectedCity, 
+    hasInsufficientData, 
+    generalRisk, 
+    publications, 
+    raphaelSummaryText, 
+    systemConfig, 
+    onNavigateTab, 
+    onOpenCopilot, 
+    onOpenTripProtection
+  ]);
+
+  // Gestion du défilement du carrousel de tendances
+  const handleTrendsScroll = () => {
+    if (!trendsScrollRef.current) return;
+    const { scrollLeft, clientWidth } = trendsScrollRef.current;
+    const cardWidth = clientWidth * 0.86;
+    const newIndex = Math.min(
+      trendCards.length - 1,
+      Math.max(0, Math.round(scrollLeft / (cardWidth + 12)))
+    );
+    setActiveTrendIndex(newIndex);
+  };
+
+  const scrollToTrendIndex = (index: number) => {
+    if (!trendsScrollRef.current) return;
+    const { clientWidth } = trendsScrollRef.current;
+    const cardWidth = clientWidth * 0.86;
+    trendsScrollRef.current.scrollTo({
+      left: index * (cardWidth + 12),
+      behavior: 'smooth'
+    });
+    setActiveTrendIndex(index);
+  };
+
+  // -------------------------------------------------------------
+  // FIL COMMUNAUTAIRE EN CARROUSEL (Max 8 cartes + Carte Voir Tout)
+  // -------------------------------------------------------------
+  const carouselFeedItems = useMemo(() => {
+    return unifiedFeedItems.slice(0, 8);
+  }, [unifiedFeedItems]);
 
   // Gestion des fichiers photo/vidéo pour la publication rapide
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -509,38 +672,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     setIsSubmittingQuick(true);
     setQuickError(null);
-    console.log("[DIAGNOSTIC] [STEP 1] QUICK_PUBLISH_START");
 
     try {
-      console.log("[DIAGNOSTIC] [STEP 2] AUTH_CHECK");
       const authUser = await waitForAuthenticatedUser(12000);
-
-      console.log("[DIAGNOSTIC] [STEP 3] TOKEN_GET_START");
       const token = await authUser.getIdToken(true);
-      console.log("[DIAGNOSTIC] [STEP 4] TOKEN_GET_END", token ? "PRESENT" : "MISSING");
 
       if (!quickMediaFile) {
         throw new Error("Aucun média sélectionné.");
       }
 
-      console.log(`[DIAGNOSTIC] [STEP 5] UPLOAD_START: ${quickMediaFile.name} (${quickMediaFile.size} bytes)`);
       const folder = quickMediaType === 'VIDEO' ? 'publications/videos' : 'publications/images';
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
-      console.log("[DIAGNOSTIC] [STEP 6] UPLOAD_RESULT_RECEIVED", {
-        success: uploadRes.success,
-        mediaUrl: uploadRes.mediaUrl ? 'PRESENT' : 'MISSING',
-        error: uploadRes.error
-      });
       
       if (!uploadRes.success || !uploadRes.mediaUrl) {
         throw new Error(uploadRes.error || "Échec du transfert média vers R2.");
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
-      if (quickMediaType === 'VIDEO') {
-        console.log('[VIDEO] FIRESTORE_SAVE');
-      }
-      console.log(`[DIAGNOSTIC] [STEP 7] FIRESTORE_CREATE_START. URL: ${finalMediaUrl}`);
 
       const result = await PublicationService.createPublication({
         authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
@@ -565,10 +713,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       });
 
       if (result.success) {
-        if (quickMediaType === 'VIDEO') {
-          console.log('[VIDEO] COMPLETE');
-        }
-        console.log("[DIAGNOSTIC] [STEP 8] PUBLISH_COMPLETE. ID:", result.publication?.id);
         setQuickCaption('');
         setQuickMediaPreview(null);
         setQuickMediaFile(null);
@@ -579,7 +723,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         throw new Error(result.error || 'Erreur lors de la création Firestore.');
       }
     } catch (err: any) {
-      console.error("[DIAGNOSTIC] [ERROR] handlePublishSubmit failed:", err);
+      console.error("[HomeView] handlePublishSubmit failed:", err);
       setQuickError(err.message || "Impossible de publier pour le moment.");
     } finally {
       setIsSubmittingQuick(false);
@@ -593,7 +737,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
-    // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
     const originalPublications = [...publications];
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
@@ -612,7 +755,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     try {
       await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
     } catch (err: any) {
-      // Annulation en cas d'erreur de base de données
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
     }
@@ -660,7 +802,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         });
         showToast('Lien partagé.');
       } catch (err) {
-        // Ignorer l'annulation
+        // Annulé par l'utilisateur
       }
     } else {
       try {
@@ -685,11 +827,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-[calc(var(--bottom-nav-total,72px)+36px)] space-y-5 animate-in fade-in duration-200">
       
       {/* TOAST FLOTTANT */}
       {toastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
           <span>{toastMessage}</span>
         </div>
       )}
@@ -711,494 +853,516 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onChange={handleVideoSelect}
       />
 
-      {/* -------------------------------------------------- */}
-      {/* 0. SOMMAIRE DU JOUR RAPHAËL                       */}
-      {/* -------------------------------------------------- */}
-      {showRaphaelSummary && raphaelSummaryText && (
-        <div className="p-5 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-md space-y-4 animate-in slide-in-from-top-4 duration-500">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/10 flex items-center justify-center border border-[#D4AF37]/30">
-                <Bot className="w-5 h-5 text-[#D4AF37]" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black font-serif text-[var(--gold)]">Raphaël AI</h3>
-                <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-tighter">Sommaire du jour • {selectedCity.name}</span>
-              </div>
-            </div>
-            <button 
-              onClick={() => setShowRaphaelSummary(false)}
-              className="p-1.5 rounded-full hover:bg-white/5 text-gray-400"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {/* ================================================== */}
+      {/* 1. TENDANCES : CARROUSEL HORIZONTAL DE GRANDES CARTES */}
+      {/* ================================================== */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2">
+            <span className="text-base">🔥</span>
+            <h2 className="text-xs font-mono font-black uppercase tracking-wider text-gray-300 light:text-[#4A453F]">
+              TENDANCES • {selectedCity.name.toUpperCase()}
+            </h2>
           </div>
-
-          <div className="space-y-3">
-            <div className="text-xs text-gray-200 light:text-[#171513] leading-relaxed whitespace-pre-wrap font-medium bg-white/5 light:bg-[#FAF7F0] p-3.5 rounded-2xl border border-white/5 light:border-[#E5E0D5]">
-              {raphaelSummaryText.split('\n').map((line, i) => {
-                const parts = line.split(/(\*\*.*?\*\*)/g);
-                return (
-                  <p key={i} className={i > 0 ? "mt-2" : ""}>
-                    {parts.map((part, pi) => {
-                      if (part.startsWith('**') && part.endsWith('**')) {
-                        return <strong key={pi} className="text-[#F3C649] font-black">{part.slice(2, -2)}</strong>;
-                      }
-                      return part;
-                    })}
-                  </p>
-                );
-              })}
-            </div>
-
-            <button
-              onClick={() => {
-                setShowRaphaelSummary(false);
-                onOpenCopilot(raphaelSummaryText);
-              }}
-              className="w-full py-3.5 rounded-2xl bg-[var(--gold)] hover:bg-[#E6C65A] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all cursor-pointer"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Parler à Raphaël</span>
-            </button>
-          </div>
+          <span className="text-[10px] font-mono font-bold text-[var(--afrisos-gold)]">
+            {activeTrendIndex + 1}/{trendCards.length}
+          </span>
         </div>
-      )}
 
-      {/* -------------------------------------------------- */}
-      {/* 1. CARTE COMPACTE DE SITUATION ACTUELLE            */}
-      {/* -------------------------------------------------- */}
+        {/* Carrousel horizontal avec scroll-snap et touch-action vertical fluide */}
+        <div 
+          ref={trendsScrollRef}
+          onScroll={handleTrendsScroll}
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
+          style={{ touchAction: 'pan-y' }}
+        >
+          {trendCards.map((card) => {
+            return (
+              <div
+                key={card.id}
+                onClick={card.onClick}
+                className="w-[86%] sm:w-[380px] h-[180px] min-h-[180px] max-h-[190px] shrink-0 snap-start p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/80 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/60 shadow-md relative overflow-hidden flex flex-col justify-between cursor-pointer group active:scale-[0.99] transition-all"
+              >
+                {/* Arrière-plan subtil ou miniature média si présente */}
+                {card.mediaUrl ? (
+                  <div className="absolute inset-0 z-0 opacity-20 group-hover:opacity-30 transition-opacity">
+                    {card.mediaType === 'VIDEO' ? (
+                      <video src={card.mediaUrl} muted playsInline className="w-full h-full object-cover" />
+                    ) : (
+                      <img src={card.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/90 to-transparent" />
+                  </div>
+                ) : (
+                  <div className="absolute top-0 right-0 w-36 h-36 bg-[var(--afrisos-gold)]/5 rounded-full blur-2xl pointer-events-none" />
+                )}
+
+                {/* En-tête de la carte : Badge + Localisation / Heure */}
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider ${
+                    card.badgeType === 'critical'
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : card.badgeType === 'gold'
+                      ? 'bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] border border-[var(--afrisos-gold)]/40'
+                      : card.badgeType === 'emerald'
+                      ? 'bg-emerald-500/20 text-emerald-400 light:text-emerald-700 border border-emerald-500/30'
+                      : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+                  }`}>
+                    {card.badgeLabel}
+                  </span>
+
+                  {card.timeAgo && (
+                    <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-gray-400" />
+                      <span>{card.timeAgo}</span>
+                    </span>
+                  )}
+                </div>
+
+                {/* Corps de la carte : Titre & Extrait */}
+                <div className="relative z-10 space-y-1 my-auto">
+                  <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug group-hover:text-[var(--afrisos-gold)] transition-colors">
+                    {card.title}
+                  </h3>
+                  <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-relaxed font-medium">
+                    {card.description}
+                  </p>
+                </div>
+
+                {/* Pied de la carte : Localisation / Auteur + CTA */}
+                <div className="relative z-10 flex items-center justify-between gap-2 pt-1 border-t border-white/5 light:border-black/5 text-[11px]">
+                  <div className="flex items-center gap-1 text-gray-400 light:text-[#6B6661] font-bold truncate">
+                    {card.locationName && (
+                      <>
+                        <MapPin className="w-3 h-3 text-[var(--afrisos-gold)] shrink-0" />
+                        <span className="truncate text-[10px]">{card.locationName}</span>
+                      </>
+                    )}
+                  </div>
+
+                  <span className="text-[10px] font-bold text-[var(--afrisos-gold)] flex items-center gap-0.5 shrink-0 group-hover:translate-x-0.5 transition-transform">
+                    <span>{card.ctaText || 'Détails'}</span>
+                    <ChevronRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Indicateurs de position (Dots) */}
+        {trendCards.length > 1 && (
+          <div className="flex items-center justify-center gap-1.5 pt-0.5">
+            {trendCards.map((_, idx) => (
+              <button
+                key={idx}
+                onClick={() => scrollToTrendIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  idx === activeTrendIndex 
+                    ? 'w-5 bg-[var(--afrisos-gold)]' 
+                    : 'w-1.5 bg-gray-600/40 light:bg-gray-400/50 hover:bg-gray-500'
+                }`}
+                aria-label={`Carte tendance ${idx + 1}`}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ================================================== */}
+      {/* 2. SITUATION VIGILANCE : VERSION COMPACTE           */}
+      {/* ================================================== */}
       {riskBannerSub.visible && (
-        <div className={`p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 ${!riskBannerSub.active ? 'opacity-60' : ''}`}>
+        <section className={`p-3.5 sm:p-4 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-2.5 ${!riskBannerSub.active ? 'opacity-60' : ''}`}>
           {!riskBannerSub.active && (
             <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-bold text-center">
               ⚠️ Synthèse de situation désactivée par le Fondateur.
             </div>
           )}
-          {/* Entête & Statut de Risque */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
-            SITUATION VIGILANCE • {selectedCity.name.toUpperCase()}
-          </span>
 
-          {showMap && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => onNavigateTab('map')}
-                className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
+          {/* Ligne En-tête : Titre & Liens Carte / Synthèse IA */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-mono font-black uppercase tracking-wider text-gray-400 light:text-[#8C867E]">
+              SITUATION VIGILANCE • {selectedCity.name.toUpperCase()}
+            </span>
+
+            <div className="flex items-center gap-3">
+              {showMap && (
+                <button
+                  onClick={() => onNavigateTab('map')}
+                  className="text-[11px] font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span>Carte</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {isModuleCitizenVisible('intelligence') && onOpenIntelligence && (
+                <button
+                  onClick={onOpenIntelligence}
+                  className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] hover:text-[var(--afrisos-gold)] flex items-center gap-1 cursor-pointer"
+                >
+                  <span>🧠 Synthèse IA</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Ligne Statut et Métriques compactes sur une seule ligne */}
+          <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+            {/* Pastille de statut */}
+            {hasInsufficientData ? (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-xs shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                <span>SITUATION CALME</span>
+              </div>
+            ) : (
+              <div 
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-black text-xs shrink-0"
+                style={{ 
+                  backgroundColor: `${generalRisk.color}18`, 
+                  borderColor: `${generalRisk.color}40`, 
+                  color: generalRisk.color 
+                }}
               >
-                <span>Carte</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
+                <span className="w-2 h-2 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
+                <span>{generalRisk.label.toUpperCase()}</span>
+              </div>
+            )}
 
-        {/* Badge d'état synthétique */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          {hasInsufficientData ? (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 light:text-emerald-700 font-black text-xs">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-              <span>SITUATION CALME & FLUIDE</span>
-            </div>
-          ) : (
-            <div 
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full font-black text-xs"
-              style={{ 
-                backgroundColor: `${generalRisk.color}18`, 
-                borderColor: `${generalRisk.color}40`, 
-                color: generalRisk.color 
-              }}
-            >
-              <span className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: generalRisk.color }} />
-              <span>{generalRisk.label.toUpperCase()}</span>
-            </div>
-          )}
+            {/* 3 Métriques compactes sur une seule ligne */}
+            <div className="flex items-center gap-2 flex-1 justify-end min-w-[200px]">
+              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
+                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {cityIncidents.length}
+                </span>
+                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
+                  Incidents
+                </span>
+              </div>
 
-          {isModuleCitizenVisible('intelligence') && onOpenIntelligence && (
-            <button
-              onClick={onOpenIntelligence}
-              className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] hover:text-[#D4AF37] flex items-center gap-1"
-            >
-              <span>🧠 Synthèse IA</span>
-              <ChevronRight className="w-3 h-3" />
-            </button>
-          )}
-        </div>
+              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
+                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {generalRisk.interruptedRoutes}
+                </span>
+                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
+                  Perturbations
+                </span>
+              </div>
 
-        {/* 3 Métriques compactes */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
-              {cityIncidents.length}
-            </span>
-            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
-              Incidents
-            </span>
+              <div className="px-2.5 py-1 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-1.5">
+                <span className="text-xs font-black font-mono text-[#171513] dark:text-white leading-none">
+                  {totalCriticalCount}
+                </span>
+                <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-none">
+                  Critiques
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
-              {generalRisk.interruptedRoutes}
-            </span>
-            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
-              Perturbations
-            </span>
-          </div>
-
-          <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] text-center">
-            <span className="text-base font-black font-mono text-[#171513] dark:text-white block leading-none">
-              {totalCriticalCount}
-            </span>
-            <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] leading-tight block mt-1">
-              Critiques
-            </span>
-          </div>
-        </div>
-
-        {/* Conseil concis pour la zone */}
-        <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-relaxed pt-0.5">
-          💡 <strong className="text-gray-200 light:text-[#171513]">{selectedCity.name} :</strong>{' '}
-          {hasInsufficientData
-            ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau."
-            : generalRisk.advice
-          }
-        </p>
-      </div>
+          {/* Phrase d'explication réduite à une seule ligne */}
+          <p className="text-[11px] text-gray-400 light:text-[#6B6661] leading-tight truncate pt-0.5">
+            💡 <strong className="text-gray-200 light:text-[#171513]">{selectedCity.name} :</strong>{' '}
+            {hasInsufficientData
+              ? "Trafic et conditions sécuritaires fluides. Signalez tout fait inhabituel pour renseigner le réseau."
+              : generalRisk.advice
+            }
+          </p>
+        </section>
       )}
 
-      {/* -------------------------------------------------- */}
-      {/* 2. FIL COMMUNAUTAIRE EN DIRECT (APERÇU 6 ITEMS)     */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 3. FIL COMMUNAUTAIRE EN DIRECT : CARROUSEL HORIZONTAL */}
+      {/* ================================================== */}
       {vigilanceFeedSub.visible && (
-        <div className={`space-y-3 pt-1 ${!vigilanceFeedSub.active ? 'opacity-80' : ''}`} id="community-feed-section">
+        <section className={`space-y-2.5 pt-1 ${!vigilanceFeedSub.active ? 'opacity-80' : ''}`} id="community-feed-section">
           {!vigilanceFeedSub.active && (
             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-bold text-center">
               ⚠️ Fil de vigilance communautaire désactivé par le Fondateur.
             </div>
           )}
-          {/* Titre du flux et bouton Voir tout */}
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2">
-            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
-            <span className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
-              Fil communautaire en direct
-            </span>
-          </div>
-          
-          {onOpenPublications && (
-            <button
-              onClick={onOpenPublications}
-              className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] hover:underline flex items-center gap-0.5"
-            >
-              <span>Voir tout ({unifiedFeedItems.length})</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
 
-        {/* Si aucun élément dans le flux */}
-        {unifiedFeedItems.length === 0 ? (
-          <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2">
-            <span className="text-2xl block">🟢</span>
-            <h4 className="text-xs font-black text-[#171513] dark:text-white">
-              Aucun événement signalé en ce moment
-            </h4>
-            <p className="text-[11px] text-gray-400 light:text-[#6B6661] max-w-sm mx-auto">
-              La situation est calme sur {selectedCity.name}. Utilisez le bouton de signalement pour partager toute observation de terrain.
-            </p>
+          {/* En-tête du fil et bouton Voir tout */}
+          <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2">
+              <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+              <h2 className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider">
+                Fil communautaire en direct
+              </h2>
+            </div>
+            
+            {onOpenPublications && (
+              <button
+                onClick={onOpenPublications}
+                className="text-xs font-bold text-[var(--afrisos-gold)] hover:underline flex items-center gap-0.5 cursor-pointer"
+              >
+                <span>Voir tout ({unifiedFeedItems.length})</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-        ) : (
-          previewFeedItems.map((item) => {
-            // ==========================================
-            // ITEM TYPE A : ALERTE IMPORTANTE / CRITIQUE
-            // ==========================================
-            if (item.itemType === 'ALERT' && item.alertData) {
-              if (!activeAlertsSub.visible) return null;
-              const alt = item.alertData;
-              const isResolved = item.status === 'RESOLVED';
-              return (
-                <div
-                  key={item.id}
-                  className={`p-4 rounded-3xl border shadow-md space-y-3 transition-all ${
-                    !activeAlertsSub.active ? 'opacity-60' : ''
-                  } ${
-                    item.isCritical && !isResolved
-                      ? 'bg-red-950/20 light:bg-red-50/90 border-red-500/60 light:border-red-400'
-                      : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800/85 light:border-[#E5E0D5]'
-                  }`}
-                >
-                  {/* Badge & Timestamp */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase font-mono tracking-wider ${
-                        item.isCritical && !isResolved
-                          ? 'bg-red-600 text-white animate-pulse'
-                          : 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
-                      }`}>
-                        {item.badgeLabel}
-                      </span>
-                      {isResolved && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900">
-                          RÉSOLU
+
+          {/* Carrousel horizontal du fil communautaire */}
+          {unifiedFeedItems.length === 0 ? (
+            <div className="w-[85%] sm:w-[360px] p-6 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] text-center space-y-2 shadow-sm">
+              <span className="text-2xl block">🟢</span>
+              <h4 className="text-xs font-black text-[#171513] dark:text-white">
+                Aucun événement signalé en ce moment
+              </h4>
+              <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
+                La situation est calme sur {selectedCity.name}. Utilisez le bouton de signalement pour partager toute observation.
+              </p>
+            </div>
+          ) : (
+            <div 
+              ref={feedScrollRef}
+              className="flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+              style={{ touchAction: 'pan-y' }}
+            >
+              {carouselFeedItems.map((item) => {
+                const isAlert = item.itemType === 'ALERT';
+                const isIncident = item.itemType === 'INCIDENT';
+                const isPub = item.itemType === 'PUBLICATION';
+                const isResolved = item.status === 'RESOLVED';
+                const mediaUrl = item.mediaUrl;
+                const isVideo = item.mediaType === 'VIDEO';
+
+                return (
+                  <div
+                    key={item.id}
+                    className="w-[85%] sm:w-[360px] shrink-0 snap-start p-3.5 rounded-3xl bg-[var(--afrisos-surface)] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/40 shadow-sm space-y-2.5 flex flex-col justify-between transition-all"
+                  >
+                    {/* 1. Média au ratio fixe 16/9 (object-fit: cover, aucune bande vide) */}
+                    {mediaUrl ? (
+                      <div 
+                        onClick={() => {
+                          setZoomImageUrl(mediaUrl);
+                          setZoomMediaType(isVideo ? 'VIDEO' : 'PHOTO');
+                        }}
+                        className="aspect-video w-full rounded-2xl overflow-hidden bg-black relative border border-gray-800/60 light:border-[#E5E0D5] cursor-pointer group shrink-0"
+                      >
+                        {isVideo ? (
+                          <div className="relative w-full h-full flex items-center justify-center bg-black">
+                            <video 
+                              src={mediaUrl} 
+                              preload="metadata"
+                              muted 
+                              playsInline 
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/30 group-hover:bg-black/20 transition-colors">
+                              <div className="w-10 h-10 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                                <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <img 
+                            src={mediaUrl} 
+                            alt={item.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        )}
+                        <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity">
+                          <Maximize2 className="w-3 h-3" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="aspect-video w-full rounded-2xl overflow-hidden bg-gradient-to-br from-black/40 to-white/5 light:from-[#FAF7F0] light:to-[#E5E0D5] border border-gray-800/40 light:border-[#E5E0D5] flex items-center justify-center relative shrink-0">
+                        <div className="text-center space-y-1">
+                          <span className="text-2xl block">
+                            {isAlert ? '🚨' : isIncident ? '⚠️' : '📸'}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-gray-400 light:text-[#6B6661] uppercase tracking-wider block">
+                            {item.badgeLabel}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 2. Badges & Heure */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider truncate ${
+                          item.isCritical && !isResolved
+                            ? 'bg-red-600 text-white animate-pulse'
+                            : item.badgeType === 'critical'
+                            ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                            : item.badgeType === 'warning'
+                            ? 'bg-amber-500/20 text-amber-400 light:text-amber-900 border border-amber-500/30'
+                            : 'bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]'
+                        }`}>
+                          {item.badgeLabel}
                         </span>
+
+                        {isResolved && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900 shrink-0">
+                            RÉSOLU
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-gray-400" />
+                        <span>{item.timeAgo}</span>
+                      </span>
+                    </div>
+
+                    {/* 3. Titre (2 lignes) & Précisions (2 lignes) */}
+                    <div className="space-y-1">
+                      <h3 className="text-xs font-black text-[#171513] dark:text-white line-clamp-2 leading-snug">
+                        {item.title}
+                      </h3>
+                      {item.content && (
+                        <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-tight">
+                          {item.content}
+                        </p>
                       )}
                     </div>
 
-                    <span className="text-[10px] font-mono text-gray-400 light:text-[#171513] font-bold flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-gray-400 light:text-[#171513]" />
-                      <span>{item.timeAgo}</span>
-                    </span>
-                  </div>
-
-                  {/* Titre & Description */}
-                  <div className="space-y-1">
-                    <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
-                      {item.content}
-                    </p>
-                  </div>
-
-                  {/* Localisation & Actions */}
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-800/60 light:border-[#E5E0D5] text-[11px]">
-                    <div className="flex items-center gap-1 text-gray-400 light:text-[#171513] font-bold truncate">
-                      <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14] shrink-0" />
+                    {/* 4. Localisation */}
+                    <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold truncate">
+                      <MapPin className="w-3.5 h-3.5 text-[var(--afrisos-gold)] shrink-0" />
                       <span className="truncate">{item.locationName}</span>
                     </div>
 
-                    {showMap && hasValidCoordinates(alt) && (
-                      <button
-                        onClick={() => onNavigateTab('map')}
-                        className="px-3 py-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] hover:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#171513] font-extrabold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition-all"
-                      >
-                        <span>Voir carte</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            }
+                    {/* 5. Barre d'actions */}
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
+                      {isIncident && item.incidentData && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => onVoteIncident(item.incidentData!.id, 'confirm')}
+                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                              item.incidentData.userVoted === 'confirm'
+                                ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:border-emerald-500/50'
+                            }`}
+                          >
+                            <ThumbsUp className="w-3 h-3" />
+                            <span>{item.incidentData.confirmationsCount || 0}</span>
+                          </button>
 
-            // ==========================================
-            // ITEM TYPE B : ÉVÉNEMENT / INCIDENT SIGNALÉ
-            // ==========================================
-            if (item.itemType === 'INCIDENT' && item.incidentData) {
-              const inc = item.incidentData;
-              const isResolved = item.status === 'RESOLVED';
-              return (
+                          <button
+                            onClick={() => onVoteIncident(item.incidentData!.id, 'contest')}
+                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                              item.incidentData.userVoted === 'contest'
+                                ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] hover:border-red-500/50'
+                            }`}
+                          >
+                            <ThumbsDown className="w-3 h-3" />
+                            <span>{item.incidentData.contestationsCount || 0}</span>
+                          </button>
+
+                          <CommentButton
+                            pubId={item.incidentData.id}
+                            onClick={() => openIncidentCommentModal(item.incidentData!)}
+                            initialCount={0}
+                            id={`inc-comment-btn-${item.incidentData.id}`}
+                          />
+
+                          <button
+                            onClick={() => onShareIncident(item.incidentData!)}
+                            className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
+                            title="Partager"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {isPub && item.publicationData && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleToggleLike(item.publicationData!.id)}
+                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                              item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
+                                ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)]'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513]'
+                            }`}
+                          >
+                            <ThumbsUp className="w-3 h-3" />
+                            <span>{item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleToggleDislike(item.publicationData!.id)}
+                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
+                              item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
+                                ? 'bg-red-500/20 border-red-500 text-red-400'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513]'
+                            }`}
+                          >
+                            <ThumbsDown className="w-3 h-3" />
+                            <span>{item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}</span>
+                          </button>
+
+                          <CommentButton
+                            pubId={item.publicationData.id}
+                            onClick={() => setSelectedCommentPub(item.publicationData!)}
+                            initialCount={item.publicationData.commentsCount || item.publicationData.comments?.length || 0}
+                            id={`pub-comment-btn-${item.publicationData.id}`}
+                          />
+
+                          <button
+                            onClick={() => handleSharePublication(item.publicationData!)}
+                            className="p-1.5 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[var(--afrisos-gold)] transition-all active:scale-95 cursor-pointer"
+                            title="Partager"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+
+                      {showMap && (
+                        <button
+                          onClick={() => onNavigateTab('map')}
+                          className="px-2.5 py-1 rounded-xl bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 text-[11px] font-black flex items-center gap-0.5 active:scale-95 transition-all cursor-pointer"
+                        >
+                          <span>Carte</span>
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Dernière carte du carrousel : "Voir tout" */}
+              {onOpenPublications && (
                 <div
-                  key={item.id}
-                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] shadow-sm space-y-3 hover:border-[#D4AF37]/40 transition-all"
+                  onClick={onOpenPublications}
+                  className="w-[85%] sm:w-[360px] shrink-0 snap-start p-6 rounded-3xl bg-gradient-to-br from-[var(--afrisos-surface)] to-[var(--afrisos-surface-secondary)] border border-[var(--afrisos-gold)]/40 hover:border-[var(--afrisos-gold)] shadow-md flex flex-col items-center justify-center text-center space-y-3 cursor-pointer group active:scale-[0.99] transition-all"
                 >
-                  {/* Entête de l'incident */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-white/5 light:bg-[#F5F5F0] border border-transparent light:border-[#E5E0D5]">
-                        {getCategoryIcon(inc.type)}
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider bg-white/10 light:bg-[#F5F5F0] text-gray-300 light:text-[#171513] border border-white/5 light:border-[#D5CEBF]">
-                        {item.badgeLabel}
-                      </span>
-                      {isResolved && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 light:text-emerald-900">
-                          TERMINÉ
-                        </span>
-                      )}
-                    </div>
-
-                    <span className="text-[10px] font-mono text-gray-400 light:text-[#171513] font-bold flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-gray-400 light:text-[#171513]" />
-                      <span>{item.timeAgo}</span>
-                    </span>
+                  <div className="w-12 h-12 rounded-2xl bg-[var(--afrisos-gold)]/10 flex items-center justify-center border border-[var(--afrisos-gold)]/30 group-hover:scale-110 transition-transform">
+                    <Newspaper className="w-6 h-6 text-[var(--afrisos-gold)]" />
                   </div>
-
-                  {/* Titre & Description */}
-                  <div className="space-y-1">
-                    <h3 className="text-xs font-black text-[#171513] dark:text-white leading-snug">
-                      {inc.title}
+                  <div>
+                    <h3 className="text-sm font-black text-[#171513] dark:text-white">
+                      Voir tout le fil en direct
                     </h3>
-                    {inc.description && (
-                      <p className="text-xs text-gray-300 light:text-[#171513] font-medium leading-relaxed">
-                        {inc.description}
-                      </p>
-                    )}
+                    <p className="text-[11px] text-gray-400 light:text-[#6B6661] mt-1">
+                      {unifiedFeedItems.length} publications et alertes sur {selectedCity.name}
+                    </p>
                   </div>
-
-                  {/* Média associé au signalement : Photo ou Vidéo R2/local */}
-                  {inc.mediaUrl && (
-                    <div className="rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black">
-                      {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') || inc.mediaUrl.endsWith('.webm') || inc.mediaUrl.endsWith('.mov') ? (
-                        <div 
-                          onClick={() => {
-                            setZoomImageUrl(inc.mediaUrl!);
-                            setZoomMediaType('VIDEO');
-                          }}
-                          className="relative max-h-[75vh] cursor-pointer group flex items-center justify-center bg-black"
-                        >
-                          <video 
-                            src={inc.mediaUrl} 
-                            preload="metadata"
-                            playsInline
-                            muted
-                            className="w-full h-auto object-contain max-h-[75vh] group-hover:scale-[1.01] transition-transform duration-200"
-                          />
-                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity shadow-sm">
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </div>
-                        </div>
-                      ) : (
-                        <div 
-                          onClick={() => {
-                            setZoomImageUrl(inc.mediaUrl!);
-                            setZoomMediaType('PHOTO');
-                          }}
-                          className="relative max-h-[75vh] cursor-pointer group flex items-center justify-center bg-black"
-                        >
-                          <img 
-                            src={inc.mediaUrl} 
-                            alt={inc.title}
-                            loading="lazy"
-                            className="w-full h-auto object-contain max-h-[75vh] group-hover:scale-[1.01] transition-transform duration-200"
-                          />
-                          <div className="absolute top-2 right-2 p-1.5 rounded-xl bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity shadow-sm">
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Localisation */}
-                  <div className="flex items-center gap-1 text-[11px] text-gray-400 light:text-[#171513] font-bold">
-                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C6D14] shrink-0" />
-                    <span className="truncate">{item.locationName}</span>
-                  </div>
-
-                  {/* Actions réelles : Confirmer, Contester, Commenter, Partager, Voir sur carte */}
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => onVoteIncident(inc.id, 'confirm')}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
-                          inc.userVoted === 'confirm'
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 light:text-emerald-800 font-extrabold'
-                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] font-extrabold hover:border-emerald-500/50'
-                        }`}
-                      >
-                        <ThumbsUp className="w-3.5 h-3.5" />
-                        <span>{inc.confirmationsCount || 0}</span>
-                      </button>
-
-                      <button
-                        onClick={() => onVoteIncident(inc.id, 'contest')}
-                        className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 ${
-                          inc.userVoted === 'contest'
-                            ? 'bg-red-500/20 border-red-500 text-red-400 light:text-red-800 font-extrabold'
-                            : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] font-extrabold hover:border-red-500/50'
-                        }`}
-                      >
-                        <ThumbsDown className="w-3.5 h-3.5" />
-                        <span>{inc.contestationsCount || 0}</span>
-                      </button>
-
-                      {/* 💬 Commenter l'incident */}
-                      <CommentButton
-                        pubId={inc.id}
-                        onClick={() => openIncidentCommentModal(inc)}
-                        initialCount={0}
-                        id={`inc-comment-btn-${inc.id}`}
-                      />
-
-                      <button
-                        onClick={() => onShareIncident(inc)}
-                        className="p-2 rounded-xl bg-white/5 light:bg-[#F5F5F0] border border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] hover:text-[#D4AF37] transition-all active:scale-95"
-                        title="Partager cet incident"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {showMap && (
-                      <button
-                        onClick={() => onNavigateTab('map')}
-                        className="px-3 py-1.5 rounded-xl bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#D4AF37]/60 text-xs font-black flex items-center gap-1 active:scale-95 transition-all"
-                      >
-                        <span>Carte</span>
-                        <ChevronRight className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
+                  <button className="px-4 py-2 rounded-xl bg-[var(--afrisos-gold)] text-black text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-md group-hover:bg-[var(--afrisos-gold-light)] transition-colors">
+                    <span>Explorer le fil</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              );
-            }
-
-            // ==========================================
-            // ITEM TYPE C : PUBLICATION CITOYENNE
-            // ==========================================
-            if (item.itemType === 'PUBLICATION' && item.publicationData) {
-              const pub = item.publicationData;
-              const isSaved = savedPubIds.includes(pub.id);
-
-              return (
-                <FeedCard
-                  key={pub.id}
-                  publication={pub}
-                  currentUser={user}
-                  firebaseUser={firebaseUser}
-                  isGuest={isGuest}
-                  isSaved={isSaved}
-                  isSuperFounder={isSuperFounder}
-                  onToggleLike={handleToggleLike}
-                  onToggleDislike={handleToggleDislike}
-                  triggerAuthRequiredModal={triggerAuthRequiredModal}
-                  onOpenComments={(p) => setSelectedCommentPub(p)}
-                  onShare={handleSharePublication}
-                  onToggleSave={handleToggleSavePublication}
-                  onOpenMap={() => onNavigateTab('map')}
-                  onOpenReport={(pubId) => {
-                    if (isGuest || !user || user.id === 'guest_user_id') {
-                      triggerAuthRequiredModal("Pour signaler un contenu ou un abus, vous devez vous connecter.");
-                      return;
-                    }
-                    setReportingPubId(pubId);
-                  }}
-                  onDelete={handleDeletePublication}
-                  onFounderStatusChange={handleFounderStatusChange}
-                  onZoomMedia={(url, type) => {
-                    setZoomImageUrl(url);
-                    setZoomMediaType(type);
-                  }}
-                />
-              );
-            }
-
-            return null;
-          })
-        )}
-
-        {/* Bouton principal pour accéder au fil complet */}
-        {unifiedFeedItems.length > 0 && onOpenPublications && (
-          <div className="pt-2">
-            <button
-              onClick={onOpenPublications}
-              className="w-full py-3.5 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#C29F30] text-black text-xs font-black flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 min-h-[48px]"
-            >
-              <Newspaper className="w-4 h-4" />
-              <span>Voir tout ({unifiedFeedItems.length})</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* -------------------------------------------------- */}
-      {/* 6. RACCOURCIS COMPACTS AUX MODULES TERRITORIAUX    */}
-      {/* -------------------------------------------------- */}
-      <div className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
+      {/* ================================================== */}
+      {/* 4. MODULES COMPLÉMENTAIRES (STRICTEMENT INCHANGÉS)  */}
+      {/* ================================================== */}
+      <section className="pt-3 border-t border-gray-800/80 light:border-[#E5E0D5] space-y-2">
         <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#8C867E] px-1 block">
           MODULES COMPLÉMENTAIRES
         </span>
@@ -1207,7 +1371,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Mon Trajet */}
           <button
             onClick={onOpenTripProtection}
-            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+            className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
           >
             <span className="text-lg">🧭</span>
             <div className="min-w-0">
@@ -1220,7 +1384,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </button>
 
-          {/* Publications Citoyennes (Ouvre le Fil Communautaire) */}
+          {/* Publications Citoyennes */}
           <button
             onClick={() => {
               if (onOpenPublications) {
@@ -1230,7 +1394,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 document.getElementById('community-feed-section')?.scrollIntoView({ behavior: 'smooth' });
               }
             }}
-            className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+            className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
           >
             <span className="text-lg">📰</span>
             <div className="min-w-0">
@@ -1247,7 +1411,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {onOpenServices && (
             <button
               onClick={onOpenServices}
-              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+              className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
             >
               <span className="text-lg">💼</span>
               <div className="min-w-0">
@@ -1265,7 +1429,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {onOpenExpiredView && (
             <button
               onClick={onOpenExpiredView}
-              className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-left transition-all active:scale-98 flex items-center gap-2.5"
+              className="p-3 rounded-2xl bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-left transition-all active:scale-98 flex items-center gap-2.5 cursor-pointer"
             >
               <span className="text-lg">🕒</span>
               <div className="min-w-0">
@@ -1279,14 +1443,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* -------------------------------------------------- */}
-      {/* 7. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 5. MODALE DE PUBLICATION CITOYENNE RAPIDE          */}
+      {/* ================================================== */}
       {isPublishModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-[#0F0F0F] light:bg-[#FFFFFF] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-bottom-sheet">
+          <div className="w-full max-w-lg bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-[var(--afrisos-gold)]/40 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto animate-bottom-sheet">
             <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E5E0D5]">
               <div className="flex items-center gap-2">
                 <span className="text-base">📝</span>
@@ -1302,14 +1466,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   setQuickMediaType('PHOTO');
                   setQuickError(null);
                 }}
-                className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
+                className="p-1 rounded-xl text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Avertissement sécurité & civisme */}
-            <div className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[11px] text-[#D4AF37] light:text-[#A98720] leading-relaxed">
+            <div className="p-3 rounded-2xl bg-[var(--afrisos-gold)]/10 border border-[var(--afrisos-gold)]/30 text-[11px] text-[var(--afrisos-gold)] leading-relaxed">
               ℹ️ Les publications partagent les informations du terrain avec votre quartier. Pour une urgence vitale immédiate, utilisez le bouton SOS rouge en bas d'écran.
             </div>
 
@@ -1324,15 +1488,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {quickMediaPreview ? (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--afrisos-gold)]">
                       {quickMediaType === 'PHOTO' ? '📷 Aperçu Photo' : '🎥 Aperçu Vidéo'}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
                         setQuickMediaPreview(null);
+                        setQuickMediaFile(null);
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white border border-red-500/30 text-[10px] font-bold"
+                      className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white border border-red-500/30 text-[10px] font-bold cursor-pointer"
                     >
                       Retirer le média
                     </button>
@@ -1365,7 +1530,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         setQuickMediaType('PHOTO');
                         photoInputRef.current?.click();
                       }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2"
+                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Camera className="w-4 h-4 text-emerald-400" />
                       <span>📷 Photo</span>
@@ -1377,7 +1542,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         setQuickMediaType('VIDEO');
                         videoInputRef.current?.click();
                       }}
-                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2"
+                      className="py-3 px-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] hover:border-[var(--afrisos-gold)]/50 text-xs font-bold text-gray-200 light:text-[#171513] flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Video className="w-4 h-4 text-cyan-400" />
                       <span>🎥 Vidéo</span>
@@ -1402,7 +1567,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   placeholder="Écrire une description... (facultatif)"
                   rows={3}
                   maxLength={600}
-                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none resize-none leading-relaxed"
+                  className="w-full p-3 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none resize-none leading-relaxed"
                 />
               </div>
 
@@ -1415,7 +1580,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <select
                     value={quickDistrict}
                     onChange={(e) => setQuickDistrict(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[#D4AF37] outline-none"
+                    className="w-full p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-xs text-[#171513] dark:text-white focus:border-[var(--afrisos-gold)] outline-none"
                   >
                     {selectedCity.districts.map(d => (
                       <option key={d} value={d}>{d}</option>
@@ -1424,7 +1589,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
               )}
 
-              {/* Boutons d'action : [ Annuler ] [ Publier ] */}
+              {/* Boutons d'action */}
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
@@ -1434,7 +1599,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setQuickMediaPreview(null);
                     setQuickError(null);
                   }}
-                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px]"
+                  className="py-3 px-4 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513] font-bold text-xs flex items-center justify-center min-h-[44px] cursor-pointer"
                 >
                   Annuler
                 </button>
@@ -1442,7 +1607,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="submit"
                   disabled={!quickReportSub.active || !quickMediaPreview || isSubmittingQuick}
-                  className="py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px]"
+                  className="py-3 px-4 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-light)] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg disabled:opacity-40 disabled:pointer-events-none active:scale-98 transition-all min-h-[44px] cursor-pointer"
                   title={!quickReportSub.active ? 'Publication rapide désactivée par le Fondateur' : undefined}
                 >
                   {isSubmittingQuick ? (
@@ -1463,19 +1628,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* -------------------------------------------------- */}
-      {/* 8. MODALE DE SIGNALEMENT CITOYEN                   */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 6. MODALE DE SIGNALEMENT CITOYEN                   */}
+      {/* ================================================== */}
       {reportingPubId && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-[#0F0F0F] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl animate-bottom-sheet">
+          <div className="w-full max-w-sm bg-[var(--afrisos-surface)] light:bg-[#FFFFFF] border border-red-500/40 rounded-3xl p-5 space-y-4 shadow-2xl animate-bottom-sheet">
             <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
               <span className="text-xs font-black uppercase text-red-500 tracking-wider">
                 Signaler cette publication
               </span>
               <button
                 onClick={() => setReportingPubId(null)}
-                className="p-1 text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513]"
+                className="p-1 text-gray-400 light:text-[#6B6661] hover:text-white light:hover:text-[#171513] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1495,7 +1660,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   key={reason}
                   onClick={() => setReportReason(reason)}
-                  className={`w-full p-2.5 rounded-xl text-left text-xs border transition-all ${
+                  className={`w-full p-2.5 rounded-xl text-left text-xs border transition-all cursor-pointer ${
                     reportReason === reason
                       ? 'bg-red-500/20 border-red-500 text-[#171513] dark:text-white font-bold'
                       : 'bg-black/30 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-400 light:text-[#6B6661]'
@@ -1509,13 +1674,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="grid grid-cols-2 gap-2 pt-2">
               <button
                 onClick={() => setReportingPubId(null)}
-                className="py-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-xs font-bold text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-transparent light:border-[#E5E0D5]"
+                className="py-2.5 rounded-xl bg-white/5 light:bg-[#FAF7F0] text-xs font-bold text-gray-400 light:text-[#57524D] hover:text-white light:hover:text-[#171513] border border-transparent light:border-[#E5E0D5] cursor-pointer"
               >
                 Annuler
               </button>
               <button
                 onClick={handleConfirmReport}
-                className="py-2.5 rounded-xl bg-red-600 text-xs font-bold text-white shadow-md hover:bg-red-700 active:scale-95 transition-all"
+                className="py-2.5 rounded-xl bg-red-600 text-xs font-bold text-white shadow-md hover:bg-red-700 active:scale-95 transition-all cursor-pointer"
               >
                 Confirmer
               </button>
@@ -1524,9 +1689,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* -------------------------------------------------- */}
-      {/* 9. MODALE DE ZOOM D'IMAGE ET DE VIDÉO              */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 7. MODALE DE ZOOM D'IMAGE ET DE VIDÉO              */}
+      {/* ================================================== */}
       {zoomImageUrl && (
         <div 
           onClick={() => setZoomImageUrl(null)}
@@ -1550,7 +1715,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
             <button
               onClick={() => setZoomImageUrl(null)}
-              className="absolute top-2 right-2 p-2 rounded-full bg-black/70 text-white hover:bg-black"
+              className="absolute top-2 right-2 p-2 rounded-full bg-black/70 text-white hover:bg-black cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1558,9 +1723,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       )}
 
-      {/* -------------------------------------------------- */}
-      {/* 10. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL            */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 8. BOTTOM-SHEET COMMENTAIRES TEMPS RÉEL            */}
+      {/* ================================================== */}
       <CommentsBottomSheet
         isOpen={Boolean(selectedCommentPub)}
         publication={selectedCommentPub}
@@ -1568,9 +1733,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onLikeToggle={handleToggleLike}
       />
 
-      {/* -------------------------------------------------- */}
-      {/* 11. BOUTON SOS FLOTTANT ANDROID (Exclusif Accueil)  */}
-      {/* -------------------------------------------------- */}
+      {/* ================================================== */}
+      {/* 9. BOUTON SOS FLOTTANT ANDROID (Strictement Intact) */}
+      {/* ================================================== */}
       <div 
         className="fixed right-4 z-[60] animate-in fade-in zoom-in duration-300"
         style={{ bottom: 'var(--sos-bottom)' }}

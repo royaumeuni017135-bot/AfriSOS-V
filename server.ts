@@ -573,7 +573,7 @@ app.get("/api/wallet/balance", async (req, res) => {
   }
 });
 
-async function isTopupAllowed(authUser: FirebaseUserToken): Promise<{ allowed: boolean; reason?: string }> {
+async function isTopupAllowed(authUser: any): Promise<{ allowed: boolean; reason?: string }> {
   // Fondateur bypass
   const founderUids = await getFounderUids(authUser);
   if (founderUids.has(authUser.uid)) {
