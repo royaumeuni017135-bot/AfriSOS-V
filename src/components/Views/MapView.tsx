@@ -1662,7 +1662,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* Real Media Preview (Photo / Video) */}
           {selectedIncident.mediaUrl && (
-            <div className="my-3 rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-56 flex items-center justify-center relative shadow-xs">
+            <div className="my-3 rounded-2xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black max-h-56 flex items-center justify-center relative shadow-xs" style={{ backgroundColor: '#09090b' }}>
               {/\.(mp4|webm|mov|m4v|ogg)($|\?)/i.test(selectedIncident.mediaUrl) || 
                selectedIncident.mediaUrl.startsWith('data:video/') || 
                selectedIncident.mediaUrl.includes('video') ? (
@@ -1993,7 +1993,7 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center">
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-gray-800 light:border-[#E5E0D5] max-h-48 flex items-center justify-center" style={{ backgroundColor: '#09090b' }}>
             {selectedPublication.mediaType === 'PHOTO' ? (
               <img
                 src={selectedPublication.mediaUrl}
@@ -2014,6 +2014,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 disablePictureInPicture
                 onContextMenu={(e) => e.preventDefault()}
                 className="w-full max-h-48 bg-black object-contain"
+                style={{ backgroundColor: '#09090b' }}
               />
             )}
           </div>

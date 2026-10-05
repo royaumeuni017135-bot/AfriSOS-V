@@ -202,6 +202,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                     <div 
                       key={idx} 
                       className="relative flex-shrink-0 w-64 aspect-video rounded-xl overflow-hidden bg-black snap-center border border-gray-200/50 dark:border-white/5 shadow-sm"
+                      style={{ backgroundColor: '#09090b' }}
                     >
                       {isVideo ? (
                         <>
@@ -219,6 +220,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                               src={m.url} 
                               preload="metadata"
                               className="w-full h-full object-cover bg-black" 
+                              style={{ backgroundColor: '#09090b' }}
                               muted 
                               playsInline 
                               controlsList="nodownload noremoteplayback"
@@ -229,7 +231,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                               }}
                             />
                           )}
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ backgroundColor: 'rgba(0, 0, 0, 0.25)' }}>
                              <div className="w-10 h-10 rounded-full bg-black/60 border border-white/20 flex items-center justify-center">
                                 <Play className="w-5 h-5 fill-white text-white ml-0.5" />
                              </div>

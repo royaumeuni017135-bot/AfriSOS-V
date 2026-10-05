@@ -528,7 +528,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
 
                       {/* Aperçu média si disponible */}
                       {item.mediaUrl && (
-                        <div className="rounded-xl overflow-hidden bg-black/40 border border-gray-800 max-h-48 flex items-center justify-center">
+                        <div className="rounded-xl overflow-hidden bg-black/40 border border-gray-800 max-h-48 flex items-center justify-center" style={{ backgroundColor: '#09090b' }}>
                           <img 
                             src={item.mediaUrl} 
                             alt="Média archivé" 

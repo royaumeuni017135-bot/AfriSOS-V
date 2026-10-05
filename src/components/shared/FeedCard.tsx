@@ -630,6 +630,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
             className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
             style={{
+              backgroundColor: '#09090b',
               aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
               maxHeight: '450px',
             }}
@@ -658,19 +659,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                       try { e.currentTarget.currentTime = 0.5; } catch {}
                     }}
                     className="w-full h-full object-cover bg-zinc-950 rounded-2xl group-hover:scale-105 transition-transform duration-300"
+                    style={{ backgroundColor: '#09090b' }}
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                       const parent = e.currentTarget.parentElement;
                       if (parent) {
                         const icon = document.createElement('div');
-                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-zinc-900 w-full h-full";
+                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-[#09090b] w-full h-full";
                         icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--afrisos-gold)]"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Vidéo citoyenne</span>';
                         parent.appendChild(icon);
                       }
                     }}
                   />
                 )}
-                <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition-colors pointer-events-none">
+                <div className="absolute inset-0 flex items-center justify-center group-hover:bg-black/15 transition-colors pointer-events-none" style={{ backgroundColor: 'rgba(0, 0, 0, 0.25)' }}>
                   <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                     <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
                   </div>

@@ -1159,7 +1159,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               >
                 {/* Arrière-plan subtil ou miniature média si présente */}
                 {card.mediaUrl ? (
-                  <div className="absolute inset-0 z-0 bg-black">
+                  <div className="absolute inset-0 z-0 bg-black" style={{ backgroundColor: '#09090b' }}>
                     {card.mediaType === 'VIDEO' ? (
                       card.posterUrl ? (
                         <img 
@@ -1183,6 +1183,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             try { e.currentTarget.currentTime = 0.5; } catch {}
                           }}
                           className="w-full h-full object-cover bg-black" 
+                          style={{ backgroundColor: '#09090b' }}
                         />
                       )
                     ) : (
@@ -1454,9 +1455,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           setZoomMediaType(isVideo ? 'VIDEO' : 'PHOTO');
                         }}
                         className="aspect-video w-full rounded-2xl overflow-hidden bg-black relative border border-gray-800/60 light:border-[#E5E0D5] cursor-pointer group shrink-0"
+                        style={{ backgroundColor: '#09090b' }}
                       >
                         {isVideo ? (
-                          <div className="relative w-full h-full flex items-center justify-center bg-zinc-950">
+                          <div className="relative w-full h-full flex items-center justify-center bg-zinc-950" style={{ backgroundColor: '#09090b' }}>
                             {item.posterUrl ? (
                               <img 
                                 src={item.posterUrl} 
@@ -1479,19 +1481,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
                                   try { e.currentTarget.currentTime = 0.5; } catch {}
                                 }}
                                 className="w-full h-full object-cover bg-zinc-950 group-hover:scale-105 transition-transform duration-300"
+                                style={{ backgroundColor: '#09090b' }}
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';
                                   const parent = e.currentTarget.parentElement;
                                   if (parent) {
                                     const placeholder = document.createElement('div');
-                                    placeholder.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-zinc-900 w-full h-full";
+                                    placeholder.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-[#09090b] w-full h-full";
                                     placeholder.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--afrisos-gold)]"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Vidéo citoyenne</span>';
                                     parent.appendChild(placeholder);
                                   }
                                 }}
                               />
                             )}
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition-colors">
+                            <div className="absolute inset-0 flex items-center justify-center group-hover:bg-black/15 transition-colors" style={{ backgroundColor: 'rgba(0, 0, 0, 0.25)' }}>
                               <div className="w-10 h-10 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                                 <Play className="w-5 h-5 ml-0.5 fill-white text-white" />
                               </div>

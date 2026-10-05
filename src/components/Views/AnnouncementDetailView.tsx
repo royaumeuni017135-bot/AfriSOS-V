@@ -140,7 +140,7 @@ export const AnnouncementDetailView: React.FC<AnnouncementDetailViewProps> = ({
         
         {/* MEDIA SI PRÉSENT */}
         {announcement.mediaUrl && (
-          <div className="w-full rounded-2xl overflow-hidden border border-gray-800 bg-black/40 relative">
+          <div className="w-full rounded-2xl overflow-hidden border border-gray-800 bg-black/40 relative" style={{ backgroundColor: '#09090b' }}>
             {isVideo ? (
               <video 
                 src={announcement.mediaUrl} 

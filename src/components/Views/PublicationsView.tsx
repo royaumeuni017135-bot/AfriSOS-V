@@ -998,7 +998,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                         </div>
 
                         {inc.mediaUrl && (
-                          <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
+                          <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black" style={{ backgroundColor: '#09090b' }}>
                             {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') ? (
                               <video 
                                 src={inc.mediaUrl} 
@@ -1138,7 +1138,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="relative w-full max-h-[60vh] bg-black rounded-2xl overflow-hidden flex items-center justify-center">
+            <div className="relative w-full max-h-[60vh] bg-black rounded-2xl overflow-hidden flex items-center justify-center" style={{ backgroundColor: '#09090b' }}>
               {zoomMediaType === 'VIDEO' ? (
                 <video 
                   src={zoomImageUrl} 

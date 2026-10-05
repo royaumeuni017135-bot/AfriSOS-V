@@ -414,7 +414,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
               {selectedMedia.length > 0 && (
                 <div className="grid grid-cols-4 gap-2">
                   {selectedMedia.map(m => (
-                    <div key={m.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
+                    <div key={m.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 bg-black" style={{ backgroundColor: '#09090b' }}>
                       {m.type === 'PHOTO' ? (
                         <img 
                           src={m.preview} 

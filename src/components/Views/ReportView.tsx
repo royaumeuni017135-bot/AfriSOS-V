@@ -942,7 +942,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
         {selectedMedia.filter(m => m.type === 'PHOTO').length > 0 && (
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
             {selectedMedia.filter(m => m.type === 'PHOTO').map((m) => (
-              <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`}>
+              <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`} style={{ backgroundColor: '#09090b' }}>
                 <img 
                   src={m.preview} 
                   className="w-full h-full object-cover select-none" 
@@ -1753,6 +1753,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   <div 
                     key={v.id} 
                     className={`${totalVideos > 1 ? 'w-[90%] sm:w-[85%]' : 'w-full'} shrink-0 snap-center relative aspect-video rounded-2xl overflow-hidden bg-black border ${v.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} shadow-xl group`}
+                    style={{ backgroundColor: '#09090b' }}
                   >
                     <video 
                       src={v.preview} 
