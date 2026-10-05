@@ -99,10 +99,13 @@ export class MediaUploadService {
 
       // 1. Validation de la taille initiale
       if (file.size > maxSize) {
-        const limitMb = Math.round(maxSize / (1024 * 1024));
         return {
           success: false,
-          error: `Le fichier est trop volumineux (maximum ${limitMb} Mo pour les ${isWalletProof ? 'reçus' : isVideo ? 'vidéos' : 'photos'}).`
+          error: isVideo 
+            ? "Vidéo trop lourde (max 150 Mo)" 
+            : isWalletProof 
+              ? "Reçu trop volumineux (maximum 5 Mo)." 
+              : "Photo trop volumineuse (maximum 25 Mo)."
         };
       }
 

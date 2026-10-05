@@ -2159,7 +2159,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       }
     } else {
       const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 Mo
-      const MAX_VIDEO_BYTES = 10 * 1024 * 1024; // 10 Mo
+      const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 Mo
       const declaredSize = Number(fileSize || req.body?.size || req.body?.fileSizeInBytes);
 
       if (!isNaN(declaredSize) && declaredSize > 0) {
@@ -2170,7 +2170,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
         }
         if (cleanContentType.startsWith("video/") && declaredSize > MAX_VIDEO_BYTES) {
           return res.status(400).json({
-            error: `Fichier vidéo trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). La taille maximale autorisée pour une vidéo est de 10 Mo.`
+            error: "Vidéo trop lourde (max 150 Mo)"
           });
         }
       }

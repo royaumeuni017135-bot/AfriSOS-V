@@ -938,31 +938,19 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             <span className="text-[11px] font-black uppercase text-gray-500">Informations sur les médias</span>
         </div>
 
-        {/* Multi-Media Thumbnails Grid */}
-        {selectedMedia.length > 0 && (
+        {/* Multi-Media Thumbnails Grid (Photos uniquement) */}
+        {selectedMedia.filter(m => m.type === 'PHOTO').length > 0 && (
           <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
-            {selectedMedia.map((m) => (
+            {selectedMedia.filter(m => m.type === 'PHOTO').map((m) => (
               <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`}>
-                {m.type === 'PHOTO' ? (
-                  <img 
-                    src={m.preview} 
-                    className="w-full h-full object-cover select-none" 
-                    alt="Preview" 
-                    draggable={false}
-                    onContextMenu={(e) => e.preventDefault()}
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                  />
-                ) : (
-                  <video 
-                    src={m.preview} 
-                    className="w-full h-full object-cover" 
-                    controls 
-                    preload="metadata" 
-                    controlsList="nodownload noremoteplayback"
-                    disablePictureInPicture
-                    onContextMenu={(e) => e.preventDefault()}
-                  />
-                )}
+                <img 
+                  src={m.preview} 
+                  className="w-full h-full object-cover select-none" 
+                  alt="Preview" 
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                />
                 
                 {/* Remove button */}
                 <button
@@ -980,14 +968,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                      <span className="text-[8px] font-black text-white text-center leading-tight">
                        {m.statusText || `${m.progress}%`}
                      </span>
-                     {m.type === 'VIDEO' && (
-                       <div className="w-full h-1 bg-gray-700 rounded-full mt-1.5 overflow-hidden">
-                         <div 
-                           className="h-full bg-purple-500 transition-all duration-300" 
-                           style={{ width: `${m.progress}%` }}
-                         />
-                       </div>
-                     )}
                   </div>
                 )}
                 
@@ -1007,13 +987,6 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     >
                       Réessayer
                     </button>
-                  </div>
-                )}
-
-                {/* Video Indicator */}
-                {m.type === 'VIDEO' && (
-                  <div className="absolute bottom-0.5 left-0.5 p-0.5 rounded bg-purple-600/80 text-white pointer-events-none">
-                    <Video className="w-2 h-2" />
                   </div>
                 )}
               </div>
@@ -1753,6 +1726,103 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Aperçu Grand Format des Vidéos en Bas de Page (Scroll horizontal si 2 vidéos) */}
+        {selectedMedia.filter(m => m.type === 'VIDEO').length > 0 && (
+          <div className="space-y-2 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+                <Video className="w-4 h-4 text-[#D4AF37]" />
+                <span>
+                  Vidéo{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} jointe{selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? 's' : ''} ({selectedMedia.filter(m => m.type === 'VIDEO').length}/2)
+                </span>
+              </span>
+              {selectedMedia.filter(m => m.type === 'VIDEO').length > 1 && (
+                <span className="text-[10px] font-mono text-[#D4AF37] font-bold bg-[#D4AF37]/10 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/30">
+                  ↔ Balayer pour voir la 2ᵉ vidéo
+                </span>
+              )}
+            </div>
+
+            <div className={`flex gap-3 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 pt-0.5 ${selectedMedia.filter(m => m.type === 'VIDEO').length > 1 ? '-mx-1 px-1' : ''}`}>
+              {selectedMedia.filter(m => m.type === 'VIDEO').map((v, idx) => {
+                const totalVideos = selectedMedia.filter(m => m.type === 'VIDEO').length;
+                return (
+                  <div 
+                    key={v.id} 
+                    className={`${totalVideos > 1 ? 'w-[90%] sm:w-[85%]' : 'w-full'} shrink-0 snap-center relative aspect-video rounded-2xl overflow-hidden bg-black border ${v.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} shadow-xl group`}
+                  >
+                    <video 
+                      src={v.preview} 
+                      className="w-full h-full object-cover" 
+                      controls 
+                      playsInline 
+                      preload="metadata" 
+                      controlsList="nodownload noremoteplayback"
+                      disablePictureInPicture
+                      onContextMenu={(e) => e.preventDefault()}
+                    />
+
+                    {/* Bouton Retirer en haut à droite */}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMedia(v.id)}
+                      className="absolute top-2.5 right-2.5 p-2 rounded-full bg-black/70 hover:bg-red-600 text-white transition-colors z-20 shadow-md cursor-pointer"
+                      title="Supprimer cette vidéo"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+
+                    {/* Indicateur pagination si 2 vidéos */}
+                    {totalVideos > 1 && (
+                      <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-sm text-white text-[10px] font-bold z-20 border border-white/20">
+                        Vidéo {idx + 1} sur {totalVideos}
+                      </div>
+                    )}
+
+                    {/* Status Overlay */}
+                    {v.status === 'UPLOADING' && (
+                      <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center z-10 p-4">
+                        <RefreshCw className="w-6 h-6 text-white animate-spin mb-2" />
+                        <span className="text-xs font-black text-white text-center leading-tight">
+                          {v.statusText || `${v.progress}%`}
+                        </span>
+                        <div className="w-48 max-w-[80%] h-1.5 bg-gray-700 rounded-full mt-2.5 overflow-hidden">
+                          <div 
+                            className="h-full bg-[#D4AF37] transition-all duration-300" 
+                            style={{ width: `${v.progress}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {v.status === 'SUCCESS' && (
+                      <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-emerald-500/80 text-white text-[10px] font-bold z-10 flex items-center gap-1 backdrop-blur-xs">
+                        <Check className="w-3.5 h-3.5" /> Prête pour l'envoi
+                      </div>
+                    )}
+
+                    {v.status === 'ERROR' && (
+                      <div className="absolute inset-0 bg-red-950/85 flex flex-col items-center justify-center p-4 z-10 text-center">
+                        <AlertCircle className="w-6 h-6 text-red-400 mb-2" />
+                        <span className="text-xs font-bold text-red-200 mb-2">
+                          {v.error || 'Erreur lors du traitement'}
+                        </span>
+                        <button 
+                          type="button"
+                          onClick={() => handleRetryMedia(v.id)} 
+                          className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
+                        >
+                          Réessayer
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
