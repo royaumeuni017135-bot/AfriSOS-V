@@ -268,7 +268,7 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     contestationsCount: 0,
     authorId: effectiveAuthorId,
     authorName: currentUser.name,
-    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser.role),
+    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser.role, currentUser.name, currentUser.email),
     authorAvatar: currentUser.avatar,
     authorLevel: currentUser.level
   };

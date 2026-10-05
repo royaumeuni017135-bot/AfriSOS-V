@@ -49,6 +49,13 @@ export function isIncidentExpired(incident: Incident): boolean {
  * Si elle est rattachée à un incident, hérite de la durée de l'incident.
  */
 export function getPublicationExpirationDate(pub: CitizenPublication, incidents?: Incident[]): Date {
+  if (pub.isIndefinite) {
+    return new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000); // Sans durée (infinie)
+  }
+  if (pub.validUntil) {
+    const d = new Date(pub.validUntil);
+    if (!isNaN(d.getTime())) return d;
+  }
   if (pub.expiresAt) {
     const d = new Date(pub.expiresAt);
     if (!isNaN(d.getTime())) return d;
@@ -65,12 +72,34 @@ export function getPublicationExpirationDate(pub: CitizenPublication, incidents?
 }
 
 /**
- * Détermine si une publication citoyenne est expirée.
+ * Détermine si une publication citoyenne est expirée ou pas encore active.
  */
 export function isPublicationExpired(pub: CitizenPublication, incidents?: Incident[]): boolean {
   if ((pub as any).status === 'EXPIRED' || pub.status === 'REMOVED') {
     return true;
   }
+
+  // Si une date de début programmée dans le futur existe, invisible avant validFrom
+  if (pub.validFrom) {
+    const fromDate = new Date(pub.validFrom);
+    if (!isNaN(fromDate.getTime()) && Date.now() < fromDate.getTime()) {
+      return true;
+    }
+  }
+
+  // Publication sans durée (« Sans durée ») : jamais expirée
+  if (pub.isIndefinite) {
+    return false;
+  }
+
+  // Si une date de fin validUntil est définie
+  if (pub.validUntil) {
+    const untilDate = new Date(pub.validUntil);
+    if (!isNaN(untilDate.getTime())) {
+      return Date.now() >= untilDate.getTime();
+    }
+  }
+
   const linkedId = pub.emergencyEventId || pub.incidentId;
   if (linkedId && incidents && incidents.length > 0) {
     const linkedInc = incidents.find(i => i.id === linkedId);

@@ -443,12 +443,18 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               <span className="text-xs font-black text-gray-900 dark:text-white truncate group-hover:text-[#D4AF37] transition-colors">
                 {getPublicAuthorName(pub)}
               </span>
+              {pub.isOfficial && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37] text-black font-black flex items-center gap-1 shadow-xs">
+                  <span>👑</span>
+                  <span>OFFICIEL</span>
+                </span>
+              )}
               {isAuthor && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37] font-bold">
                   Vous
                 </span>
               )}
-              {pub.authorLevel && (
+              {pub.authorLevel && !pub.isOfficial && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
                 </span>

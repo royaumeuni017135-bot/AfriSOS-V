@@ -131,7 +131,7 @@ export class PublicationRepository {
           likedBy,
           commentsCount,
           comments: rawComments,
-          expiresAt: pub.expiresAt || calculatePublicationExpiresAt(pub.createdAt || new Date().toISOString()),
+          expiresAt: pub.isIndefinite ? undefined : (pub.validUntil || pub.expiresAt || calculatePublicationExpiresAt(pub.createdAt || new Date().toISOString())),
           deliveryStatus: pub.deliveryStatus || 'sent'
         };
       });
@@ -240,7 +240,7 @@ export class PublicationRepository {
             likedBy,
             commentsCount,
             comments: rawComments,
-            expiresAt: data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString())
+            expiresAt: data.isIndefinite ? undefined : (data.validUntil || data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString()))
           };
           console.log('[PUB_LIFECYCLE] TRANSFORMED', {
             docId,

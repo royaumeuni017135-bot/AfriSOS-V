@@ -22,12 +22,13 @@ import {
   CityPreset, 
   MediaItem, 
   GeographicPoint,
-  CitizenPublicationLocation 
+  CitizenPublicationLocation,
+  CreatePublicationInput
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
-import { addIncident } from '../../utils/storage';
+import { PublicationService } from '../../services/PublicationService';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
 import { LocationSearchModal } from '../Publications/LocationSearchModal';
 
@@ -194,37 +195,48 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         }
       }
 
-      setUploadStatusText('Publication souveraine...');
+      setUploadStatusText('Publication officielle en cours...');
 
-      const reportPayload = {
-        type,
-        title: `👑 [OFFICIEL] ${title}`,
-        description,
-        severity,
-        location: {
-          lat: selectedCoordinates.lat,
-          lng: selectedCoordinates.lng,
-          addressName: addressName || district || selectedCity.name,
-          city: selectedCity.name,
-          district: district
-        },
-        authorId: firebaseUser?.uid || 'founder',
-        authorName: 'Fondateur AfriSOS',
-        authorLevel: 'Héros AfriSOS' as any,
-        isOfficial: true,
-        validFrom: isIndefinite ? new Date().toISOString() : (validFrom || new Date().toISOString()),
-        validUntil: isIndefinite ? undefined : (validUntil || undefined),
-        media: finalMedia,
-        mediaUrl: finalMedia[0]?.url,
-        posterUrl: finalMedia[0]?.posterUrl,
-        confidenceStatus: 'confirme' as any,
-        confirmationsCount: 99, // Souverainement confirmé d'office
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+      const captionText = title ? (description ? `${title} — ${description}` : title) : description;
+
+      const loc: CitizenPublicationLocation = {
+        lat: selectedCoordinates.lat,
+        lng: selectedCoordinates.lng,
+        latitude: selectedCoordinates.lat,
+        longitude: selectedCoordinates.lng,
+        addressName: addressName || district || selectedCity.name,
+        city: selectedCity.name,
+        district: district,
+        zone: selectedCity.name,
+        isGpsConfirmed: true
       };
 
-      await addIncident(reportPayload as any);
-      onSuccess();
+      const publicationPayload: CreatePublicationInput = {
+        authorId: firebaseUser?.uid || 'founder',
+        authorName: 'AfriSOS officiel',
+        authorAvatar: firebaseUser?.photoURL || user?.avatar || undefined,
+        authorLevel: 'Fondateur Suprême',
+        caption: captionText,
+        title: `👑 [OFFICIEL] ${title}`,
+        description,
+        mediaType: finalMedia[0]?.type || 'PHOTO',
+        mediaUrl: finalMedia[0]?.url,
+        posterUrl: finalMedia[0]?.posterUrl,
+        media: finalMedia,
+        location: loc,
+        visibility: 'PUBLIC',
+        isOfficial: true,
+        isIndefinite: isIndefinite,
+        validFrom: isIndefinite ? undefined : (validFrom || undefined),
+        validUntil: isIndefinite ? undefined : (validUntil || undefined)
+      };
+
+      const result = await PublicationService.createPublication(publicationPayload);
+      if (result.success) {
+        onSuccess();
+      } else {
+        throw new Error(result.error || 'Erreur lors de la publication souveraine.');
+      }
     } catch (err: any) {
       alert('Erreur lors de la publication : ' + err.message);
     } finally {

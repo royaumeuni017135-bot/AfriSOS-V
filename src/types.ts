@@ -1306,6 +1306,7 @@ export interface CitizenPublication {
   statusUpdatedBy?: string;
   expiresAt?: string; // ISO date de fin de visibilité
   isOfficial?: boolean;
+  isIndefinite?: boolean;
   validFrom?: string;
   validUntil?: string;
 }
@@ -1316,6 +1317,8 @@ export interface CreatePublicationInput {
   authorAvatar?: string;
   authorLevel?: string;
   caption: string;
+  title?: string;
+  description?: string;
   mediaType: CitizenPublicationMediaType;
   mediaUrl?: string;
   mediaThumbnail?: string;
@@ -1326,6 +1329,7 @@ export interface CreatePublicationInput {
   emergencyTitle?: string;
   visibility?: CitizenPublicationVisibility;
   isOfficial?: boolean;
+  isIndefinite?: boolean;
   validFrom?: string;
   validUntil?: string;
 }

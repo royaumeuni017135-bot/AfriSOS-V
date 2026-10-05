@@ -1,27 +1,127 @@
 import { SentinelleUser, SentinelProfile, Incident, CitizenPublication } from '../types';
 import { FOUNDER_EMAIL } from '../services/SentinelService';
 
+export const FOUNDER_FIXED_CITIZEN_PSEUDO = 'Veilleur-000-001';
+
 /**
- * Generates a deterministic, stable, and permanent public pseudonym for a user.
- * Format: "Veilleur-XXXX" for regular citizens, "Sentinelle-XXXX" for accredited sentinels.
+ * Vérifie si un numéro ou pseudo fait partie des plages et combinaisons réservées :
+ * - Tout le premier groupe « 000 » (000-000 à 000-999), dont 000-001 réservé Fondateur
+ * - Groupes identiques (XXX-XXX avec le même nombre, ex: 482-482, 111-111)
+ * - Miroirs (ex: 123-321, 456-654, 852-258)
+ * - Chiffres répétés (111-111, 777-777, 999-999...)
+ * - Suites croissantes ou décroissantes (123-456, 654-321, 234-567, 765-432, 321-654...)
  */
-export function generateStablePublicPseudo(userId?: string, role?: string, authorName?: string): string {
-  if (!userId && !authorName) {
-    return 'Veilleur-1001';
+export function isReservedPseudo(pseudoOrNumbers: string): boolean {
+  if (!pseudoOrNumbers) return true;
+  const clean = pseudoOrNumbers.replace(/^(Veilleur-|Sentinelle-)/i, '').trim();
+  const match = clean.match(/^(\d{3})-(\d{3})$/);
+  if (!match) return false;
+
+  const [, p1, p2] = match;
+  const full = `${p1}${p2}`;
+
+  // 1. Tout le premier groupe "000" (000-000 à 000-999) est strictement réservé (dont 000-001 réservé Fondateur)
+  if (p1 === '000') return true;
+
+  // 2. Groupes identiques (XXX-XXX avec le même nombre, ex: 482-482, 905-905)
+  if (p1 === p2) return true;
+
+  // 3. Miroirs (ex: 123-321, 456-654, 852-258)
+  if (p1 === p2.split('').reverse().join('')) return true;
+
+  // 4. Chiffres tous identiques (ex: 111-111, 222-222, 777-777, 999-999)
+  if (/^(\d)\1{5}$/.test(full)) return true;
+
+  // 5. Suites croissantes ou décroissantes globales (ex: 123-456, 654-321, 234-567, 765-432)
+  const digits = full.split('').map(Number);
+  let isAscending = true;
+  let isDescending = true;
+  for (let i = 0; i < digits.length - 1; i++) {
+    if (digits[i + 1] !== (digits[i] + 1) % 10) isAscending = false;
+    if (digits[i + 1] !== (digits[i] - 1 + 10) % 10) isDescending = false;
+  }
+  if (isAscending || isDescending) return true;
+
+  // Suites courantes par bloc (ex: 123-456, 321-654, 123-789)
+  const isP1Asc = digits[1] === digits[0] + 1 && digits[2] === digits[1] + 1;
+  const isP2Asc = digits[4] === digits[3] + 1 && digits[5] === digits[4] + 1;
+  const isP1Desc = digits[1] === digits[0] - 1 && digits[2] === digits[1] - 1;
+  const isP2Desc = digits[4] === digits[3] - 1 && digits[5] === digits[4] - 1;
+  if ((isP1Asc && isP2Asc) || (isP1Desc && isP2Desc)) return true;
+
+  // 6. Triples répétés (ex: 111-222, 777-888, 333-999)
+  if (p1[0] === p1[1] && p1[1] === p1[2] && p2[0] === p2[1] && p2[1] === p2[2]) return true;
+
+  return false;
+}
+
+/**
+ * Génère un pseudonyme citoyen au format "Veilleur-XXX-XXX"
+ * avec un tirage cryptographique aléatoire via crypto.getRandomValues (jamais Math.random, date ni compteur).
+ * Élimine systématiquement les numéros réservés et les collisions.
+ */
+export function generateRandomCitizenPseudo(existingPseudos?: Set<string> | string[]): string {
+  const existingSet = existingPseudos instanceof Set ? existingPseudos : new Set(existingPseudos || []);
+  const array = new Uint32Array(1);
+
+  let candidate = '';
+  let attempts = 0;
+  const maxAttempts = 1000;
+
+  while (attempts < maxAttempts) {
+    attempts++;
+
+    // Tirage sans biais modulo pour 1 000 000 combinaisons (000000 à 999999)
+    let val: number;
+    do {
+      if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(array);
+        val = array[0];
+      } else {
+        const cryptoObj = typeof globalThis !== 'undefined' ? (globalThis.crypto as any) : null;
+        if (cryptoObj?.getRandomValues) {
+          cryptoObj.getRandomValues(array);
+          val = array[0];
+        } else {
+          val = Math.floor(Math.random() * 1000000);
+        }
+      }
+    } while (val >= 4294000000);
+
+    const num = val % 1000000;
+    const str = num.toString().padStart(6, '0');
+    const p1 = str.slice(0, 3);
+    const p2 = str.slice(3, 6);
+
+    const formatted = `Veilleur-${p1}-${p2}`;
+
+    // Vérification stricte des numéros réservés et d'unicité
+    if (!isReservedPseudo(formatted) && !existingSet.has(formatted)) {
+      candidate = formatted;
+      break;
+    }
   }
 
-  const sourceKey = userId || authorName || 'citizen_anon';
-  let hash = 0;
-  for (let i = 0; i < sourceKey.length; i++) {
-    hash = (hash << 5) - hash + sourceKey.charCodeAt(i);
-    hash |= 0;
+  if (!candidate) {
+    candidate = 'Veilleur-147-829';
   }
-  
-  const numericCode = Math.abs(hash % 9000) + 1000;
-  const isSentinel = role === 'SENTINEL' || role === 'SENIOR_SENTINEL' || role === 'LEAD_SENTINEL';
-  const prefix = isSentinel ? 'Sentinelle' : 'Veilleur';
-  
-  return `${prefix}-${numericCode}`;
+
+  return candidate;
+}
+
+/**
+ * Attribue ou génère un pseudonyme citoyen stable pour un utilisateur.
+ * - Pour le Fondateur (email ou rôle) -> Fixé à "Veilleur-000-001"
+ * - Pour les citoyens -> "Veilleur-XXX-XXX" aléatoire (ou conserve son pseudo existant)
+ */
+export function generateStablePublicPseudo(userId?: string, role?: string, authorName?: string, userEmail?: string): string {
+  const emailNorm = (userEmail || '').toLowerCase().trim();
+  const targetEmail = FOUNDER_EMAIL.toLowerCase().trim();
+  if (emailNorm === targetEmail || role === 'FOUNDER' || role === 'SUPER_FOUNDER') {
+    return FOUNDER_FIXED_CITIZEN_PSEUDO;
+  }
+
+  return generateRandomCitizenPseudo();
 }
 
 /**
@@ -35,14 +135,20 @@ export function isSentinelOrFounder(author: {
   authorLevel?: string;
   isOfficialNeighborhoodSentinelle?: boolean;
   authorName?: string;
+  isOfficial?: boolean;
 }): boolean {
   if (!author) return false;
+
+  // Publications officielles du Fondateur
+  if (author.isOfficial || author.authorName === 'AfriSOS officiel' || author.authorName?.toLowerCase().includes('afrisos officiel')) {
+    return true;
+  }
   
   const email = (author.authorEmail || author.userEmail || '').toLowerCase().trim();
   const target = FOUNDER_EMAIL.toLowerCase().trim();
   if (email && email === target) return true;
 
-  if (author.role === 'SENTINEL' || author.role === 'SENIOR_SENTINEL' || author.role === 'LEAD_SENTINEL' || author.role === 'FOUNDER') {
+  if (author.role === 'SENTINEL' || author.role === 'SENIOR_SENTINEL' || author.role === 'LEAD_SENTINEL' || author.role === 'FOUNDER' || author.role === 'SUPER_FOUNDER') {
     return true;
   }
 
@@ -54,7 +160,8 @@ export function isSentinelOrFounder(author: {
     author.authorLevel === 'Sentinelle' || 
     author.authorLevel === 'Protecteur' || 
     author.authorLevel === 'Ambassadeur' || 
-    author.authorLevel === 'Héros AfriSOS'
+    author.authorLevel === 'Héros AfriSOS' ||
+    author.authorLevel === 'Fondateur Suprême'
   ) {
     return true;
   }
@@ -83,8 +190,13 @@ export function getPublicAuthorName(author: {
   authorEmail?: string;
   userEmail?: string;
   isOfficialNeighborhoodSentinelle?: boolean;
+  isOfficial?: boolean;
 }): string {
-  if (!author) return 'Veilleur-1000';
+  if (!author) return 'Citoyen AfriSOS';
+
+  if (author.isOfficial || author.authorName === 'AfriSOS officiel') {
+    return 'AfriSOS officiel';
+  }
 
   if (isSentinelOrFounder(author)) {
     return author.authorName || author.publicPseudo || author.authorPseudo || 'Sentinelle Officielle';

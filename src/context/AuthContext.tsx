@@ -11,7 +11,7 @@ import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, onSn
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
-import { generateStablePublicPseudo } from '../utils/publicIdentity';
+import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -130,13 +130,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
+    const isFounderUser = emailLower === 'royaumeuni017135@gmail.com' || emailLower === 'fondateur@afrisos.org';
+    const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
     if (existing && existing.id === fUser.uid) {
       const googlePhoto = fUser.photoURL;
       const shouldUseGooglePhoto = googlePhoto && (!existing.avatar || existing.avatar.includes('unsplash.com'));
+      const finalPseudo = isFounderUser 
+        ? founderFixedPseudo 
+        : (existing.publicPseudo || generateRandomCitizenPseudo());
+
       memberProfile = UserRepository.sanitizeUser({
         ...existing,
-        publicPseudo: existing.publicPseudo || generateStablePublicPseudo(fUser.uid, existing.role),
+        publicPseudo: finalPseudo,
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
         avatar: shouldUseGooglePhoto ? googlePhoto : (existing.avatar || googlePhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150')
@@ -148,11 +154,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .replace(/[^a-z0-9]/g, '_')
         .slice(0, 20);
 
+      const finalPseudo = isFounderUser ? founderFixedPseudo : generateRandomCitizenPseudo();
+
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
         name: fUser.displayName || fUser.email?.split('@')[0] || 'Membre AfriSOS',
         pseudo: generatedPseudo,
-        publicPseudo: generateStablePublicPseudo(fUser.uid),
+        publicPseudo: finalPseudo,
         bio: 'Membre de la communauté de vigilance AfriSOS.',
         email: fUser.email || undefined,
         avatar: fUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
