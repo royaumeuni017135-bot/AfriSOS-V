@@ -206,29 +206,36 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         longitude: selectedCoordinates.lng,
         addressName: addressName || district || selectedCity.name,
         city: selectedCity.name,
-        district: district,
+        district: district || selectedCity.name,
         zone: selectedCity.name,
         isGpsConfirmed: true
       };
 
+      // Assurer qu'aucun champ d'élément média ne vaut undefined
+      const cleanMediaList = finalMedia.map(m => {
+        const item: any = { type: m.type, url: m.url };
+        if (m.posterUrl) item.posterUrl = m.posterUrl;
+        return item;
+      });
+
       const publicationPayload: CreatePublicationInput = {
         authorId: firebaseUser?.uid || 'founder',
         authorName: 'AfriSOS officiel',
-        authorAvatar: firebaseUser?.photoURL || user?.avatar || undefined,
         authorLevel: 'Fondateur Suprême',
         caption: captionText,
         title: `👑 [OFFICIEL] ${title}`,
-        description,
-        mediaType: finalMedia[0]?.type || 'PHOTO',
-        mediaUrl: finalMedia[0]?.url,
-        posterUrl: finalMedia[0]?.posterUrl,
-        media: finalMedia,
+        ...(description ? { description } : {}),
+        ...(firebaseUser?.photoURL || user?.avatar ? { authorAvatar: firebaseUser?.photoURL || user?.avatar } : {}),
+        mediaType: cleanMediaList[0]?.type || (cleanMediaList.length > 0 ? 'PHOTO' : 'TEXT'),
+        ...(cleanMediaList[0]?.url ? { mediaUrl: cleanMediaList[0].url } : {}),
+        ...(cleanMediaList[0]?.posterUrl ? { posterUrl: cleanMediaList[0].posterUrl } : {}),
+        ...(cleanMediaList.length > 0 ? { media: cleanMediaList } : {}),
         location: loc,
         visibility: 'PUBLIC',
         isOfficial: true,
         isIndefinite: isIndefinite,
-        validFrom: isIndefinite ? undefined : (validFrom || undefined),
-        validUntil: isIndefinite ? undefined : (validUntil || undefined)
+        ...(!isIndefinite && validFrom ? { validFrom } : {}),
+        ...(!isIndefinite && validUntil ? { validUntil } : {})
       };
 
       const result = await PublicationService.createPublication(publicationPayload);

@@ -5,6 +5,7 @@ import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
 import { NotificationRepository } from './NotificationRepository';
+import { sanitizeForFirestore } from './PublicationRepository';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
@@ -280,13 +281,10 @@ export class IncidentRepository {
     if (db) {
       try {
         const incidentRef = doc(db, 'incidents', finalIncident.id);
-        const cleanPayload: Record<string, any> = { ...finalIncident };
-        Object.keys(cleanPayload).forEach(key => {
-          if (cleanPayload[key] === undefined) {
-            delete cleanPayload[key];
-          }
+        const cleanPayload = sanitizeForFirestore({
+          ...finalIncident,
+          authorId: effectiveAuthorId
         });
-        cleanPayload.authorId = effectiveAuthorId;
         setDoc(incidentRef, cleanPayload, { merge: true }).catch(err => {
           console.warn('[IncidentRepository] Firestore sync failed (relying on local storage & queueing retry):', err);
           this.handleSyncFailure(finalIncident);
@@ -356,11 +354,10 @@ export class IncidentRepository {
       for (const inc of list) {
         try {
           const incidentRef = doc(db, 'incidents', inc.id);
-          const cleanPayload: Record<string, any> = { ...inc };
-          Object.keys(cleanPayload).forEach(key => {
-            if (cleanPayload[key] === undefined) delete cleanPayload[key];
+          const cleanPayload = sanitizeForFirestore({
+            ...inc,
+            authorId: currentAuthUid || inc.authorId || 'sentinel_guest'
           });
-          cleanPayload.authorId = currentAuthUid || inc.authorId || 'sentinel_guest';
           await setDoc(incidentRef, cleanPayload, { merge: true });
           console.log(`[IncidentRepository] Sync réessayée avec succès pour ${inc.id}`);
           NotificationRepository.add({

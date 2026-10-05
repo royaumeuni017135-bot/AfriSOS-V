@@ -39,7 +39,7 @@ function notifyListeners(publications: CitizenPublication[]): void {
  * Nettoie récursivement un objet ou un tableau pour Firestore en supprimant toutes les clés/éléments undefined.
  * Préserve strictement les valeurs null, false, 0, et les chaînes vides.
  */
-function sanitizeForFirestore(obj: any): any {
+export function sanitizeForFirestore(obj: any): any {
   if (obj === undefined) {
     return undefined;
   }
@@ -375,7 +375,9 @@ export class PublicationRepository {
       likedBy: Array.isArray(publication.likedBy) ? [...publication.likedBy] : [],
       commentsCount: Array.isArray(publication.comments) ? publication.comments.length : 0,
       comments: Array.isArray(publication.comments) ? [...publication.comments] : [],
-      expiresAt: publication.expiresAt || calculatePublicationExpiresAt(publication.createdAt || new Date().toISOString()),
+      ...(publication.isIndefinite 
+        ? (publication.expiresAt ? { expiresAt: publication.expiresAt } : {})
+        : { expiresAt: publication.expiresAt || calculatePublicationExpiresAt(publication.createdAt || new Date().toISOString()) }),
       deliveryStatus: 'sending'
     };
 

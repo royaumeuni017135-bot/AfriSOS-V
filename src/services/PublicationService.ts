@@ -253,12 +253,26 @@ export class PublicationService {
 
     // 3. Construction du modèle de publication avec coordonnées unifiées
     const loc = input.location ? {
-      ...input.location,
-      lat: input.location.lat ?? input.location.latitude,
-      lng: input.location.lng ?? input.location.longitude,
-      latitude: input.location.latitude ?? input.location.lat,
-      longitude: input.location.longitude ?? input.location.lng,
+      city: input.location.city || '',
+      district: input.location.district || input.location.city || '',
+      zone: input.location.zone || input.location.city || '',
+      addressName: input.location.addressName || input.location.city || '',
+      lat: input.location.lat ?? input.location.latitude ?? 0,
+      lng: input.location.lng ?? input.location.longitude ?? 0,
+      latitude: input.location.latitude ?? input.location.lat ?? 0,
+      longitude: input.location.longitude ?? input.location.lng ?? 0,
+      isGpsConfirmed: Boolean(input.location.isGpsConfirmed)
     } : undefined;
+
+    // Assurer qu'aucun sous-objet du tableau media ne contient de champ undefined
+    const cleanMedia = Array.isArray(input.media)
+      ? input.media.map(m => {
+          const item: any = { type: m.type, url: m.url };
+          if (m.posterUrl) item.posterUrl = m.posterUrl;
+          if ((m as any).mediaThumbnail) item.mediaThumbnail = (m as any).mediaThumbnail;
+          return item;
+        })
+      : undefined;
 
     const publicationId = `pub_${now}_${Math.random().toString(36).slice(2, 7)}`;
     const newPublication: CitizenPublication = {
@@ -270,11 +284,11 @@ export class PublicationService {
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
       ...(input.title ? { title: input.title } : {}),
       caption: captionTrimmed,
-      mediaType: input.mediaType || 'TEXT',
+      mediaType: input.mediaType || (input.mediaUrl ? 'PHOTO' : 'TEXT'),
       ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
       ...(input.mediaThumbnail ? { mediaThumbnail: input.mediaThumbnail } : {}),
       ...(input.posterUrl ? { posterUrl: input.posterUrl } : {}),
-      ...(input.media ? { media: input.media } : {}),
+      ...(cleanMedia && cleanMedia.length > 0 ? { media: cleanMedia } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...(loc ? { location: loc } : {}),

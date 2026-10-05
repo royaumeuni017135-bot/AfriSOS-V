@@ -895,12 +895,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const result = await PublicationService.createPublication({
         authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         authorName: user.name,
-        authorAvatar: user.avatar,
+        ...(user.avatar ? { authorAvatar: user.avatar } : {}),
         authorLevel: user.level,
         caption: quickCaption.trim(),
         mediaType: quickMediaType,
         mediaUrl: finalMediaUrl,
-        posterUrl: uploadRes.posterUrl,
+        ...(uploadRes.posterUrl ? { posterUrl: uploadRes.posterUrl } : {}),
         location: {
           city: selectedCity.name,
           district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
