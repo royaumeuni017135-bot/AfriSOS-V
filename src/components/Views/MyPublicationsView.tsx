@@ -42,9 +42,9 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   const myItems = useMemo(() => {
     return feedItems.filter(i => {
       const authorId = i.publicationData?.authorId || i.incidentData?.authorId;
-      return authorId === currentUid;
+      return Boolean(authorId && (authorId === currentUid || authorId === user.id || (firebaseUser?.uid && authorId === firebaseUser.uid)));
     });
-  }, [feedItems, currentUid]);
+  }, [feedItems, currentUid, user.id, firebaseUser?.uid]);
 
   // Répartition des dates pour le calendrier
   const myPublicationsDates = useMemo<Record<string, number>>(() => {

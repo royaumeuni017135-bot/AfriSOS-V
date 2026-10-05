@@ -4,10 +4,12 @@ import { processAndFilterIncidents } from '../services/IncidentExpirationService
 import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
+import { NotificationRepository } from './NotificationRepository';
 
 // Version 2 de stockage local : rupture nette avec tout ancien cache qui contenait les mocks inc_101..inc_114
 const INCIDENTS_STORAGE_KEY_V2 = 'afrisos_incidents_v2';
 const LEGACY_STORAGE_KEY_V1 = 'afrisos_incidents_v1';
+const PENDING_SYNC_KEY = 'afrisos_pending_incidents_sync_v1';
 const FOUNDER_DEMO_MODE_KEY = 'afrisos_founder_demo_mode_v1';
 const lastIncidentCreationTimes = new Map<string, number>();
 const INCIDENT_COOLDOWN_MS = 30 * 1000; // Cooldown anti-spam de 30 secondes
@@ -251,7 +253,9 @@ export class IncidentRepository {
   }
 
   static add(incident: Incident): Incident[] {
-    const authorKey = incident.authorId || auth?.currentUser?.uid || 'guest';
+    const currentAuthUid = auth?.currentUser?.uid;
+    const effectiveAuthorId = currentAuthUid || incident.authorId || 'sentinel_guest';
+    const authorKey = effectiveAuthorId;
     const now = Date.now();
     const lastTime = lastIncidentCreationTimes.get(authorKey);
     if (lastTime && (now - lastTime < INCIDENT_COOLDOWN_MS)) {
@@ -263,6 +267,7 @@ export class IncidentRepository {
     const nowIso = new Date().toISOString();
     const finalIncident: Incident = {
       ...incident,
+      authorId: effectiveAuthorId,
       expiresAt: incident.expiresAt || calculateInitialExpiresAt(incident.createdAt || nowIso, incident.type)
     };
 
@@ -281,15 +286,107 @@ export class IncidentRepository {
             delete cleanPayload[key];
           }
         });
+        cleanPayload.authorId = effectiveAuthorId;
         setDoc(incidentRef, cleanPayload, { merge: true }).catch(err => {
-          console.warn('[IncidentRepository] Firestore sync failed (will rely on local storage):', err);
+          console.warn('[IncidentRepository] Firestore sync failed (relying on local storage & queueing retry):', err);
+          this.handleSyncFailure(finalIncident);
         });
       } catch (err) {
         console.warn('[IncidentRepository] Firestore setDoc error:', err);
+        this.handleSyncFailure(finalIncident);
       }
     }
 
     return updated;
+  }
+
+  /**
+   * Traite l'échec d'écriture Firestore de façon visible (jamais de faux succès silencieux)
+   * et programme un réessai automatique dès le retour du réseau.
+   */
+  static handleSyncFailure(incident: Incident): void {
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem(PENDING_SYNC_KEY) : null;
+      const list: Incident[] = raw ? JSON.parse(raw) : [];
+      if (!list.some(i => i.id === incident.id)) {
+        list.push(incident);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(list));
+        }
+      }
+
+      // Notification visible immédiate
+      NotificationRepository.add({
+        title: '⚠️ Synchronisation différée',
+        message: 'Signalement enregistré sur ce téléphone seulement, réessai en cours...',
+        type: 'system',
+        iconName: 'Clock'
+      });
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('afrisos_sync_status_updated', {
+          detail: { 
+            incidentId: incident.id, 
+            status: 'LOCAL_ONLY', 
+            message: 'Signalement enregistré sur ce téléphone seulement, réessai en cours' 
+          }
+        }));
+      }
+
+      this.scheduleRetry();
+    } catch (e) {
+      console.error('Erreur handleSyncFailure:', e);
+    }
+  }
+
+  /**
+   * Relance l'enregistrement vers Firestore des signalements restés en attente locale.
+   */
+  static async retryPendingSync(): Promise<void> {
+    if (!db) return;
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem(PENDING_SYNC_KEY) : null;
+      if (!raw) return;
+      const list: Incident[] = JSON.parse(raw);
+      if (!Array.isArray(list) || list.length === 0) return;
+
+      const currentAuthUid = auth?.currentUser?.uid;
+      const remaining: Incident[] = [];
+
+      for (const inc of list) {
+        try {
+          const incidentRef = doc(db, 'incidents', inc.id);
+          const cleanPayload: Record<string, any> = { ...inc };
+          Object.keys(cleanPayload).forEach(key => {
+            if (cleanPayload[key] === undefined) delete cleanPayload[key];
+          });
+          cleanPayload.authorId = currentAuthUid || inc.authorId || 'sentinel_guest';
+          await setDoc(incidentRef, cleanPayload, { merge: true });
+          console.log(`[IncidentRepository] Sync réessayée avec succès pour ${inc.id}`);
+          NotificationRepository.add({
+            title: '✅ Synchronisation confirmée',
+            message: `Le signalement "${inc.title}" est désormais synchronisé avec les serveurs.`,
+            type: 'system',
+            iconName: 'Check'
+          });
+        } catch (err) {
+          console.warn(`[IncidentRepository] Échec du réessai de synchronisation pour ${inc.id}:`, err);
+          remaining.push(inc);
+        }
+      }
+
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(remaining));
+      }
+    } catch (e) {
+      console.error('Erreur retryPendingSync:', e);
+    }
+  }
+
+  static scheduleRetry(): void {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('online', () => { this.retryPendingSync(); }, { once: true });
+    setTimeout(() => { this.retryPendingSync(); }, 12000);
   }
 
   static async update(incidentId: string, updates: Partial<Incident>): Promise<Incident[]> {
@@ -330,6 +427,7 @@ export class IncidentRepository {
     if (!db || isFirestoreSubscribed) return;
     try {
       isFirestoreSubscribed = true;
+      this.retryPendingSync();
       const incidentsCol = collection(db, 'incidents');
       onSnapshot(incidentsCol, (snapshot) => {
         const demoActive = this.isDemoMode();

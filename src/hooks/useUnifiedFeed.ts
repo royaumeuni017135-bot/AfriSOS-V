@@ -3,6 +3,7 @@ import { Alert, Incident, CitizenPublication, CityPreset } from '../types';
 import { filterIncidentsForCity } from '../data/locations';
 import { isIncidentExpired, isPublicationExpired } from '../services/IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
+import { auth } from '../config/firebase';
 
 export type VigilanceItemType = 'INCIDENT' | 'PUBLICATION' | 'ALERT';
 
@@ -149,7 +150,12 @@ export const useUnifiedFeed = (
     publications.forEach((pub) => {
       if (pub.status === 'REMOVED' || pub.status === 'HIDDEN') return;
 
-      const isAuthor = Boolean(currentUserId && pub.authorId === currentUserId);
+      const isAuthor = Boolean(
+        currentUserId && (
+          pub.authorId === currentUserId || 
+          (auth?.currentUser?.uid && pub.authorId === auth.currentUser.uid)
+        )
+      );
       
       // Option pour exclure ses propres publications du fil public
       if (options?.excludeMine && isAuthor) return;
@@ -197,7 +203,12 @@ export const useUnifiedFeed = (
 
     // B. Ensuite les incidents réels de terrain (en éliminant strictement les doublons et les expirés)
     validCityIncidents.forEach((inc) => {
-      const isAuthor = Boolean(currentUserId && inc.authorId === currentUserId);
+      const isAuthor = Boolean(
+        currentUserId && (
+          inc.authorId === currentUserId || 
+          (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid)
+        )
+      );
 
       // Option pour exclure ses propres signalements du fil public
       if (options?.excludeMine && isAuthor) return;

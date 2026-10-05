@@ -535,8 +535,12 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   const completedMissionsCount = user.completedMissions || profile?.completedMissions || missions.filter(m => m.status === 'COMPLETED').length;
 
   const confirmationsGivenCount = React.useMemo(() => {
-    return incidents.filter(i => i.confirmerIds?.includes(user.id) && i.authorId !== user.id).length;
-  }, [incidents, user.id]);
+    return incidents.filter(i => {
+      const isSelf = (i.authorId && (i.authorId === user.id || (firebaseUser?.uid && i.authorId === firebaseUser.uid))) || 
+                     (!i.authorId && i.authorName === user.name);
+      return (i.confirmerIds?.includes(user.id) || (firebaseUser?.uid && i.confirmerIds?.includes(firebaseUser.uid))) && !isSelf;
+    }).length;
+  }, [incidents, user.id, user.name, firebaseUser?.uid]);
 
   const sentinelVotesCountThisMonth = React.useMemo(() => {
     const currentMonth = new Date().getMonth();
@@ -2175,7 +2179,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             activeIncidents.map((inc) => {
               const expDate = getIncidentExpirationDate(inc);
               const timeRemainingText = formatTimeRemaining(expDate);
-              const isMyIncident = (inc.authorId && user.id && inc.authorId === user.id) || (inc.authorName && user.name && inc.authorName === user.name);
+              const isMyIncident = (inc.authorId && (inc.authorId === user.id || (firebaseUser?.uid && inc.authorId === firebaseUser.uid))) || (inc.authorName && user.name && inc.authorName === user.name);
 
               return (
                 <div 

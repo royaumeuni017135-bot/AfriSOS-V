@@ -250,6 +250,8 @@ export interface AddIncidentResult {
 
 export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' | 'updatedAt' | 'confidenceStatus' | 'confirmationsCount' | 'contestationsCount' | 'authorName' | 'authorAvatar' | 'authorLevel'>): AddIncidentResult {
   const currentUser = getStoredUser();
+  const currentAuthUid = auth?.currentUser?.uid;
+  const effectiveAuthorId = currentAuthUid || currentUser.id || 'sentinel_guest';
 
   // 1. Create Incident
   const nowIso = new Date().toISOString();
@@ -264,15 +266,15 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     confidenceStatus: 'en_verification',
     confirmationsCount: 1,
     contestationsCount: 0,
-    authorId: currentUser.id || 'sentinel_guest',
+    authorId: effectiveAuthorId,
     authorName: currentUser.name,
-    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(currentUser.id, currentUser.role),
+    authorPseudo: currentUser.publicPseudo || generateStablePublicPseudo(effectiveAuthorId, currentUser.role),
     authorAvatar: currentUser.avatar,
     authorLevel: currentUser.level
   };
 
   // Enregistre d'office le vote personnel 'confirm' de l'auteur de façon isolée
-  savePersonalVote(currentUser.id || 'sentinel_guest', newIncident.id, 'confirm');
+  savePersonalVote(effectiveAuthorId, newIncident.id, 'confirm');
 
   const updatedIncidents = IncidentRepository.add(newIncident);
 
@@ -295,8 +297,11 @@ export function addIncident(newIncidentData: Omit<Incident, 'id' | 'createdAt' |
     trustScore: Math.min(100, currentUser.trustScore + 1) // Petit bonus de confiance mais pas de XP
   };
 
-  // 5. Evaluate Badges
-  const isUserAuthor = (i: Incident) => (i.authorId && i.authorId === currentUser.id) || (!i.authorId && i.authorName === currentUser.name);
+  // 5. Evaluate Badges (supporte à la fois UID Firebase et ancien id local)
+  const isUserAuthor = (i: Incident) => (
+    (i.authorId && (i.authorId === effectiveAuthorId || i.authorId === currentUser.id || (currentAuthUid && i.authorId === currentAuthUid))) || 
+    (!i.authorId && i.authorName === currentUser.name)
+  );
   const userIncidents = updatedIncidents.filter(isUserAuthor);
   const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
   updatedUser.badges = badgeResult.updatedBadges;
@@ -365,7 +370,11 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     if (inc.id !== incidentId) return inc;
 
     // [CORRECTION POINT 7] Un utilisateur ne peut pas valider sa propre publication
-    if (inc.authorId === userId && voteType === 'confirm') {
+    const isSelfAuthor = Boolean(
+      (inc.authorId && (inc.authorId === userId || inc.authorId === currentUser.id || (auth?.currentUser?.uid && inc.authorId === auth.currentUser.uid))) ||
+      (!inc.authorId && inc.authorName === currentUser.name)
+    );
+    if (isSelfAuthor && voteType === 'confirm') {
       throw new Error("Vous ne pouvez pas valider votre propre signalement.");
     }
 
@@ -500,7 +509,10 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       trustScore: Math.min(100, currentUser.trustScore + 1)
     };
 
-    const isUserAuthor = (i: Incident) => (i.authorId && i.authorId === currentUser.id) || (!i.authorId && i.authorName === currentUser.name);
+    const isUserAuthor = (i: Incident) => (
+      (i.authorId && (i.authorId === currentUser.id || (auth?.currentUser?.uid && i.authorId === auth.currentUser.uid))) ||
+      (!i.authorId && i.authorName === currentUser.name)
+    );
     const userIncidents = updated.filter(isUserAuthor);
     const badgeResult = checkAndUnlockBadges(updatedUser, userIncidents);
     updatedUser.badges = badgeResult.updatedBadges;
@@ -520,9 +532,16 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     const authorId = targetIncident.authorId;
     const config = SentinelService.getCachedConfig();
     const threshold = config.minValidationThreshold || 15;
+    const isTargetAuthor = Boolean(
+      authorId && (
+        authorId === userId || 
+        authorId === currentUser.id || 
+        (auth?.currentUser?.uid && authorId === auth.currentUser.uid)
+      )
+    );
 
     // [CORRECTION POINT 7] Attribution des XP à l'auteur après seuil de validation humaine
-    if (authorId && authorId !== userId && targetIncident.confirmationsCount === threshold) {
+    if (authorId && !isTargetAuthor && targetIncident.confirmationsCount === threshold) {
       try {
         const authorRef = doc(db, 'users', authorId);
         getDoc(authorRef).then(snap => {
@@ -541,9 +560,9 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
     }
 
     // Only increment author's usefulIncidentsCount if ANOTHER user confirmed it (community validation)
-    if (authorId && authorId !== userId) {
+    if (authorId && !isTargetAuthor) {
       const storedUser = UserRepository.get();
-      if (storedUser && storedUser.id === authorId) {
+      if (storedUser && (storedUser.id === authorId || (auth?.currentUser?.uid && authorId === auth.currentUser.uid))) {
         storedUser.usefulIncidentsCount = (storedUser.usefulIncidentsCount || 0) + 1;
         saveUser(storedUser);
       }
@@ -560,7 +579,7 @@ export async function voteIncident(incidentId: string, voteType: 'confirm' | 'co
       } catch {}
     }
     // Only increment voter's totalConfirmations if voter confirmed someone else's report
-    if (targetIncident.authorId !== userId) {
+    if (!isTargetAuthor) {
       currentUser.totalConfirmations = (currentUser.totalConfirmations || 0) + 1;
       saveUser(currentUser);
     }
