@@ -206,9 +206,24 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                       {isVideo ? (
                         <>
                           {m.posterUrl ? (
-                            <img src={m.posterUrl} className="w-full h-full object-cover" alt="Poster" />
+                            <img 
+                              src={m.posterUrl} 
+                              className="w-full h-full object-cover select-none" 
+                              alt="Poster" 
+                              draggable={false}
+                              onContextMenu={(e) => e.preventDefault()}
+                              style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                            />
                           ) : (
-                            <video src={`${m.url}#t=0.5`} className="w-full h-full object-cover" muted playsInline />
+                            <video 
+                              src={`${m.url}#t=0.5`} 
+                              className="w-full h-full object-cover" 
+                              muted 
+                              playsInline 
+                              controlsList="nodownload noremoteplayback"
+                              disablePictureInPicture
+                              onContextMenu={(e) => e.preventDefault()}
+                            />
                           )}
                           <div className="absolute inset-0 flex items-center justify-center bg-black/20">
                              <div className="w-10 h-10 rounded-full bg-black/60 border border-white/20 flex items-center justify-center">
@@ -217,7 +232,14 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                           </div>
                         </>
                       ) : (
-                        <img src={m.url} className="w-full h-full object-cover" alt={`Media ${idx + 1}`} />
+                        <img 
+                          src={m.url} 
+                          className="w-full h-full object-cover select-none" 
+                          alt={`Media ${idx + 1}`} 
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
+                          style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                        />
                       )}
                       
                       <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-md text-[9px] text-white font-bold uppercase tracking-wider flex items-center gap-1 border border-white/10">
@@ -285,7 +307,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                         <img
                           src={comm.authorAvatar}
                           alt={getPublicAuthorName(comm)}
-                          className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]/60 shrink-0"
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
+                          style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                          className="w-6 h-6 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 select-none"
                         />
                       ) : (
                         <div className="w-6 h-6 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-[10px] font-black flex items-center justify-center shrink-0">

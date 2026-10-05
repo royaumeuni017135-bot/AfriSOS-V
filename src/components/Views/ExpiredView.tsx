@@ -532,7 +532,10 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
                           <img 
                             src={item.mediaUrl} 
                             alt="Média archivé" 
-                            className="w-full h-44 object-cover opacity-80"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                            className="w-full h-44 object-cover opacity-80 select-none"
                             loading="lazy"
                           />
                         </div>

@@ -925,9 +925,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                         {inc.mediaUrl && (
                           <div className="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
                             {inc.mediaUrl.includes('/videos/') || inc.mediaUrl.endsWith('.mp4') ? (
-                              <video src={inc.mediaUrl} controls className="w-full h-auto max-h-[75vh]" />
+                              <video 
+                                src={inc.mediaUrl} 
+                                controls 
+                                controlsList="nodownload noremoteplayback"
+                                disablePictureInPicture
+                                onContextMenu={(e) => e.preventDefault()}
+                                className="w-full h-auto max-h-[75vh]" 
+                              />
                             ) : (
-                              <img src={inc.mediaUrl} alt={inc.title} className="w-full h-auto max-h-[75vh] object-contain" />
+                              <img 
+                                src={inc.mediaUrl} 
+                                alt={inc.title} 
+                                draggable={false}
+                                onContextMenu={(e) => e.preventDefault()}
+                                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                                className="w-full h-auto max-h-[75vh] object-contain select-none" 
+                              />
                             )}
                           </div>
                         )}
@@ -1056,13 +1070,19 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                   controls 
                   autoPlay
                   playsInline
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
                   className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
                 />
               ) : (
                 <img 
                   src={zoomImageUrl} 
                   alt="Agrandissement" 
-                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  className="w-full max-h-[60vh] object-contain mx-auto rounded-2xl select-none"
                 />
               )}
             </div>

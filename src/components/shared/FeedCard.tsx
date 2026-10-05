@@ -427,7 +427,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             <img
               src={pub.authorAvatar}
               alt={getPublicAuthorName(pub)}
-              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 group-hover:scale-105 transition-transform"
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 select-none group-hover:scale-105 transition-transform"
             />
           ) : (
             <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
@@ -622,13 +625,23 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             {isVideo ? (
               <>
                 {firstMedia.posterUrl ? (
-                  <img src={firstMedia.posterUrl} alt="Aperçu vidéo" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <img 
+                    src={firstMedia.posterUrl} 
+                    alt="Aperçu vidéo" 
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                    className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300" 
+                  />
                 ) : (
                   <video
                     src={`${firstMedia.url}#t=0.5`}
                     preload="metadata"
                     muted
                     playsInline
+                    controlsList="nodownload noremoteplayback"
+                    disablePictureInPicture
+                    onContextMenu={(e) => e.preventDefault()}
                     className="w-full h-full object-cover bg-transparent rounded-2xl group-hover:scale-105 transition-transform duration-300"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
@@ -653,13 +666,16 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 src={firstMedia.url}
                 alt="Illustration citoyenne"
                 loading="lazy"
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                 onLoad={(e) => {
                   const img = e.currentTarget;
                   if (img.naturalWidth && img.naturalHeight) {
                     setMediaAspectRatio(img.naturalWidth / img.naturalHeight);
                   }
                 }}
-                className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-200"
+                className="w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
                   e.currentTarget.onerror = null;

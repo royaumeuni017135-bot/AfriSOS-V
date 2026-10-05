@@ -396,9 +396,22 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
                   {selectedMedia.map(m => (
                     <div key={m.id} className="relative aspect-square rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 bg-black">
                       {m.type === 'PHOTO' ? (
-                        <img src={m.preview} className="w-full h-full object-cover" />
+                        <img 
+                          src={m.preview} 
+                          className="w-full h-full object-cover select-none" 
+                          draggable={false}
+                          onContextMenu={(e) => e.preventDefault()}
+                          style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                        />
                       ) : (
-                        <video src={m.preview} className="w-full h-full object-cover" muted />
+                        <video 
+                          src={m.preview} 
+                          className="w-full h-full object-cover" 
+                          muted 
+                          controlsList="nodownload noremoteplayback"
+                          disablePictureInPicture
+                          onContextMenu={(e) => e.preventDefault()}
+                        />
                       )}
                       <button 
                         onClick={() => handleRemoveMedia(m.id)}

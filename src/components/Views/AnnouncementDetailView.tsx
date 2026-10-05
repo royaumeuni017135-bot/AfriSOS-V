@@ -146,13 +146,19 @@ export const AnnouncementDetailView: React.FC<AnnouncementDetailViewProps> = ({
                 src={announcement.mediaUrl} 
                 controls 
                 playsInline 
+                controlsList="nodownload noremoteplayback"
+                disablePictureInPicture
+                onContextMenu={(e) => e.preventDefault()}
                 className="w-full max-h-[360px] object-cover" 
               />
             ) : (
               <img 
                 src={announcement.mediaUrl} 
                 alt={announcement.title} 
-                className="w-full max-h-[360px] object-cover" 
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                className="w-full max-h-[360px] object-cover select-none" 
               />
             )}
           </div>

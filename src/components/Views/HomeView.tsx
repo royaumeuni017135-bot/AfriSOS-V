@@ -1092,10 +1092,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         poster={card.posterUrl}
                         muted 
                         playsInline 
+                        controlsList="nodownload noremoteplayback"
+                        disablePictureInPicture
+                        onContextMenu={(e) => e.preventDefault()}
                         className="w-full h-full object-cover" 
                       />
                     ) : (
-                      <img src={card.mediaUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      <img 
+                        src={card.mediaUrl} 
+                        alt="" 
+                        loading="lazy" 
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                        className="w-full h-full object-cover select-none" 
+                      />
                     )}
                     {/* Dégradé uniquement sur la moitié basse pour la lisibilité des textes */}
                     <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/70 to-transparent pointer-events-none" />
@@ -1359,13 +1370,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         {isVideo ? (
                           <div className="relative w-full h-full flex items-center justify-center bg-black">
                             {item.posterUrl ? (
-                              <img src={item.posterUrl} alt={item.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                              <img 
+                                src={item.posterUrl} 
+                                alt={item.title} 
+                                draggable={false}
+                                onContextMenu={(e) => e.preventDefault()}
+                                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                                className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300" 
+                              />
                             ) : (
                               <video 
                                 src={`${mediaUrl}#t=0.5`} 
                                 preload="metadata"
                                 muted 
                                 playsInline 
+                                controlsList="nodownload noremoteplayback"
+                                disablePictureInPicture
+                                onContextMenu={(e) => e.preventDefault()}
                                 className="w-full h-full object-cover bg-transparent group-hover:scale-105 transition-transform duration-300"
                                 onError={(e) => {
                                   e.currentTarget.style.display = 'none';
@@ -1390,7 +1411,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             src={mediaUrl} 
                             alt={item.title}
                             loading="lazy"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            draggable={false}
+                            onContextMenu={(e) => e.preventDefault()}
+                            style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                            className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300"
                           />
                         )}
                         <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/70 text-white backdrop-blur-sm opacity-90 group-hover:opacity-100 transition-opacity">
@@ -1756,12 +1780,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <img 
                         src={quickMediaPreview} 
                         alt="Aperçu du média" 
-                        className="w-full max-h-52 object-contain mx-auto"
+                        draggable={false}
+                        onContextMenu={(e) => e.preventDefault()}
+                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                        className="w-full max-h-52 object-contain mx-auto select-none"
                       />
                     ) : (
                       <video 
                         src={quickMediaPreview} 
                         controls 
+                        controlsList="nodownload noremoteplayback"
+                        disablePictureInPicture
+                        onContextMenu={(e) => e.preventDefault()}
                         className="w-full max-h-52 object-contain mx-auto"
                       />
                     )}
@@ -1969,13 +1999,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   controls 
                   autoPlay
                   playsInline
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
                   className="w-full h-full max-h-[55vh] object-contain mx-auto"
                 />
               ) : (
                 <img 
                   src={zoomImageUrl} 
                   alt="Agrandissement" 
-                  className="w-full h-full max-h-[55vh] object-contain mx-auto"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  className="w-full h-full max-h-[55vh] object-contain mx-auto select-none"
                 />
               )}
             </div>

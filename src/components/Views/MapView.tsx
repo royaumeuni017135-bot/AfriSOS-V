@@ -1622,7 +1622,14 @@ export const MapView: React.FC<MapViewProps> = ({
           <div className="flex items-center justify-between text-[10px] text-gray-400 light:text-[#7A746E] font-mono mb-2">
             <div className="flex items-center gap-1.5 truncate">
               {selectedIncident.authorAvatar && (
-                <img src={selectedIncident.authorAvatar} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
+                <img 
+                  src={selectedIncident.authorAvatar} 
+                  alt="" 
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  className="w-4 h-4 rounded-full object-cover shrink-0 select-none" 
+                />
               )}
               <span className="truncate">Signalé par : <strong className="text-[#171513] dark:text-white">{getPublicAuthorName(selectedIncident)}</strong> ({selectedIncident.authorLevel || 'Sentinelle'})</span>
             </div>
@@ -1664,13 +1671,19 @@ export const MapView: React.FC<MapViewProps> = ({
                   controls 
                   playsInline 
                   preload="metadata"
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
                   className="w-full max-h-56 object-contain rounded-xl"
                 />
               ) : (
                 <img 
                   src={selectedIncident.mediaUrl} 
                   alt={selectedIncident.title} 
-                  className="w-full max-h-56 object-cover rounded-xl"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  className="w-full max-h-56 object-cover rounded-xl select-none"
                   onError={(e) => {
                     const target = e.currentTarget;
                     target.style.display = 'none';
@@ -1941,7 +1954,14 @@ export const MapView: React.FC<MapViewProps> = ({
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-full bg-[#1A1A1A] light:bg-[#E8E4DB] border border-[#D4AF37]/40 flex items-center justify-center text-sm font-black text-[#D4AF37] light:text-[#A98720] overflow-hidden shrink-0">
                 {selectedPublication.authorAvatar ? (
-                  <img src={selectedPublication.authorAvatar} alt="" className="w-full h-full object-cover" />
+                  <img 
+                    src={selectedPublication.authorAvatar} 
+                    alt="" 
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                    className="w-full h-full object-cover select-none" 
+                  />
                 ) : (
                   <span>{getPublicAuthorName(selectedPublication).charAt(0).toUpperCase()}</span>
                 )}
@@ -1978,7 +1998,10 @@ export const MapView: React.FC<MapViewProps> = ({
               <img
                 src={selectedPublication.mediaUrl}
                 alt={selectedPublication.caption || 'Photo citoyenne'}
-                className="w-full max-h-48 object-cover mx-auto"
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                className="w-full max-h-48 object-cover mx-auto select-none"
                 loading="lazy"
               />
             ) : (
@@ -1987,6 +2010,9 @@ export const MapView: React.FC<MapViewProps> = ({
                 controls
                 playsInline
                 preload="metadata"
+                controlsList="nodownload noremoteplayback"
+                disablePictureInPicture
+                onContextMenu={(e) => e.preventDefault()}
                 className="w-full max-h-48 bg-black object-contain"
               />
             )}

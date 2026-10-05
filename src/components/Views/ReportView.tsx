@@ -944,9 +944,24 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
             {selectedMedia.map((m) => (
               <div key={m.id} className={`relative aspect-square rounded-xl overflow-hidden border ${m.status === 'ERROR' ? 'border-red-500' : 'border-gray-800 light:border-gray-200'} bg-black group shadow-sm`}>
                 {m.type === 'PHOTO' ? (
-                  <img src={m.preview} className="w-full h-full object-cover" alt="Preview" />
+                  <img 
+                    src={m.preview} 
+                    className="w-full h-full object-cover select-none" 
+                    alt="Preview" 
+                    draggable={false}
+                    onContextMenu={(e) => e.preventDefault()}
+                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                  />
                 ) : (
-                  <video src={m.preview} className="w-full h-full object-cover" muted />
+                  <video 
+                    src={m.preview} 
+                    className="w-full h-full object-cover" 
+                    controls 
+                    preload="metadata" 
+                    controlsList="nodownload noremoteplayback"
+                    disablePictureInPicture
+                    onContextMenu={(e) => e.preventDefault()}
+                  />
                 )}
                 
                 {/* Remove button */}
