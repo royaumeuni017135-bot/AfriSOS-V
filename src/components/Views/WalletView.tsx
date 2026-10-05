@@ -185,7 +185,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onBack 
 }) => {
   const { systemConfig, user: authUser, isGuest } = useAuth();
-  const isFounder = authUser?.email?.toLowerCase().trim() === 'royaumeuni017135@gmail.com' || authUser?.email?.toLowerCase().trim() === 'fondateur@afrisos.org';
+  const isFounder = authUser?.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com';
 
   // Wallet Sub-Feature Hooks
   const balanceSub = useSubFeature('wallet_balance');

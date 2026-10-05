@@ -58,7 +58,7 @@ import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
-import { isPublicationExpired } from '../../services/IncidentExpirationService';
+import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
 import { filterIncidentsForCity } from '../../data/locations';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
@@ -531,7 +531,8 @@ export const MapView: React.FC<MapViewProps> = ({
     // 2. INCIDENTS BRUTS
     } else if (viewMode === 'incidents' && isModuleActive('map_incidents')) {
       const filtered = cityIncidents.filter(
-        (inc) => (activeFilter === 'all' || inc.type === activeFilter) &&
+        (inc) => !isIncidentExpired(inc) &&
+                 (activeFilter === 'all' || inc.type === activeFilter) &&
                  (effectiveMode === 'FOUNDER' || !inc.location || TerritoryRegistryRepository.isTerritoryOpen(
                    TerritoryRegistryRepository.getTerritoryForCoordinates(inc.location.lat, inc.location.lng)?.id || ''
                  ))

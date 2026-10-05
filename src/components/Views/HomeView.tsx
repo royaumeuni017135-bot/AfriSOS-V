@@ -426,6 +426,55 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }).length;
   }, [cityAlerts]);
 
+  // Publications officielles « Signal Souverain » actives et géo-localisées sur la ville
+  const activeSovereignSignals = useMemo(() => {
+    return (publications || []).filter(pub => {
+      if (!pub.isOfficial) return false;
+      if (isPublicationExpired(pub, incidents)) return false;
+      
+      const pubCity = pub.location?.city || '';
+      return pubCity.toLowerCase().trim() === selectedCity.name.toLowerCase().trim();
+    });
+  }, [publications, incidents, selectedCity]);
+
+  // Incidents réellement ACTIFS (non expirés et non résolus)
+  const activeCityIncidents = useMemo(() => {
+    return cityIncidents.filter(inc => !isIncidentExpired(inc));
+  }, [cityIncidents]);
+
+  const getPubType = (pub: CitizenPublication) => {
+    if ((pub as any).type) return (pub as any).type;
+    const linkedId = pub.incidentId || pub.emergencyEventId;
+    if (linkedId) {
+      const matched = incidents.find(i => i.id === linkedId);
+      if (matched) return matched.type;
+    }
+    return '';
+  };
+
+  const getPubSeverity = (pub: CitizenPublication) => {
+    if ((pub as any).severity) return (pub as any).severity;
+    const linkedId = pub.incidentId || pub.emergencyEventId;
+    if (linkedId) {
+      const matched = incidents.find(i => i.id === linkedId);
+      if (matched) return matched.severity;
+    }
+    return 'faible';
+  };
+
+  const activeCityPerturbationsCount = useMemo(() => {
+    const incPerturbations = activeCityIncidents.filter(i => 
+      i.type === 'route_bloquee' || i.type === 'inondation' || i.type === 'accident'
+    ).length;
+
+    const sovPerturbations = activeSovereignSignals.filter(pub => {
+      const t = getPubType(pub);
+      return t === 'route_bloquee' || t === 'inondation' || t === 'accident';
+    }).length;
+
+    return incPerturbations + sovPerturbations;
+  }, [activeCityIncidents, activeSovereignSignals, incidents]);
+
   const totalCriticalCount = useMemo(() => {
     const coveredIncidentIds = new Set<string>();
     (cityAlerts || []).forEach(a => {
@@ -435,9 +484,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         }
       }
     });
+
     const uniqueCriticalIncidents = criticalIncidents.filter(inc => !coveredIncidentIds.has(inc.id));
-    return uniqueCriticalIncidents.length + criticalCityAlertsCount;
-  }, [criticalIncidents, cityAlerts, criticalCityAlertsCount]);
+
+    // Signaux souverains actifs classés comme critiques
+    const sovCriticals = activeSovereignSignals.filter(pub => {
+      const sev = getPubSeverity(pub);
+      const t = getPubType(pub);
+      return sev === 'critique' || sev === 'eleve' || t === 'incendie';
+    }).length;
+
+    return uniqueCriticalIncidents.length + criticalCityAlertsCount + sovCriticals;
+  }, [criticalIncidents, cityAlerts, criticalCityAlertsCount, activeSovereignSignals, incidents]);
 
   const generalRisk = useMemo(() => {
     return calculateGeneralRisk(cityIncidents);
@@ -1377,7 +1435,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="grid grid-cols-3 gap-2 w-full">
             <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
               <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
-                {cityIncidents.length}
+                {activeCityIncidents.length + activeSovereignSignals.length}
               </span>
               <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
                 Incidents
@@ -1386,7 +1444,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             <div className="p-2.5 rounded-2xl bg-black/40 light:bg-[#FAF7F0] border border-gray-800/80 light:border-[#E5E0D5] flex flex-col items-center justify-center text-center">
               <span className="text-sm font-black font-mono text-[#171513] dark:text-white leading-none">
-                {generalRisk.interruptedRoutes}
+                {activeCityPerturbationsCount}
               </span>
               <span className="text-[9px] font-bold text-gray-400 light:text-[#6B6661] truncate w-full mt-1">
                 Perturbations

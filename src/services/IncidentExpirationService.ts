@@ -36,7 +36,9 @@ export function getIncidentExpirationDate(incident: Incident): Date {
  */
 export function isIncidentExpired(incident: Incident): boolean {
   if (
-    incident.intelligenceStatus === 'EXPIRED'
+    incident.intelligenceStatus === 'EXPIRED' ||
+    incident.intelligenceStatus === 'RESOLVED' ||
+    incident.currentStatus === 'termine'
   ) {
     return true;
   }
@@ -100,13 +102,17 @@ export function isPublicationExpired(pub: CitizenPublication, incidents?: Incide
     }
   }
 
-  const linkedId = pub.emergencyEventId || pub.incidentId;
-  if (linkedId && incidents && incidents.length > 0) {
-    const linkedInc = incidents.find(i => i.id === linkedId);
-    if (linkedInc) {
-      return isIncidentExpired(linkedInc);
+  // 2) SIGNAL SOUVERAIN OFFICIEL : une publication isOfficial && isIndefinite ne doit JAMAIS être masquée parce qu'un incident lié a expiré.
+  if (!(pub.isOfficial && pub.isIndefinite)) {
+    const linkedId = pub.emergencyEventId || pub.incidentId;
+    if (linkedId && incidents && incidents.length > 0) {
+      const linkedInc = incidents.find(i => i.id === linkedId);
+      if (linkedInc) {
+        return isIncidentExpired(linkedInc);
+      }
     }
   }
+
   const expDate = getPublicationExpirationDate(pub, incidents);
   return Date.now() >= expDate.getTime();
 }

@@ -22,7 +22,8 @@ import {
   MicOff,
   Volume2,
   VolumeX,
-  Square
+  Square,
+  Play
 } from 'lucide-react';
 import { 
   Incident, 
@@ -161,6 +162,58 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   });
 
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceName, setSelectedVoiceName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('afrisos_copilot_voice_name') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    if (!isSpeechSynthesisSupported) return;
+
+    const updateVoices = () => {
+      const allVoices = window.speechSynthesis.getVoices();
+      const fr = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('fr'));
+      setVoices(fr);
+    };
+
+    updateVoices();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = updateVoices;
+    }
+    return () => {
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = null;
+      }
+    };
+  }, [isSpeechSynthesisSupported]);
+
+  const testVoice = (voiceName: string) => {
+    if (!isSpeechSynthesisSupported) return;
+    try {
+      window.speechSynthesis.cancel();
+      const testUtterance = new SpeechSynthesisUtterance("Test de la voix de Raphaël, votre assistant AfriSOS.");
+      testUtterance.lang = 'fr-FR';
+      testUtterance.rate = 0.94;
+      testUtterance.pitch = 0.98;
+
+      const allVoices = window.speechSynthesis.getVoices();
+      const voice = allVoices.find(v => v.name === voiceName);
+      if (voice) {
+        testUtterance.voice = voice;
+      } else {
+        const anyFr = allVoices.find(v => v.lang && v.lang.toLowerCase().startsWith('fr'));
+        if (anyFr) testUtterance.voice = anyFr;
+      }
+      window.speechSynthesis.speak(testUtterance);
+    } catch (e) {
+      console.warn('[Copilot Test Voice] Speech synthesis test failed:', e);
+    }
+  };
+
   const toggleAutoSpeech = () => {
     setAutoSpeechEnabled(prev => {
       const next = !prev;
@@ -214,21 +267,32 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.pitch = 0.98; // Tonalité harmonisée
 
       const voices = window.speechSynthesis.getVoices();
-      const frVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
-        v.name.includes('Natural') || 
-        v.name.includes('Google') || 
-        v.name.includes('Neural') || 
-        v.name.includes('Henri') || 
-        v.name.includes('Thomas') || 
-        v.name.includes('Amelie') || 
-        v.name.includes('Audrey') ||
-        v.name.includes('French')
-      ));
-      if (frVoice) {
-        utterance.voice = frVoice;
-      } else {
-        const anyFr = voices.find(v => v.lang && v.lang.startsWith('fr'));
-        if (anyFr) utterance.voice = anyFr;
+      let chosenVoice: SpeechSynthesisVoice | undefined = undefined;
+
+      if (selectedVoiceName) {
+        chosenVoice = voices.find(v => v.name === selectedVoiceName);
+      }
+
+      if (!chosenVoice) {
+        // Fallback to automatic default selection
+        chosenVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
+          v.name.includes('Natural') || 
+          v.name.includes('Google') || 
+          v.name.includes('Neural') || 
+          v.name.includes('Henri') || 
+          v.name.includes('Thomas') || 
+          v.name.includes('Amelie') || 
+          v.name.includes('Audrey') ||
+          v.name.includes('French')
+        ));
+      }
+
+      if (!chosenVoice) {
+        chosenVoice = voices.find(v => v.lang && v.lang.startsWith('fr'));
+      }
+
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
       }
 
       utterance.onstart = () => {
@@ -357,7 +421,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           const textToSend = latestQueryRef.current.trim();
           if (textToSend) {
             setTimeout(() => {
-              handleSend(textToSend);
+              handleSend(textToSend, true);
             }, 400);
           }
         }
@@ -538,7 +602,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   }, [inputQuery]);
 
   // Handle sending query
-  const handleSend = async (queryToSend?: string) => {
+  const handleSend = async (queryToSend?: string, isVoiceInput: boolean = false) => {
     const query = (queryToSend || inputQuery).trim();
     if (!query || isTyping) return;
 
@@ -618,8 +682,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
-      // Lecture vocale automatique si activée
-      if (autoSpeechEnabled && response.message?.text) {
+      // Lecture vocale automatique uniquement si la question a été posée par dictée vocale (réflexe symétrique)
+      if (isVoiceInput && response.message?.text) {
         speakMessage(response.message.id, response.message.text);
       }
 
@@ -1039,129 +1103,169 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             </div>
           )}
 
+          {/* RAPHAËL VOICE SELECTOR */}
+          {isSpeechSynthesisSupported && voices.length > 0 && (
+            <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-center gap-2 text-gray-400 light:text-[#57524D]">
+                <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span className="font-semibold">Voix de Raphaël :</span>
+              </div>
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <select
+                  value={selectedVoiceName}
+                  onChange={(e) => {
+                    const newVoice = e.target.value;
+                    setSelectedVoiceName(newVoice);
+                    try {
+                      localStorage.setItem('afrisos_copilot_voice_name', newVoice);
+                    } catch {}
+                  }}
+                  className="flex-1 sm:flex-none text-xs bg-black light:bg-white text-white light:text-[#171513] border border-[#2A2A2A] light:border-[#D5CFC5] rounded-lg px-2 py-1 max-w-full sm:max-w-[200px] outline-none focus:border-[#D4AF37] transition-colors"
+                >
+                  <option value="">Sélection automatique (Défaut)</option>
+                  {voices.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => testVoice(selectedVoiceName)}
+                  className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 font-semibold transition-all active:scale-95 cursor-pointer flex items-center gap-1"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Tester</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* CONVERSATION SCROLL AREA */}
           <div 
             ref={scrollContainerRef}
             onScroll={handleScroll}
-            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
+            className="flex-1 overflow-y-auto p-4 scroll-smooth"
           >
-            {messages.map((msg) => {
-              const isUser = msg.sender === 'user';
+            <div className="flex flex-col justify-end min-h-full space-y-4">
+              {messages.map((msg) => {
+                const isUser = msg.sender === 'user';
 
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
-                >
-                  {/* Message Bubble */}
+                return (
                   <div
-                    className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
-                      isUser
-                        ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
-                        : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
-                    }`}
+                    key={msg.id}
+                    className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} animate-in fade-in duration-200`}
                   >
-                    {!isUser && (msg.sourceType || msg.confidenceLevel) && (
-                      <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
-                        {renderSourcePill(msg.sourceType)}
-                        {renderConfidenceBadge(msg.confidenceLevel)}
+                    {/* Message Bubble */}
+                    <div
+                      className={`max-w-[92%] sm:max-w-[80%] p-4 rounded-2xl shadow-sm space-y-2.5 transition-all ${
+                        isUser
+                          ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm shadow-md'
+                          : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
+                      }`}
+                    >
+                      {!isUser && (msg.sourceType || msg.confidenceLevel) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
+                          {renderSourcePill(msg.sourceType)}
+                          {renderConfidenceBadge(msg.confidenceLevel)}
+                        </div>
+                      )}
+
+                      {isUser ? (
+                        <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                      ) : (
+                        renderFormattedText(msg.text)
+                      )}
+
+                      {!isUser && msg.actions && msg.actions.length > 0 && (
+                        <div className="pt-2 flex flex-wrap gap-2">
+                          {msg.actions.map((act, actIdx) => (
+                            <button
+                              key={actIdx}
+                              onClick={() => handleExecuteAction(act)}
+                              className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
+                                act.actionType === 'TRIGGER_SOS'
+                                  ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
+                                  : act.actionType === 'CALL_EMERGENCY'
+                                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                                  : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
+                              }`}
+                            >
+                              {act.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[10px] font-mono opacity-90 pt-1 border-t border-white/5 light:border-black/5 mt-1">
+                        {!isUser && msg.territorialContext?.dataTimestamp ? (
+                          <span className="text-gray-400 light:text-gray-500">Synchro : {msg.territorialContext.dataTimestamp}</span>
+                        ) : <span />}
+
+                        <div className="flex items-center gap-2">
+                          {!isUser && isSpeechSynthesisSupported && (
+                            <button
+                              type="button"
+                              onClick={() => speakMessage(msg.id, msg.text)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold transition-all active:scale-95 shadow-sm ${
+                                playingMessageId === msg.id
+                                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse'
+                                  : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30'
+                              }`}
+                              title={playingMessageId === msg.id ? "Arrêter la lecture vocale" : "Écouter la réponse de Raphaël (synthèse vocale en français)"}
+                            >
+                              {playingMessageId === msg.id ? (
+                                <>
+                                  <Square className="w-3.5 h-3.5 fill-current" />
+                                  <span>⏸ Arrêter</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Volume2 className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
+                                  <span>🔊 Écouter</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
+                            {msg.timestamp}
+                          </span>
+                        </div>
                       </div>
-                    )}
+                    </div>
 
-                    {isUser ? (
-                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
-                    ) : (
-                      renderFormattedText(msg.text)
-                    )}
-
-                    {!isUser && msg.actions && msg.actions.length > 0 && (
-                      <div className="pt-2 flex flex-wrap gap-2">
-                        {msg.actions.map((act, actIdx) => (
+                    {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
+                        {msg.suggestions.map((sug, sIdx) => (
                           <button
-                            key={actIdx}
-                            onClick={() => handleExecuteAction(act)}
-                            className={`text-xs px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
-                              act.actionType === 'TRIGGER_SOS'
-                                ? 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/30 animate-pulse'
-                                : act.actionType === 'CALL_EMERGENCY'
-                                ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/40'
-                            }`}
+                            key={sIdx}
+                            onClick={() => handleSend(sug)}
+                            disabled={isTyping}
+                            className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
                           >
-                            {act.label}
+                            <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                            <span>{sug}</span>
                           </button>
                         ))}
                       </div>
                     )}
-
-                    <div className="flex items-center justify-between text-[10px] font-mono opacity-90 pt-1 border-t border-white/5 light:border-black/5 mt-1">
-                      {!isUser && msg.territorialContext?.dataTimestamp ? (
-                        <span className="text-gray-400 light:text-gray-500">Synchro : {msg.territorialContext.dataTimestamp}</span>
-                      ) : <span />}
-
-                      <div className="flex items-center gap-2">
-                        {!isUser && isSpeechSynthesisSupported && (
-                          <button
-                            type="button"
-                            onClick={() => speakMessage(msg.id, msg.text)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-sans font-semibold transition-all active:scale-95 shadow-sm ${
-                              playingMessageId === msg.id
-                                ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 animate-pulse'
-                                : 'bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30'
-                            }`}
-                            title={playingMessageId === msg.id ? "Arrêter la lecture vocale" : "Écouter la réponse de Raphaël (synthèse vocale en français)"}
-                          >
-                            {playingMessageId === msg.id ? (
-                              <>
-                                <Square className="w-3.5 h-3.5 fill-current" />
-                                <span>⏸ Arrêter</span>
-                              </>
-                            ) : (
-                              <>
-                                <Volume2 className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#8C7322]" />
-                                <span>🔊 Écouter</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-
-                        <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
-                          {msg.timestamp}
-                        </span>
-                      </div>
-                    </div>
                   </div>
+                );
+              })}
 
-                  {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
-                      {msg.suggestions.map((sug, sIdx) => (
-                        <button
-                          key={sIdx}
-                          onClick={() => handleSend(sug)}
-                          disabled={isTyping}
-                          className="text-[11px] px-3 py-1.5 rounded-xl bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50"
-                        >
-                          <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-                          <span>{sug}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              {isTyping && (
+                <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">Analyse territoriale en cours...</p>
+                    <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
+                  </div>
                 </div>
-              );
-            })}
+              )}
 
-            {isTyping && (
-              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
-                <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold">Analyse territoriale en cours...</p>
-                  <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
-                </div>
-              </div>
-            )}
-
-            <div ref={messagesEndRef} />
+              <div ref={messagesEndRef} />
+            </div>
           </div>
 
           {/* FIXED BOTTOM COMPOSER */}

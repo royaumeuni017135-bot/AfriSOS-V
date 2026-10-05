@@ -130,13 +130,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
-    const isFounderUser = emailLower === 'royaumeuni017135@gmail.com' || emailLower === 'fondateur@afrisos.org';
+    const isFounderUser = emailLower === 'jhs.kmj7@gmail.com';
+    const isTargetFounderPseudo = emailLower === 'jhs.kmj7@gmail.com';
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
     if (existing && existing.id === fUser.uid) {
       const googlePhoto = fUser.photoURL;
       const shouldUseGooglePhoto = googlePhoto && (!existing.avatar || existing.avatar.includes('unsplash.com'));
-      const finalPseudo = isFounderUser 
+      const finalPseudo = isTargetFounderPseudo 
         ? founderFixedPseudo 
         : (existing.publicPseudo || generateRandomCitizenPseudo());
 
@@ -154,7 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .replace(/[^a-z0-9]/g, '_')
         .slice(0, 20);
 
-      const finalPseudo = isFounderUser ? founderFixedPseudo : generateRandomCitizenPseudo();
+      const finalPseudo = isTargetFounderPseudo ? founderFixedPseudo : generateRandomCitizenPseudo();
 
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,
@@ -195,6 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDoc(userRef, {
         displayName: memberProfile.name,
         pseudo: memberProfile.pseudo || '',
+        publicPseudo: memberProfile.publicPseudo || '',
         bio: memberProfile.bio || '',
         photoURL: memberProfile.avatar,
         city: memberProfile.city,
@@ -216,7 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isFounderEmail = (email?: string | null): boolean => {
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail === "royaumeuni017135@gmail.com" || cleanEmail === "fondateur@afrisos.org";
+    return cleanEmail === "jhs.kmj7@gmail.com";
   };
 
   // Real-time system configuration subscription (Œil de Dieu)

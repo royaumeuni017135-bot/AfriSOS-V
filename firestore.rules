@@ -11,7 +11,7 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "FOUNDER" ||
         request.auth.token.role == "SUPER_FOUNDER" ||
         request.auth.token.role == "FOUNDER" ||
-        request.auth.token.email in ["royaumeuni017135@gmail.com", "fondateur@afrisos.org"]
+        (request.auth.token.email == "jhs.kmj7@gmail.com" && request.auth.token.email_verified == true)
       );
     }
 
