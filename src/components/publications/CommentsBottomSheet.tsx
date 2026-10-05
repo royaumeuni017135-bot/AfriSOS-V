@@ -216,13 +216,17 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                             />
                           ) : (
                             <video 
-                              src={`${m.url}#t=0.5`} 
-                              className="w-full h-full object-cover" 
+                              src={m.url} 
+                              preload="metadata"
+                              className="w-full h-full object-cover bg-black" 
                               muted 
                               playsInline 
                               controlsList="nodownload noremoteplayback"
                               disablePictureInPicture
                               onContextMenu={(e) => e.preventDefault()}
+                              onLoadedMetadata={(e) => {
+                                try { e.currentTarget.currentTime = 0.5; } catch {}
+                              }}
                             />
                           )}
                           <div className="absolute inset-0 flex items-center justify-center bg-black/20">

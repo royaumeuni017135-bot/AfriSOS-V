@@ -616,7 +616,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
         return (
           <div 
             onClick={() => onZoomMedia && onZoomMedia(firstMedia.url!, isVideo ? 'VIDEO' : 'PHOTO')}
-            className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-black/40 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
+            className="relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-all mx-auto"
             style={{
               aspectRatio: mediaAspectRatio ? (mediaAspectRatio > 1.5 ? '16/9' : (mediaAspectRatio < 0.8 ? '4/5' : `${mediaAspectRatio}`)) : '16/9',
               maxHeight: '450px',
@@ -635,27 +635,30 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   />
                 ) : (
                   <video
-                    src={`${firstMedia.url}#t=0.5`}
+                    src={firstMedia.url}
                     preload="metadata"
                     muted
                     playsInline
                     controlsList="nodownload noremoteplayback"
                     disablePictureInPicture
                     onContextMenu={(e) => e.preventDefault()}
-                    className="w-full h-full object-cover bg-transparent rounded-2xl group-hover:scale-105 transition-transform duration-300"
+                    onLoadedMetadata={(e) => {
+                      try { e.currentTarget.currentTime = 0.5; } catch {}
+                    }}
+                    className="w-full h-full object-cover bg-zinc-950 rounded-2xl group-hover:scale-105 transition-transform duration-300"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
                       const parent = e.currentTarget.parentElement;
                       if (parent) {
                         const icon = document.createElement('div');
-                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-500";
-                        icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-camera"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="text-[10px] font-bold uppercase tracking-wider">Aperçu indisponible</span>';
+                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-zinc-900 w-full h-full";
+                        icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--afrisos-gold)]"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Vidéo citoyenne</span>';
                         parent.appendChild(icon);
                       }
                     }}
                   />
                 )}
-                <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors pointer-events-none">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/15 transition-colors pointer-events-none">
                   <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
                     <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
                   </div>

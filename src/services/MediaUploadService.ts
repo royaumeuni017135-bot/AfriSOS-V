@@ -137,32 +137,11 @@ export class MediaUploadService {
           processedFile = file;
         }
       } else if (initialContentType.startsWith('video/')) {
-        try {
-          // [MISSION MULTI-MEDIA] Compression vidéo avec progression
-          const startTime = Date.now();
-          console.log('[MEDIA] Encodage et compression vidéo en cours (max 720p, 1.2 Mbps)...');
-          onProgress?.('Compression vidéo (Ne ferme pas l\'application)...', 0);
-          processedFile = await this.compressVideo(file, (percent) => {
-            onProgress?.(`Compression vidéo (${percent}%) - Ne ferme pas l'application...`, Math.round(percent * 0.3)); // 0-30% pour compression
-          });
-          const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-          console.log(`[MEDIA] Compression terminée en ${duration}s.`);
-          
-          if (processedFile.size > MAX_VIDEO_SIZE) {
-             console.warn(`[MEDIA] Vidéo toujours trop grande après compression (> ${MAX_VIDEO_SIZE / (1024*1024)} Mo).`);
-             // Si la compression échoue à réduire sous la limite, on s'arrête là
-             if (processedFile.size > MAX_VIDEO_SIZE) {
-               return { success: false, error: `La vidéo compressée (${(processedFile.size / (1024 * 1024)).toFixed(1)} Mo) dépasse la limite de ${MAX_VIDEO_SIZE / (1024*1024)} Mo.` };
-             }
-          }
-        } catch (e) {
-          console.warn('[MEDIA] Échec compression vidéo, tentative avec original:', e);
-          if (file.size <= MAX_VIDEO_SIZE) {
-            processedFile = file;
-          } else {
-            return { success: false, error: `La compression a échoué et le fichier original dépasse ${MAX_VIDEO_SIZE / (1024*1024)} Mo.` };
-          }
-        }
+        // [AUDIO & QUALITÉ PRÉSERVÉS]
+        // Préservation intégrale du fichier source pour garantir 100% de la piste audio native et éviter les pertes
+        console.log(`[MEDIA] Vidéo détectée (${(file.size / (1024 * 1024)).toFixed(2)} Mo). Piste audio et codecs natifs intégralement conservés.`);
+        onProgress?.('Préparation du fichier vidéo...', 15);
+        processedFile = file;
       }
 
       // Re-détection stricte du type MIME exact du fichier traité (notamment pour les vidéos WebM/MP4 ré-encodées)
@@ -315,15 +294,20 @@ export class MediaUploadService {
                   if (pResponse.ok) {
                     const { uploadUrl: pUploadUrl, publicUrl: pPublicUrl } = await pResponse.json();
                     
-                    // Upload synchrone de la miniature (car petite taille)
-                    const pXhr = new XMLHttpRequest();
-                    pXhr.open('PUT', pUploadUrl, false); // synchrone pour simplifier ici
-                    pXhr.setRequestHeader('Content-Type', 'image/jpeg');
-                    pXhr.send(posterFile);
+                    // Upload ASYNCHRONE de la miniature via fetch (évite le blocage des XHR synchrones)
+                    const pUploadRes = await fetch(pUploadUrl, {
+                      method: 'PUT',
+                      headers: {
+                        'Content-Type': 'image/jpeg'
+                      },
+                      body: posterFile
+                    });
                     
-                    if (pXhr.status >= 200 && pXhr.status < 300) {
+                    if (pUploadRes.ok) {
                       finalPosterUrl = pPublicUrl || `https://pub-42f45a0e807a400c9509f46580d492f1.r2.dev/${folder}/${posterFile.name}`;
                       console.log('[VIDEO] POSTER_UPLOAD_OK:', finalPosterUrl);
+                    } else {
+                      console.warn('[VIDEO] Échec du téléversement de la miniature R2:', pUploadRes.status);
                     }
                   }
                 }
@@ -384,196 +368,7 @@ export class MediaUploadService {
     }
   }
 
-  /**
-   * Compresse une vidéo dans le navigateur via Canvas HTML5, captureStream et MediaRecorder.
-   * Redimensionne à max 1280x720 (720p) et limite le bitrate à 1.5 Mbps.
-   */
-  private static async compressVideo(
-    file: File, 
-    onProgress?: (percent: number) => void
-  ): Promise<File> {
-    return new Promise((resolve) => {
-      if (typeof window === 'undefined' || !(window as any).MediaRecorder) {
-        console.warn('[MEDIA] MediaRecorder non disponible, utilisation du fichier vidéo original.');
-        return resolve(file);
-      }
 
-      const video = document.createElement('video');
-      const objectUrl = URL.createObjectURL(file);
-      video.src = objectUrl;
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'auto';
-
-      // Détecter le premier format vidéo supporté par MediaRecorder sur le navigateur du client
-      const candidateTypes = [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-        'video/mp4'
-      ];
-      let selectedMimeType = '';
-      for (const type of candidateTypes) {
-        if (MediaRecorder.isTypeSupported(type)) {
-          selectedMimeType = type;
-          break;
-        }
-      }
-
-      if (!selectedMimeType) {
-        console.warn('[MEDIA] Aucun type MIME MediaRecorder supporté, utilisation du fichier original.');
-        URL.revokeObjectURL(objectUrl);
-        return resolve(file);
-      }
-
-      // Safety timeout : 30 secondes pour la compression vidéo navigateur
-      const timeout = setTimeout(() => {
-        console.warn('[MEDIA] Timeout compression vidéo (30s), utilisation du fichier original.');
-        cleanup();
-        resolve(file);
-      }, 30000);
-
-      const cleanup = () => {
-        clearTimeout(timeout);
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-        URL.revokeObjectURL(objectUrl);
-      };
-
-      video.onloadedmetadata = async () => {
-        try {
-          const originalWidth = video.videoWidth || 1280;
-          const originalHeight = video.videoHeight || 720;
-          let duration = video.duration || 0;
-
-          // [CORRECTION POINT 6] Limite de durée
-          if (duration > MAX_VIDEO_DURATION_SEC) {
-            console.warn(`[MEDIA] Vidéo trop longue (${duration}s), limitation à ${MAX_VIDEO_DURATION_SEC}s`);
-            duration = MAX_VIDEO_DURATION_SEC;
-          }
-
-          // Redimensionnement vers max 1280x720 en préservant le ratio d'aspect
-          let targetWidth = originalWidth;
-          let targetHeight = originalHeight;
-          const MAX_W = 1280;
-          const MAX_H = 720;
-
-          if (targetWidth > MAX_W || targetHeight > MAX_H) {
-            const scaleW = MAX_W / targetWidth;
-            const scaleH = MAX_H / targetHeight;
-            const scale = Math.min(scaleW, scaleH);
-            targetWidth = Math.round(targetWidth * scale);
-            targetHeight = Math.round(targetHeight * scale);
-          }
-
-          // Ajustement dimensions paires pour l'encodeur vidéo
-          targetWidth = targetWidth % 2 === 0 ? targetWidth : targetWidth - 1;
-          targetHeight = targetHeight % 2 === 0 ? targetHeight : targetHeight - 1;
-
-          const canvas = document.createElement('canvas');
-          canvas.width = targetWidth;
-          canvas.height = targetHeight;
-          const ctx = canvas.getContext('2d');
-
-          if (!ctx) {
-            cleanup();
-            return resolve(file);
-          }
-
-          const canvasStream = (canvas as any).captureStream ? (canvas as any).captureStream(30) : null;
-          if (!canvasStream) {
-            cleanup();
-            return resolve(file);
-          }
-
-          const recorder = new MediaRecorder(canvasStream, {
-            mimeType: selectedMimeType,
-            videoBitsPerSecond: 1200000 // 1.2 Mbps bitrate pour viser < 5Mo/30s
-          });
-
-          const chunks: Blob[] = [];
-          recorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) {
-              chunks.push(e.data);
-            }
-          };
-
-          recorder.onstop = () => {
-            cleanup();
-            if (chunks.length === 0) {
-              return resolve(file);
-            }
-            const blobType = recorder.mimeType || selectedMimeType;
-            const cleanMime = blobType.split(';')[0].trim();
-            const finalBlob = new Blob(chunks, { type: cleanMime });
-
-            // Si le résultat est plus lourd que l'original, conserver l'original
-            if (finalBlob.size >= file.size) {
-              console.log('[MEDIA] Fichier compressé plus grand que l\'original, conservation de l\'original.');
-              return resolve(file);
-            }
-
-            const ext = cleanMime.includes('webm') ? 'webm' : 'mp4';
-            const baseName = file.name.replace(/\.[^/.]+$/, '');
-            const compressedFile = new File([finalBlob], `${baseName}_compressed.${ext}`, {
-              type: cleanMime
-            });
-
-            console.log(`[MEDIA] Vidéo compressée avec succès: ${(file.size / (1024 * 1024)).toFixed(2)} Mo -> ${(compressedFile.size / (1024 * 1024)).toFixed(2)} Mo (${cleanMime})`);
-            resolve(compressedFile);
-          };
-
-          recorder.start(100);
-
-          let animFrameId: number;
-          const drawFrame = () => {
-            if (video.paused || video.ended) return;
-            ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
-
-            if (duration > 0 && onProgress) {
-              const currentPercent = Math.min(99, Math.round((video.currentTime / duration) * 100));
-              onProgress(currentPercent);
-            }
-
-            animFrameId = requestAnimationFrame(drawFrame);
-          };
-
-          video.onplay = () => {
-            drawFrame();
-          };
-
-          video.onended = () => {
-            cancelAnimationFrame(animFrameId);
-            ctx.drawImage(video, 0, 0, targetWidth, targetHeight);
-            if (onProgress) onProgress(100);
-            if (recorder.state !== 'inactive') {
-              recorder.stop();
-            }
-          };
-
-          video.onerror = () => {
-            cancelAnimationFrame(animFrameId);
-            cleanup();
-            resolve(file);
-          };
-
-          await video.play();
-
-        } catch (err) {
-          console.warn('[MEDIA] Erreur durant la boucle de compression vidéo:', err);
-          cleanup();
-          resolve(file);
-        }
-      };
-
-      video.onerror = () => {
-        cleanup();
-        resolve(file);
-      };
-    });
-  }
 
   private static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
     return new Promise((resolve) => {
@@ -631,17 +426,21 @@ export class MediaUploadService {
     return new Promise((resolve) => {
       try {
         const video = document.createElement('video');
-        video.preload = 'metadata';
+        video.preload = 'auto';
         video.muted = true;
         video.playsInline = true;
         const objectUrl = URL.createObjectURL(videoFile);
         video.src = objectUrl;
 
-        video.onloadeddata = () => {
-          video.currentTime = 0.5; // Capture à 0.5s comme demandé
+        let hasResolved = false;
+        const finish = (blob?: Blob) => {
+          if (hasResolved) return;
+          hasResolved = true;
+          URL.revokeObjectURL(objectUrl);
+          resolve(blob);
         };
 
-        video.onseeked = () => {
+        const captureFrame = () => {
           try {
             const canvas = document.createElement('canvas');
             let w = video.videoWidth || 640;
@@ -662,27 +461,40 @@ export class MediaUploadService {
             if (ctx) {
               ctx.drawImage(video, 0, 0, w, h);
               canvas.toBlob((blob) => {
-                URL.revokeObjectURL(objectUrl);
-                resolve(blob || undefined);
-              }, 'image/jpeg', 0.7);
+                finish(blob || undefined);
+              }, 'image/jpeg', 0.8);
               return;
             }
           } catch (err) {
             console.warn('[MEDIA] Error drawing poster canvas:', err);
           }
-          URL.revokeObjectURL(objectUrl);
-          resolve(undefined);
+          finish(undefined);
         };
 
-        video.onerror = () => {
-          URL.revokeObjectURL(objectUrl);
-          resolve(undefined);
+        video.onseeked = () => {
+          captureFrame();
         };
 
+        const trySeek = () => {
+          try {
+            const duration = video.duration || 1;
+            const seekTime = duration > 0.5 ? 0.5 : 0.1;
+            video.currentTime = seekTime;
+          } catch {
+            captureFrame();
+          }
+        };
+
+        video.onloadedmetadata = trySeek;
+        video.onloadeddata = () => {
+          if (video.currentTime === 0) trySeek();
+        };
+
+        video.onerror = () => finish(undefined);
         setTimeout(() => {
-          URL.revokeObjectURL(objectUrl);
-          resolve(undefined);
-        }, 5000);
+          // Si on n'a pas encore résolu après 3s, tente de capturer l'état actuel ou abandonne
+          captureFrame();
+        }, 3500);
       } catch {
         resolve(undefined);
       }
