@@ -161,7 +161,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
     }
 
     setIsSubmitting(true);
-    setUploadStatusText('Préparation des fichiers...');
+    setUploadStatusText('Envoi en cours… 0 %');
 
     try {
       const finalMedia: MediaItem[] = [];
@@ -180,6 +180,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
           mediaItem.type === 'VIDEO' ? 'reports/videos' : 'reports/images',
           (status, percent) => {
             setSelectedMedia(prev => prev.map(m => m.id === mediaItem.id ? { ...m, progress: percent, statusText: status } : m));
+            setUploadStatusText(`Envoi en cours… ${percent} %`);
           }
         );
 

@@ -1688,6 +1688,8 @@ function getR2Client(): S3Client | null {
         accessKeyId,
         secretAccessKey,
       },
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
     });
   }
   return r2Client;

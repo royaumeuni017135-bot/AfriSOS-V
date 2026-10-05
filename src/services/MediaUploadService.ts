@@ -334,11 +334,24 @@ export class MediaUploadService {
           }
         };
 
+        const putStartTime = Date.now();
+
         xhr.onerror = () => {
-          console.error('[MEDIA] R2_PUT_ERROR (Network/CORS)');
+          const elapsedMs = Date.now() - putStartTime;
+          let hostname = 'inconnu';
+          try {
+            hostname = new URL(uploadUrl).hostname;
+          } catch (e) {}
+
+          const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+          const fileSizeFormatted = `${(processedFile.size / 1024).toFixed(1)} Ko`;
+
+          const debugInfo = `(readyState: ${xhr.readyState}, status: ${xhr.status || 0}, enLigne: ${isOnline}, hôte: ${hostname}, type: ${finalContentType}, taille: ${fileSizeFormatted}, durée: ${elapsedMs}ms)`;
+          console.error('[MEDIA] R2_PUT_ERROR (Network/CORS)', debugInfo);
+
           resolve({
             success: false,
-            error: "Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue."
+            error: `Erreur réseau ou CORS : Le transfert direct vers R2 a été bloqué par le navigateur ou la connexion a été interrompue.\n${debugInfo}`
           });
         };
 
