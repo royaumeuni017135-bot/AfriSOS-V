@@ -171,13 +171,111 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   });
 
+  const speechQueueRef = useRef<{ text: string; delay: number; hasEmphasis: boolean }[]>([]);
+  const currentQueueIndexRef = useRef<number>(0);
+  const speechTimeoutRef = useRef<any>(null);
+  const isSpeakingCancelledRef = useRef<boolean>(false);
+
+  const splitTextIntoSegments = (text: string): { text: string; delay: number; hasEmphasis: boolean }[] => {
+    if (!text) return [];
+
+    const sentenceParts = text.split(/([.!?;\n]+)/);
+    const segments: { text: string; delay: number; hasEmphasis: boolean }[] = [];
+
+    let currentSentence = '';
+    for (const part of sentenceParts) {
+      if (!part) continue;
+
+      if (/^[.!?;\n]+$/.test(part)) {
+        currentSentence += part;
+        if (currentSentence.trim()) {
+          const hasEmphasis = currentSentence.includes('**') || currentSentence.includes('*');
+          const cleanSentence = cleanTextForSpeech(currentSentence);
+
+          if (cleanSentence) {
+            const subParts = cleanSentence.split(/([,:]+)/);
+            let currentSub = '';
+
+            for (const sub of subParts) {
+              if (!sub) continue;
+
+              if (/^[,:]+$/.test(sub)) {
+                currentSub += sub;
+                const cleanSub = cleanTextForSpeech(currentSub);
+                if (cleanSub) {
+                  segments.push({
+                    text: cleanSub,
+                    delay: 110,
+                    hasEmphasis
+                  });
+                }
+                currentSub = '';
+              } else {
+                const cleanSub = cleanTextForSpeech(currentSub);
+                if (cleanSub) {
+                  segments.push({
+                    text: cleanSub,
+                    delay: 220,
+                    hasEmphasis
+                  });
+                }
+                currentSub = sub;
+              }
+            }
+
+            const cleanSubLeftover = cleanTextForSpeech(currentSub);
+            if (cleanSubLeftover) {
+              segments.push({
+                text: cleanSubLeftover,
+                delay: 220,
+                hasEmphasis
+              });
+            }
+          }
+          currentSentence = '';
+        }
+      } else {
+        currentSentence += part;
+      }
+    }
+
+    if (currentSentence.trim()) {
+      const hasEmphasis = currentSentence.includes('**') || currentSentence.includes('*');
+      const cleanSentence = cleanTextForSpeech(currentSentence);
+      if (cleanSentence) {
+        segments.push({
+          text: cleanSentence,
+          delay: 220,
+          hasEmphasis
+        });
+      }
+    }
+
+    return segments.filter(s => s.text.trim().length > 0);
+  };
+
   useEffect(() => {
     if (!isSpeechSynthesisSupported) return;
 
     const updateVoices = () => {
       const allVoices = window.speechSynthesis.getVoices();
       const fr = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('fr'));
-      setVoices(fr);
+      
+      const dedupMap = new Map<string, SpeechSynthesisVoice>();
+      for (const voice of fr) {
+        const existing = dedupMap.get(voice.name);
+        if (!existing) {
+          dedupMap.set(voice.name, voice);
+        } else {
+          const isExistingFrFR = existing.lang.toLowerCase() === 'fr-fr';
+          const isNewFrFR = voice.lang.toLowerCase() === 'fr-fr';
+          if (!isExistingFrFR && isNewFrFR) {
+            dedupMap.set(voice.name, voice);
+          }
+        }
+      }
+      
+      setVoices(Array.from(dedupMap.values()));
     };
 
     updateVoices();
@@ -241,30 +339,46 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   const stopSpeaking = () => {
     if (!isSpeechSynthesisSupported) return;
+    isSpeakingCancelledRef.current = true;
+    if (speechTimeoutRef.current) {
+      clearTimeout(speechTimeoutRef.current);
+      speechTimeoutRef.current = null;
+    }
     try {
       window.speechSynthesis.cancel();
     } catch {}
+    speechQueueRef.current = [];
+    currentQueueIndexRef.current = 0;
     setPlayingMessageId(null);
   };
 
-  const speakMessage = (messageId: string, rawText: string) => {
-    if (!isSpeechSynthesisSupported) return;
+  const playNextSegment = (messageId: string) => {
+    if (isSpeakingCancelledRef.current || !isSpeechSynthesisSupported) return;
 
-    if (playingMessageId === messageId) {
-      stopSpeaking();
+    const queue = speechQueueRef.current;
+    const index = currentQueueIndexRef.current;
+
+    if (index >= queue.length) {
+      setPlayingMessageId(null);
       return;
     }
 
-    stopSpeaking();
-
-    const cleanText = cleanTextForSpeech(rawText);
-    if (!cleanText) return;
-
+    const segment = queue[index];
     try {
-      const utterance = new SpeechSynthesisUtterance(cleanText);
+      const utterance = new SpeechSynthesisUtterance(segment.text);
       utterance.lang = 'fr-FR';
-      utterance.rate = 0.94; // Débit légèrement plus fluide et naturel
-      utterance.pitch = 0.98; // Tonalité harmonisée
+
+      // Variation légère et humaine (±0.03 débit & pitch)
+      const randomRateOffset = (Math.random() * 0.06) - 0.03;
+      const randomPitchOffset = (Math.random() * 0.06) - 0.03;
+
+      let baseRate = 0.94;
+      if (segment.hasEmphasis) {
+        baseRate -= 0.05; // Ralentissement sur l'emphase
+      }
+
+      utterance.rate = Math.max(0.7, Math.min(1.5, baseRate + randomRateOffset));
+      utterance.pitch = Math.max(0.7, Math.min(1.2, 0.98 + randomPitchOffset));
 
       const voices = window.speechSynthesis.getVoices();
       let chosenVoice: SpeechSynthesisVoice | undefined = undefined;
@@ -274,7 +388,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       }
 
       if (!chosenVoice) {
-        // Fallback to automatic default selection
         chosenVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
           v.name.includes('Natural') || 
           v.name.includes('Google') || 
@@ -300,19 +413,44 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       };
 
       utterance.onend = () => {
-        setPlayingMessageId(null);
+        if (isSpeakingCancelledRef.current) return;
+        currentQueueIndexRef.current++;
+        speechTimeoutRef.current = setTimeout(() => {
+          playNextSegment(messageId);
+        }, segment.delay);
       };
 
       utterance.onerror = (err) => {
-        console.warn('[Copilot SpeechSynthesis] Erreur de lecture vocale:', err);
-        setPlayingMessageId(null);
+        console.warn('[Copilot SpeechSynthesis] Erreur segment:', err);
+        currentQueueIndexRef.current++;
+        playNextSegment(messageId);
       };
 
       window.speechSynthesis.speak(utterance);
     } catch (e) {
-      console.warn('[Copilot SpeechSynthesis] Échec de la synthèse vocale:', e);
+      console.warn('[Copilot SpeechSynthesis] Échec de synthèse du segment:', e);
       setPlayingMessageId(null);
     }
+  };
+
+  const speakMessage = (messageId: string, rawText: string) => {
+    if (!isSpeechSynthesisSupported) return;
+
+    if (playingMessageId === messageId) {
+      stopSpeaking();
+      return;
+    }
+
+    stopSpeaking();
+    isSpeakingCancelledRef.current = false;
+
+    const segments = splitTextIntoSegments(rawText);
+    if (segments.length === 0) return;
+
+    speechQueueRef.current = segments;
+    currentQueueIndexRef.current = 0;
+
+    playNextSegment(messageId);
   };
 
   // Déclencher ou arrêter la dictée vocale
