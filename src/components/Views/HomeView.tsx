@@ -1201,8 +1201,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         className="w-full h-full object-cover select-none" 
                       />
                     )}
-                    {/* Dégradé uniquement sur la moitié basse pour la lisibilité des textes */}
-                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[var(--afrisos-surface)] via-[var(--afrisos-surface)]/70 to-transparent pointer-events-none" />
+                     {/* Dégradé sombre de bas en haut (style inline pour garantir le noir en thème clair) */}
+                     <div 
+                       className="absolute inset-x-0 bottom-0 h-2/3 pointer-events-none" 
+                       style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0) 100%)' }}
+                     />
                   </div>
                 ) : (
                   <div className="absolute top-0 right-0 w-36 h-36 bg-[var(--afrisos-gold)]/10 rounded-full blur-2xl pointer-events-none" />
@@ -1223,8 +1226,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
 
                   {card.timeAgo && (
-                    <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-gray-400" />
+                    <span 
+                      className={`text-[10px] font-mono font-bold flex items-center gap-1 ${
+                        card.mediaUrl ? 'text-gray-200' : 'text-gray-400'
+                      }`}
+                      style={card.mediaUrl ? { color: '#e4e4e7', textShadow: '0 1px 2px rgba(0,0,0,0.8)' } : undefined}
+                    >
+                      <Clock className="w-3 h-3" />
                       <span>{card.timeAgo}</span>
                     </span>
                   )}
@@ -1232,21 +1240,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* Corps de la carte : Titre & Extrait */}
                 <div className="relative z-10 space-y-1 my-auto">
-                  <h3 className="text-[13px] font-black text-[#171513] dark:text-white line-clamp-3 leading-snug group-hover:text-[var(--afrisos-gold)] transition-colors">
+                  <h3 
+                    className={`text-[13px] font-black line-clamp-3 leading-snug group-hover:text-[var(--afrisos-gold)] transition-colors ${
+                      card.mediaUrl ? 'text-white' : 'text-[#171513] dark:text-white'
+                    }`}
+                    style={card.mediaUrl ? { color: '#ffffff', textShadow: '0 1px 2px rgba(0,0,0,0.9)', fontWeight: 800 } : undefined}
+                  >
                     {card.title}
                   </h3>
-                  <p className="text-[11px] text-gray-300 dark:text-gray-300 light:text-[#4A453F] line-clamp-2 leading-relaxed font-medium">
+                  <p 
+                    className={`text-[11px] line-clamp-2 leading-relaxed font-medium ${
+                      card.mediaUrl ? 'text-gray-200' : 'text-gray-300 dark:text-gray-300 light:text-[#4A453F]'
+                    }`}
+                    style={card.mediaUrl ? { color: '#f4f4f5', textShadow: '0 1px 2px rgba(0,0,0,0.8)' } : undefined}
+                  >
                     {card.description}
                   </p>
                 </div>
 
                 {/* Pied de la carte : Localisation / Auteur + CTA */}
-                <div className="relative z-10 flex items-center justify-between gap-2 pt-1 border-t border-white/5 light:border-black/5 text-[11px]">
-                  <div className="flex items-center gap-1 text-gray-400 light:text-[#6B6661] font-bold truncate">
+                <div 
+                  className={`relative z-10 flex items-center justify-between gap-2 pt-1 border-t text-[11px] ${
+                    card.mediaUrl ? 'border-white/10' : 'border-white/5 light:border-black/5'
+                  }`}
+                >
+                  <div className="flex items-center gap-1 font-bold truncate">
                     {card.locationName && (
                       <>
                         <MapPin className="w-3 h-3 text-[var(--afrisos-gold)] shrink-0" />
-                        <span className="truncate text-[10px]">{card.locationName}</span>
+                        <span 
+                          className={`truncate text-[10px] ${card.mediaUrl ? 'text-gray-200' : 'text-gray-400 light:text-[#6B6661]'}`}
+                          style={card.mediaUrl ? { color: '#e4e4e7', textShadow: '0 1px 2px rgba(0,0,0,0.8)' } : undefined}
+                        >
+                          {card.locationName}
+                        </span>
                       </>
                     )}
                   </div>
