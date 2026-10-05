@@ -10,8 +10,10 @@ interface VoteButtonsProps {
   dislikedBy?: string[];
   firebaseUser: any;
   isGuest: boolean;
+  isDerivedFromIncident?: boolean;
+  isVotePending?: boolean;
   triggerAuthRequiredModal: (msg?: string) => void;
-  onVoteChange: (updatedLikesCount: number, updatedLikedBy: string[], updatedDislikesCount?: number, updatedDislikedBy?: string[]) => void;
+  onVoteChange?: (updatedLikesCount: number, updatedLikedBy: string[], updatedDislikesCount?: number, updatedDislikedBy?: string[]) => void;
   serviceToggleLike: (itemId: string, uid: string) => Promise<void>;
   serviceToggleDislike?: (itemId: string, uid: string) => Promise<void>;
 }
@@ -25,6 +27,8 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   dislikedBy = [],
   firebaseUser,
   isGuest,
+  isDerivedFromIncident = false,
+  isVotePending = false,
   triggerAuthRequiredModal,
   onVoteChange,
   serviceToggleLike,
@@ -35,33 +39,34 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
   const userId = firebaseUser?.uid;
   const isLiked = userId ? likedBy.includes(userId) : false;
   const isDisliked = userId ? dislikedBy.includes(userId) : false;
+  const isDisabled = isUpdating || isVotePending || isDerivedFromIncident;
 
   const handleLike = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isDerivedFromIncident) return;
     if (isGuest || !userId) {
       triggerAuthRequiredModal("Pour voter ou soutenir cette publication, vous devez vous connecter avec votre compte Google.");
       return;
     }
-    if (isUpdating) return;
+    if (isUpdating || isVotePending) return;
 
     setIsUpdating(true);
     const prevLikedBy = [...likedBy];
-    const prevLikesCount = likesCount;
 
-    // Optimistic update
-    const alreadyLiked = prevLikedBy.includes(userId);
-    let newLikedBy = alreadyLiked 
-      ? prevLikedBy.filter(id => id !== userId)
-      : [...prevLikedBy.filter(id => id !== userId), userId];
-    let newLikesCount = newLikedBy.length;
-
-    onVoteChange(newLikesCount, newLikedBy, dislikesCount, dislikedBy);
+    // Optimistic update si le callback est fourni
+    if (onVoteChange) {
+      const alreadyLiked = prevLikedBy.includes(userId);
+      const newLikedBy = alreadyLiked 
+        ? prevLikedBy.filter(id => id !== userId)
+        : [...prevLikedBy.filter(id => id !== userId), userId];
+      const newLikesCount = newLikedBy.length;
+      onVoteChange(newLikesCount, newLikedBy, dislikesCount, dislikedBy);
+    }
 
     try {
       await serviceToggleLike(itemId, userId);
     } catch (err) {
-      // Rollback
-      onVoteChange(prevLikesCount, prevLikedBy, dislikesCount, dislikedBy);
+      // Suppression de l'annulation redondante : le composant parent applique l'unique rollback
     } finally {
       setIsUpdating(false);
     }
@@ -69,29 +74,30 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
 
   const handleDislike = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isDerivedFromIncident) return;
     if (isGuest || !userId) {
       triggerAuthRequiredModal("Pour contester ou voter sur cette publication, vous devez vous connecter avec votre compte Google.");
       return;
     }
     if (!serviceToggleDislike) return;
-    if (isUpdating) return;
+    if (isUpdating || isVotePending) return;
 
     setIsUpdating(true);
     const prevDislikedBy = [...dislikedBy];
-    const prevDislikesCount = dislikesCount;
 
-    const alreadyDisliked = prevDislikedBy.includes(userId);
-    let newDislikedBy = alreadyDisliked
-      ? prevDislikedBy.filter(id => id !== userId)
-      : [...prevDislikedBy.filter(id => id !== userId), userId];
-    let newDislikesCount = newDislikedBy.length;
-
-    onVoteChange(likesCount, likedBy, newDislikesCount, newDislikedBy);
+    if (onVoteChange) {
+      const alreadyDisliked = prevDislikedBy.includes(userId);
+      const newDislikedBy = alreadyDisliked
+        ? prevDislikedBy.filter(id => id !== userId)
+        : [...prevDislikedBy.filter(id => id !== userId), userId];
+      const newDislikesCount = newDislikedBy.length;
+      onVoteChange(likesCount, likedBy, newDislikesCount, newDislikedBy);
+    }
 
     try {
       await serviceToggleDislike(itemId, userId);
     } catch (err) {
-      onVoteChange(likesCount, likedBy, prevDislikesCount, prevDislikedBy);
+      // Suppression de l'annulation redondante : gérée par le composant parent
     } finally {
       setIsUpdating(false);
     }
@@ -103,15 +109,23 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
       <button
         type="button"
         onClick={handleLike}
-        disabled={isUpdating}
-        className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer ${
-          isLiked
-            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 font-extrabold shadow-xs'
-            : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50'
+        disabled={isDisabled}
+        className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all min-h-[40px] ${
+          isDerivedFromIncident
+            ? 'bg-gray-100/50 dark:bg-white/[0.02] border-gray-200/50 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-60 cursor-not-allowed'
+            : isLiked
+            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-400 font-extrabold shadow-xs active:scale-95 cursor-pointer'
+            : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-emerald-500/50 active:scale-95 cursor-pointer'
         }`}
-        title={isLiked ? "Retirer mon soutien" : "Soutenir avec un pouce 👍"}
+        title={
+          isDerivedFromIncident
+            ? "Signalement issu d'un incident de terrain (vote non applicable)"
+            : isLiked
+            ? "Retirer mon soutien"
+            : "Soutenir avec un pouce 👍"
+        }
       >
-        <ThumbsUp className={`w-4 h-4 ${isLiked ? 'fill-current text-emerald-500' : ''}`} />
+        <ThumbsUp className={`w-4 h-4 ${isLiked && !isDerivedFromIncident ? 'fill-current text-emerald-500' : ''}`} />
         <span>{likesCount}</span>
       </button>
 
@@ -120,15 +134,23 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
         <button
           type="button"
           onClick={handleDislike}
-          disabled={isUpdating}
-          className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 min-h-[40px] cursor-pointer ${
-            isDisliked
-              ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-400 font-extrabold shadow-xs'
-              : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-rose-500/50'
+          disabled={isDisabled}
+          className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all min-h-[40px] ${
+            isDerivedFromIncident
+              ? 'bg-gray-100/50 dark:bg-white/[0.02] border-gray-200/50 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-60 cursor-not-allowed'
+              : isDisliked
+              ? 'bg-rose-500/20 border-rose-500 text-rose-700 dark:text-rose-400 font-extrabold shadow-xs active:scale-95 cursor-pointer'
+              : 'bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 hover:border-rose-500/50 active:scale-95 cursor-pointer'
           }`}
-          title={isDisliked ? "Retirer ma contestation" : "Contester avec un pouce bas 👎"}
+          title={
+            isDerivedFromIncident
+              ? "Signalement issu d'un incident de terrain (vote non applicable)"
+              : isDisliked
+              ? "Retirer ma contestation"
+              : "Contester avec un pouce bas 👎"
+          }
         >
-          <ThumbsDown className={`w-4 h-4 ${isDisliked ? 'fill-current text-rose-500' : ''}`} />
+          <ThumbsDown className={`w-4 h-4 ${isDisliked && !isDerivedFromIncident ? 'fill-current text-rose-500' : ''}`} />
           <span>{dislikesCount}</span>
         </button>
       )}

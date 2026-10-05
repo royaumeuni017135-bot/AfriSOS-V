@@ -87,6 +87,7 @@ export interface FeedCardProps {
   isSaved: boolean;
   isSuperFounder?: boolean;
   isRetrying?: boolean;
+  isVotePending?: boolean;
   onToggleLike?: (pubId: string) => void;
   onToggleDislike?: (pubId: string) => void;
   onVoteChange?: (pubId: string, likesCount: number, likedBy: string[], dislikesCount?: number, dislikedBy?: string[]) => void;
@@ -112,6 +113,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   isSaved,
   isSuperFounder = false,
   isRetrying = false,
+  isVotePending = false,
   onToggleLike,
   onToggleDislike,
   onVoteChange,
@@ -263,7 +265,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   };
 
   // Actions de Vote unifiées
+  const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || (pub.id && pub.id.startsWith('inc_')));
+
   const handleServiceToggleLike = async (itemId: string, uid: string) => {
+    if (isDerivedFromIncident) return;
     if (onToggleLike) {
       onToggleLike(itemId);
     } else {
@@ -272,6 +277,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   };
 
   const handleServiceToggleDislike = async (itemId: string, uid: string) => {
+    if (isDerivedFromIncident) return;
     if (onToggleDislike) {
       onToggleDislike(itemId);
     } else {
@@ -747,6 +753,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
               dislikedBy={dislikedBy}
               firebaseUser={firebaseUser}
               isGuest={isGuest}
+              isDerivedFromIncident={isDerivedFromIncident}
+              isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
               triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
               onVoteChange={handleVoteChange}
               serviceToggleLike={handleServiceToggleLike}

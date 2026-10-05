@@ -266,6 +266,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [savedPubIds, setSavedPubIds] = useState<string[]>(() => {
     return PublicationService.getSavedPublicationIds(user.id);
   });
+  const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(new Set());
+  const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const isSuperFounder = useMemo(() => {
     return PublicationService.isFounder(user.email);
@@ -308,7 +310,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
       try {
         const allowed = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
         if (isMounted) {
-          setPublications(allowed);
+          setPublications(prev => {
+            return allowed.map(newPub => {
+              if (pendingVotesRef.current.has(newPub.id)) {
+                const existing = prev.find(p => p.id === newPub.id);
+                if (existing) {
+                  return {
+                    ...newPub,
+                    likedBy: existing.likedBy,
+                    likesCount: existing.likesCount,
+                    dislikedBy: existing.dislikedBy,
+                    dislikesCount: existing.dislikesCount
+                  };
+                }
+              }
+              return newPub;
+            });
+          });
           setSelectedCommentPub(prev => {
             if (!prev) return null;
             return allowed.find(p => p.id === prev.id) || prev;
@@ -922,9 +940,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
-    const originalPublications = [...publications];
+    if (pendingVotesRef.current.has(pubId)) {
+      return; // Ignore les clics rapides répétés
+    }
+
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
+    if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
+      return; // Désactivé sur dérivés d'incidents
+    }
+
+    const originalPublications = [...publications];
+
+    // Verrouiller la publication
+    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    pendingVotesRef.current.add(pubId);
 
     const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(firebaseUser.uid);
@@ -935,13 +965,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
       updatedLikedBy = [...currentLikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
     }
 
+    // MISE À JOUR OPTIMISTE LOCALE UNIQUE
     setPublications(prev => prev.map(p => p.id === pubId ? { ...p, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length } : p));
 
     try {
-      await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      if (res && res.success) {
+        setPublications(prev => prev.map(p => p.id === pubId ? {
+          ...p,
+          likedBy: res.likedBy || updatedLikedBy,
+          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
+        } : p));
+      }
     } catch (err: any) {
+      // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    } finally {
+      setPendingVoteIds(prev => {
+        const next = new Set(prev);
+        next.delete(pubId);
+        return next;
+      });
+      pendingVotesRef.current.delete(pubId);
     }
   };
 
@@ -952,9 +998,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
       return;
     }
 
-    const originalPublications = [...publications];
+    if (pendingVotesRef.current.has(pubId)) {
+      return; // Ignore les clics rapides répétés
+    }
+
     const pubToDislike = publications.find(p => p.id === pubId);
     if (!pubToDislike) return;
+    if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
+      return; // Désactivé sur dérivés d'incidents
+    }
+
+    const originalPublications = [...publications];
+
+    // Verrouiller la publication
+    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    pendingVotesRef.current.add(pubId);
 
     const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
     const isAlreadyDisliked = currentDislikedBy.includes(firebaseUser.uid);
@@ -965,13 +1023,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
       updatedDislikedBy = [...currentDislikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
     }
 
+    // MISE À JOUR OPTIMISTE LOCALE UNIQUE
     setPublications(prev => prev.map(p => p.id === pubId ? { ...p, dislikedBy: updatedDislikedBy, dislikesCount: updatedDislikedBy.length } : p));
 
     try {
-      await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      if (res && res.success) {
+        setPublications(prev => prev.map(p => p.id === pubId ? {
+          ...p,
+          dislikedBy: res.dislikedBy || updatedDislikedBy,
+          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
+        } : p));
+      }
     } catch (err: any) {
+      // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    } finally {
+      setPendingVoteIds(prev => {
+        const next = new Set(prev);
+        next.delete(pubId);
+        return next;
+      });
+      pendingVotesRef.current.delete(pubId);
     }
   };
 
@@ -1563,27 +1637,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         </div>
                       )}
 
-                      {isPub && item.publicationData && (
+                      {isPub && item.publicationData && (() => {
+                        const isDerived = Boolean(item.publicationData.isDerivedFromIncident || item.publicationData.id.startsWith('inc_'));
+                        const isPending = pendingVoteIds.has(item.publicationData.id);
+                        const isDisabled = isDerived || isPending;
+                        return (
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
+                            disabled={isDisabled}
                             onClick={() => handleToggleLike(item.publicationData!.id)}
-                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                              item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
-                                ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)]'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513]'
+                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                              isDerived
+                                ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
+                                : item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
+                                ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] active:scale-95 cursor-pointer'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] active:scale-95 cursor-pointer'
                             }`}
+                            title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Soutenir avec un pouce 👍"}
                           >
                             <ThumbsUp className="w-3 h-3" />
                             <span>{item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}</span>
                           </button>
 
                           <button
+                            type="button"
+                            disabled={isDisabled}
                             onClick={() => handleToggleDislike(item.publicationData!.id)}
-                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95 cursor-pointer ${
-                              item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
-                                ? 'bg-red-500/20 border-red-500 text-red-400'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513]'
+                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                              isDerived
+                                ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
+                                : item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
+                                ? 'bg-red-500/20 border-red-500 text-red-400 active:scale-95 cursor-pointer'
+                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] active:scale-95 cursor-pointer'
                             }`}
+                            title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Contester avec un pouce bas 👎"}
                           >
                             <ThumbsDown className="w-3 h-3" />
                             <span>{item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}</span>
@@ -1604,7 +1692,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             <Share2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      )}
+                        );
+                      })()}
 
                       {showMap && (
                         <button

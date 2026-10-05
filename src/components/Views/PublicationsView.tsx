@@ -174,6 +174,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // Notification Toast éphémère
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [retryingPubId, setRetryingPubId] = useState<string | null>(null);
+  const [pendingVoteIds, setPendingVoteIds] = useState<Set<string>>(new Set());
+  const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
@@ -200,7 +202,24 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       const currentUid = firebaseUser?.uid || user.id;
       const merged = PublicationService.getUnifiedPublications(user, firebaseUser, incidents);
 
-      setPublications(merged);
+      setPublications(prev => {
+        return merged.map(newPub => {
+          // Si un vote est en cours sur cette publication, préserver ses compteurs locaux optimistes
+          if (pendingVotesRef.current.has(newPub.id)) {
+            const existing = prev.find(p => p.id === newPub.id);
+            if (existing) {
+              return {
+                ...newPub,
+                likedBy: existing.likedBy,
+                likesCount: existing.likesCount,
+                dislikedBy: existing.dislikedBy,
+                dislikesCount: existing.dislikesCount
+              };
+            }
+          }
+          return newPub;
+        });
+      });
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
       // Audit logs requested by the user
@@ -297,10 +316,21 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       return;
     }
 
-    // MISE À JOUR OPTIMISTE LOCALE ET IMMUABLE (sans clignotement)
-    const originalPublications = [...publications];
+    if (pendingVotesRef.current.has(pubId)) {
+      return; // Ignore les clics rapides répétés
+    }
+
     const pubToLike = publications.find(p => p.id === pubId);
     if (!pubToLike) return;
+    if (pubToLike.isDerivedFromIncident || pubId.startsWith('inc_')) {
+      return; // Désactivé sur les éléments dérivés d'incidents
+    }
+
+    const originalPublications = [...publications];
+
+    // Verrouiller la publication contre tout écrasement
+    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    pendingVotesRef.current.add(pubId);
 
     const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(firebaseUser.uid);
@@ -311,14 +341,30 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       updatedLikedBy = [...currentLikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
     }
 
+    // MISE À JOUR OPTIMISTE LOCALE UNIQUE
     setPublications(prev => prev.map(p => p.id === pubId ? { ...p, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length } : p));
 
     try {
-      await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
+      if (res && res.success) {
+        // Applique la valeur confirmée par le serveur une seule fois
+        setPublications(prev => prev.map(p => p.id === pubId ? {
+          ...p,
+          likedBy: res.likedBy || updatedLikedBy,
+          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
+        } : p));
+      }
     } catch (err: any) {
-      // Annulation en cas d'erreur de base de données
+      // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    } finally {
+      setPendingVoteIds(prev => {
+        const next = new Set(prev);
+        next.delete(pubId);
+        return next;
+      });
+      pendingVotesRef.current.delete(pubId);
     }
   };
 
@@ -329,9 +375,21 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       return;
     }
 
-    const originalPublications = [...publications];
+    if (pendingVotesRef.current.has(pubId)) {
+      return; // Ignore les clics rapides répétés
+    }
+
     const pubToDislike = publications.find(p => p.id === pubId);
     if (!pubToDislike) return;
+    if (pubToDislike.isDerivedFromIncident || pubId.startsWith('inc_')) {
+      return; // Désactivé sur les éléments dérivés d'incidents
+    }
+
+    const originalPublications = [...publications];
+
+    // Verrouiller la publication contre tout écrasement
+    setPendingVoteIds(prev => new Set(prev).add(pubId));
+    pendingVotesRef.current.add(pubId);
 
     const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
     const isAlreadyDisliked = currentDislikedBy.includes(firebaseUser.uid);
@@ -342,13 +400,29 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       updatedDislikedBy = [...currentDislikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
     }
 
+    // MISE À JOUR OPTIMISTE LOCALE UNIQUE
     setPublications(prev => prev.map(p => p.id === pubId ? { ...p, dislikedBy: updatedDislikedBy, dislikesCount: updatedDislikedBy.length } : p));
 
     try {
-      await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
+      if (res && res.success) {
+        setPublications(prev => prev.map(p => p.id === pubId ? {
+          ...p,
+          dislikedBy: res.dislikedBy || updatedDislikedBy,
+          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
+        } : p));
+      }
     } catch (err: any) {
+      // Annulation unique en cas d'erreur
       setPublications(originalPublications);
       showToast("Le vote n'a pas pu être enregistré, réessayez.");
+    } finally {
+      setPendingVoteIds(prev => {
+        const next = new Set(prev);
+        next.delete(pubId);
+        return next;
+      });
+      pendingVotesRef.current.delete(pubId);
     }
   };
 
@@ -857,6 +931,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                         isSaved={isSaved}
                         isSuperFounder={isSuperFounder}
                         isRetrying={retryingPubId === pub.id}
+                        isVotePending={pendingVoteIds.has(pub.id)}
                         onToggleLike={handleToggleLike}
                         onToggleDislike={handleToggleDislike}
                         triggerAuthRequiredModal={triggerAuthRequiredModal}

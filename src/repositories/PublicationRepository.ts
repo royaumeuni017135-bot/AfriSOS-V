@@ -98,6 +98,16 @@ function getNormalizedMediaType(p: { mediaUrl?: string; mediaType?: string }): '
 }
 
 export class PublicationRepository {
+  // Ensemble des identifiants de publications ayant un vote (like/dislike) en cours
+  static pendingVoteIds = new Set<string>();
+
+  /**
+   * Vérifie si un vote est actuellement en cours sur une publication
+   */
+  static isVotePending(publicationId: string): boolean {
+    return this.pendingVoteIds.has(publicationId);
+  }
+
   /**
    * Récupère toutes les publications communautaires réelles.
    * Filtre strictement toute simulation ou ancienne publication virtuelle (pub_seed_*, pub_inc_*).
@@ -230,14 +240,32 @@ export class PublicationRepository {
           const rawComments = Array.isArray(data.comments) ? data.comments : [];
           const commentsCount = typeof data.commentsCount === 'number' ? data.commentsCount : rawComments.length;
 
+          let finalLikedBy = likedBy;
+          let finalLikesCount = likedBy.length;
+          let finalDislikedBy = Array.isArray(data.dislikedBy) ? data.dislikedBy : [];
+          let finalDislikesCount = typeof data.dislikesCount === 'number' ? data.dislikesCount : finalDislikedBy.length;
+
+          // Si un vote est en cours sur ce document, ne pas écraser l'état optimiste par un snapshot intermédiaire
+          if (PublicationRepository.pendingVoteIds.has(docId)) {
+            const existingLocal = (inMemoryPublications || []).find(p => p.id === docId);
+            if (existingLocal) {
+              finalLikedBy = existingLocal.likedBy || finalLikedBy;
+              finalLikesCount = typeof existingLocal.likesCount === 'number' ? existingLocal.likesCount : finalLikesCount;
+              finalDislikedBy = existingLocal.dislikedBy || finalDislikedBy;
+              finalDislikesCount = typeof existingLocal.dislikesCount === 'number' ? existingLocal.dislikesCount : finalDislikesCount;
+            }
+          }
+
           const transformed: CitizenPublication = {
             ...data,
             id: docId,
             status: data.status || 'PUBLISHED',
             mediaType: getNormalizedMediaType(data),
             deliveryStatus: 'sent', // Confirmé par la base de données Firestore
-            likesCount: likedBy.length,
-            likedBy,
+            likesCount: finalLikesCount,
+            likedBy: finalLikedBy,
+            dislikesCount: finalDislikesCount,
+            dislikedBy: finalDislikedBy,
             commentsCount,
             comments: rawComments,
             expiresAt: data.isIndefinite ? undefined : (data.validUntil || data.expiresAt || calculatePublicationExpiresAt(data.createdAt || new Date().toISOString()))
@@ -486,13 +514,13 @@ export class PublicationRepository {
    * Bascule atomique de soutien / J'aime (Like / Unlike) pour un utilisateur sur une publication.
    * Empêche strictement les doublons et met à jour Firestore de façon ciblée (uniquement likesCount, likedBy, updatedAt).
    */
-  static async toggleLike(publicationId: string, userId: string, altUserId?: string): Promise<{ success: boolean; likesCount: number; isLiked: boolean }> {
+  static async toggleLike(publicationId: string, userId: string, altUserId?: string): Promise<{ success: boolean; likesCount: number; likedBy: string[]; isLiked: boolean }> {
     if (!publicationId || !userId || typeof userId !== 'string' || userId.trim() === '' || userId === 'guest_user_id') {
-      return { success: false, likesCount: 0, isLiked: false };
+      return { success: false, likesCount: 0, likedBy: [], isLiked: false };
     }
 
+    this.pendingVoteIds.add(publicationId);
     const list = this.getAll();
-    const originalList = [...list];
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
@@ -544,27 +572,30 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Synchronisation Firestore atomique avec fallback
-    if (db) {
-      try {
+    try {
+      // Synchronisation Firestore atomique
+      if (db) {
         const pubRef = doc(db, 'publications', publicationId);
         await setDoc(pubRef, {
           likedBy: updatedLikedBy,
           likesCount: newLikesCount,
           updatedAt: nowIso
         }, { merge: true });
-      } catch (err) {
-        console.error('[PublicationRepository] Firestore toggleLike failed, rolling back local cache:', err);
-        this.saveAll(originalList);
-        throw err;
       }
-    }
 
-    return {
-      success: true,
-      likesCount: newLikesCount,
-      isLiked: !isAlreadyLiked
-    };
+      return {
+        success: true,
+        likesCount: newLikesCount,
+        likedBy: updatedLikedBy,
+        isLiked: !isAlreadyLiked
+      };
+    } catch (err) {
+      console.error('[PublicationRepository] Firestore toggleLike failed:', err);
+      // Suppression de l'annulation redondante : le composant appelant gère l'unique rollback
+      throw err;
+    } finally {
+      this.pendingVoteIds.delete(publicationId);
+    }
   }
 
   /**
@@ -574,13 +605,13 @@ export class PublicationRepository {
     publicationId: string,
     userId: string,
     altUserId?: string
-  ): Promise<{ success: boolean; dislikesCount: number; isDisliked: boolean }> {
+  ): Promise<{ success: boolean; dislikesCount: number; dislikedBy: string[]; isDisliked: boolean }> {
     if (!publicationId) {
-      return { success: false, dislikesCount: 0, isDisliked: false };
+      return { success: false, dislikesCount: 0, dislikedBy: [], isDisliked: false };
     }
 
-    const originalList = this.getAll();
-    const list = [...originalList];
+    this.pendingVoteIds.add(publicationId);
+    const list = this.getAll();
     let pub = list.find(p => p.id === publicationId);
     const nowIso = new Date().toISOString();
 
@@ -634,27 +665,30 @@ export class PublicationRepository {
     }
     this.saveAll(list);
 
-    // Synchronisation Firestore
-    if (db) {
-      try {
+    try {
+      // Synchronisation Firestore
+      if (db) {
         const pubRef = doc(db, 'publications', publicationId);
         await setDoc(pubRef, {
           dislikedBy: updatedDislikedBy,
           dislikesCount: newDislikesCount,
           updatedAt: nowIso
         }, { merge: true });
-      } catch (err) {
-        console.error('[PublicationRepository] Firestore toggleDislike failed, rolling back:', err);
-        this.saveAll(originalList);
-        throw err;
       }
-    }
 
-    return {
-      success: true,
-      dislikesCount: newDislikesCount,
-      isDisliked: !isAlreadyDisliked
-    };
+      return {
+        success: true,
+        dislikesCount: newDislikesCount,
+        dislikedBy: updatedDislikedBy,
+        isDisliked: !isAlreadyDisliked
+      };
+    } catch (err) {
+      console.error('[PublicationRepository] Firestore toggleDislike failed:', err);
+      // Suppression de l'annulation redondante : le composant appelant gère l'unique rollback
+      throw err;
+    } finally {
+      this.pendingVoteIds.delete(publicationId);
+    }
   }
 
   /**

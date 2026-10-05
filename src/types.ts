@@ -1307,6 +1307,7 @@ export interface CitizenPublication {
   expiresAt?: string; // ISO date de fin de visibilité
   isOfficial?: boolean;
   isIndefinite?: boolean;
+  isDerivedFromIncident?: boolean;
   validFrom?: string;
   validUntil?: string;
 }
