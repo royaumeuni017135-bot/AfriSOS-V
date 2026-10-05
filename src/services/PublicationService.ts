@@ -226,17 +226,21 @@ export class PublicationService {
     publication?: CitizenPublication; 
     error?: string; 
   }> {
-    // 1. Validation de contenu : Obligation stricte d'une PHOTO ou d'une VIDÉO réelle hébergée sur R2
-    const captionTrimmed = (input.caption || '').trim();
-    if (!input.mediaUrl || typeof input.mediaUrl !== 'string' || !input.mediaUrl.startsWith('https://') || (input.mediaType !== 'PHOTO' && input.mediaType !== 'VIDEO')) {
-      return { 
-        success: false, 
-        error: "Échec de l'envoi du média. Veuillez réessayer." 
-      };
+    // 1. Validation de contenu : Accepte PHOTO, VIDEO ou publication TEXTE / sans média
+    const captionTrimmed = (input.caption || input.title || '').trim();
+    const isTextOnly = input.mediaType === 'TEXT' || (!input.mediaUrl && captionTrimmed.length > 0);
+
+    if (!isTextOnly) {
+      if (!input.mediaUrl || typeof input.mediaUrl !== 'string' || !input.mediaUrl.startsWith('https://')) {
+        return { 
+          success: false, 
+          error: "Échec de l'envoi du média. Veuillez réessayer." 
+        };
+      }
     }
 
     // 2. Protection contre les doubles publications rapides (multi-clics dans les 3.5 secondes)
-    const idempotencyKey = `${input.authorId}_${captionTrimmed.slice(0, 30)}_${input.mediaType}`;
+    const idempotencyKey = `${input.authorId}_${captionTrimmed.slice(0, 30)}_${input.mediaType || 'TEXT'}`;
     const now = Date.now();
     const lastSubTime = recentSubmissionsCache.get(idempotencyKey);
     if (lastSubTime && now - lastSubTime < 3500) {
@@ -262,18 +266,18 @@ export class PublicationService {
       authorId: input.authorId,
       authorName: input.authorName || 'Citoyen AfriSOS',
       authorPseudo: (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName)),
-      authorAvatar: input.authorAvatar,
+      ...(input.authorAvatar ? { authorAvatar: input.authorAvatar } : {}),
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
-      title: input.title,
+      ...(input.title ? { title: input.title } : {}),
       caption: captionTrimmed,
-      mediaType: input.mediaType,
-      mediaUrl: input.mediaUrl,
-      mediaThumbnail: input.mediaThumbnail,
-      posterUrl: input.posterUrl,
-      media: input.media,
+      mediaType: input.mediaType || 'TEXT',
+      ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
+      ...(input.mediaThumbnail ? { mediaThumbnail: input.mediaThumbnail } : {}),
+      ...(input.posterUrl ? { posterUrl: input.posterUrl } : {}),
+      ...(input.media ? { media: input.media } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      location: loc,
+      ...(loc ? { location: loc } : {}),
       status: 'PUBLISHED',
       deliveryStatus: 'sending',
       visibility: input.visibility || 'PUBLIC',
@@ -285,13 +289,13 @@ export class PublicationService {
       dislikedBy: [],
       commentsCount: 0,
       comments: [],
-      emergencyEventId: input.emergencyEventId,
-      emergencyTitle: input.emergencyTitle,
-      isOfficial: input.isOfficial,
-      isIndefinite: input.isIndefinite,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
-      expiresAt: input.isIndefinite ? undefined : (input.validUntil || undefined)
+      ...(input.emergencyEventId ? { emergencyEventId: input.emergencyEventId } : {}),
+      ...(input.emergencyTitle ? { emergencyTitle: input.emergencyTitle } : {}),
+      ...(input.isOfficial !== undefined ? { isOfficial: input.isOfficial } : {}),
+      ...(input.isIndefinite !== undefined ? { isIndefinite: input.isIndefinite } : {}),
+      ...(!input.isIndefinite && input.validFrom ? { validFrom: input.validFrom } : {}),
+      ...(!input.isIndefinite && input.validUntil ? { validUntil: input.validUntil } : {}),
+      ...(!input.isIndefinite && input.validUntil ? { expiresAt: input.validUntil } : {})
     };
 
     console.log('[PUB_LIFECYCLE] CREATE', {

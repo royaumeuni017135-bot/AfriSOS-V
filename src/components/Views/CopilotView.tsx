@@ -143,6 +143,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const recognitionRef = useRef<any>(null);
   const baseQueryRef = useRef<string>('');
   const silenceTimerRef = useRef<any>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const latestQueryRef = useRef<string>('');
+  const shouldAutoSendVoiceRef = useRef<boolean>(false);
   const isSpeechRecognitionSupported = typeof window !== 'undefined' && Boolean(
     (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
   );
@@ -207,13 +210,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     try {
       const utterance = new SpeechSynthesisUtterance(cleanText);
       utterance.lang = 'fr-FR';
-      utterance.rate = 1.0;
-      utterance.pitch = 1.0;
+      utterance.rate = 0.94; // Débit légèrement plus fluide et naturel
+      utterance.pitch = 0.98; // Tonalité harmonisée
 
       const voices = window.speechSynthesis.getVoices();
       const frVoice = voices.find(v => v.lang && v.lang.startsWith('fr') && (
-        v.name.includes('Google') || 
         v.name.includes('Natural') || 
+        v.name.includes('Google') || 
+        v.name.includes('Neural') || 
         v.name.includes('Henri') || 
         v.name.includes('Thomas') || 
         v.name.includes('Amelie') || 
@@ -257,6 +261,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
 
     if (isListening) {
+      shouldAutoSendVoiceRef.current = false;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -295,11 +300,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         const cleanVoice = fullTranscript.trim();
         if (cleanVoice) {
           const base = baseQueryRef.current;
-          // Remplace proprement le contenu sans jamais additionner/dupliquer les résultats intermédiaires
-          setInputQuery(base ? `${base} ${cleanVoice}` : cleanVoice);
+          const newQuery = base ? `${base} ${cleanVoice}` : cleanVoice;
+          setInputQuery(newQuery);
+          latestQueryRef.current = newQuery;
         }
 
-        // Arrêt automatique propre après un court silence
+        // Arrêt automatique propre après un silence de 3,2 secondes (au lieu de 1,8 s)
         if (silenceTimerRef.current) {
           clearTimeout(silenceTimerRef.current);
         }
@@ -309,17 +315,20 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               recognitionRef.current.stop();
             } catch {}
           }
-        }, 1800);
+        }, 3200);
       };
 
       recognition.onspeechend = () => {
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-          silenceTimerRef.current = null;
+        // Délai de grâce de 3,2 s pour laisser le temps de faire une courte pause sans couper prématurément
+        if (!silenceTimerRef.current) {
+          silenceTimerRef.current = setTimeout(() => {
+            if (recognitionRef.current) {
+              try {
+                recognitionRef.current.stop();
+              } catch {}
+            }
+          }, 3200);
         }
-        try {
-          recognition.stop();
-        } catch {}
       };
 
       recognition.onerror = (event: any) => {
@@ -330,6 +339,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           clearTimeout(silenceTimerRef.current);
           silenceTimerRef.current = null;
         }
+        shouldAutoSendVoiceRef.current = false;
         setIsListening(false);
       };
 
@@ -340,12 +350,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
         setIsListening(false);
         recognitionRef.current = null;
+
+        // Envoi automatique si la dictée s'est terminée naturellement avec un texte transcrit
+        if (shouldAutoSendVoiceRef.current) {
+          shouldAutoSendVoiceRef.current = false;
+          const textToSend = latestQueryRef.current.trim();
+          if (textToSend) {
+            setTimeout(() => {
+              handleSend(textToSend);
+            }, 400);
+          }
+        }
       };
 
       recognitionRef.current = recognition;
+      shouldAutoSendVoiceRef.current = true;
       recognition.start();
     } catch (err) {
       console.warn('[Copilot SpeechRecognition] Impossible de démarrer la reconnaissance:', err);
+      shouldAutoSendVoiceRef.current = false;
       setIsListening(false);
     }
   };
@@ -505,6 +528,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   useEffect(() => {
     scrollToBottom();
   }, [messages, isTyping]);
+
+  // Auto-resize textarea dynamiquement au fur et à mesure de la saisie ou de la dictée
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 180)}px`;
+    }
+  }, [inputQuery]);
 
   // Handle sending query
   const handleSend = async (queryToSend?: string) => {
@@ -828,13 +859,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   return (
     <div className="w-full h-full flex flex-col bg-[#050505] text-white light:bg-[#FBF9F4] light:text-[#171513] relative overflow-hidden">
       
-      {/* 1. FIXED HEADER PARTAGÉ */}
+      {/* 1. FIXED HEADER PARTAGÉ COMPACT */}
       <PageHeader
         title="Raphaël AI"
         subtitle={`Intelligence Territoriale • ${selectedCity.name}`}
         icon={Bot}
         onBack={onBack}
-        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20"
+        className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 pt-[calc(0.4rem+env(safe-area-inset-top,0px))] pb-2"
         rightAction={
           <div className="flex items-center gap-2">
             {/* Connection status badge */}
@@ -879,13 +910,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
       />
 
-      {/* 2. SUB-TABS NAVIGATION (CHAT VS PROGRESSION) */}
+      {/* 2. SUB-TABS NAVIGATION COMPACT (CHAT VS PROGRESSION) */}
       {(chatSub.visible || skillsSub.visible) && (
-        <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex items-center gap-2">
+        <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-3 py-1 flex items-center gap-2">
           {chatSub.visible && (
             <button
               onClick={() => setActiveSubTab('chat')}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${
+              className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[36px] cursor-pointer ${
                 activeSubTab === 'chat'
                   ? 'tab-active bg-[#D4AF37]/10 light:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#8C7322]/40 shadow-xs'
                   : 'tab-inactive text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] hover:bg-white/5 light:hover:bg-stone-200 border border-transparent'
@@ -901,7 +932,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 setActiveSubTab('progression');
                 fetchProgress();
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[44px] cursor-pointer ${
+              className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 min-h-[36px] cursor-pointer ${
                 activeSubTab === 'progression'
                   ? 'tab-active bg-[#D4AF37]/10 light:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#171513] border border-[#D4AF37]/30 light:border-[#8C7322]/40 shadow-xs'
                   : 'tab-inactive text-gray-400 light:text-[#44403C] hover:text-white light:hover:text-[#171513] hover:bg-white/5 light:hover:bg-stone-200 border border-transparent'
@@ -1144,22 +1175,38 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  shouldAutoSendVoiceRef.current = false;
                   if (isListening && recognitionRef.current) {
                     try { recognitionRef.current.stop(); } catch {}
                     setIsListening(false);
                   }
                   handleSend();
                 }}
-                className="flex items-center gap-2 max-w-4xl mx-auto"
+                className="flex items-end gap-2 max-w-4xl mx-auto"
               >
                 <div className="relative flex-1">
-                  <input
-                    type="text"
+                  <textarea
+                    ref={textareaRef}
+                    rows={1}
                     placeholder={isListening ? "🎙️ Écoute en direct... Parlez en français" : "Posez une question ou discutez avec Raphaël..."}
                     value={inputQuery}
-                    onChange={(e) => setInputQuery(e.target.value)}
+                    onChange={(e) => {
+                      setInputQuery(e.target.value);
+                      latestQueryRef.current = e.target.value;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        shouldAutoSendVoiceRef.current = false;
+                        if (isListening && recognitionRef.current) {
+                          try { recognitionRef.current.stop(); } catch {}
+                          setIsListening(false);
+                        }
+                        handleSend();
+                      }
+                    }}
                     disabled={isTyping}
-                    className={`w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none ${
+                    className={`w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[48px] max-h-[180px] overflow-y-auto leading-relaxed ${
                       isListening
                         ? 'border-rose-500 ring-2 ring-rose-500/30'
                         : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'
@@ -1168,8 +1215,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   {inputQuery.trim().length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setInputQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 text-xs"
+                      onClick={() => {
+                        setInputQuery('');
+                        latestQueryRef.current = '';
+                        if (textareaRef.current) {
+                          textareaRef.current.style.height = 'auto';
+                        }
+                      }}
+                      className="absolute right-3 top-3.5 text-gray-400 hover:text-white p-1 text-xs"
                     >
                       ✕
                     </button>

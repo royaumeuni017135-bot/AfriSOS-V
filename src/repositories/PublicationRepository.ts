@@ -36,17 +36,28 @@ function notifyListeners(publications: CitizenPublication[]): void {
 }
 
 /**
- * Nettoie un objet pour Firestore en supprimant les clés à valeur undefined.
+ * Nettoie récursivement un objet ou un tableau pour Firestore en supprimant toutes les clés/éléments undefined.
+ * Préserve strictement les valeurs null, false, 0, et les chaînes vides.
  */
-function sanitizeForFirestore(obj: Record<string, any>): Record<string, any> {
+function sanitizeForFirestore(obj: any): any {
+  if (obj === undefined) {
+    return undefined;
+  }
+  if (obj === null || typeof obj !== 'object') {
+    return obj;
+  }
+  if (Array.isArray(obj)) {
+    return obj
+      .map(item => sanitizeForFirestore(item))
+      .filter(item => item !== undefined);
+  }
   const clean: Record<string, any> = {};
   Object.keys(obj).forEach(key => {
     const val = obj[key];
     if (val !== undefined) {
-      if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
-        clean[key] = sanitizeForFirestore(val);
-      } else {
-        clean[key] = val;
+      const sanitizedVal = sanitizeForFirestore(val);
+      if (sanitizedVal !== undefined) {
+        clean[key] = sanitizedVal;
       }
     }
   });
@@ -346,13 +357,16 @@ export class PublicationRepository {
     publication?: CitizenPublication; 
     error?: string; 
   }> {
-    // Garde-fou strict : rejet immédiat si le média R2 n'est pas confirmé et valide
-    if (!publication.mediaUrl || typeof publication.mediaUrl !== 'string' || !publication.mediaUrl.startsWith('https://') || (publication.mediaType !== 'PHOTO' && publication.mediaType !== 'VIDEO')) {
-      console.error('[PublicationRepository] Tentative de création rejetée: aucun média R2 valide', publication);
-      return {
-        success: false,
-        error: "Impossible d'enregistrer une publication sans média hébergé valide."
-      };
+    // Garde-fou : vérification des données de publication (média hébergé R2 OU publication texte)
+    const isTextOnly = publication.mediaType === 'TEXT' || (!publication.mediaUrl && Boolean(publication.caption || publication.title));
+    if (!isTextOnly) {
+      if (!publication.mediaUrl || typeof publication.mediaUrl !== 'string' || !publication.mediaUrl.startsWith('https://')) {
+        console.error('[PublicationRepository] Tentative de création rejetée: aucun média R2 valide', publication);
+        return {
+          success: false,
+          error: "Impossible d'enregistrer une publication sans média hébergé valide."
+        };
+      }
     }
 
     const initialPub: CitizenPublication = {
