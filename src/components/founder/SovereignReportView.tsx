@@ -226,7 +226,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         caption: captionText,
         title: `👑 [OFFICIEL] ${title}`,
         ...(description ? { description } : {}),
-        ...(firebaseUser?.photoURL || user?.avatar ? { authorAvatar: firebaseUser?.photoURL || user?.avatar } : {}),
+        ...(user?.avatar || firebaseUser?.photoURL ? { authorAvatar: user?.avatar || firebaseUser?.photoURL } : {}),
         mediaType: cleanMediaList[0]?.type || (cleanMediaList.length > 0 ? 'PHOTO' : 'TEXT'),
         ...(cleanMediaList[0]?.url ? { mediaUrl: cleanMediaList[0].url } : {}),
         ...(cleanMediaList[0]?.posterUrl ? { posterUrl: cleanMediaList[0].posterUrl } : {}),

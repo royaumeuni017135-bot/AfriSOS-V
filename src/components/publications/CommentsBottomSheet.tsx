@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { CitizenPublication, CitizenPublicationComment } from '../../types';
 import { PublicationService } from '../../services/PublicationService';
 import { useAuth } from '../../context/AuthContext';
@@ -157,13 +158,13 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
 
   const thumbUrl = publication.posterUrl || publication.mediaUrl || publication.media?.[0]?.posterUrl || publication.media?.[0]?.url;
 
-  return (
+  return createPortal(
     <div 
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div 
-        className="w-full max-w-lg bg-white dark:bg-[#121212] border-t sm:border border-gray-200 dark:border-gray-800 rounded-t-3xl sm:rounded-3xl flex flex-col h-[65dvh] max-h-[65dvh] shadow-2xl animate-in slide-in-from-bottom-6 duration-300 overflow-hidden"
+        className="w-full max-w-lg bg-white dark:bg-[#121212] border-t sm:border border-gray-200 dark:border-gray-800 rounded-t-3xl sm:rounded-3xl flex flex-col h-[65dvh] max-h-[65dvh] shadow-2xl animate-in slide-in-from-bottom-6 duration-300 overflow-hidden pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Poignée tactile mobile */}
@@ -188,30 +189,15 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           </button>
         </div>
 
-        {/* En-tête compact Style TikTok (Pas de grand lecteur vidéo) */}
+        {/* En-tête compact Style TikTok (Pas de grand lecteur vidéo, pas de miniature) */}
         <div className="px-3 py-2 bg-gray-50 dark:bg-[#1A1A1A] border-b border-gray-200 dark:border-gray-800/70 flex items-center justify-between gap-2.5 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {thumbUrl ? (
-              <img 
-                src={thumbUrl} 
-                alt="Aperçu" 
-                draggable={false}
-                onContextMenu={(e) => e.preventDefault()}
-                className="w-12 h-12 rounded-xl object-cover overflow-hidden shrink-0 border border-gray-200 dark:border-gray-800"
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center text-base shrink-0 font-bold">
-                💬
-              </div>
-            )}
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
-                {getPublicAuthorName(publication)}
-              </p>
-              <p className="text-[11px] text-gray-600 dark:text-gray-400 truncate">
-                "{publication.caption || (publication.mediaType === 'PHOTO' ? 'Photo citoyenne partagée' : 'Vidéo citoyenne partagée')}"
-              </p>
-            </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
+              {getPublicAuthorName(publication)}
+            </p>
+            <p className="text-[11px] text-gray-600 dark:text-gray-400 truncate">
+              "{publication.caption || (publication.mediaType === 'PHOTO' ? 'Photo citoyenne partagée' : 'Vidéo citoyenne partagée')}"
+            </p>
           </div>
 
           {onLikeToggle && (
@@ -327,7 +313,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         {/* Barre de saisie fixe en bas de la Bottom Sheet */}
         <form 
           onSubmit={handlePostComment}
-          className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg"
+          className="p-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg"
         >
           <input
             ref={inputRef}
@@ -350,6 +336,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

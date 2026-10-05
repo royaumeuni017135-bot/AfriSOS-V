@@ -1496,6 +1496,7 @@ function MainAppContent() {
               window.history.pushState({ modal: 'share' }, '');
               setSharedIncident(incident);
             }}
+            onOpenMap={(loc, pubId) => handleOpenMapForPublication(loc, pubId)}
           />
         </ViewScrollContainer>
 
@@ -1537,6 +1538,7 @@ function MainAppContent() {
                 window.history.pushState({ modal: 'share' }, '');
                 setSharedIncident(incident);
               }}
+              onOpenMap={(loc, pubId) => handleOpenMapForPublication(loc, pubId)}
             />
           ) : (
             <ModuleStatusGuard moduleId="map" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>

@@ -231,8 +231,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
   const pubLat = pub.location?.lat ?? pub.location?.latitude;
   const pubLng = pub.location?.lng ?? pub.location?.longitude;
-  const hasCoordinates = typeof pubLat === 'number' && typeof pubLng === 'number';
-  const hasLocation = Boolean(hasCoordinates || pub.location?.addressName || pub.location?.city);
+  const hasValidCoords = typeof pubLat === 'number' && typeof pubLng === 'number' && !isNaN(pubLat) && !isNaN(pubLng) && (pubLat !== 0 || pubLng !== 0);
+  const isExpiredOrDone = pub.isIndefinite 
+    ? false 
+    : (isPublicationExpired(pub) || pub.currentStatus === 'termine' || pub.status === 'REMOVED');
+  const isMapDisabled = isExpiredOrDone || !hasValidCoords;
+
+  const hasLocation = Boolean(hasValidCoords || pub.location?.addressName || pub.location?.city);
 
   // Fermer le menu lors d'un clic extérieur
   useEffect(() => {
@@ -250,8 +255,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   }, [isMenuOpen]);
 
   // Gestion du clic carte
-  const handleMapClick = () => {
-    if (!onOpenMap) return;
+  const handleMapClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!onOpenMap || isMapDisabled) return;
     const loc: CitizenPublicationLocation = {
       lat: pubLat || 0,
       lng: pubLng || 0,
@@ -784,19 +790,17 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             <button
               type="button"
               id={`feed-map-btn-${pub.id}`}
-              disabled={isPublicationExpired(pub) || pub.currentStatus === 'termine'}
+              disabled={isMapDisabled}
               onClick={handleMapClick}
-              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 min-h-[40px] flex-shrink min-w-0 active:scale-95 transition-all cursor-pointer ${
-                isPublicationExpired(pub) || pub.currentStatus === 'termine'
-                  ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 grayscale cursor-not-allowed'
-                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30'
+              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 min-h-[40px] flex-shrink min-w-0 transition-all ${
+                isMapDisabled
+                  ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
+                  : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-900 dark:text-[#D4AF37] border-amber-500/30 cursor-pointer active:scale-95'
               }`}
-              title={isPublicationExpired(pub) || pub.currentStatus === 'termine' ? 'Plus sur la carte' : 'Voir sur la carte'}
+              title={isMapDisabled ? (isExpiredOrDone ? 'Publication expirée ou terminée' : 'Position GPS non disponible') : 'Voir sur la carte'}
             >
               <Navigation className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="truncate">
-                {isPublicationExpired(pub) || pub.currentStatus === 'termine' ? 'Plus sur la carte' : 'Carte'}
-              </span>
+              <span className="truncate">Carte</span>
             </button>
           )}
 

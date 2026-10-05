@@ -52,8 +52,10 @@ import {
   Alert, 
   CitizenPublication, 
   CitizenPublicationMediaType,
-  CitizenPublicationStatus
+  CitizenPublicationStatus,
+  CitizenPublicationLocation
 } from '../../types';
+import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
@@ -103,6 +105,7 @@ interface HomeViewProps {
   initialFilter?: FeedFilter;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
+  onOpenMap?: (location: CitizenPublicationLocation, publicationId?: string) => void;
 }
 
 export type FeedFilter = 'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED';
@@ -146,7 +149,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenUpdates,
   initialFilter = 'ALL',
   onVoteIncident,
-  onShareIncident
+  onShareIncident,
+  onOpenMap
 }) => {
   const { isModuleCitizenVisible } = useModuleRegistry();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
@@ -1698,15 +1702,60 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         );
                       })()}
 
-                      {showMap && (
-                        <button
-                          onClick={() => onNavigateTab('map')}
-                          className="px-2.5 py-1 rounded-xl bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 text-[11px] font-black flex items-center gap-0.5 active:scale-95 transition-all cursor-pointer"
-                        >
-                          <span>Carte</span>
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
-                      )}
+                      {showMap && (() => {
+                        const pub = item.publicationData;
+                        const inc = item.incidentData;
+                        
+                        const isPubExpired = pub 
+                          ? (pub.isIndefinite ? false : (isPublicationExpired(pub, incidents) || pub.currentStatus === 'termine' || pub.status === 'REMOVED')) 
+                          : false;
+                        const isIncExpired = inc 
+                          ? (isIncidentExpired(inc) || inc.currentStatus === 'termine' || inc.intelligenceStatus === 'EXPIRED') 
+                          : false;
+                        const isExpiredOrDone = isPub ? isPubExpired : (isIncident ? isIncExpired : false);
+
+                        const targetLat = pub ? (pub.location?.lat ?? pub.location?.latitude) : (inc ? inc.location?.lat : undefined);
+                        const targetLng = pub ? (pub.location?.lng ?? pub.location?.longitude) : (inc ? inc.location?.lng : undefined);
+                        const hasValidCoords = typeof targetLat === 'number' && typeof targetLng === 'number' && !isNaN(targetLat) && !isNaN(targetLng) && (targetLat !== 0 || targetLng !== 0);
+
+                        const isMapDisabled = isExpiredOrDone || !hasValidCoords;
+
+                        const handleCarouselMapClick = (e: React.MouseEvent) => {
+                          e.stopPropagation();
+                          if (isMapDisabled) return;
+                          if (onOpenMap && (pub || inc)) {
+                            const loc: CitizenPublicationLocation = {
+                              lat: targetLat || 0,
+                              lng: targetLng || 0,
+                              latitude: targetLat || 0,
+                              longitude: targetLng || 0,
+                              addressName: (pub ? (pub.location?.addressName || pub.location?.district || pub.location?.city) : (inc ? (inc.location?.addressName || item.locationName) : '')) || 'Localisation',
+                              city: (pub ? pub.location?.city : inc?.location?.city) || '',
+                              district: (pub ? pub.location?.district : '') || ''
+                            };
+                            onOpenMap(loc, pub?.id || inc?.id);
+                          } else {
+                            onNavigateTab('map');
+                          }
+                        };
+
+                        return (
+                          <button
+                            type="button"
+                            disabled={isMapDisabled}
+                            onClick={handleCarouselMapClick}
+                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-black flex items-center gap-0.5 transition-all ${
+                              isMapDisabled
+                                ? 'bg-gray-100 dark:bg-white/5 border-gray-200 dark:border-white/5 text-gray-400 dark:text-gray-600 opacity-50 cursor-not-allowed pointer-events-none'
+                                : 'bg-[var(--afrisos-gold)]/10 hover:bg-[var(--afrisos-gold)]/20 text-[var(--afrisos-gold)] light:text-[#171513] border border-[var(--afrisos-gold)]/30 cursor-pointer active:scale-95'
+                            }`}
+                            title={isMapDisabled ? (isExpiredOrDone ? 'Événement expiré ou terminé' : 'Position GPS non disponible') : 'Voir sur la carte'}
+                          >
+                            <span>Carte</span>
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

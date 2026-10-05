@@ -93,7 +93,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
   const founderDisplayName = (isFounderAccount || rawDisplayName.includes('KMJ') || rawDisplayName === 'JHS KMJ' || !rawDisplayName)
     ? 'Sylvester'
     : rawDisplayName;
-  const founderAvatar = firebaseUser?.photoURL || user?.avatar || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=250';
+  const founderAvatar = user?.avatar || firebaseUser?.photoURL || 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?auto=format&fit=crop&q=80&w=250';
 
   // Live Real-Time Clock
   const [currentTime, setCurrentTime] = useState<string>('');
