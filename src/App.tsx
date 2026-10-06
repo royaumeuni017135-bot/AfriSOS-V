@@ -1282,7 +1282,10 @@ function MainAppContent() {
               <TripProtectionView
                 selectedCity={selectedCity}
                 incidents={incidents}
-                onOpenMap={() => setActiveTab('map')}
+                onOpenMap={() => {
+                  setSecondaryView('none');
+                  setActiveTab('map');
+                }}
                 onOpenIntelligence={() => changeView('intelligence')}
                 onBack={navigateBack}
               />

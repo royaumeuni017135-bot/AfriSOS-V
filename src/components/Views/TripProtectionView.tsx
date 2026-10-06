@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Navigation, 
   MapPin, 
@@ -107,6 +107,45 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<TripDecisionAnalysis | null>(null);
   const [selectedAlternativeId, setSelectedAlternativeId] = useState<string | null>(null);
+
+  const resultSectionRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to results when analysis completes successfully
+  useEffect(() => {
+    if (analysisResult && !isAnalyzing) {
+      setTimeout(() => {
+        resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+    }
+  }, [analysisResult, isAnalyzing]);
+
+  // Handle View on Map for Bug 3
+  const handleViewOnMap = () => {
+    if (selectedOrigin && selectedDest && analysisResult) {
+      const tempTrip: ProtectedTrip = {
+        id: activeTrip?.id || `trip_preview_${Date.now()}`,
+        origin: selectedOrigin,
+        destination: selectedDest,
+        status: activeTrip?.status || 'PROTECTED',
+        startedAt: activeTrip?.startedAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        distanceKm: analysisResult.distanceKm,
+        estimatedMinutes: analysisResult.estimatedMinutes,
+        activeImpacts: [],
+        corridorRadiusKm,
+        routeIndex: analysisResult.routeIndex,
+        confidenceScore: analysisResult.confidenceScore,
+        decisionState: analysisResult.state,
+        analysis: analysisResult,
+        alternativeRoute: null,
+        mode: 'NORMAL',
+        waypoints: [selectedOrigin, selectedDest]
+      };
+      ProtectedTripRepository.saveActiveTrip(tempTrip);
+      setActiveTrip(tempTrip);
+    }
+    onOpenMap();
+  };
 
   // Live Tracking Mode State
   const [isLocatingGps, setIsLocatingGps] = useState(false);
@@ -517,7 +556,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
               <div className="flex items-center gap-2 pt-1">
                 <button
-                  onClick={onOpenMap}
+                  onClick={handleViewOnMap}
                   className="flex-1 py-2 rounded-xl bg-black/50 light:bg-[#FAF7F0] border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center justify-center gap-1.5"
                 >
                   <Route className="w-4 h-4" />
@@ -743,7 +782,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </p>
             </div>
           ) : analysisResult ? (
-            <div className="space-y-4 animate-in fade-in">
+            <div ref={resultSectionRef} className="space-y-4 animate-in fade-in">
               
               {/* CARTE SCORE D'INDICE & ÉTAT DU TRAJET */}
               <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#111111] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-xl space-y-4">
@@ -828,7 +867,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   </button>
 
                   <button
-                    onClick={onOpenMap}
+                    onClick={handleViewOnMap}
                     className="py-3.5 rounded-2xl bg-[#171513] light:bg-[#FAF7F0] border border-gray-700 light:border-[#E5E0D5] hover:border-[#D4AF37] text-gray-200 light:text-[#171513] font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                   >
                     <Route className="w-4 h-4 text-[#D4AF37]" />

@@ -759,25 +759,44 @@ export const MapView: React.FC<MapViewProps> = ({
         [activeTrip.destination.lat, activeTrip.destination.lng]
       ];
 
+      const corridorKm = activeTrip.corridorRadiusKm || 1.5;
+
+      // Draw corridor buffer as a wide translucent polyline
       L.polyline(latlngs, {
         color: routeColor,
-        weight: 5,
-        opacity: 0.85,
+        weight: 26,
+        opacity: 0.12,
         lineCap: 'round',
         lineJoin: 'round'
       }).addTo(group);
 
-      const corridorKm = activeTrip.corridorRadiusKm || 1.5;
-      latlngs.forEach(pt => {
-        L.circle(pt, {
-          radius: corridorKm * 1000,
-          color: routeColor,
-          fillColor: routeColor,
-          fillOpacity: 0.04,
-          weight: 1,
-          dashArray: '4, 8'
-        }).addTo(group);
-      });
+      // Draw main route polyline on top
+      L.polyline(latlngs, {
+        color: routeColor,
+        weight: 5,
+        opacity: 0.9,
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(group);
+
+      // Draw start and end buffer radius circles
+      L.circle(latlngs[0], {
+        radius: corridorKm * 1000,
+        color: routeColor,
+        fillColor: routeColor,
+        fillOpacity: 0.05,
+        weight: 1,
+        dashArray: '4, 8'
+      }).addTo(group);
+
+      L.circle(latlngs[latlngs.length - 1], {
+        radius: corridorKm * 1000,
+        color: routeColor,
+        fillColor: routeColor,
+        fillOpacity: 0.05,
+        weight: 1,
+        dashArray: '4, 8'
+      }).addTo(group);
 
       const originIcon = L.divIcon({
         html: `<div style="background:#10B981; width:28px; height:28px; border-radius:50%; border:2px solid #FFFFFF; display:flex; align-items:center; justify-content:center; box-shadow:0 0 10px rgba(16,185,129,0.8); font-size:12px;">🟢</div>`,
