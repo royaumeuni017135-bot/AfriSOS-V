@@ -133,6 +133,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
+  const [isMapControlsExpanded, setIsMapControlsExpanded] = useState(false);
   const [showTerritoryDetails, setShowTerritoryDetails] = useState(false);
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
@@ -1188,91 +1189,85 @@ export const MapView: React.FC<MapViewProps> = ({
       {displayMode === 'map' ? (
         <>
           {/* CONTRÔLES FLOTTANTS CONCENTRÉS (A droite) */}
-          <div className="absolute top-16 right-3 z-[410] flex flex-col gap-2">
-            {/* Boutons de Zoom */}
-            <div className="flex flex-col rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 border border-gray-800 light:border-[#E5E0D5] shadow-xl overflow-hidden">
+          <div className="absolute top-16 right-3 z-[410] flex flex-col gap-2 items-end">
+            {!isMapControlsExpanded ? (
               <button
-                onClick={() => {
-                  if (mapInstanceRef.current) {
-                    mapInstanceRef.current.zoomIn();
-                  }
-                }}
-                className="p-2.5 text-[#D4AF37] hover:bg-white/5 light:hover:bg-gray-100 transition-colors border-b border-gray-800 light:border-[#E5E0D5] flex items-center justify-center cursor-pointer min-h-[44px]"
-                title="Zoomer (+)"
+                onClick={() => setIsMapControlsExpanded(true)}
+                className="min-h-[38px] min-w-[38px] p-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#D4AF37] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                title="Déplier les contrôles de la carte"
               >
-                <Plus className="w-5 h-5" />
+                <Layers className="w-4 h-4" />
               </button>
-              <button
-                onClick={() => {
-                  if (mapInstanceRef.current) {
-                    mapInstanceRef.current.zoomOut();
-                  }
-                }}
-                className="p-2.5 text-[#D4AF37] hover:bg-white/5 light:hover:bg-gray-100 transition-colors flex items-center justify-center cursor-pointer min-h-[44px]"
-                title="Dézoomer (-)"
-              >
-                <Minus className="w-5 h-5" />
-              </button>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-1.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 p-1.5 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl backdrop-blur-md animate-in fade-in">
+                <div className="flex items-center justify-between px-1 pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">Carte</span>
+                  <button
+                    onClick={() => setIsMapControlsExpanded(false)}
+                    className="p-1 rounded-lg hover:bg-white/10 text-gray-400 cursor-pointer"
+                    title="Replier"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
-            {/* Recentrage GPS */}
-            {isModuleCitizenVisible('map_location_picker') && (
-              <button
-                onClick={() => {
-                  const access = canAccessModule('map_location_picker');
-                  if (!access.allowed) {
-                    setGpsNotification(access.reason || "Géolocalisation indisponible");
-                    setTimeout(() => setGpsNotification(null), 4000);
-                    return;
-                  }
-                  handleRecenter();
-                }}
-                className="min-h-[44px] min-w-[44px] p-2.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#171513] dark:text-white border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:text-[#D4AF37] active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                title="Ma position (Recentrer GPS)"
-              >
-                <Navigation className="w-5 h-5 text-[#D4AF37] light:text-[#A98720]" />
-              </button>
+                {/* Boutons de Zoom minuscules */}
+                <div className="flex items-center gap-1 bg-black/40 light:bg-gray-100 p-1 rounded-xl">
+                  <button
+                    onClick={() => mapInstanceRef.current?.zoomIn()}
+                    className="p-1 rounded-lg text-[#D4AF37] hover:bg-white/10 transition-colors flex items-center justify-center cursor-pointer"
+                    title="Zoomer (+)"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                  <div className="w-[1px] h-3.5 bg-gray-700 light:bg-gray-300" />
+                  <button
+                    onClick={() => mapInstanceRef.current?.zoomOut()}
+                    className="p-1 rounded-lg text-[#D4AF37] hover:bg-white/10 transition-colors flex items-center justify-center cursor-pointer"
+                    title="Dézoomer (-)"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Recentrage GPS miniature */}
+                {isModuleCitizenVisible('map_location_picker') && (
+                  <button
+                    onClick={() => {
+                      const access = canAccessModule('map_location_picker');
+                      if (!access.allowed) {
+                        setGpsNotification(access.reason || "Géolocalisation indisponible");
+                        setTimeout(() => setGpsNotification(null), 4000);
+                        return;
+                      }
+                      handleRecenter();
+                    }}
+                    className="p-1.5 rounded-xl bg-black/40 light:bg-gray-100 text-[#171513] dark:text-white hover:text-[#D4AF37] transition-all flex items-center justify-center cursor-pointer gap-1 text-[11px] font-bold px-2"
+                    title="Ma position (Recentrer GPS)"
+                  >
+                    <Navigation className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>GPS</span>
+                  </button>
+                )}
+
+                {/* Menu Calques & Légende miniature */}
+                <button
+                  onClick={() => {
+                    setShowLayersMenu(!showLayersMenu);
+                    setShowFilterMenu(false);
+                  }}
+                  className={`p-1.5 rounded-xl border transition-all flex items-center justify-center cursor-pointer gap-1 text-[11px] font-bold px-2 ${
+                    showLayersMenu
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                      : 'bg-black/40 light:bg-gray-100 text-[#171513] dark:text-white border-gray-700 hover:text-[#D4AF37]'
+                  }`}
+                  title="Calques & Légende"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Calques</span>
+                </button>
+              </div>
             )}
-
-            {/* Menu Calques & Légende */}
-            <button
-              onClick={() => {
-                setShowLayersMenu(!showLayersMenu);
-                setShowFilterMenu(false);
-              }}
-              className={`min-h-[44px] min-w-[44px] p-2.5 rounded-2xl border shadow-xl active:scale-95 transition-all flex items-center justify-center cursor-pointer ${
-                showLayersMenu
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#171513] dark:text-white border-gray-800 light:border-[#E5E0D5] hover:text-[#D4AF37]'
-              }`}
-              title="Calques & Légende"
-            >
-              <Layers className="w-5 h-5" />
-            </button>
-
-            {/* Bouton Flottant Copilote Territorial AfriSOS */}
-            <button
-              onClick={() => {
-                setIsCopilotOpen(!isCopilotOpen);
-                setShowLayersMenu(false);
-                setShowFilterMenu(false);
-              }}
-              className={`relative min-h-[44px] min-w-[44px] p-2.5 rounded-2xl border shadow-2xl active:scale-95 transition-all flex items-center justify-center cursor-pointer ${
-                isCopilotOpen
-                  ? 'bg-[#D4AF37] text-black border-[#D4AF37] ring-2 ring-[#D4AF37]/50'
-                  : 'bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#D4AF37] light:text-[#A98720] border-gray-800 light:border-[#E5E0D5] hover:border-[#D4AF37]/60'
-              }`}
-              title="AfriSOS Copilote Territorial & Trajet"
-            >
-              <Bot className="w-5 h-5" />
-              {activeTrip && (
-                <span className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-[#0A0A0A] light:border-white ${
-                  activeTrip.status === 'PROTECTED' ? 'bg-emerald-500' :
-                  activeTrip.status === 'WARNING' ? 'bg-amber-500 animate-pulse' :
-                  'bg-red-500 animate-ping'
-                }`} />
-              )}
-            </button>
           </div>
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
