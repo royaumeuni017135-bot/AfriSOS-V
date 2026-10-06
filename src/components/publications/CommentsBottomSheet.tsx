@@ -200,7 +200,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             </p>
           </div>
 
-          {onLikeToggle && (
+          {onLikeToggle && !publication.likesDisabled && (
             <button
               type="button"
               onClick={() => onLikeToggle(publication.id)}
@@ -318,18 +318,24 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           <input
             ref={inputRef}
             type="text"
-            disabled={!commentsSub.active}
+            disabled={!commentsSub.active || publication.commentsDisabled}
             value={newCommentText}
             onChange={(e) => setNewCommentText(e.target.value)}
-            placeholder={commentsSub.active ? "Ajouter une observation citoyenne..." : "Commentaires désactivés par le Fondateur."}
+            placeholder={
+              publication.commentsDisabled 
+                ? "Commentaires désactivés sur cette publication." 
+                : commentsSub.active 
+                ? "Ajouter une observation citoyenne..." 
+                : "Commentaires désactivés par le Fondateur."
+            }
             maxLength={300}
             className="flex-1 p-2.5 px-3.5 rounded-2xl bg-gray-100 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs text-gray-950 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37] outline-none min-h-[42px] font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <button
             type="submit"
-            disabled={!commentsSub.active || isSubmitting || !newCommentText.trim()}
+            disabled={!commentsSub.active || publication.commentsDisabled || isSubmitting || !newCommentText.trim()}
             className="py-2.5 px-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all min-h-[42px] min-w-[42px] cursor-pointer"
-            title="Publier le commentaire"
+            title={publication.commentsDisabled ? "Commentaires désactivés" : "Publier le commentaire"}
           >
             <Send className="w-4 h-4" />
             <span className="hidden sm:inline">Publier</span>

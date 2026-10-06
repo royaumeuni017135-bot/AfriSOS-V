@@ -136,6 +136,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [gpsPosition, setGpsPosition] = useState<PositionResult | undefined>(undefined);
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [isPendingSecurityQuery, setIsPendingSecurityQuery] = useState<boolean>(false);
+  const [showWakingServerMessage, setShowWakingServerMessage] = useState<boolean>(false);
   const [inputQuery, setInputQuery] = useState<string>('');
   const [lastError, setLastError] = useState<string | null>(null);
   const [lastSyncTime, setLastSyncTime] = useState<string>(
@@ -791,6 +793,47 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   }, [inputQuery]);
 
+  // Détecte si la requête posée porte sur un incident ou la sécurité territoriale
+  const isSecurityQueryText = (text: string): boolean => {
+    const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return (
+      t.includes('danger') ||
+      t.includes('securite') ||
+      t.includes('risque') ||
+      t.includes('incident') ||
+      t.includes('alerte') ||
+      t.includes('accident') ||
+      t.includes('itineraire') ||
+      t.includes('route') ||
+      t.includes('quartier') ||
+      t.includes('sos') ||
+      t.includes('police') ||
+      t.includes('secours') ||
+      t.includes('agress') ||
+      t.includes('vol') ||
+      t.includes('feu') ||
+      t.includes('arme') ||
+      t.includes('braqu') ||
+      t.includes('sentinelle')
+    );
+  };
+
+  // Timer de réveil serveur (8 secondes) pendant l'attente d'une réponse
+  useEffect(() => {
+    let timer: NodeJS.Timeout | null = null;
+    if (isTyping) {
+      setShowWakingServerMessage(false);
+      timer = setTimeout(() => {
+        setShowWakingServerMessage(true);
+      }, 8000);
+    } else {
+      setShowWakingServerMessage(false);
+    }
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [isTyping]);
+
   // Handle sending query
   const handleSend = async (queryToSend?: string, isVoiceInput: boolean = false) => {
     const query = (queryToSend || inputQuery).trim();
@@ -829,6 +872,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
 
     setInputQuery('');
+    setIsPendingSecurityQuery(isSecurityQueryText(query));
     setIsTyping(true);
     scrollToBottom(true);
 
@@ -1155,17 +1199,15 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
 
             {/* Paramètres Vocaux (⚙️) */}
-            {isSpeechSynthesisSupported && voices.length > 0 && (
-              (raphaelConfig.voiceSelectorEnabled || raphaelConfig.playbackSpeedControlEnabled) && (
-                <button
-                  type="button"
-                  onClick={() => setShowVoiceSettingsModal(true)}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
-                  title="Paramètres de voix de Raphaël"
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
-              )
+            {isSpeechSynthesisSupported && (
+              <button
+                type="button"
+                onClick={() => setShowVoiceSettingsModal(true)}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
+                title="Paramètres de voix de Raphaël"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
             )}
 
             {/* Clear Chat History */}
@@ -1311,44 +1353,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             </div>
           )}
 
-          {/* RAPHAËL VOICE SELECTOR */}
-          {isSpeechSynthesisSupported && voices.length > 0 && raphaelConfig.voiceSelectorEnabled && (
-            <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-              <div className="flex items-center gap-2 text-gray-400 light:text-[#57524D]">
-                <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span className="font-semibold">Voix de Raphaël :</span>
-              </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <select
-                  value={selectedVoiceName}
-                  onChange={(e) => {
-                    const newVoice = e.target.value;
-                    setSelectedVoiceName(newVoice);
-                    try {
-                      localStorage.setItem('afrisos_copilot_voice_name', newVoice);
-                    } catch {}
-                  }}
-                  className="flex-1 sm:flex-none text-xs bg-black light:bg-white text-white light:text-[#171513] border border-[#2A2A2A] light:border-[#D5CFC5] rounded-lg px-2 py-1 max-w-full sm:max-w-[200px] outline-none focus:border-[#D4AF37] transition-colors"
-                >
-                  <option value="">Sélection automatique (Défaut)</option>
-                  {voices.map((v) => (
-                    <option key={v.name} value={v.name}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => testVoice(selectedVoiceName)}
-                  className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 font-semibold transition-all active:scale-95 cursor-pointer flex items-center gap-1"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>Tester</span>
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* VOICE SETTINGS MODAL */}
           {showVoiceSettingsModal && (
             <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
@@ -1366,31 +1370,29 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </button>
                 </div>
 
-                {raphaelConfig.voiceSelectorEnabled && (
-                  <div className="space-y-2">
-                    <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
-                      Sélectionnez la voix vocale :
-                    </label>
-                    <select
-                      value={selectedVoiceName}
-                      onChange={(e) => {
-                        const newVoice = e.target.value;
-                        setSelectedVoiceName(newVoice);
-                        try {
-                          localStorage.setItem('afrisos_copilot_voice_name', newVoice);
-                        } catch {}
-                      }}
-                      className="w-full text-xs bg-black light:bg-white text-white light:text-[#171513] border border-gray-700 light:border-gray-300 rounded-xl px-3 py-2.5 outline-none focus:border-[#D4AF37]"
-                    >
-                      <option value="">Sélection automatique (Défaut)</option>
-                      {voices.map((v) => (
-                        <option key={v.name} value={v.name}>
-                          {v.name} ({v.lang})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div className="space-y-2">
+                  <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                    Sélectionnez la voix vocale :
+                  </label>
+                  <select
+                    value={selectedVoiceName}
+                    onChange={(e) => {
+                      const newVoice = e.target.value;
+                      setSelectedVoiceName(newVoice);
+                      try {
+                        localStorage.setItem('afrisos_copilot_voice_name', newVoice);
+                      } catch {}
+                    }}
+                    className="w-full text-xs bg-black light:bg-white text-white light:text-[#171513] border border-gray-700 light:border-gray-300 rounded-xl px-3 py-2.5 outline-none focus:border-[#D4AF37]"
+                  >
+                    <option value="">Sélection automatique (Défaut)</option>
+                    {voices.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 {raphaelConfig.playbackSpeedControlEnabled && (
                   <div className="space-y-2">
@@ -1551,10 +1553,18 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             {isTyping && (
               <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/30 text-xs text-[#D4AF37] w-fit shadow-md animate-in fade-in">
-                <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37]" />
+                <RefreshCw className="w-4 h-4 animate-spin text-[#D4AF37] shrink-0" />
                 <div className="space-y-0.5">
-                  <p className="font-semibold">Analyse territoriale en cours...</p>
-                  <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
+                  <p className="font-semibold">
+                    {isPendingSecurityQuery ? "Analyse territoriale en cours..." : "Raphaël réfléchit..."}
+                  </p>
+                  {showWakingServerMessage ? (
+                    <p className="text-[10px] text-amber-400/90 light:text-amber-700 animate-in fade-in">
+                      Le serveur se réveille, merci de patienter…
+                    </p>
+                  ) : isPendingSecurityQuery ? (
+                    <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
+                  ) : null}
                 </div>
               </div>
             )}
@@ -1628,6 +1638,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     <textarea
                       ref={textareaRef}
                       rows={1}
+                      enterKeyHint="enter"
                       placeholder={isListening ? "🎙️ Écoute en direct... Parlez en français" : "Posez une question ou discutez avec Raphaël..."}
                       value={inputQuery}
                       onChange={(e) => {
@@ -1635,14 +1646,29 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         latestQueryRef.current = e.target.value;
                       }}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          shouldAutoSendVoiceRef.current = false;
-                          if (isListening && recognitionRef.current) {
-                            try { recognitionRef.current.stop(); } catch {}
-                            setIsListening(false);
+                        // Détection appareil mobile / écran tactile
+                        const isMobile = typeof window !== 'undefined' && (
+                          (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+                          ('ontouchstart' in window && window.innerWidth <= 1024) ||
+                          /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '')
+                        );
+
+                        if (e.key === 'Enter') {
+                          // Sur mobile (écran tactile) : Entrée / flèche du clavier virtuel va TOUJOURS à la ligne, ne jamais envoyer
+                          if (isMobile) {
+                            return;
                           }
-                          handleSend();
+
+                          // Sur ordinateur (clavier physique) : Entrée seule envoie, Maj+Entrée saute une ligne
+                          if (!e.shiftKey) {
+                            e.preventDefault();
+                            shouldAutoSendVoiceRef.current = false;
+                            if (isListening && recognitionRef.current) {
+                              try { recognitionRef.current.stop(); } catch {}
+                              setIsListening(false);
+                            }
+                            handleSend();
+                          }
                         }
                       }}
                       disabled={isTyping}

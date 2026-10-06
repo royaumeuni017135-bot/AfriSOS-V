@@ -18,7 +18,7 @@ dotenv.config();
 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, Firestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, Firestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
@@ -2570,6 +2570,7 @@ app.get("/api/storage/media", async (req, res) => {
 
 // AfriSOS Copilot Territorial Intelligence API Endpoint
 app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
+  let authUser: { uid: string; email?: string; token?: string; email_verified?: boolean } | null = null;
   try {
     const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, unlockedSkills, imageBase64, imageMimeType } = req.body;
 
@@ -2578,16 +2579,45 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       return;
     }
 
+    // Authentification cryptographique Firebase (ne JAMAIS faire confiance à req.body.userId)
+    authUser = await authenticateFirebaseRequest(req);
+    const isAuth = Boolean(authUser && authUser.uid);
+    const verifiedUserId = isAuth ? authUser!.uid : "guest";
+    const guestId = typeof req.body?.guestId === 'string' && req.body.guestId.trim() ? req.body.guestId.trim() : (isAuth ? null : `guest_${Date.now()}`);
+    const sessionId = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : `sess_${Date.now()}`;
+    const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || (isAuth ? 'Citoyen' : 'l\'ami');
+    const userCity = selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : (req.body?.userProfile?.city || 'Abidjan'));
+
+    // Helper d'anonymisation GPS pour les journaux d'observabilité Firestore (arrondi à 2 décimales, précision & adresse omises)
+    const sanitizeGpsForLog = (loc: any) => {
+      if (!loc || typeof loc !== 'object') return null;
+      if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+        return {
+          lat: Math.round(loc.lat * 100) / 100,
+          lng: Math.round(loc.lng * 100) / 100
+        };
+      }
+      return null;
+    };
+
     const ai = getGeminiClient();
     if (!ai) {
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
-          userId: req.body.userId || 'anonymous',
+          userId: verifiedUserId,
+          guestId: verifiedUserId === 'guest' ? guestId : null,
+          sessionId,
+          userName,
+          expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
           userMessage: prompt,
           raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS.",
           timestamp: new Date().toISOString(),
-          selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
-          contextPayload: null,
+          selectedCity: userCity,
+          contextPayload: {
+            city: userCity,
+            gpsPosition: sanitizeGpsForLog(userLocation),
+            timestamp: new Date().toISOString()
+          },
           smartActionsTriggered: [],
           flagged: false,
           source: 'deterministic'
@@ -2691,9 +2721,6 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       userSentinelDispatchHistory[userId].push({ timestamp: now, incidentType, district });
       return { allowed: true, isDuplicate: false };
     };
-
-    const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || 'l\'ami';
-    const userCity = selectedCity?.name || req.body?.userProfile?.city || 'Abidjan';
 
     // Détection stricte des requêtes de sécurité vs conversation ordinaire
     const isSecurityQuery = Boolean(
@@ -2908,12 +2935,20 @@ MESSAGE ACTUEL :
       console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Bascule sur moteur local.`);
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
-          userId: req.body.userId || 'anonymous',
+          userId: verifiedUserId,
+          guestId: verifiedUserId === 'guest' ? guestId : null,
+          sessionId,
+          userName,
+          expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
           userMessage: prompt,
           raphaelResponse: "Bascule automatique sur le moteur souverain local AfriSOS suite à indisponibilité Gemini (503/429/timeout).",
           timestamp: new Date().toISOString(),
-          selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
-          contextPayload: contextPayload || null,
+          selectedCity: userCity,
+          contextPayload: {
+            city: userCity,
+            gpsPosition: sanitizeGpsForLog(userLocation),
+            timestamp: new Date().toISOString()
+          },
           smartActionsTriggered: [],
           modelUsed: "local_deterministic",
           fallbackUsed: true,
@@ -2944,8 +2979,7 @@ MESSAGE ACTUEL :
       for (const fc of functionCalls) {
         let toolOutput: any = null;
         if (fc.name === "triggerNearestSentinelAlert" && fc.args) {
-          const userId = req.body.userId || 'anonymous';
-          const userName = req.body.userName || '';
+          const userId = verifiedUserId === 'guest' ? (guestId || 'guest') : verifiedUserId;
           
           // Déterminer s'il s'agit d'une simulation ou d'un test :
           // - Si userId ou userName contient 'test' ou 'demo'
@@ -2956,6 +2990,7 @@ MESSAGE ACTUEL :
                               userName.toLowerCase().includes('test') || 
                               userName.toLowerCase().includes('demo') ||
                               userId === 'anonymous' ||
+                              userId === 'guest' ||
                               userId === 'guest_user' ||
                               req.body.isTest === true || req.body.isTest === 'true' ||
                               req.body.isSimulation === true || req.body.isSimulation === 'true' ||
@@ -3108,12 +3143,20 @@ MESSAGE ACTUEL :
     // Write observability log to Firestore /raphael_logs before returning
     if (adminDb) {
       const logPayload = {
-        userId: req.body.userId || 'anonymous',
+        userId: verifiedUserId,
+        guestId: verifiedUserId === 'guest' ? guestId : null,
+        sessionId,
+        userName,
+        expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
         userMessage: prompt,
         raphaelResponse: responseText,
         timestamp: new Date().toISOString(),
-        selectedCity: selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : 'Abidjan'),
-        contextPayload,
+        selectedCity: userCity,
+        contextPayload: {
+          city: userCity,
+          gpsPosition: sanitizeGpsForLog(userLocation),
+          timestamp: new Date().toISOString()
+        },
         smartActionsTriggered: smartActions,
         sentinelDispatchPayload: triggeredSentinelArgs || null,
         modelUsed,
@@ -3141,15 +3184,42 @@ MESSAGE ACTUEL :
   } catch (error: any) {
     console.error("[Copilot API Error - Bascule gracieuse sur moteur local]:", error?.message || error);
     if (adminDb) {
+      const isAuthErr = Boolean(authUser && authUser.uid);
+      const verifiedUserIdErr = isAuthErr ? authUser!.uid : "guest";
+      const guestIdErr = typeof req.body?.guestId === 'string' && req.body.guestId.trim() ? req.body.guestId.trim() : (isAuthErr ? null : `guest_${Date.now()}`);
+      const sessionIdErr = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : `sess_${Date.now()}`;
+      const userNameErr = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || (isAuthErr ? 'Citoyen' : 'Invité');
+      const sanitizeGpsForLog = (loc: any) => {
+        if (!loc || typeof loc !== 'object') return null;
+        if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+          return {
+            lat: Math.round(loc.lat * 100) / 100,
+            lng: Math.round(loc.lng * 100) / 100
+          };
+        }
+        return null;
+      };
+
       adminDb.collection("raphael_logs").add({
-        userId: req.body?.userId || 'anonymous',
+        userId: verifiedUserIdErr,
+        guestId: verifiedUserIdErr === 'guest' ? guestIdErr : null,
+        sessionId: sessionIdErr,
+        userName: userNameErr,
+        expiresAt: Timestamp.fromMillis(Date.now() + 90 * 24 * 60 * 60 * 1000),
         userMessage: req.body?.prompt || '',
         raphaelResponse: "Bascule gracieuse sur le moteur local AfriSOS suite à erreur non récupérée.",
         timestamp: new Date().toISOString(),
+        selectedCity: req.body?.selectedCity?.name || (typeof req.body?.selectedCity === 'string' ? req.body?.selectedCity : 'Abidjan'),
+        contextPayload: {
+          city: req.body?.selectedCity?.name || (typeof req.body?.selectedCity === 'string' ? req.body?.selectedCity : 'Abidjan'),
+          gpsPosition: sanitizeGpsForLog(req.body?.userLocation),
+          timestamp: new Date().toISOString()
+        },
         modelUsed: "local_deterministic",
         fallbackUsed: true,
+        totalAttempts: 0,
         flagged: false,
-        source: 'deterministic'
+        source: 'error_fallback'
       }).catch(() => {});
     }
 

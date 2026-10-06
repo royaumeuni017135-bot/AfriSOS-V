@@ -20,7 +20,8 @@ import {
   MessageCircle,
   AlertCircle,
   Play,
-  Camera
+  Camera,
+  Sliders
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { 
@@ -164,6 +165,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   const isAuthor = Boolean(
     (firebaseUser?.uid && pub.authorId === firebaseUser.uid) || 
     pub.authorId === currentUser.id
+  );
+  const isFounder = Boolean(
+    isSuperFounder || 
+    currentUser.role === 'FOUNDER' || 
+    PublicationService.isFounder(currentUser.email || firebaseUser?.email)
   );
   const canDelete = Boolean(onDelete && (isAuthor || isSuperFounder));
   const canEdit = Boolean(isAuthor || isSuperFounder);
@@ -466,6 +472,22 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   Vous
                 </span>
               )}
+              {/* Indicateur Fondateur sur sa propre publication */}
+              {isFounder && (isAuthor || pub.isOfficial) && (pub.likesDisabled || pub.commentsDisabled) && (
+                <span 
+                  className="text-[9px] px-1.5 py-0.2 rounded-md bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono font-bold flex items-center gap-1 shrink-0"
+                  title={`Réglages publication : ${pub.likesDisabled ? "J'aime désactivés" : ""} ${pub.likesDisabled && pub.commentsDisabled ? "• " : ""}${pub.commentsDisabled ? "Commentaires désactivés" : ""}`}
+                >
+                  <Sliders className="w-2.5 h-2.5 text-[#D4AF37]" />
+                  <span>
+                    {pub.likesDisabled && pub.commentsDisabled
+                      ? "Votes & Comm. off"
+                      : pub.likesDisabled
+                      ? "Votes off"
+                      : "Comm. off"}
+                  </span>
+                </span>
+              )}
               {pub.authorLevel && !pub.isOfficial && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-[#D4AF37] font-bold truncate">
                   {pub.authorLevel}
@@ -750,38 +772,50 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {/* ------------------------------------------------------------------ */}
       <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-hidden">
         <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié */}
-          <div className="flex-shrink-0">
-            <VoteButtons
-              itemId={pub.id}
-              itemType="publication"
-              likesCount={likesCount}
-              likedBy={likedBy}
-              dislikesCount={dislikesCount}
-              dislikedBy={dislikedBy}
-              firebaseUser={firebaseUser}
-              isGuest={isGuest}
-              isDerivedFromIncident={isDerivedFromIncident}
-              isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
-              triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
-              onVoteChange={handleVoteChange}
-              serviceToggleLike={handleServiceToggleLike}
-              serviceToggleDislike={handleServiceToggleDislike}
-            />
-          </div>
+          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled) */}
+          {!pub.likesDisabled && (
+            <div className="flex-shrink-0">
+              <VoteButtons
+                itemId={pub.id}
+                itemType="publication"
+                likesCount={likesCount}
+                likedBy={likedBy}
+                dislikesCount={dislikesCount}
+                dislikedBy={dislikedBy}
+                firebaseUser={firebaseUser}
+                isGuest={isGuest}
+                isDerivedFromIncident={isDerivedFromIncident}
+                isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
+                triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+                onVoteChange={handleVoteChange}
+                serviceToggleLike={handleServiceToggleLike}
+                serviceToggleDislike={handleServiceToggleDislike}
+              />
+            </div>
+          )}
 
-          {/* 3. 💬 Commenter (avec compteur commentsCount) */}
-          <button
-            type="button"
-            id={`feed-comment-btn-${pub.id}`}
-            onClick={() => onOpenComments(pub)}
-            className="w-[44px] h-[44px] flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold gap-1 transition-all active:scale-95 cursor-pointer"
-            title="Commenter cette publication"
-            aria-label="Commenter"
-          >
-            <MessageCircle className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
-            <span className="text-[11px]">{commentsCount}</span>
-          </button>
+          {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled) */}
+          {pub.commentsDisabled ? (
+            <div
+              className="h-[44px] px-2.5 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/5 bg-gray-100/70 dark:bg-white/5 text-gray-500 dark:text-gray-400 text-[10px] font-semibold gap-1.5 cursor-not-allowed select-none"
+              title="Commentaires désactivés sur cette publication"
+            >
+              <MessageCircle className="w-4 h-4 opacity-40 shrink-0" />
+              <span className="truncate">Commentaires désactivés</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              id={`feed-comment-btn-${pub.id}`}
+              onClick={() => onOpenComments(pub)}
+              className="w-[44px] h-[44px] flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-white/10 bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white text-xs font-bold gap-1 transition-all active:scale-95 cursor-pointer"
+              title="Commenter cette publication"
+              aria-label="Commenter"
+            >
+              <MessageCircle className="w-5 h-5 text-amber-600 dark:text-[#D4AF37]" />
+              <span className="text-[11px]">{commentsCount}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink min-w-0">

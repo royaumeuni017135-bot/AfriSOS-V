@@ -12,6 +12,11 @@ import { AlertRepository } from '../repositories/AlertRepository';
 import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
 import { calculateGeneralRisk, GeneralRiskAnalysis, calculateDistanceMeters } from './IntelligenceService';
 import { LocationService, PositionResult } from './LocationService';
+import { auth } from '../config/firebase';
+
+const COPILOT_GUEST_ID_KEY = 'afrisos_copilot_guest_id';
+const COPILOT_SESSION_ID_KEY = 'afrisos_copilot_session_id';
+const COPILOT_LAST_ACTIVE_KEY = 'afrisos_copilot_last_active_at';
 
 export interface CopilotQueryContext {
   prompt: string;
@@ -38,6 +43,47 @@ export interface CopilotResponseResult {
 }
 
 export class CopilotService {
+  /**
+   * Identifiant invité stable stocké localement.
+   */
+  public static getGuestId(): string {
+    if (typeof window === 'undefined') return 'guest_ssr';
+    try {
+      let guestId = localStorage.getItem(COPILOT_GUEST_ID_KEY);
+      if (!guestId) {
+        guestId = `guest_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+        localStorage.setItem(COPILOT_GUEST_ID_KEY, guestId);
+      }
+      return guestId;
+    } catch {
+      return 'guest_fallback';
+    }
+  }
+
+  /**
+   * Identifiant de session (renouvelé après 24h d'inactivité).
+   */
+  public static getSessionId(): string {
+    if (typeof window === 'undefined') return 'sess_ssr';
+    try {
+      const now = Date.now();
+      const lastActiveStr = localStorage.getItem(COPILOT_LAST_ACTIVE_KEY);
+      const existingSessionId = localStorage.getItem(COPILOT_SESSION_ID_KEY);
+      const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+
+      let sessionId = existingSessionId;
+      if (!sessionId || !lastActiveStr || (now - parseInt(lastActiveStr, 10)) > TWENTY_FOUR_HOURS) {
+        sessionId = `sess_${now}_${Math.random().toString(36).substring(2, 9)}`;
+        localStorage.setItem(COPILOT_SESSION_ID_KEY, sessionId);
+      }
+
+      localStorage.setItem(COPILOT_LAST_ACTIVE_KEY, now.toString());
+      return sessionId;
+    } catch {
+      return `sess_${Date.now()}`;
+    }
+  }
+
   /**
    * Helper pour détecter si le message correspond à une urgence vitale claire.
    */
@@ -74,11 +120,81 @@ export class CopilotService {
   }
 
   /**
+   * Helper pour détecter si le message est une salutation simple (1 à 4 mots, sans termes de sécurité).
+   */
+  public static isSimpleGreeting(rawPrompt: string): boolean {
+    if (!rawPrompt || typeof rawPrompt !== 'string') return false;
+    const normalized = rawPrompt
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\w\s']/g, ' ')
+      .trim();
+
+    const words = normalized.split(/\s+/).filter(Boolean);
+    if (words.length < 1 || words.length > 4) return false;
+
+    // Mots de sécurité / incident / urgence / territoire à exclure strictement
+    const securityWords = [
+      'incident', 'danger', 'alerte', 'route', 'sos', 'accident', 'quartier',
+      'securite', 'risque', 'police', 'secours', 'urgence', 'pompier',
+      'feu', 'arme', 'vol', 'agress', 'bless', 'braqu', 'inond', 'meurtre',
+      'trajet', 'circulation', 'bouchon', 'embouteillage', 'sentinelle'
+    ];
+    if (securityWords.some(w => normalized.includes(w))) {
+      return false;
+    }
+
+    // Termes de salutations / politesse simples
+    const greetingTerms = [
+      'bonjour', 'bonsoir', 'salut', 'coucou', 'hello', 'merci',
+      'ca va', 'comment vas tu', 'comment ca va', 'tu vas bien', 'hi'
+    ];
+
+    return greetingTerms.some(term => normalized.includes(term));
+  }
+
+  /**
    * Main query handler: Attempts server-side AI with grounding,
    * falls back seamlessly to the deterministic local intelligence engine.
    */
   static async query(context: CopilotQueryContext): Promise<CopilotResponseResult> {
     const { prompt, selectedCity, conversationHistory } = context;
+
+    // 0. Court-circuit instantané pour les salutations simples (0 ms, sans lecture des dépôts ni fetch)
+    if (!context.imageBase64 && this.isSimpleGreeting(prompt)) {
+      const normalized = prompt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      let text = `Salut ! La forme ? Qu'est-ce qui t'amène de beau aujourd'hui ?`;
+
+      if (normalized.includes('merci')) {
+        text = `De rien ! Je suis toujours à ton écoute si tu as besoin d'aide ou d'une info. Prends soin de toi !`;
+      } else if (normalized.includes('ca va') || normalized.includes('comment vas tu') || normalized.includes('tu vas bien')) {
+        text = `Tranquille, ça baigne ! Et toi alors, la forme ? Ta journée se passe bien ?`;
+      } else if (normalized.includes('bonsoir')) {
+        text = `Bonsoir ! J'espère que ta journée s'est bien passée. Qu'est-ce qui t'amène de beau ?`;
+      }
+
+      const greetingMessage: CopilotMessage = {
+        id: `copilot_greeting_${Date.now()}`,
+        sender: 'copilot',
+        text,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        sourceType: undefined,
+        confidenceLevel: undefined,
+        suggestions: [
+          `Quelles sont les alertes à ${selectedCity.name} ?`,
+          "Y a-t-il des incidents en cours ?",
+          "Raconte-moi une histoire drôle"
+        ],
+        actions: []
+      };
+
+      return {
+        message: greetingMessage,
+        useLocalEngine: true
+      };
+    }
+
     const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     const isEmergency = this.isEmergencyPrompt(prompt);
 
@@ -131,10 +247,29 @@ export class CopilotService {
     // 2. Try Server-Side Gemini API if online
     if (isOnline) {
       try {
+        let idToken: string | undefined = undefined;
+        try {
+          if (auth && auth.currentUser) {
+            idToken = await auth.currentUser.getIdToken();
+          }
+        } catch (tokenErr) {
+          console.warn('[CopilotService] Firebase token retrieve error:', tokenErr);
+        }
+
+        const guestId = CopilotService.getGuestId();
+        const sessionId = CopilotService.getSessionId();
         const last30History = (conversationHistory || []).slice(-30);
+
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json'
+        };
+        if (idToken) {
+          headers['Authorization'] = `Bearer ${idToken}`;
+        }
+
         const res = await fetch('/api/copilot/query', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             prompt,
             conversationHistory: last30History, // 30 last messages sent to Gemini
@@ -146,7 +281,7 @@ export class CopilotService {
               address: context.currentGps.addressName
             } : null,
             selectedCity,
-            userName: context.userName,
+            userName: context.userName || context.userProfile?.displayName || context.userProfile?.firstName || 'Citoyen',
             userProfile: context.userProfile || {
               firstName: context.userName,
               city: selectedCity?.name || 'Abidjan',
@@ -154,7 +289,9 @@ export class CopilotService {
             },
             unlockedSkills: context.unlockedSkills,
             imageBase64: context.imageBase64,
-            imageMimeType: context.imageMimeType
+            imageMimeType: context.imageMimeType,
+            guestId,
+            sessionId
           })
         });
 

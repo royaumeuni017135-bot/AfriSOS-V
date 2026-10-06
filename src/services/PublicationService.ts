@@ -309,7 +309,9 @@ export class PublicationService {
       ...(input.isIndefinite !== undefined ? { isIndefinite: input.isIndefinite } : {}),
       ...(!input.isIndefinite && input.validFrom ? { validFrom: input.validFrom } : {}),
       ...(!input.isIndefinite && input.validUntil ? { validUntil: input.validUntil } : {}),
-      ...(!input.isIndefinite && input.validUntil ? { expiresAt: input.validUntil } : {})
+      ...(!input.isIndefinite && input.validUntil ? { expiresAt: input.validUntil } : {}),
+      ...(input.likesDisabled ? { likesDisabled: true } : {}),
+      ...(input.commentsDisabled ? { commentsDisabled: true } : {})
     };
 
     console.log('[PUB_LIFECYCLE] CREATE', {

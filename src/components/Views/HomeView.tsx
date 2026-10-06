@@ -27,6 +27,7 @@ import {
   Eye,
   Radio,
   SlidersHorizontal,
+  Sliders,
   Briefcase,
   Bot,
   Users,
@@ -35,6 +36,7 @@ import {
   Newspaper,
   Image as ImageIcon,
   MessageSquare,
+  MessageCircle,
   Bookmark,
   Navigation,
   User,
@@ -1665,6 +1667,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             RÉSOLU
                           </span>
                         )}
+
+                        {/* Indicateur Fondateur sur sa propre publication */}
+                        {isPub && item.publicationData && isFounderUser && (item.publicationData.authorId === firebaseUser?.uid || item.publicationData.isOfficial) && (item.publicationData.likesDisabled || item.publicationData.commentsDisabled) && (
+                          <span 
+                            className="px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-zinc-800 text-zinc-300 border border-zinc-700 flex items-center gap-1 shrink-0"
+                            title={`Réglages publication : ${item.publicationData.likesDisabled ? "J'aime désactivés" : ""} ${item.publicationData.likesDisabled && item.publicationData.commentsDisabled ? "• " : ""}${item.publicationData.commentsDisabled ? "Commentaires désactivés" : ""}`}
+                          >
+                            <Sliders className="w-2.5 h-2.5 text-[#D4AF37]" />
+                            <span>
+                              {item.publicationData.likesDisabled && item.publicationData.commentsDisabled
+                                ? 'Votes & Comm. off'
+                                : item.publicationData.likesDisabled
+                                ? 'Votes off'
+                                : 'Comm. off'}
+                            </span>
+                          </span>
+                        )}
                       </div>
 
                       <span className="text-[10px] font-mono text-gray-400 font-bold flex items-center gap-1 shrink-0">
@@ -1763,46 +1782,62 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         const isDisabled = isDerived || isPending;
                         return (
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isDisabled}
-                            onClick={() => handleToggleLike(item.publicationData!.id)}
-                            className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
-                              isDerived
-                                ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
-                                : item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
-                                ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] active:scale-95 cursor-pointer'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] active:scale-95 cursor-pointer'
-                            }`}
-                            title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Soutenir avec un pouce 👍"}
-                          >
-                            <ThumbsUp className="w-3 h-3" />
-                            <span>{item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}</span>
-                          </button>
+                          {/* 1. 👍 et 2. 👎 — Masqués si likesDisabled */}
+                          {!item.publicationData.likesDisabled && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isDisabled}
+                                onClick={() => handleToggleLike(item.publicationData!.id)}
+                                className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                                  isDerived
+                                    ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
+                                    : item.publicationData.likedBy?.includes(firebaseUser?.uid || '')
+                                    ? 'bg-[var(--afrisos-gold)]/20 border-[var(--afrisos-gold)] text-[var(--afrisos-gold)] active:scale-95 cursor-pointer'
+                                    : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-300 light:text-[#171513] active:scale-95 cursor-pointer'
+                                }`}
+                                title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Soutenir avec un pouce 👍"}
+                              >
+                                <ThumbsUp className="w-3 h-3" />
+                                <span>{item.publicationData.likesCount || item.publicationData.likedBy?.length || 0}</span>
+                              </button>
 
-                          <button
-                            type="button"
-                            disabled={isDisabled}
-                            onClick={() => handleToggleDislike(item.publicationData!.id)}
-                            className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
-                              isDerived
-                                ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
-                                : item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
-                                ? 'bg-red-500/20 border-red-500 text-red-400 active:scale-95 cursor-pointer'
-                                : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] active:scale-95 cursor-pointer'
-                            }`}
-                            title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Contester avec un pouce bas 👎"}
-                          >
-                            <ThumbsDown className="w-3 h-3" />
-                            <span>{item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}</span>
-                          </button>
+                              <button
+                                type="button"
+                                disabled={isDisabled}
+                                onClick={() => handleToggleDislike(item.publicationData!.id)}
+                                className={`px-2 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                                  isDerived
+                                    ? 'bg-white/[0.02] border-white/5 text-gray-500 opacity-60 cursor-not-allowed'
+                                    : item.publicationData.dislikedBy?.includes(firebaseUser?.uid || '')
+                                    ? 'bg-red-500/20 border-red-500 text-red-400 active:scale-95 cursor-pointer'
+                                    : 'bg-white/5 light:bg-[#F5F5F0] border-white/10 light:border-[#D5CEBF] text-gray-400 light:text-[#171513] active:scale-95 cursor-pointer'
+                                }`}
+                                title={isDerived ? "Signalement issu d'un incident de terrain (vote non applicable)" : "Contester avec un pouce bas 👎"}
+                              >
+                                <ThumbsDown className="w-3 h-3" />
+                                <span>{item.publicationData.dislikesCount || item.publicationData.dislikedBy?.length || 0}</span>
+                              </button>
+                            </>
+                          )}
 
-                          <CommentButton
-                            pubId={item.publicationData.id}
-                            onClick={() => setSelectedCommentPub(item.publicationData!)}
-                            initialCount={item.publicationData.commentsCount || item.publicationData.comments?.length || 0}
-                            id={`pub-comment-btn-${item.publicationData.id}`}
-                          />
+                          {/* 3. 💬 Commentaire — Grisé si commentsDisabled */}
+                          {item.publicationData.commentsDisabled ? (
+                            <div
+                              className="px-2 py-1 rounded-xl border border-white/5 light:border-[#D5CEBF] bg-white/[0.02] light:bg-[#F5F5F0]/60 text-gray-400 light:text-gray-500 text-[10px] font-semibold flex items-center gap-1 cursor-not-allowed select-none"
+                              title="Commentaires désactivés sur cette publication"
+                            >
+                              <MessageCircle className="w-3 h-3 opacity-40" />
+                              <span>Commentaires désactivés</span>
+                            </div>
+                          ) : (
+                            <CommentButton
+                              pubId={item.publicationData.id}
+                              onClick={() => setSelectedCommentPub(item.publicationData!)}
+                              initialCount={item.publicationData.commentsCount || item.publicationData.comments?.length || 0}
+                              id={`pub-comment-btn-${item.publicationData.id}`}
+                            />
+                          )}
 
                           <button
                             onClick={() => handleSharePublication(item.publicationData!)}

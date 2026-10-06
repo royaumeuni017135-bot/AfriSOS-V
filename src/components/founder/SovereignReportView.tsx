@@ -517,6 +517,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         {/* 5. RÉGLAGES DE LA PUBLICATION */}
         <div className="rounded-2xl border border-[#E5E0D5] dark:border-gray-800 bg-white dark:bg-[#0A0A0A] overflow-hidden">
           <button 
+            type="button"
             onClick={() => toggleSection('settings')}
             className="w-full p-4 flex items-center justify-between hover:bg-black/[0.02] transition-colors"
           >
