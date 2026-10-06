@@ -2571,7 +2571,7 @@ app.get("/api/storage/media", async (req, res) => {
 // AfriSOS Copilot Territorial Intelligence API Endpoint
 app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
   try {
-    const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, unlockedSkills } = req.body;
+    const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, unlockedSkills, imageBase64, imageMimeType } = req.body;
 
     if (!prompt || typeof prompt !== 'string') {
       res.status(400).json({ error: "Le paramètre 'prompt' est requis." });
@@ -2817,9 +2817,24 @@ MESSAGE ACTUEL :
       });
 
       try {
+        let contentPayload: any = promptWithContext;
+        if (imageBase64) {
+          const base64Data = imageBase64.includes(',') ? imageBase64.split(',')[1] : imageBase64;
+          const mimeType = imageMimeType || 'image/jpeg';
+          contentPayload = [
+            promptWithContext,
+            {
+              inlineData: {
+                data: base64Data,
+                mimeType: mimeType
+              }
+            }
+          ];
+        }
+
         const apiCallPromise = ai.models.generateContent({
           model: modelName,
-          contents: promptWithContext,
+          contents: contentPayload,
           config: {
             systemInstruction,
             temperature: isSecurityQuery ? 0.2 : (typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.9),

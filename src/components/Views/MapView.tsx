@@ -1027,30 +1027,7 @@ export const MapView: React.FC<MapViewProps> = ({
   return (
     <div className="relative w-full h-[calc(100vh-130px)] rounded-3xl overflow-hidden border border-gray-800 light:border-[#E5E0D5] bg-black light:bg-[#F3EFE6] shadow-2xl flex flex-col">
       
-      {/* BOUTONS CONTRÔLE CARTE : ZOOM & POSITION */}
-      <div className="absolute top-20 right-3 z-[400] flex flex-col gap-2">
-        <button
-          onClick={() => mapInstanceRef.current?.zoomIn()}
-          className="p-3 rounded-xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-lg active:scale-95 transition-all"
-          title="Zoomer"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-        <button
-          onClick={() => mapInstanceRef.current?.zoomOut()}
-          className="p-3 rounded-xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-lg active:scale-95 transition-all"
-          title="Dézoomer"
-        >
-          <Minus className="w-5 h-5" />
-        </button>
-        <button
-          onClick={handleRecenter}
-          className="p-3 rounded-xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-[#D4AF37] shadow-lg active:scale-95 transition-all"
-          title="Ma position"
-        >
-          <Navigation className="w-5 h-5" />
-        </button>
-      </div>
+
 
       {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE */}
       <div className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">

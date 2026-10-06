@@ -23,7 +23,10 @@ import {
   Volume2,
   VolumeX,
   Square,
-  Play
+  Play,
+  Settings,
+  Paperclip,
+  X
 } from 'lucide-react';
 import { 
   Incident, 
@@ -170,6 +173,46 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       return '';
     }
   });
+
+  const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<{ base64: string; mimeType: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const maxDim = 1024;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        setAttachedImage({
+          base64: dataUrl,
+          mimeType: 'image/jpeg'
+        });
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
 
   const speechQueueRef = useRef<{ text: string; delay: number; hasEmphasis: boolean }[]>([]);
   const currentQueueIndexRef = useRef<number>(0);
@@ -742,7 +785,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // Handle sending query
   const handleSend = async (queryToSend?: string, isVoiceInput: boolean = false) => {
     const query = (queryToSend || inputQuery).trim();
-    if (!query || isTyping) return;
+    if ((!query && !attachedImage) || isTyping) return;
 
     setLastError(null);
 
@@ -750,7 +793,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     const userMessage: CopilotMessage = {
       id: `user_${Date.now()}`,
       sender: 'user',
-      text: query,
+      text: query || "[Image envoyée pour analyse]",
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -782,7 +825,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     try {
       const response = await CopilotService.query({
-        prompt: query,
+        prompt: query || "Analyse cette image et dis-moi ce qu'il y a à savoir ou si un danger particulier est visible.",
         selectedCity,
         conversationHistory: [...messages, userMessage],
         currentGps: gpsPosition,
@@ -794,8 +837,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           city: selectedCity?.name || 'Abidjan',
           tone: 'tutoiement'
         },
-        unlockedSkills: progress?.skills
+        unlockedSkills: progress?.skills,
+        imageBase64: attachedImage?.base64,
+        imageMimeType: attachedImage?.mimeType
       });
+
+      setAttachedImage(null);
 
       if (isEmergency && response.message?.text) {
         // If it was an emergency, append Gemini's human accompaniment message if different/additional
@@ -1098,6 +1145,18 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               </button>
             )}
 
+            {/* Paramètres Vocaux (⚙️) */}
+            {isSpeechSynthesisSupported && voices.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowVoiceSettingsModal(true)}
+                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
+                title="Paramètres de voix de Raphaël"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
+
             {/* Clear Chat History */}
             {messages.length > 0 && (
               <button
@@ -1279,6 +1338,61 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             </div>
           )}
 
+          {/* VOICE SETTINGS MODAL */}
+          {showVoiceSettingsModal && (
+            <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+              <div className="bg-[#141414] light:bg-[#FFFFFF] border border-[#D4AF37]/40 rounded-3xl p-5 max-w-sm w-full shadow-2xl space-y-4 text-xs">
+                <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-3">
+                  <div className="flex items-center gap-2 text-[#D4AF37]">
+                    <Volume2 className="w-4 h-4" />
+                    <span className="font-bold font-serif uppercase tracking-wider">Paramètres Vocaux de Raphaël</span>
+                  </div>
+                  <button
+                    onClick={() => setShowVoiceSettingsModal(false)}
+                    className="p-1.5 rounded-full hover:bg-white/10 text-gray-400 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                    Sélectionnez la voix vocale :
+                  </label>
+                  <select
+                    value={selectedVoiceName}
+                    onChange={(e) => {
+                      const newVoice = e.target.value;
+                      setSelectedVoiceName(newVoice);
+                      try {
+                        localStorage.setItem('afrisos_copilot_voice_name', newVoice);
+                      } catch {}
+                    }}
+                    className="w-full text-xs bg-black light:bg-white text-white light:text-[#171513] border border-gray-700 light:border-gray-300 rounded-xl px-3 py-2.5 outline-none focus:border-[#D4AF37]"
+                  >
+                    <option value="">Sélection automatique (Défaut)</option>
+                    {voices.map((v) => (
+                      <option key={v.name} value={v.name}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-800 light:border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => testVoice(selectedVoiceName)}
+                    className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-bold flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition-all"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Tester la voix</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* CONVERSATION SCROLL AREA */}
           <div 
             ref={scrollContainerRef}
@@ -1422,78 +1536,119 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   }
                   handleSend();
                 }}
-                className="flex items-end gap-2 max-w-4xl mx-auto"
+                className="flex flex-col gap-2 max-w-4xl mx-auto"
               >
-                <div className="relative flex-1">
-                  <textarea
-                    ref={textareaRef}
-                    rows={1}
-                    placeholder={isListening ? "🎙️ Écoute en direct... Parlez en français" : "Posez une question ou discutez avec Raphaël..."}
-                    value={inputQuery}
-                    onChange={(e) => {
-                      setInputQuery(e.target.value);
-                      latestQueryRef.current = e.target.value;
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        shouldAutoSendVoiceRef.current = false;
-                        if (isListening && recognitionRef.current) {
-                          try { recognitionRef.current.stop(); } catch {}
-                          setIsListening(false);
-                        }
-                        handleSend();
-                      }
-                    }}
-                    disabled={isTyping}
-                    className={`w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[48px] max-h-[180px] overflow-y-auto leading-relaxed ${
-                      isListening
-                        ? 'border-rose-500 ring-2 ring-rose-500/30'
-                        : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'
-                    }`}
-                  />
-                  {inputQuery.trim().length > 0 && (
+                {/* Image Thumbnail Preview if attached */}
+                {attachedImage && (
+                  <div className="relative inline-flex items-center gap-2.5 p-2 rounded-2xl bg-black/60 light:bg-gray-200 border border-[#D4AF37]/50 w-fit">
+                    <img src={attachedImage.base64} alt="Aperçu" className="w-16 h-16 object-cover rounded-xl" />
+                    <div className="text-xs text-gray-200 light:text-gray-800 pr-5">
+                      <span className="font-bold block">Photo jointe</span>
+                      <span className="text-[10px] text-[#D4AF37]">Prête pour analyse visuelle par Raphaël</span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setInputQuery('');
-                        latestQueryRef.current = '';
-                        if (textareaRef.current) {
-                          textareaRef.current.style.height = 'auto';
-                        }
-                      }}
-                      className="absolute right-3 top-3.5 text-gray-400 hover:text-white p-1 text-xs"
+                      onClick={() => setAttachedImage(null)}
+                      className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow-md hover:bg-red-700 cursor-pointer"
+                      title="Retirer la photo"
                     >
-                      ✕
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                </div>
-
-                {/* Bouton Microphone (Reconnaissance Vocale Web Speech API) */}
-                {isSpeechRecognitionSupported && (
-                  <button
-                    type="button"
-                    onClick={toggleListening}
-                    disabled={isTyping}
-                    className={`p-3.5 rounded-2xl border transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] ${
-                      isListening
-                        ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500 shadow-lg shadow-rose-600/40 animate-pulse'
-                        : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] border-[#2A2A2A] light:border-[#E5DFD5]'
-                    }`}
-                    title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
-                  >
-                    {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-[#D4AF37] light:text-[#8C7322]" />}
-                  </button>
+                  </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={!inputQuery.trim() || isTyping}
-                  className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px]"
-                  title="Envoyer le message"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
+                <div className="flex items-end gap-2 w-full">
+                  <input 
+                    type="file" 
+                    ref={fileInputRef} 
+                    onChange={handleImageSelect} 
+                    accept="image/*" 
+                    capture="environment" 
+                    className="hidden" 
+                  />
+
+                  {/* Bouton + / Trombone pour joindre une photo */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isTyping}
+                    className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] cursor-pointer"
+                    title="Joindre une photo (galerie ou appareil photo)"
+                  >
+                    <Paperclip className="w-5 h-5" />
+                  </button>
+
+                  <div className="relative flex-1">
+                    <textarea
+                      ref={textareaRef}
+                      rows={1}
+                      placeholder={isListening ? "🎙️ Écoute en direct... Parlez en français" : "Posez une question ou discutez avec Raphaël..."}
+                      value={inputQuery}
+                      onChange={(e) => {
+                        setInputQuery(e.target.value);
+                        latestQueryRef.current = e.target.value;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          shouldAutoSendVoiceRef.current = false;
+                          if (isListening && recognitionRef.current) {
+                            try { recognitionRef.current.stop(); } catch {}
+                            setIsListening(false);
+                          }
+                          handleSend();
+                        }
+                      }}
+                      disabled={isTyping}
+                      className={`w-full py-3.5 pl-4 pr-10 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] border transition-all text-xs sm:text-sm text-[#171513] dark:text-white placeholder-gray-500 light:placeholder-gray-400 focus:outline-none resize-none min-h-[48px] max-h-[180px] overflow-y-auto leading-relaxed ${
+                        isListening
+                          ? 'border-rose-500 ring-2 ring-rose-500/30'
+                          : 'border-[#2A2A2A] light:border-[#E5DFD5] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]'
+                      }`}
+                    />
+                    {inputQuery.trim().length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInputQuery('');
+                          latestQueryRef.current = '';
+                          if (textareaRef.current) {
+                            textareaRef.current.style.height = 'auto';
+                          }
+                        }}
+                        className="absolute right-3 top-3.5 text-gray-400 hover:text-white p-1 text-xs"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Bouton Microphone */}
+                  {isSpeechRecognitionSupported && (
+                    <button
+                      type="button"
+                      onClick={toggleListening}
+                      disabled={isTyping}
+                      className={`p-3.5 rounded-2xl border transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] ${
+                        isListening
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500 shadow-lg shadow-rose-600/40 animate-pulse'
+                          : 'bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-700 hover:text-[#D4AF37] border-[#2A2A2A] light:border-[#E5DFD5]'
+                      }`}
+                      title={isListening ? "Arrêter l'écoute vocale" : "Parler à Raphaël (reconnaissance vocale en français)"}
+                    >
+                      {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-[#D4AF37] light:text-[#8C7322]" />}
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={(!inputQuery.trim() && !attachedImage) || isTyping}
+                    className="p-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-md shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px]"
+                    title="Envoyer le message"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </div>
               </form>
             )}
           </footer>

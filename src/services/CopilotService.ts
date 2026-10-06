@@ -28,6 +28,8 @@ export interface CopilotQueryContext {
     tone?: string;
   };
   unlockedSkills?: Record<string, boolean>;
+  imageBase64?: string;
+  imageMimeType?: string;
 }
 
 export interface CopilotResponseResult {
@@ -150,7 +152,9 @@ export class CopilotService {
               city: selectedCity?.name || 'Abidjan',
               tone: 'tutoiement'
             },
-            unlockedSkills: context.unlockedSkills
+            unlockedSkills: context.unlockedSkills,
+            imageBase64: context.imageBase64,
+            imageMimeType: context.imageMimeType
           })
         });
 
