@@ -1108,16 +1108,16 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
-        <div className="absolute top-16 left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5">
+        <div className="absolute top-16 left-3 right-3 z-[450] p-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1">
           <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
             <span className="text-[11px] font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
               ⚡ Filtrer par catégorie
             </span>
             <button
               onClick={() => setShowFilterMenu(false)}
-              className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
+              className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[28px] min-w-[28px] flex items-center justify-center cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3 h-3" />
             </button>
           </div>
 
@@ -1129,13 +1129,13 @@ export const MapView: React.FC<MapViewProps> = ({
                   setActiveFilter(f.id);
                   setShowFilterMenu(false);
                 }}
-                className={`flex items-center gap-1.5 px-2 py-1.5 min-h-[36px] rounded-xl text-[13px] font-bold text-left transition-all cursor-pointer ${
+                className={`flex items-center gap-1 px-2 py-1 min-h-[32px] rounded-xl text-[13px] font-bold text-left transition-all cursor-pointer ${
                   activeFilter === f.id
                     ? 'bg-[#D4AF37] text-black font-black shadow-sm'
                     : 'bg-gray-800/60 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
                 }`}
               >
-                <span className="text-sm">{f.icon}</span>
+                <span className="text-xs">{f.icon}</span>
                 <span className="truncate">{f.label}</span>
               </button>
             ))}
@@ -1249,16 +1249,16 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
           {showLayersMenu && (
-            <div className="absolute top-16 right-3 z-[450] w-60 max-h-[75vh] overflow-y-auto overscroll-contain p-2.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
-              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5">
+            <div className="absolute top-16 right-3 z-[450] w-56 max-h-[75vh] overflow-y-auto overscroll-contain p-2 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1">
                 <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-[11px] flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5" /> Calques & Légende
+                  <Layers className="w-3 h-3" /> Calques & Légende
                 </span>
                 <button 
                   onClick={() => setShowLayersMenu(false)}
-                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
+                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[28px] min-w-[28px] flex items-center justify-center cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               </div>
 
@@ -1267,7 +1267,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 <span className="text-[10px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
                   Mode d'affichage
                 </span>
-                <div className="grid grid-cols-1 gap-1">
+                <div className="grid grid-cols-1 gap-0.5">
                   {[
                     { id: 'map_incidents', mode: 'incidents', label: '🚨 Incidents Bruts' },
                     { id: 'map_situations_ai', mode: 'situations', label: '🧠 Clusters Intelligence' },
@@ -1291,7 +1291,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           setViewMode(item.mode as any);
                           setShowLayersMenu(false);
                         }}
-                        className={`flex items-center justify-between px-2.5 py-2 min-h-[38px] rounded-xl text-[13px] font-mono font-bold border transition-all cursor-pointer ${
+                        className={`flex items-center justify-between px-2 py-1.5 min-h-[34px] rounded-xl text-[13px] font-mono font-bold border transition-all cursor-pointer ${
                           !isAllowed
                             ? 'opacity-60 bg-gray-900/40 border-gray-800 text-gray-400'
                             : isSelected
@@ -1315,7 +1315,7 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* Calque des Territoires & Verrouillage (OPEN / LOCKED) */}
-              <div className="pt-1.5 border-t border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <div className="pt-1 border-t border-gray-800 light:border-[#E5E0D5] space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-[9.5px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
                     Territoires (O/L)
@@ -1332,7 +1332,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   </button>
                 </div>
 
-                <div className="p-1.5 rounded-xl bg-black/40 light:bg-[#EAE6DD] border border-gray-800 light:border-[#D5CEBF] flex items-center justify-between text-[10px] font-mono">
+                <div className="p-1 rounded-xl bg-black/40 light:bg-[#EAE6DD] border border-gray-800 light:border-[#D5CEBF] flex items-center justify-between text-[10px] font-mono">
                   <span className="text-emerald-400 font-bold flex items-center gap-1">
                     <span>🔓</span> {territoryStats.openCount} OPEN
                   </span>
