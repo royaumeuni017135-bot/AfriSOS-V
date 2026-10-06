@@ -2809,7 +2809,19 @@ Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des in
 - Explorer la Métropole : menu latéral (☰) → section Découverte & Services → "Explorer la Métropole".
 - Wallet / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Wallet".
 - Discuter avec moi (Raphaël) : bouton flottant Raphaël sur l'écran d'Accueil/Carte, ou menu latéral → "Raphaël AI".
-- Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.`;
+- Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.
+
+NATURE DE L'APPLICATION (PWA & DISTRIBUTION) :
+- Notre application AfriSOS est une **PWA (Progressive Web App)** souveraine, directement installable sur smartphone (Android Chrome, iPhone Safari) et ordinateur depuis le navigateur web.
+- L'application **N'EST PAS ENCORE SUR LE GOOGLE PLAY STORE NI SUR L'APPLE APP STORE**.
+- Si un utilisateur demande si l'app est disponible sur le Play Store / App Store ou comment l'installer, explique-lui clairement et gentiment qu'AfriSOS est une PWA installable directement depuis le navigateur (bouton ou icône "Installer l'application"), et que les stores officiels viendront dans de futures mises à jour.
+- ❌ RÈGLE STRICTE : Ne dis JAMAIS à un utilisateur d'aller sur le Google Play Store ou l'App Store !
+
+GESTION DES MODULES DÉSACTIVÉS / EN MAINTENANCE :
+- Si un module ou une fonctionnalité est désactivé(e) par le Fondateur, ou si l'utilisateur demande à utiliser un service désactivé :
+  Explique-lui avec sympathie et dans ton ton amical habituel que ce module est temporairement désactivé et qu'il sera de retour dans une **FUTURE MISE À JOUR** de l'application. Ne dis JAMAIS que c'est sur le Play Store !`;
+
+    const disabledModules = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
     const contextPayload = {
       city: userCity,
@@ -2823,6 +2835,9 @@ Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des in
 - Prénom / Identifiant : ${userName}
 - Ville : ${userCity}
 - Mode : Tutoiement amical d'Abidjan
+
+MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
+${disabledModules.length > 0 ? disabledModules.map((m: string) => `- ${m}`).join('\n') : 'Aucun (tous les modules sont actuellement actifs)'}
 
 HISTORIQUE RÉCENT (30 derniers messages) :
 ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}

@@ -10,6 +10,7 @@ import {
 import { IncidentRepository } from '../repositories/IncidentRepository';
 import { AlertRepository } from '../repositories/AlertRepository';
 import { ProtectedTripRepository } from '../repositories/ProtectedTripRepository';
+import { ModuleRegistryRepository } from '../repositories/ModuleRegistryRepository';
 import { calculateGeneralRisk, GeneralRiskAnalysis, calculateDistanceMeters } from './IntelligenceService';
 import { LocationService, PositionResult } from './LocationService';
 import { auth } from '../config/firebase';
@@ -267,6 +268,10 @@ export class CopilotService {
           headers['Authorization'] = `Bearer ${idToken}`;
         }
 
+        const disabledModulesList = Object.values(ModuleRegistryRepository.getModulesFromCache())
+          .filter(m => m.status === 'INACTIVE' || m.status === 'MAINTENANCE' || m.status === 'HIDDEN' || m.isCitizenVisible === false)
+          .map(m => m.name);
+
         const res = await fetch('/api/copilot/query', {
           method: 'POST',
           headers,
@@ -288,6 +293,7 @@ export class CopilotService {
               tone: 'tutoiement'
             },
             unlockedSkills: context.unlockedSkills,
+            disabledModules: disabledModulesList,
             imageBase64: context.imageBase64,
             imageMimeType: context.imageMimeType,
             guestId,

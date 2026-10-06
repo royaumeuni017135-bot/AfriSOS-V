@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
-import { ShieldAlert, AlertTriangle, UserX, CheckCircle, Trash2, Eye, Flag, ShieldCheck } from 'lucide-react';
-import { Incident } from '../../types';
+import React, { useState, useEffect } from 'react';
+import { ShieldAlert, AlertTriangle, UserX, CheckCircle, Trash2, Eye, Flag, ShieldCheck, Search, RefreshCw, EyeOff, MapPin, Calendar, Clock } from 'lucide-react';
+import { Incident, CitizenPublication } from '../../types';
+import { PublicationRepository } from '../../repositories/PublicationRepository';
+import { PublicationService } from '../../services/PublicationService';
+import { getPublicAuthorName } from '../../utils/publicIdentity';
 
 interface ModerationCenterProps {
   incidents: Incident[];
@@ -15,10 +18,58 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   onArchiveIncident,
   triggerQuickAction
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'sentinels'>('suspects');
+  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels'>('suspects');
+  const [hiddenPubs, setHiddenPubs] = useState<CitizenPublication[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Filter suspect incidents (e.g. high contestations or unverified critical)
+  // Charger et écouter les publications masquées
+  const loadHiddenPublications = () => {
+    const all = PublicationRepository.getAll();
+    const hidden = all.filter(p => p.status === 'HIDDEN');
+    setHiddenPubs(hidden);
+  };
+
+  useEffect(() => {
+    loadHiddenPublications();
+    const unsubscribe = PublicationRepository.subscribe(() => {
+      loadHiddenPublications();
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Action Démasquer
+  const handleUnhide = (pubId: string) => {
+    const res = PublicationService.unhidePublication(pubId);
+    if (res.success) {
+      triggerQuickAction(`Publication #${pubId} démasquée et rétablie dans le fil citoyen public.`);
+      loadHiddenPublications();
+    } else {
+      triggerQuickAction(`Erreur lors du démasquage : ${res.error || 'Inconnu'}`);
+    }
+  };
+
+  // Action Supprimer Définitivement
+  const handleDeletePermanent = (pubId: string) => {
+    if (window.confirm('Voulez-vous supprimer définitivement cette publication ?')) {
+      PublicationRepository.delete(pubId);
+      triggerQuickAction(`Publication #${pubId} définitivement supprimée.`);
+      loadHiddenPublications();
+    }
+  };
+
+  // Filter suspect incidents
   const suspectIncidents = incidents.filter(i => i.contestationsCount > 0 || (i.confirmationsCount === 0 && i.severity === 'critique'));
+
+  // Publications masquées filtrées par recherche
+  const filteredHiddenPubs = hiddenPubs.filter(p => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    const title = (p.title || '').toLowerCase();
+    const caption = (p.caption || '').toLowerCase();
+    const author = (p.authorName || p.authorPseudo || '').toLowerCase();
+    const city = (p.location?.city || p.location?.district || '').toLowerCase();
+    return title.includes(q) || caption.includes(q) || author.includes(q) || city.includes(q);
+  });
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
@@ -44,7 +95,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                 Centre de Modération & Salubrité
               </h1>
               <p className="text-xs text-[#57524D] dark:text-gray-400">
-                Traitement des incidents contestés, surveillance des contenus communautaires et maintien de l'intégrité de l'information.
+                Traitement des incidents contestés, gestion des publications masquées et maintien de l'intégrité de l'information.
               </p>
             </div>
           </div>
@@ -53,6 +104,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
             {[
               { id: 'suspects', label: `Suspects (${suspectIncidents.length})` },
               { id: 'reported', label: 'Contenus Signalés' },
+              { id: 'hidden', label: `Publications Masquées (${hiddenPubs.length})` },
               { id: 'sentinels', label: 'Sentinelles à Risque' }
             ].map(tab => (
               <button
@@ -141,6 +193,153 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
           <p className="text-xs text-[#57524D] dark:text-gray-400 max-w-md mx-auto">
             La communauté citoyenne n'a soumis aucun signalement de commentaire ou média abusif.
           </p>
+        </div>
+      )}
+
+      {/* 3. ONGLET PUBLICATIONS MASQUÉES */}
+      {activeSubTab === 'hidden' && (
+        <div className="space-y-4">
+          {/* Barre de recherche */}
+          <div className="flex items-center gap-3 bg-white dark:bg-[#0A0D14] p-3 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
+            <Search className="w-4 h-4 text-gray-400 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher une publication masquée (titre, auteur, ville, mots-clés)…"
+              className="w-full bg-transparent text-xs text-gray-900 dark:text-white placeholder-gray-500 outline-none font-sans"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-white font-bold"
+              >
+                Effacer
+              </button>
+            )}
+          </div>
+
+          {filteredHiddenPubs.length === 0 ? (
+            <div className="p-10 text-center bg-white dark:bg-[#0A0D14] rounded-3xl border-2 border-[#D4AF37]/40 text-[#57524D] dark:text-gray-400 space-y-3 shadow-sm">
+              <EyeOff className="w-10 h-10 text-[#D4AF37] mx-auto opacity-80" />
+              <h3 className="text-sm font-black font-serif text-[#171513] dark:text-white">
+                {hiddenPubs.length === 0 ? "Aucune publication masquée" : "Aucun résultat trouvé pour cette recherche"}
+              </h3>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 max-w-md mx-auto">
+                {hiddenPubs.length === 0 
+                  ? "Toutes les publications de la communauté sont actuellement actives et visibles dans le fil public."
+                  : "Essayez avec d'autres mots-clés ou réinitialisez le filtre de recherche."
+                }
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredHiddenPubs.map(pub => (
+                <div 
+                  key={pub.id}
+                  className="p-5 rounded-3xl bg-white dark:bg-[#0E1322] border-2 border-[#D4AF37]/30 shadow-sm space-y-3.5 flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    {/* En-tête : Auteur & Statut */}
+                    <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {pub.authorAvatar ? (
+                          <img 
+                            src={pub.authorAvatar} 
+                            alt={getPublicAuthorName(pub)}
+                            className="w-8 h-8 rounded-full object-cover border border-amber-500/30 shrink-0" 
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-amber-500/20 text-[#D4AF37] text-xs font-black flex items-center justify-center border border-amber-500/30 shrink-0">
+                            {getPublicAuthorName(pub).charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-gray-900 dark:text-white truncate">
+                            {getPublicAuthorName(pub)}
+                          </p>
+                          <p className="text-[10px] text-gray-500 font-mono truncate">
+                            📍 {pub.location?.city || pub.location?.district || 'Abidjan'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-400 text-[10px] font-mono font-black uppercase border border-red-500/30 flex items-center gap-1">
+                        <EyeOff className="w-3 h-3" />
+                        MASQUÉ
+                      </span>
+                    </div>
+
+                    {/* Média miniature si présent */}
+                    {pub.mediaUrl && (
+                      <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black/60 border border-gray-800">
+                        {pub.mediaType === 'VIDEO' ? (
+                          <video 
+                            src={pub.mediaUrl} 
+                            className="w-full h-full object-cover" 
+                            muted 
+                            preload="metadata"
+                          />
+                        ) : (
+                          <img 
+                            src={pub.mediaUrl} 
+                            alt={pub.title || 'Média'} 
+                            className="w-full h-full object-cover" 
+                          />
+                        )}
+                        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-xs text-[9px] font-mono text-white font-bold uppercase">
+                          {pub.mediaType || 'PHOTO'}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Titre & Description */}
+                    <div>
+                      {pub.title && (
+                        <h4 className="text-xs font-black text-gray-900 dark:text-white mb-1">
+                          {pub.title}
+                        </h4>
+                      )}
+                      <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3">
+                        {pub.caption || "Aucune description fournie."}
+                      </p>
+                    </div>
+
+                    {/* Motif de masquage / Signalements */}
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-mono text-amber-900 dark:text-amber-300 space-y-1">
+                      <div className="flex items-center justify-between font-bold">
+                        <span>Signalements reçus :</span>
+                        <span className="font-black text-red-600 dark:text-red-400">{pub.reportCount || pub.reportedBy?.length || 0}</span>
+                      </div>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                        ID: {pub.id} · Créé le : {pub.createdAt ? new Date(pub.createdAt).toLocaleDateString('fr-FR') : 'Inconnu'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Actions Fondateur : Démasquer & Supprimer */}
+                  <div className="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
+                    <button
+                      onClick={() => handleUnhide(pub.id)}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-500 hover:to-amber-600 text-black font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 min-h-[42px]"
+                      title="Rétablir cette publication dans le fil communautaire public"
+                    >
+                      <Eye className="w-4 h-4 text-black shrink-0" />
+                      <span>Démasquer la publication</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleDeletePermanent(pub.id)}
+                      className="py-2.5 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 font-bold text-xs transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 min-h-[42px]"
+                      title="Supprimer définitivement"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

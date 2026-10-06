@@ -401,6 +401,54 @@ export class PublicationService {
   }
 
   /**
+   * Démasque / Rétablit une publication masquée dans le fil communautaire public.
+   */
+  static unhidePublication(publicationId: string): { success: boolean; error?: string } {
+    const all = PublicationRepository.getAll();
+    const pub = all.find(p => p.id === publicationId);
+    if (!pub) {
+      return { success: false, error: 'Publication introuvable.' };
+    }
+
+    const updatedPub: CitizenPublication = {
+      ...pub,
+      status: 'PUBLISHED',
+      reportCount: 0,
+      reportedBy: [],
+      updatedAt: new Date().toISOString()
+    };
+
+    PublicationRepository.update(updatedPub);
+
+    return {
+      success: true
+    };
+  }
+
+  /**
+   * Masque une publication (modération Fondateur).
+   */
+  static hidePublication(publicationId: string): { success: boolean; error?: string } {
+    const all = PublicationRepository.getAll();
+    const pub = all.find(p => p.id === publicationId);
+    if (!pub) {
+      return { success: false, error: 'Publication introuvable.' };
+    }
+
+    const updatedPub: CitizenPublication = {
+      ...pub,
+      status: 'HIDDEN',
+      updatedAt: new Date().toISOString()
+    };
+
+    PublicationRepository.update(updatedPub);
+
+    return {
+      success: true
+    };
+  }
+
+  /**
    * Suppression d'une publication : autorisée UNIQUEMENT pour l'auteur ou le Fondateur Suprême.
    */
   static deletePublication(
