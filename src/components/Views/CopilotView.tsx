@@ -199,7 +199,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     isOpen: boolean;
     type: 'BUG' | 'SUGGESTION';
     initialDescription: string;
+    messageId?: string;
   } | null>(null);
+
+  const [submittedFeedbackMessageIds, setSubmittedFeedbackMessageIds] = useState<Record<string, boolean>>({});
+  const [hasJustSubmittedFeedback, setHasJustSubmittedFeedback] = useState<string | null>(null);
 
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -402,7 +406,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     if (!isSpeechSynthesisSupported) return;
     try {
       window.speechSynthesis.cancel();
-      const testUtterance = new SpeechSynthesisUtterance("Test de la voix de Raphaël, votre assistant AfriSOS.");
+      const testUtterance = new SpeechSynthesisUtterance("Test de la voix de Raphaël, votre assistant Afri SOS.");
       testUtterance.lang = 'fr-FR';
       testUtterance.rate = 0.94;
       testUtterance.pitch = 0.98;
@@ -437,6 +441,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // Helper pour nettoyer le texte avant lecture vocale fluide
   const cleanTextForSpeech = (rawText: string): string => {
     return rawText
+      .replace(/AfriSOS/gi, 'Afri SOS')
       .replace(/(\*\*|\*|_|~~)/g, '')
       .replace(/#+\s*/g, '')
       .replace(/^[•\-\*]\s+/gm, '')
@@ -1595,18 +1600,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   {/* Bouton discret de feedback sous la réponse de Raphaël si bug ou idée détecté */}
                   {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
                     <div className="mt-2 pl-1 max-w-[92%] sm:max-w-[80%]">
-                      <button
-                        type="button"
-                        onClick={() => setFeedbackModal({
-                          isOpen: true,
-                          type: feedbackIntent,
-                          initialDescription: prevUserMsg?.text || ''
-                        })}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all shadow-sm active:scale-95 cursor-pointer"
-                      >
-                        <span>{feedbackIntent === 'BUG' ? '🛠️' : '💡'}</span>
-                        <span>{feedbackIntent === 'BUG' ? "Envoyer ce bug à l'équipe" : "Envoyer cette suggestion à l'équipe"}</span>
-                      </button>
+                      {submittedFeedbackMessageIds[msg.id] ? (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A]/40 light:bg-[#F3EFE6]/40 text-emerald-500 light:text-emerald-600 border border-[#2A2A2A]/40 light:border-[#E5DFD5]/40 shadow-xs">
+                          <span>✓ Envoyé</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setFeedbackModal({
+                            isOpen: true,
+                            type: feedbackIntent,
+                            initialDescription: prevUserMsg?.text || '',
+                            messageId: msg.id
+                          })}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all shadow-sm active:scale-95 cursor-pointer"
+                        >
+                          <span>{feedbackIntent === 'BUG' ? '🛠️' : '💡'}</span>
+                          <span>{feedbackIntent === 'BUG' ? "Envoyer ce bug à l'équipe" : "Envoyer cette suggestion à l'équipe"}</span>
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1811,7 +1823,30 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           isModal={true}
           initialDescription={feedbackModal.initialDescription}
           source="raphael"
-          onClose={() => setFeedbackModal(null)}
+          onClose={() => {
+            const msgId = feedbackModal.messageId;
+            const submitted = hasJustSubmittedFeedback === msgId || (msgId && submittedFeedbackMessageIds[msgId]);
+            setFeedbackModal(null);
+            setHasJustSubmittedFeedback(null);
+            if (msgId && submitted) {
+              setTimeout(() => {
+                const confirmationMsg: CopilotMessage = {
+                  id: `conf_${Date.now()}`,
+                  sender: 'copilot',
+                  text: "Merci, j'ai transmis ton retour à l'équipe 🙏",
+                  timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+                };
+                setMessages(prev => [...prev, confirmationMsg]);
+              }, 150);
+            }
+          }}
+          onSuccess={() => {
+            const msgId = feedbackModal.messageId;
+            if (msgId) {
+              setSubmittedFeedbackMessageIds(prev => ({ ...prev, [msgId]: true }));
+              setHasJustSubmittedFeedback(msgId);
+            }
+          }}
         />
       )}
 
@@ -1820,7 +1855,30 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           isModal={true}
           initialDescription={feedbackModal.initialDescription}
           source="raphael"
-          onClose={() => setFeedbackModal(null)}
+          onClose={() => {
+            const msgId = feedbackModal.messageId;
+            const submitted = hasJustSubmittedFeedback === msgId || (msgId && submittedFeedbackMessageIds[msgId]);
+            setFeedbackModal(null);
+            setHasJustSubmittedFeedback(null);
+            if (msgId && submitted) {
+              setTimeout(() => {
+                const confirmationMsg: CopilotMessage = {
+                  id: `conf_${Date.now()}`,
+                  sender: 'copilot',
+                  text: "Merci, j'ai transmis ton retour à l'équipe 🙏",
+                  timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+                };
+                setMessages(prev => [...prev, confirmationMsg]);
+              }, 150);
+            }
+          }}
+          onSuccess={() => {
+            const msgId = feedbackModal.messageId;
+            if (msgId) {
+              setSubmittedFeedbackMessageIds(prev => ({ ...prev, [msgId]: true }));
+              setHasJustSubmittedFeedback(msgId);
+            }
+          }}
         />
       )}
 

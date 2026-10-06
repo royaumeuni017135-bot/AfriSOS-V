@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext';
 export interface SuggestionViewProps {
   onBack?: () => void;
   onClose?: () => void;
+  onSuccess?: (id: string) => void;
   isModal?: boolean;
   initialDescription?: string;
   source?: 'raphael' | 'app';
@@ -36,6 +37,7 @@ const SUGGESTION_CATEGORIES = [
 export const SuggestionView: React.FC<SuggestionViewProps> = ({ 
   onBack, 
   onClose,
+  onSuccess,
   isModal = false,
   initialDescription = '',
   source
@@ -84,6 +86,9 @@ export const SuggestionView: React.FC<SuggestionViewProps> = ({
       });
 
       setSubmittedId(created.id);
+      if (onSuccess) {
+        onSuccess(created.id);
+      }
     } catch (err: any) {
       console.error('[SuggestionView] Error submitting suggestion:', err);
       setErrorMessage(err?.message || 'Une erreur est survenue lors de l\'envoi de la suggestion.');
