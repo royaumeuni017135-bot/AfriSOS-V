@@ -103,7 +103,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
 
   if (!isEligible && showPaywall) {
     return (
-      <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
+      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
         <PageHeader
           title="Espace Pro & Flottes"
           subtitle="Command & Enterprise"
@@ -141,7 +141,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 animate-in fade-in duration-200">
+    <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
       {/* Header Partagé */}
       <PageHeader
         title="AfriSOS Pro"

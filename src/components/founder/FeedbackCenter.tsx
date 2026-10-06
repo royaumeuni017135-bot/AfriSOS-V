@@ -409,7 +409,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   onClick={() => setSelectedItem(item)}
                   className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-[#FAF7F0] dark:bg-[#10141D] border-[#D4AF37] ring-1 ring-[#D4AF37]/30 shadow-md'
+                      ? 'bg-[#FDF9ED] dark:bg-[#1C180F] border-[#D4AF37] ring-2 ring-[#D4AF37]/50 shadow-md'
                       : 'bg-white dark:bg-[#0A0D14] border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37]/50'
                   }`}
                 >
@@ -419,50 +419,54 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                         {item.status}
                       </span>
                       {item.isLocalOnly && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                           LOCAL
                         </span>
                       )}
                       {item.source === 'raphael' && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/20 text-[#6B5005] dark:text-[#E6C65A] border border-[#D4AF37]/40 flex items-center gap-1">
                           <span>🤖</span>
                           <span>Via Raphaël</span>
                         </span>
                       )}
-                      <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 font-bold">
+                      <span className="text-[10px] font-mono text-[#403B35] dark:text-gray-300 px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 border border-[#E5E0D5] dark:border-gray-700 font-bold">
                         {item.type === 'BUG' ? 'BUG' : 'RECOMMANDATION'}
                       </span>
-                      <span className="text-[10px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37] px-2 py-0.5 rounded-full bg-[#D4AF37]/10">
+                      <span className="text-[10px] font-mono font-bold text-[#8A6A12] dark:text-[#E6C65A] px-2 py-0.5 rounded-full bg-[#D4AF37]/15">
                         {item.category}
                       </span>
                       {item.affectedModule && (
-                        <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 flex items-center gap-1">
+                        <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-300 flex items-center gap-1">
                           <Layers className="w-3 h-3" />
                           <span>{item.affectedModule}</span>
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-500 whitespace-nowrap flex items-center gap-1 shrink-0">
+                    <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400 whitespace-nowrap flex items-center gap-1 shrink-0 font-medium">
                       <Clock className="w-3 h-3" />
                       <span>{formatDate(item.createdAt)}</span>
                     </span>
                   </div>
 
-                  <p className="text-xs text-[#171513] dark:text-gray-200 line-clamp-2 leading-relaxed">
+                  <p className={`text-xs leading-relaxed ${
+                    isSelected
+                      ? 'text-[#171513] dark:text-white font-medium'
+                      : 'text-[#2D2821] dark:text-gray-200'
+                  } line-clamp-2`}>
                     {item.description}
                   </p>
 
-                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80 text-[10px] text-[#8C867E] dark:text-gray-500 font-mono">
+                  <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80 text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">
                     <span className="flex items-center gap-1.5 truncate">
-                      <User className="w-3 h-3 shrink-0" />
-                      <span className="font-bold text-[#171513] dark:text-gray-300">{item.userName || 'Anonyme'}</span>
+                      <User className="w-3 h-3 shrink-0 text-[#8A6A12] dark:text-[#D4AF37]" />
+                      <span className="font-bold text-[#171513] dark:text-white">{item.userName || 'Anonyme'}</span>
                       {shortUid && (
-                        <span className="text-gray-400 dark:text-gray-500">({shortUid})</span>
+                        <span className="text-gray-500 dark:text-gray-400 font-normal">({shortUid})</span>
                       )}
-                      {item.userEmail && <span className="hidden sm:inline text-gray-400">· {item.userEmail}</span>}
+                      {item.userEmail && <span className="hidden sm:inline text-gray-500 dark:text-gray-400">· {item.userEmail}</span>}
                     </span>
                     {item.mediaUrl && (
-                      <span className="text-[#A98720] dark:text-[#D4AF37] font-bold shrink-0">1 capture jointe</span>
+                      <span className="text-[#8A6A12] dark:text-[#D4AF37] font-bold shrink-0">1 capture jointe</span>
                     )}
                   </div>
                 </div>
@@ -482,12 +486,12 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                     {selectedItem.status}
                   </span>
                   {selectedItem.isLocalOnly && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
                       LOCAL (TÉLÉPHONE)
                     </span>
                   )}
                   {selectedItem.source === 'raphael' && (
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/20 text-[#6B5005] dark:text-[#E6C65A] border border-[#D4AF37]/40 flex items-center gap-1">
                       <span>🤖</span>
                       <span>Via Raphaël</span>
                     </span>
@@ -511,7 +515,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                 <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
                   Description détaillée
                 </span>
-                <p className="text-xs text-[#171513] dark:text-gray-200 bg-[#FAF7F0] dark:bg-black/40 p-3 rounded-2xl border border-[#E5E0D5] dark:border-gray-800/60 whitespace-pre-wrap leading-relaxed">
+                <p className="text-xs text-[#171513] dark:text-gray-100 bg-[#FAF7F0] dark:bg-black/60 p-3.5 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 whitespace-pre-wrap leading-relaxed">
                   {selectedItem.description}
                 </p>
               </div>
@@ -522,7 +526,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
                     Contexte d'usage
                   </span>
-                  <p className="text-xs text-[#57524D] dark:text-gray-300 bg-[#FAF7F0] dark:bg-black/20 p-2.5 rounded-xl border border-[#E5E0D5] dark:border-gray-800/40">
+                  <p className="text-xs text-[#171513] dark:text-gray-200 bg-[#FAF7F0] dark:bg-black/30 p-2.5 rounded-xl border border-[#E5E0D5] dark:border-gray-800/60">
                     {selectedItem.context}
                   </p>
                 </div>
@@ -530,41 +534,41 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
 
               {/* Métadonnées */}
               <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
-                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
-                  <span className="text-[#6B6661] dark:text-gray-400 block">Type</span>
-                  <strong className="text-[#171513] dark:text-white">{selectedItem.type === 'BUG' ? 'Signalement Bug' : 'Recommandation'}</strong>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60">
+                  <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Type</span>
+                  <strong className="text-[#171513] dark:text-white font-bold">{selectedItem.type === 'BUG' ? 'Signalement Bug' : 'Recommandation'}</strong>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
-                  <span className="text-[#6B6661] dark:text-gray-400 block">Catégorie</span>
-                  <strong className="text-[#A98720] dark:text-[#D4AF37]">{selectedItem.category}</strong>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60">
+                  <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Catégorie</span>
+                  <strong className="text-[#8A6A12] dark:text-[#E6C65A] font-bold">{selectedItem.category}</strong>
                 </div>
 
                 {selectedItem.affectedModule && (
-                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
-                    <span className="text-[#6B6661] dark:text-gray-400 block">Module concerné</span>
-                    <strong className="text-[#171513] dark:text-white">{selectedItem.affectedModule}</strong>
+                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60 col-span-2">
+                    <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Module concerné</span>
+                    <strong className="text-[#171513] dark:text-white font-bold">{selectedItem.affectedModule}</strong>
                   </div>
                 )}
 
-                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
-                  <span className="text-[#6B6661] dark:text-gray-400 block">Auteur</span>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Auteur</span>
                   <span className="text-[#171513] dark:text-white font-bold">{selectedItem.userName || 'Anonyme'}</span>
                   {selectedItem.userId && (
-                    <span className="text-gray-400 dark:text-gray-500 ml-1.5 font-normal">({selectedItem.userId})</span>
+                    <span className="text-gray-500 dark:text-gray-400 ml-1.5 font-normal">({selectedItem.userId})</span>
                   )}
                   {selectedItem.userEmail && (
-                    <span className="text-gray-400 block mt-0.5 font-normal">✉️ {selectedItem.userEmail}</span>
+                    <span className="text-gray-500 dark:text-gray-400 block mt-0.5 font-normal">✉️ {selectedItem.userEmail}</span>
                   )}
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
-                  <span className="text-[#6B6661] dark:text-gray-400 block">Canal d'origine</span>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Canal d'origine</span>
                   <strong className="text-[#171513] dark:text-white flex items-center gap-1.5">
                     {selectedItem.source === 'raphael' ? (
                       <>
                         <span>🤖</span>
-                        <span className="text-[#A98720] dark:text-[#D4AF37]">Via Raphaël (Assistant conversationnel)</span>
+                        <span className="text-[#8A6A12] dark:text-[#E6C65A]">Via Raphaël (Assistant conversationnel)</span>
                       </>
                     ) : (
                       <>
@@ -575,9 +579,9 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   </strong>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
-                  <span className="text-[#6B6661] dark:text-gray-400 block">Date de création</span>
-                  <span className="text-[#171513] dark:text-gray-300">{formatDate(selectedItem.createdAt)}</span>
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/60 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block text-[9.5px]">Date de création</span>
+                  <span className="text-[#171513] dark:text-gray-200">{formatDate(selectedItem.createdAt)}</span>
                 </div>
               </div>
 
@@ -612,7 +616,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               <div className="space-y-1.5 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400 flex items-center gap-1">
-                    <Edit3 className="w-3 h-3" />
+                    <Edit3 className="w-3 h-3 text-[#8A6A12] dark:text-[#D4AF37]" />
                     Notes Administrateur (Firestore)
                   </span>
                   {adminNotesInput !== (selectedItem.adminNotes || '') && (
@@ -626,7 +630,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   onChange={(e) => setAdminNotesInput(e.target.value)}
                   placeholder="Ajouter des notes internes pour l'équipe (synchronisées Firestore)..."
                   rows={2}
-                  className="w-full p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] resize-none"
+                  className="w-full p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-[#D4AF37] resize-none"
                 />
                 <button
                   onClick={handleSaveAdminNotes}
@@ -651,7 +655,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                       className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-black border transition-all cursor-pointer ${
                         selectedItem.status === st
                           ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-sm'
-                          : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#57524D] dark:text-gray-400 border-[#E5E0D5] dark:border-gray-800 hover:text-black dark:hover:text-white'
+                          : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#403B35] dark:text-gray-200 border-[#E5E0D5] dark:border-gray-800 hover:text-black dark:hover:text-white hover:border-[#D4AF37]/40'
                       }`}
                     >
                       {st}

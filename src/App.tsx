@@ -1295,7 +1295,7 @@ function MainAppContent() {
 
         {/* Secondary View: AfriSOS Family */}
         {secondaryView === 'family' && (
-          <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={false} padding={false} className="animate-in fade-in">
+          <ViewScrollContainer viewKey="sec_family" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
             <ModuleStatusGuard moduleId="family" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <FamilyDashboardView
                 currentUser={user as any}

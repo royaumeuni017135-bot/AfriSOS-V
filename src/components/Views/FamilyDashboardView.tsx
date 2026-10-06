@@ -397,7 +397,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const currentPlanInfo = circle ? FAMILY_PLANS[circle.plan] : null;
 
   return (
-    <div className="w-full h-full bg-[#070708] light:bg-[#FAF7F0] text-gray-100 light:text-[#171513] flex flex-col select-none overflow-hidden">
+    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 select-none text-gray-100 light:text-[#171513] animate-in fade-in duration-200">
       
       {/* 1. STICKY TOP ANDROID HEADER */}
       <PageHeader
@@ -423,7 +423,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 max-w-xl mx-auto w-full pb-28">
+      <div className="space-y-4 w-full">
         
         {/* Status Messages Banner */}
         {error && (

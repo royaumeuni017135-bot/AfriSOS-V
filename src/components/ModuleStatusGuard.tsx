@@ -112,7 +112,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
         </div>
 
         {/* Live module rendering */}
-        <div className="flex-1 w-full">
+        <div className="flex-1 w-full pb-8">
           {children}
         </div>
       </div>

@@ -449,7 +449,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       />
 
       {/* ------------------- MAIN SCROLL CONTAINER ------------------- */}
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 pb-36 space-y-4">
 
         {/* ------------------- STATE 1: CATEGORIES ------------------- */}
         {viewState === 'CATEGORIES' && (

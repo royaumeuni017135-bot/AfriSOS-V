@@ -29,6 +29,12 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   const [newCommentText, setNewCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+
+  // Geste de glissement tactile vers le bas pour fermer (Swipe-down to close)
+  const [dragStartY, setDragStartY] = useState<number | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState<number>(0);
+
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -83,15 +89,63 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
     }
   }, [isOpen, publication?.id]);
 
-  // Auto-focus sur le champ de saisie à l'ouverture
+  // Ajustement dynamique avec le clavier virtuel mobile (visualViewport)
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-        commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 250);
+    if (!isOpen) {
+      setKeyboardHeight(0);
+      return;
     }
+
+    const handleViewportChange = () => {
+      if (typeof window !== 'undefined' && window.visualViewport) {
+        const vv = window.visualViewport;
+        const windowHeight = window.innerHeight;
+        // Différence entre la hauteur de fenêtre et le viewport visuel actif
+        const diff = windowHeight - vv.height - vv.offsetTop;
+        if (diff > 80) {
+          setKeyboardHeight(Math.max(0, Math.round(diff)));
+        } else {
+          setKeyboardHeight(0);
+        }
+      }
+    };
+
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleViewportChange);
+      window.visualViewport.addEventListener('scroll', handleViewportChange);
+    }
+    window.addEventListener('resize', handleViewportChange);
+
+    return () => {
+      if (typeof window !== 'undefined' && window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', handleViewportChange);
+        window.visualViewport.removeEventListener('scroll', handleViewportChange);
+      }
+      window.removeEventListener('resize', handleViewportChange);
+    };
   }, [isOpen]);
+
+  // Gestion du glissement tactile
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setDragStartY(e.touches[0].clientY);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (dragStartY === null) return;
+    const currentY = e.touches[0].clientY;
+    const diff = currentY - dragStartY;
+    if (diff > 0) {
+      setDragOffsetY(diff);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (dragOffsetY > 110) {
+      onClose();
+    }
+    setDragStartY(null);
+    setDragOffsetY(0);
+  };
 
   if (!isOpen || !publication || !commentsSub.visible) return null;
 
@@ -156,25 +210,42 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
   );
   const likesCount = Array.isArray(publication.likedBy) ? publication.likedBy.length : (publication.likesCount || 0);
 
-  const thumbUrl = publication.posterUrl || publication.mediaUrl || publication.media?.[0]?.posterUrl || publication.media?.[0]?.url;
-
   return createPortal(
     <div 
-      className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex flex-col justify-end items-center animate-in fade-in duration-200"
       onClick={onClose}
     >
+      {/* Conteneur Bottom Sheet ancré en bas (Style TikTok) */}
       <div 
-        className="w-full max-w-lg bg-white dark:bg-[#121212] border-t sm:border border-gray-200 dark:border-gray-800 rounded-t-3xl sm:rounded-3xl flex flex-col h-[65dvh] max-h-[65dvh] shadow-2xl animate-in slide-in-from-bottom-6 duration-300 overflow-hidden pb-[env(safe-area-inset-bottom)]"
+        className="w-full max-w-lg bg-white dark:bg-[#121214] border-t sm:border border-gray-200/80 dark:border-gray-800 rounded-t-[28px] sm:rounded-t-[32px] flex flex-col shadow-[0_-12px_45px_rgba(0,0,0,0.5)] overflow-hidden transition-transform duration-200 ease-out"
+        style={{
+          transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : 'none',
+          marginBottom: `${keyboardHeight}px`,
+          height: keyboardHeight > 0 ? `calc(100dvh - ${keyboardHeight}px - 30px)` : '65dvh',
+          maxHeight: keyboardHeight > 0 ? `calc(100dvh - ${keyboardHeight}px - 30px)` : '72dvh'
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Poignée tactile mobile */}
-        <div className="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto mt-2.5 mb-1 shrink-0" />
+        {/* Poignée tactile de glissement en haut */}
+        <div 
+          className="w-full pt-3 pb-1 cursor-grab active:cursor-grabbing shrink-0 flex flex-col items-center"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
+          <div className="w-12 h-1.5 rounded-full bg-gray-300 dark:bg-gray-700 mx-auto" />
+        </div>
 
-        {/* En-tête de la Bottom Sheet */}
-        <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-800/80 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#121212]">
+        {/* En-tête : Titre "Commentaires (N)" + Bouton de fermeture (X) */}
+        <div 
+          className="px-4 py-2.5 border-b border-gray-100 dark:border-gray-800/80 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#121214]"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <MessageSquare className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <h3 className="text-xs font-black text-gray-950 dark:text-white uppercase tracking-wider">
+            <h3 className="text-xs sm:text-sm font-black text-gray-950 dark:text-white uppercase tracking-wider">
               Commentaires ({comments.length})
             </h3>
           </div>
@@ -182,17 +253,18 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-white bg-gray-100 dark:bg-white/10 transition-colors flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-white bg-gray-100 dark:bg-white/10 transition-all flex items-center justify-center cursor-pointer active:scale-90"
             title="Fermer"
+            aria-label="Fermer les commentaires"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* En-tête compact Style TikTok (Pas de grand lecteur vidéo, pas de miniature) */}
-        <div className="px-3 py-2 bg-gray-50 dark:bg-[#1A1A1A] border-b border-gray-200 dark:border-gray-800/70 flex items-center justify-between gap-2.5 shrink-0">
+        {/* Aperçu compact de l'auteur et de la publication */}
+        <div className="px-4 py-2 bg-gray-50/80 dark:bg-black/30 border-b border-gray-100 dark:border-gray-800/60 flex items-center justify-between gap-2.5 shrink-0">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="text-[11px] font-bold text-gray-900 dark:text-white truncate">
+            <p className="text-[11px] font-extrabold text-gray-900 dark:text-white truncate">
               {getPublicAuthorName(publication)}
             </p>
             <p className="text-[11px] text-gray-600 dark:text-gray-400 truncate">
@@ -204,10 +276,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
             <button
               type="button"
               onClick={() => onLikeToggle(publication.id)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer active:scale-95 ${
                 isLiked 
-                  ? 'bg-rose-500/20 text-rose-600 dark:text-rose-400 font-extrabold' 
-                  : 'bg-white dark:bg-black/40 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-800'
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold border border-rose-500/30' 
+                  : 'bg-white dark:bg-white/5 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-800'
               }`}
               title="Aimer cette publication"
             >
@@ -225,18 +297,18 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           </div>
         )}
 
-        {/* Liste défilante des commentaires */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-gray-50/50 dark:bg-[#121212]">
+        {/* Liste défilante des commentaires (au-dessus du champ de saisie) */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 bg-gray-50/40 dark:bg-[#121214] overscroll-contain">
           {comments.length === 0 ? (
-            <div className="py-8 text-center space-y-1.5 px-4 my-auto">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-[#D4AF37] flex items-center justify-center mx-auto text-lg">
+            <div className="py-10 text-center space-y-1.5 px-4 my-auto">
+              <div className="w-12 h-12 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] flex items-center justify-center mx-auto text-xl shadow-inner">
                 💬
               </div>
               <p className="text-xs font-extrabold text-gray-900 dark:text-white">
                 Aucun commentaire pour le moment
               </p>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                Soyez le premier citoyen à réagir ou apporter une précision !
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
+                Soyez le premier citoyen à apporter une précision ou un témoignage !
               </p>
             </div>
           ) : (
@@ -245,10 +317,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
               return (
                 <div 
                   key={comm.id}
-                  className={`p-2.5 rounded-2xl border transition-all ${
+                  className={`p-2.5 sm:p-3 rounded-2xl border transition-all ${
                     isCurrentUser 
                       ? 'bg-amber-500/10 dark:bg-[#D4AF37]/10 border-[#D4AF37]/40 shadow-xs' 
-                      : 'bg-white dark:bg-[#1C1C1E] border-gray-200 dark:border-gray-800/90 shadow-xs'
+                      : 'bg-white dark:bg-[#1C1C1E] border-gray-200/80 dark:border-gray-800/90 shadow-xs'
                   }`}
                 >
                   <div className="flex items-start gap-2.5">
@@ -275,7 +347,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                             {getPublicAuthorName(comm)}
                           </span>
                           {isCurrentUser && (
-                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-[#D4AF37] text-black shrink-0">
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#D4AF37] text-black shrink-0">
                               Vous
                             </span>
                           )}
@@ -310,10 +382,10 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           <div ref={commentsEndRef} />
         </div>
 
-        {/* Barre de saisie fixe en bas de la Bottom Sheet */}
+        {/* Barre de saisie fixée en bas de la Bottom Sheet */}
         <form 
           onSubmit={handlePostComment}
-          className="p-2.5 pb-[calc(10px+env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg"
+          className="p-2.5 pb-[max(10px,env(safe-area-inset-bottom))] border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#161616] flex items-center gap-2 shrink-0 shadow-lg"
         >
           <input
             ref={inputRef}

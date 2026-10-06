@@ -2568,8 +2568,16 @@ app.get("/api/storage/media", async (req, res) => {
   }
 });
 
+// Circuit-breaker / Mémoire des échecs des modèles LLM (30 min pour 404/400/403, 2 min pour 429)
+const modelFailureCooldowns: Record<string, { disabledUntil: number; reason: string; statusCode?: number }> = {};
+
 // AfriSOS Copilot Territorial Intelligence API Endpoint
 app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
+  const reqStartTime = Date.now();
+  let tAuth = 0;
+  const attemptsRecord: Array<{ model: string; attempt: number; durationMs: number; result: string }> = [];
+  let tSecondTurn = 0;
+
   let authUser: { uid: string; email?: string; token?: string; email_verified?: boolean } | null = null;
   try {
     const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, unlockedSkills, imageBase64, imageMimeType } = req.body;
@@ -2580,7 +2588,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
 
     // Authentification cryptographique Firebase (ne JAMAIS faire confiance à req.body.userId)
+    const tAuthStart = Date.now();
     authUser = await authenticateFirebaseRequest(req);
+    tAuth = Date.now() - tAuthStart;
     const isAuth = Boolean(authUser && authUser.uid);
     const verifiedUserId = isAuth ? authUser!.uid : "guest";
     const guestId = typeof req.body?.guestId === 'string' && req.body.guestId.trim() ? req.body.guestId.trim() : (isAuth ? null : `guest_${Date.now()}`);
@@ -2894,6 +2904,33 @@ MESSAGE ACTUEL :
       const isFallbackModel = mIdx > 0;
       const maxRetries = 1; // 1 seul réessai pour basculer rapidement sur le modèle suivant en cas de quota
 
+      const now = Date.now();
+      // Purge automatique des cooldowns expirés
+      for (const [mName, cd] of Object.entries(modelFailureCooldowns)) {
+        if (cd.disabledUntil <= now) {
+          delete modelFailureCooldowns[mName];
+        }
+      }
+
+      // Mémoire des échecs : vérifier si le modèle est en pause et s'il reste une alternative disponible
+      const isCooldownActive = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].disabledUntil > now);
+      const hasAlternativeLater = GEMINI_MODELS_FALLBACK_CHAIN.slice(mIdx + 1).some(
+        m => !modelFailureCooldowns[m] || modelFailureCooldowns[m].disabledUntil <= now
+      );
+
+      // Ne saute JAMAIS le dernier modèle disponible
+      if (isCooldownActive && hasAlternativeLater) {
+        const remainingSec = Math.round((modelFailureCooldowns[currentModel].disabledUntil - now) / 1000);
+        console.log(`[Copilot CircuitBreaker] Saut du modèle ${currentModel} (en pause pour encore ${remainingSec}s suite à erreur ${modelFailureCooldowns[currentModel].reason})`);
+        attemptsRecord.push({
+          model: currentModel,
+          attempt: 0,
+          durationMs: 0,
+          result: `skipped_cooldown_${modelFailureCooldowns[currentModel].reason}`
+        });
+        continue;
+      }
+
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         totalAttempts++;
         if (attempt > 0) {
@@ -2902,9 +2939,19 @@ MESSAGE ACTUEL :
           await new Promise((resolve) => setTimeout(resolve, waitTimeMs));
         }
 
+        const attemptStart = Date.now();
         try {
           const res = await callGeminiWithTimeout(currentModel, 20000);
+          const durationMs = Date.now() - attemptStart;
           if (res) {
+            attemptsRecord.push({
+              model: currentModel,
+              attempt: attempt + 1,
+              durationMs,
+              result: 'ok'
+            });
+            // Succès : si le modèle était en mémoire d'échec, on le réhabilite
+            delete modelFailureCooldowns[currentModel];
             executionResult = {
               response: res,
               modelUsed: currentModel,
@@ -2914,12 +2961,59 @@ MESSAGE ACTUEL :
             break; // Succès avec ce modèle
           }
         } catch (callErr: any) {
+          const durationMs = Date.now() - attemptStart;
           const isQuota = isQuotaExhaustedError(callErr);
           const isTransient = isGeminiTransientError(callErr);
-          console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}):`, callErr?.message || callErr);
+          
+          const status = callErr?.status || callErr?.statusCode || callErr?.httpStatusCode || callErr?.response?.status;
+          const errMsg = (callErr?.message || String(callErr)).toLowerCase();
 
-          // Si le quota de ce modèle est épuisé, passer immédiatement au modèle suivant
-          if (isQuota || !isTransient) {
+          let errCodeStr = 'error';
+          if (status === 404 || errMsg.includes('404') || errMsg.includes('not_found')) {
+            errCodeStr = '404';
+            modelFailureCooldowns[currentModel] = {
+              disabledUntil: Date.now() + 30 * 60 * 1000,
+              reason: '404',
+              statusCode: 404
+            };
+          } else if (status === 400 || errMsg.includes('400') || errMsg.includes('invalid_argument')) {
+            errCodeStr = '400';
+            modelFailureCooldowns[currentModel] = {
+              disabledUntil: Date.now() + 30 * 60 * 1000,
+              reason: '400',
+              statusCode: 400
+            };
+          } else if (status === 403 || errMsg.includes('403') || errMsg.includes('permission_denied')) {
+            errCodeStr = '403';
+            modelFailureCooldowns[currentModel] = {
+              disabledUntil: Date.now() + 30 * 60 * 1000,
+              reason: '403',
+              statusCode: 403
+            };
+          } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted')) {
+            errCodeStr = '429';
+            modelFailureCooldowns[currentModel] = {
+              disabledUntil: Date.now() + 2 * 60 * 1000,
+              reason: '429',
+              statusCode: 429
+            };
+          } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
+            errCodeStr = 'timeout_20s';
+          } else if (status) {
+            errCodeStr = String(status);
+          }
+
+          attemptsRecord.push({
+            model: currentModel,
+            attempt: attempt + 1,
+            durationMs,
+            result: errCodeStr
+          });
+
+          console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`, callErr?.message || callErr);
+
+          // Si le quota de ce modèle est épuisé ou erreur permanente (404, 400, 403), passer immédiatement au modèle suivant
+          if (isQuota || !isTransient || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
             break;
           }
         }
@@ -2933,6 +3027,13 @@ MESSAGE ACTUEL :
     // Si tous les modèles et réessais échouent -> Bascule gracieuse sur le moteur local souverain
     if (!executionResult) {
       console.warn(`[Copilot Resilience] Tous les modèles Gemini (${GEMINI_MODELS_FALLBACK_CHAIN.join(', ')}) ont échoué. Bascule sur moteur local.`);
+      const tTotal = Date.now() - reqStartTime;
+      const timings = {
+        tAuth,
+        attempts: attemptsRecord,
+        tSecondTurn: 0,
+        tTotal
+      };
       if (adminDb) {
         adminDb.collection("raphael_logs").add({
           userId: verifiedUserId,
@@ -2953,6 +3054,7 @@ MESSAGE ACTUEL :
           modelUsed: "local_deterministic",
           fallbackUsed: true,
           totalAttempts,
+          timings,
           flagged: false,
           source: 'deterministic'
         }).catch(() => {});
@@ -3100,6 +3202,7 @@ MESSAGE ACTUEL :
       try {
         const candidateContent = response.candidates?.[0]?.content;
         if (candidateContent) {
+          const secondTurnStart = Date.now();
           const secondTurnRes = await ai.models.generateContent({
             model: modelUsed,
             contents: [
@@ -3115,6 +3218,7 @@ MESSAGE ACTUEL :
               temperature: 0.2
             }
           });
+          tSecondTurn = Date.now() - secondTurnStart;
           if (secondTurnRes?.text) {
             responseText = secondTurnRes.text;
           }
@@ -3140,6 +3244,14 @@ MESSAGE ACTUEL :
       smartActions.push("sentinel_dispatch");
     }
 
+    const tTotal = Date.now() - reqStartTime;
+    const timings = {
+      tAuth,
+      attempts: attemptsRecord,
+      tSecondTurn,
+      tTotal
+    };
+
     // Write observability log to Firestore /raphael_logs before returning
     if (adminDb) {
       const logPayload = {
@@ -3162,6 +3274,7 @@ MESSAGE ACTUEL :
         modelUsed,
         fallbackUsed,
         totalAttempts,
+        timings,
         flagged: false,
         source: 'llm'
       };
@@ -3200,6 +3313,14 @@ MESSAGE ACTUEL :
         return null;
       };
 
+      const tTotal = Date.now() - reqStartTime;
+      const timings = {
+        tAuth,
+        attempts: attemptsRecord,
+        tSecondTurn,
+        tTotal
+      };
+
       adminDb.collection("raphael_logs").add({
         userId: verifiedUserIdErr,
         guestId: verifiedUserIdErr === 'guest' ? guestIdErr : null,
@@ -3217,7 +3338,8 @@ MESSAGE ACTUEL :
         },
         modelUsed: "local_deterministic",
         fallbackUsed: true,
-        totalAttempts: 0,
+        totalAttempts: attemptsRecord.length,
+        timings,
         flagged: false,
         source: 'error_fallback'
       }).catch(() => {});

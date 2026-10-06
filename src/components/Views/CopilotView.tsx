@@ -1638,7 +1638,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </p>
                   {showWakingServerMessage ? (
                     <p className="text-[10px] text-amber-400/90 light:text-amber-700 animate-in fade-in">
-                      Le serveur se réveille, merci de patienter…
+                      Raphaël met plus de temps que d'habitude à répondre, merci de patienter…
                     </p>
                   ) : isPendingSecurityQuery ? (
                     <p className="text-[10px] text-gray-400">Croisement des données actives de {selectedCity.name}</p>
