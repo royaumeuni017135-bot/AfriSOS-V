@@ -45,6 +45,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
   const [targetEmail, setTargetEmail] = useState('');
   const [targetCity, setTargetCity] = useState('Abidjan - Cocody');
   const [targetUserId, setTargetUserId] = useState(`usr_${Math.floor(1000 + Math.random() * 9000)}`);
+  const [targetDisplayRole, setTargetDisplayRole] = useState<'COFOUNDER' | 'ADMIN' | null>(null);
   const [selectedPermissions, setSelectedPermissions] = useState<Record<AdminPermission, boolean>>({
     'users.read': true,
     'moderation.manage': true,
@@ -104,12 +105,15 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       await AdminManagementService.promoteUserToAdmin(
         { id: currentUser.id, name: currentUser.name, isFounder: currentUser.isFounder },
         { id: targetUserId, name: targetName.trim(), email: targetEmail.trim(), city: targetCity },
-        selectedPermissions
+        selectedPermissions,
+        targetDisplayRole || undefined
       );
-      triggerQuickAction(`Administrateur ${targetName} promu avec succès dans Firestore.`);
+      const labelRole = targetDisplayRole === 'COFOUNDER' ? 'Cofondateur' : 'Administrateur';
+      triggerQuickAction(`${labelRole} ${targetName} promu avec succès dans Firestore.`);
       setIsPromoteModalOpen(false);
       setTargetName('');
       setTargetEmail('');
+      setTargetDisplayRole(null);
     } catch (err: any) {
       setErrorMessage(err.message || 'Erreur lors de la promotion.');
     } finally {
@@ -259,12 +263,23 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                     </div>
                   </div>
 
-                  <span className="px-2.5 py-1 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-300 text-[10px] font-mono font-bold">
-                    ADMIN
+                  <span className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 ${
+                    admin.displayRole === 'COFOUNDER'
+                      ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 font-black border border-amber-300 shadow-sm'
+                      : 'bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-300'
+                  }`}>
+                    {admin.displayRole === 'COFOUNDER' && <span>👑</span>}
+                    <span>{admin.displayRole === 'COFOUNDER' ? 'Cofondateur' : 'ADMIN'}</span>
                   </span>
                 </div>
 
                 <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800/80 space-y-2">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#6B6661] dark:text-gray-400 font-medium">Statut & Rôle :</span>
+                    <span className="font-bold font-mono text-[#D4AF37]">
+                      {admin.displayRole === 'COFOUNDER' ? '👑 Cofondateur (Plein Privilèges)' : '🛡️ Administrateur Délégué'}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-[#6B6661] dark:text-gray-400 font-medium">Promu par :</span>
                     <span className="text-[#171513] dark:text-white font-mono">{admin.promotedBy}</span>
@@ -457,6 +472,73 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                   <option value="Yamoussoukro - Ville">Yamoussoukro - Ville</option>
                   <option value="Bouaké - Commerce">Bouaké - Commerce</option>
                 </select>
+              </div>
+
+              {/* Preset Action Buttons */}
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-transparent border border-[#D4AF37]/40 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase font-black text-[#D4AF37] tracking-wider flex items-center gap-1">
+                    ⚡ Préréglages Rapides de Délégation
+                  </span>
+                  {targetDisplayRole === 'COFOUNDER' && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-[#D4AF37] text-[9px] font-mono font-black border border-amber-500/40 animate-pulse">
+                      👑 Titre Cofondateur Sélectionné (9/9 perms)
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetDisplayRole('COFOUNDER');
+                      setSelectedPermissions({
+                        'users.read': true,
+                        'moderation.manage': true,
+                        'sentinels.manage': true,
+                        'support.manage': true,
+                        'alerts.manage': true,
+                        'broadcast.manage': true,
+                        'deployment.manage': true,
+                        'business.manage': true,
+                        'intelligence.manage': true
+                      });
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer shadow-md ${
+                      targetDisplayRole === 'COFOUNDER'
+                        ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 border border-amber-300 ring-2 ring-amber-400/50'
+                        : 'bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 text-[#D4AF37] border border-[#D4AF37]/50'
+                    }`}
+                  >
+                    <span>👑 Nommer Cofondateur</span>
+                    <span className="text-[9px] font-mono bg-black/20 px-1.5 py-0.5 rounded">Toutes (9/9)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetDisplayRole('ADMIN');
+                      setSelectedPermissions({
+                        'users.read': true,
+                        'moderation.manage': true,
+                        'sentinels.manage': true,
+                        'support.manage': true,
+                        'alerts.manage': true,
+                        'broadcast.manage': false,
+                        'deployment.manage': false,
+                        'business.manage': false,
+                        'intelligence.manage': false
+                      });
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                      targetDisplayRole === 'ADMIN'
+                        ? 'bg-purple-600 text-white border border-purple-400'
+                        : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700'
+                    }`}
+                  >
+                    <span>🛡️ Administrateur Standard</span>
+                    <span className="text-[9px] font-mono opacity-70">(5/9)</span>
+                  </button>
+                </div>
               </div>
 
               {/* Permissions checkboxes */}

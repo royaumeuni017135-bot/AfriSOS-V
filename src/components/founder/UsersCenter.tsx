@@ -10,6 +10,7 @@ export interface PlatformUser {
   city: string;
   trustScore: number;
   role: 'USER' | 'SENTINEL' | 'DRIVER' | 'PRO' | 'MODERATOR' | 'ADMIN' | 'FOUNDER';
+  displayRole?: 'COFOUNDER' | 'ADMIN' | string;
   status: 'ACTIVE' | 'SUSPENDED';
   contributionsCount: number;
   photoURL?: string;
@@ -65,6 +66,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                 city: data.city || data.location?.city || 'Abidjan',
                 trustScore: typeof data.trustScore === 'number' ? data.trustScore : 90,
                 role: (data.role || (data.isAdmin ? 'ADMIN' : data.isFounder ? 'FOUNDER' : 'USER')).toUpperCase() as any,
+                displayRole: data.displayRole,
                 status: data.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
                 contributionsCount: data.contributions || data.contributionsCount || data.contributionsTotal || 0,
                 photoURL: data.photoURL || data.avatar,
@@ -271,12 +273,13 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                     <span className="font-extrabold text-xs text-[#171513] dark:text-white">{u.name}</span>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${
                       u.role === 'FOUNDER' ? 'bg-[#D4AF37] text-black font-black' :
+                      (u.role === 'ADMIN' && u.displayRole === 'COFOUNDER') ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black border border-amber-300 shadow-xs' :
                       u.role === 'ADMIN' ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30' :
                       u.role === 'MODERATOR' ? 'bg-[#D4AF37]/20 text-[#A98720] dark:text-[#D4AF37] border border-[#D4AF37]/40' :
                       u.role === 'SENTINEL' ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30' :
                       'bg-[#FAF7F0] dark:bg-gray-800 text-[#57524D] dark:text-gray-300 border border-[#E5E0D5] dark:border-gray-700'
                     }`}>
-                      {u.role}
+                      {u.role === 'ADMIN' && u.displayRole === 'COFOUNDER' ? '👑 Cofondateur' : u.role}
                     </span>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono uppercase font-bold ${
                       u.status === 'ACTIVE' 

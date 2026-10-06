@@ -60,6 +60,7 @@ export interface AdminUser {
   email: string;
   city: string;
   role: 'ADMIN';
+  displayRole?: 'COFOUNDER' | 'ADMIN';
   status: 'ACTIVE' | 'SUSPENDED';
   permissions: Record<AdminPermission, boolean>;
   promotedAt: string;
@@ -163,6 +164,7 @@ export class AdminManagementService {
                 email: data.email || 'Non renseigné',
                 city: data.city || 'Abidjan',
                 role: 'ADMIN',
+                displayRole: data.displayRole,
                 status: data.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
                 permissions: data.permissions || { ...DEFAULT_ADMIN_PERMISSIONS },
                 promotedAt: data.promotedAt || new Date().toISOString(),
@@ -302,7 +304,8 @@ export class AdminManagementService {
   static async promoteUserToAdmin(
     actor: { id: string; name: string; isFounder: boolean },
     targetUser: { id: string; name: string; email: string; city?: string },
-    permissions: Record<AdminPermission, boolean>
+    permissions: Record<AdminPermission, boolean>,
+    displayRole?: 'COFOUNDER' | 'ADMIN'
   ): Promise<AdminUser> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême possède l\'autorité pour nommer un administrateur.');
@@ -319,6 +322,7 @@ export class AdminManagementService {
       email: targetUser.email,
       city: targetUser.city || 'Abidjan',
       role: 'ADMIN',
+      ...(displayRole ? { displayRole } : {}),
       status: 'ACTIVE',
       permissions: { ...permissions },
       promotedAt: nowIso,
@@ -338,6 +342,7 @@ export class AdminManagementService {
     this.saveAdminsLocal(admins);
 
     // 2. Journal d'audit
+    const isCofounder = displayRole === 'COFOUNDER';
     const auditLog: AdminAuditLog = {
       id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       actorId: actor.id,
@@ -346,7 +351,9 @@ export class AdminManagementService {
       targetUserName: targetUser.name,
       action: 'PROMOTE_ADMIN',
       permissionsGranted: activePermissions,
-      details: `Promotion au rôle Administrateur avec ${activePermissions.length} permissions accordées.`,
+      details: isCofounder
+        ? `Nomination au titre de Cofondateur (Rôle technique ADMIN avec ${activePermissions.length} permissions accordées).`
+        : `Promotion au rôle Administrateur avec ${activePermissions.length} permissions accordées.`,
       timestamp: nowIso,
       isFirestoreDoc: true
     };

@@ -58,6 +58,7 @@ import {
   CitizenPublicationLocation
 } from '../../types';
 import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
+import { generateStablePublicPseudo } from '../../utils/publicIdentity';
 import { calculateGeneralRisk, formatTimeAgo } from '../../utils/storage';
 import { 
   filterIncidentsForCity, 
@@ -956,9 +957,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const finalMediaUrl = uploadRes.mediaUrl;
 
+      const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
+      const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
+
       const result = await PublicationService.createPublication({
-        authorId: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
+        authorId,
         authorName: user.name,
+        authorPseudo,
         ...(user.avatar ? { authorAvatar: user.avatar } : {}),
         authorLevel: user.level,
         caption: quickCaption.trim(),

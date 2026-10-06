@@ -173,7 +173,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const shouldUseGooglePhoto = googlePhoto && (!existing.avatar || existing.avatar.includes('unsplash.com'));
       const finalPseudo = isTargetFounderPseudo 
         ? founderFixedPseudo 
-        : (existing.publicPseudo || generateRandomCitizenPseudo());
+        : (existing.publicPseudo || generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email));
 
       memberProfile = UserRepository.sanitizeUser({
         ...existing,
@@ -189,7 +189,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .replace(/[^a-z0-9]/g, '_')
         .slice(0, 20);
 
-      const finalPseudo = isTargetFounderPseudo ? founderFixedPseudo : generateRandomCitizenPseudo();
+      const finalPseudo = isTargetFounderPseudo 
+        ? founderFixedPseudo 
+        : generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email);
 
       memberProfile = UserRepository.sanitizeUser({
         id: fUser.uid,

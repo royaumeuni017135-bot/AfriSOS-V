@@ -110,15 +110,52 @@ export function generateRandomCitizenPseudo(existingPseudos?: Set<string> | stri
 }
 
 /**
+ * Génère un pseudonyme citoyen au format "Veilleur-XXX-XXX"
+ * de manière 100% déterministe à partir d'un identifiant utilisateur (authorId / uid).
+ * Le même authorId produira TOUJOURS le même "Veilleur-XXX-XXX".
+ */
+export function generateDeterministicCitizenPseudo(id: string): string {
+  if (!id || typeof id !== 'string') return 'Veilleur-147-829';
+
+  let hash = 5381;
+  for (let i = 0; i < id.length; i++) {
+    hash = ((hash << 5) + hash) ^ id.charCodeAt(i);
+    hash = hash & hash; // Convert 32-bit int
+  }
+  const positiveHash = Math.abs(hash);
+
+  let num = positiveHash % 1000000;
+  let attempts = 0;
+  while (attempts < 1000) {
+    const str = num.toString().padStart(6, '0');
+    const p1 = str.slice(0, 3);
+    const p2 = str.slice(3, 6);
+    const candidate = `Veilleur-${p1}-${p2}`;
+
+    if (!isReservedPseudo(candidate)) {
+      return candidate;
+    }
+    num = (num + 1) % 1000000;
+    attempts++;
+  }
+
+  return 'Veilleur-147-829';
+}
+
+/**
  * Attribue ou génère un pseudonyme citoyen stable pour un utilisateur.
  * - Pour le Fondateur (email ou rôle) -> Fixé à "Veilleur-000-001"
- * - Pour les citoyens -> "Veilleur-XXX-XXX" aléatoire (ou conserve son pseudo existant)
+ * - Pour les citoyens -> "Veilleur-XXX-XXX" déterministe basé sur l'UID de l'utilisateur
  */
 export function generateStablePublicPseudo(userId?: string, role?: string, authorName?: string, userEmail?: string): string {
   const emailNorm = (userEmail || '').toLowerCase().trim();
   const targetEmail = FOUNDER_EMAIL.toLowerCase().trim();
   if (emailNorm === targetEmail || role === 'FOUNDER' || role === 'SUPER_FOUNDER') {
     return FOUNDER_FIXED_CITIZEN_PSEUDO;
+  }
+
+  if (userId) {
+    return generateDeterministicCitizenPseudo(userId);
   }
 
   return generateRandomCitizenPseudo();

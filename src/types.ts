@@ -258,6 +258,7 @@ export interface SentinelleUser {
   rankGlobal?: number;
   badges: Badge[];
   role?: SentinelRole;
+  displayRole?: 'COFOUNDER' | 'ADMIN' | string;
   sentinelRankTitle?: SentinelRankTitle;
   sentinelStatus?: SentinelStatus;
   founderBadgeGranted?: boolean;
@@ -1317,6 +1318,7 @@ export interface CitizenPublication {
 export interface CreatePublicationInput {
   authorId: string;
   authorName: string;
+  authorPseudo?: string;
   authorAvatar?: string;
   authorLevel?: string;
   caption: string;

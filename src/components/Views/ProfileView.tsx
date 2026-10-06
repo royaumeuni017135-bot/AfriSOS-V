@@ -793,7 +793,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="grid grid-cols-2 gap-2 text-xs pt-1">
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Rôle / Titre</span>
-                <span className="font-bold text-gray-800 dark:text-gray-200">{user.badgeTitle || 'Membre AfriSOS'}</span>
+                <span className="font-bold text-gray-800 dark:text-gray-200">
+                  {user.displayRole === 'COFOUNDER' ? '👑 Cofondateur' : (user.badgeTitle || 'Membre AfriSOS')}
+                </span>
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Score de Confiance</span>
@@ -915,7 +917,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Status / Level */}
             <p className="text-xs text-[#D4AF37] font-bold mt-0.5 flex items-center gap-1">
               <ShieldIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span className="truncate">{isGuest ? 'Utilisateur non connecté' : `${user.level} — ${user.badgeTitle}`}</span>
+              <span className="truncate">
+                {isGuest ? 'Utilisateur non connecté' : user.displayRole === 'COFOUNDER' ? `${user.level} — 👑 Cofondateur` : `${user.level} — ${user.badgeTitle}`}
+              </span>
             </p>
 
             {/* Location */}

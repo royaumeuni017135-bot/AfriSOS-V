@@ -3,6 +3,7 @@ import { addIncident } from '../utils/storage';
 import { NotificationService } from './NotificationService';
 import { MediaUploadService } from './MediaUploadService';
 import { PublicationService } from './PublicationService';
+import { generateStablePublicPseudo } from '../utils/publicIdentity';
 
 export interface QueuedReportPayload {
   reportKey: string;
@@ -211,9 +212,11 @@ export class OfflineReportQueue {
         }
 
         if (report.itemType === 'PUBLICATION') {
+          const effectiveAuthorId = report.authorId || 'citoyen_offline';
           const pubRes = await PublicationService.createPublication({
-            authorId: report.authorId || 'citoyen_offline',
+            authorId: effectiveAuthorId,
             authorName: report.authorName || 'Citoyen AfriSOS',
+            authorPseudo: generateStablePublicPseudo(effectiveAuthorId, undefined, report.authorName),
             authorAvatar: report.authorAvatar,
             authorLevel: report.authorLevel || 'Sentinelle Citoyenne',
             caption: report.description,

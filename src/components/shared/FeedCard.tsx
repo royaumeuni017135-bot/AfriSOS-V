@@ -458,7 +458,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-black text-gray-900 dark:text-white truncate group-hover:text-[#D4AF37] transition-colors">
+              <span className={`text-xs font-black truncate transition-colors ${
+                pub.isOfficial 
+                  ? 'text-[#D4AF37]' 
+                  : 'text-gray-900 dark:text-white group-hover:text-[#D4AF37]'
+              }`}>
                 {getPublicAuthorName(pub)}
               </span>
               {pub.isOfficial && (

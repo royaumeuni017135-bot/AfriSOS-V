@@ -264,7 +264,9 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         {/* Aperçu compact de l'auteur et de la publication */}
         <div className="px-4 py-2 bg-gray-50/80 dark:bg-black/30 border-b border-gray-100 dark:border-gray-800/60 flex items-center justify-between gap-2.5 shrink-0">
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="text-[11px] font-extrabold text-gray-900 dark:text-white truncate">
+            <p className={`text-[11px] font-extrabold truncate ${
+              publication.isOfficial ? 'text-[#D4AF37]' : 'text-gray-900 dark:text-white'
+            }`}>
               {getPublicAuthorName(publication)}
             </p>
             <p className="text-[11px] text-gray-600 dark:text-gray-400 truncate">

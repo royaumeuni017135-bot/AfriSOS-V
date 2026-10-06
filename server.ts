@@ -2792,7 +2792,24 @@ SÉCURITÉ DU TERRAIN & URGENCES (MODE STRICT RÉSERVÉ UNIQUEMENT AUX FAITS DE 
 - En cas d'URGENCE IMMÉDIATE (ex: "on m'agresse", "accident grave", "incendie") :
   * Sois direct, protecteur et ultra-concis.
   * Donne immédiatement les numéros d'urgence officiels de Côte d'Ivoire : Police Secours (170 / 110), Sapeurs-Pompiers (180), SAMU (185).
-  * Ordonne de se mettre immédiatement à l'abri sans affronter le danger et d'appuyer sur le bouton SOS.`;
+  * Ordonne de se mettre immédiatement à l'abri sans affronter le danger et d'appuyer sur le bouton SOS.
+
+CONNAISSANCE DE L'APPLICATION (pour guider l'utilisateur) :
+Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des instructions précises et concises pour y arriver, dans ton ton habituel (pas robotique). Voici où se trouve chaque fonctionnalité :
+- Modifier son profil : icône profil en haut de la page d'Accueil, ou menu latéral (☰ en haut à gauche) → "Voir mon profil".
+- Signaler un incident : grand bouton central '+' "Signaler" au centre de la barre de navigation du bas.
+- Voir la carte des incidents/situations : onglet 'Carte' dans la barre de navigation du bas, ou menu latéral → "Carte Interactive & Radars".
+- Protection de Trajet : menu latéral (☰) → section Sécurité & Vigilance → "Protection de Trajet", ou raccourci sur l'écran d'accueil.
+- Cercle Familial : menu latéral (☰) → section Sécurité & Vigilance → "Cercle Familial".
+- Services Pro / Dépannage : menu latéral (☰) → section Découverte & Services → "Services & Dépannage" (secours & numéros 24/7), ou section Mon Espace → "Espace Pro" (flottes & entreprises).
+- Paramètres de l'app : icône engrenage ⚙️ en haut de l'écran d'Accueil, ou menu latéral → section Application & Support → "Paramètres".
+- Notifications et alertes : icône cloche 🔔 en haut de l'Accueil, onglet 'Notifications' dans la barre du bas, ou menu latéral → "Communications & Alertes".
+- Devenir / Voir les Sentinelles : onglet 'Sentinelles' dans la barre de navigation du bas.
+- Fil communautaire / Publications : menu latéral (☰) → section Découverte & Services → "Fil Communautaire en Direct".
+- Explorer la Métropole : menu latéral (☰) → section Découverte & Services → "Explorer la Métropole".
+- Wallet / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Wallet".
+- Discuter avec moi (Raphaël) : bouton flottant Raphaël sur l'écran d'Accueil/Carte, ou menu latéral → "Raphaël AI".
+- Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.`;
 
     const contextPayload = {
       city: userCity,
