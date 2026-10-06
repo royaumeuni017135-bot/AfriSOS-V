@@ -1,4 +1,4 @@
-import { doc, setDoc, getDoc, collection, getDocs, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { doc, setDoc, getDoc, collection, getDocs, onSnapshot, query, orderBy, deleteDoc } from 'firebase/firestore';
 import { db, isFirestore } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { NotificationRepository } from './NotificationRepository';
@@ -23,6 +23,8 @@ export interface UserFeedbackItem {
   createdAt: string;
   updatedAt: string;
   adminNotes?: string;
+  isLocalOnly?: boolean;
+  source?: 'raphael' | 'app';
 }
 
 const STORAGE_KEY = 'afrisos_feedback_items_v1';
@@ -52,7 +54,13 @@ export class UserFeedbackRepository {
     if (!isFirestore) return;
     try {
       const ref = doc(db, 'afrisos_feedbacks', item.id);
-      await setDoc(ref, item, { merge: true });
+      const cleanedItem: Record<string, any> = {};
+      for (const [key, value] of Object.entries(item)) {
+        if (value !== undefined) {
+          cleanedItem[key] = value;
+        }
+      }
+      await setDoc(ref, cleanedItem, { merge: true });
     } catch (e) {
       console.warn('[UserFeedbackRepository] Firestore sync warning (saved locally):', e);
     }
@@ -67,6 +75,7 @@ export class UserFeedbackRepository {
     affectedModule?: string;
     mediaUrl?: string;
     user?: SentinelleUser;
+    source?: 'raphael' | 'app';
   }): Promise<UserFeedbackItem> {
     const trimmedDesc = params.description.trim();
     if (!trimmedDesc) {
@@ -85,7 +94,8 @@ export class UserFeedbackRepository {
       userEmail: params.user?.email,
       status: 'NOUVEAU',
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      ...(params.source === 'raphael' ? { source: 'raphael' } : {})
     };
 
     const all = this.getLocalItems();
@@ -116,6 +126,7 @@ export class UserFeedbackRepository {
     priority?: 'FAIBLE' | 'MOYENNE' | 'HAUTE';
     context?: string;
     user?: SentinelleUser;
+    source?: 'raphael' | 'app';
   }): Promise<UserFeedbackItem> {
     const trimmedContent = params.content.trim();
     if (!trimmedContent) {
@@ -134,7 +145,8 @@ export class UserFeedbackRepository {
       userEmail: params.user?.email,
       status: 'NOUVELLE',
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      ...(params.source === 'raphael' ? { source: 'raphael' } : {})
     };
 
     const all = this.getLocalItems();
@@ -171,10 +183,17 @@ export class UserFeedbackRepository {
   }
 
   /**
-   * Récupérer tous les retours
+   * Récupérer tous les retours locaux
    */
   static getAll(): UserFeedbackItem[] {
     return this.getLocalItems();
+  }
+
+  /**
+   * Sauvegarder la liste des retours locaux
+   */
+  static saveAllLocal(items: UserFeedbackItem[]): void {
+    this.saveLocalItems(items);
   }
 
   /**
@@ -183,17 +202,73 @@ export class UserFeedbackRepository {
   static async updateStatus(id: string, status: BugStatus | SuggestionStatus, notes?: string): Promise<UserFeedbackItem | null> {
     const all = this.getLocalItems();
     const index = all.findIndex(i => i.id === id);
-    if (index === -1) return null;
+    let item: UserFeedbackItem;
 
-    all[index].status = status;
-    all[index].updatedAt = new Date().toISOString();
-    if (notes !== undefined) {
-      all[index].adminNotes = notes;
+    if (index !== -1) {
+      all[index].status = status;
+      all[index].updatedAt = new Date().toISOString();
+      if (notes !== undefined) {
+        all[index].adminNotes = notes;
+      }
+      item = all[index];
+    } else {
+      item = {
+        id,
+        type: id.startsWith('bug_') ? 'BUG' : 'SUGGESTION',
+        category: 'Général',
+        description: '',
+        status,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        adminNotes: notes
+      };
+      all.unshift(item);
     }
 
     this.saveLocalItems(all);
-    await this.syncToFirestore(all[index]);
-    return all[index];
+
+    if (isFirestore) {
+      try {
+        const ref = doc(db, 'afrisos_feedbacks', id);
+        const updatePayload: any = {
+          status,
+          updatedAt: new Date().toISOString()
+        };
+        if (notes !== undefined) {
+          updatePayload.adminNotes = notes;
+        }
+        await setDoc(ref, updatePayload, { merge: true });
+      } catch (e) {
+        console.warn('[UserFeedbackRepository] Error updating in Firestore:', e);
+      }
+    }
+
+    return item;
+  }
+
+  /**
+   * Mettre à jour les notes administrateur
+   */
+  static async updateAdminNotes(id: string, notes: string): Promise<void> {
+    const all = this.getLocalItems();
+    const index = all.findIndex(i => i.id === id);
+    if (index !== -1) {
+      all[index].adminNotes = notes;
+      all[index].updatedAt = new Date().toISOString();
+      this.saveLocalItems(all);
+    }
+
+    if (isFirestore) {
+      try {
+        const ref = doc(db, 'afrisos_feedbacks', id);
+        await setDoc(ref, {
+          adminNotes: notes,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (e) {
+        console.warn('[UserFeedbackRepository] Error updating adminNotes in Firestore:', e);
+      }
+    }
   }
 
   /**
@@ -202,9 +277,16 @@ export class UserFeedbackRepository {
   static async deleteItem(id: string): Promise<boolean> {
     const all = this.getLocalItems();
     const filtered = all.filter(i => i.id !== id);
-    if (filtered.length === all.length) return false;
-
     this.saveLocalItems(filtered);
+
+    if (isFirestore) {
+      try {
+        const ref = doc(db, 'afrisos_feedbacks', id);
+        await deleteDoc(ref);
+      } catch (e) {
+        console.warn('[UserFeedbackRepository] Error deleting from Firestore:', e);
+      }
+    }
     return true;
   }
 }

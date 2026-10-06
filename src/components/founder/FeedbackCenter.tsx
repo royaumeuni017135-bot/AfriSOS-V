@@ -16,6 +16,8 @@ import {
   Trash2,
   Edit3
 } from 'lucide-react';
+import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db } from '../../config/firebase';
 import { 
   UserFeedbackRepository, 
   UserFeedbackItem, 
@@ -37,29 +39,121 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
   triggerQuickAction
 }) => {
   const [activeTab, setActiveTab] = useState<'bugs' | 'suggestions'>('bugs');
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'RAPHAEL' | 'APP'>('ALL');
   const [bugs, setBugs] = useState<UserFeedbackItem[]>([]);
   const [suggestions, setSuggestions] = useState<UserFeedbackItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedItem, setSelectedItem] = useState<UserFeedbackItem | null>(null);
+  const [adminNotesInput, setAdminNotesInput] = useState('');
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
 
-  const loadData = () => {
-    const loadedBugs = UserFeedbackRepository.getBugs();
-    const loadedSuggestions = UserFeedbackRepository.getSuggestions();
-    setBugs(loadedBugs);
-    setSuggestions(loadedSuggestions);
+  // Fonction de repli manuel ou chargement initial du cache local
+  const loadLocalCache = () => {
+    const all = UserFeedbackRepository.getAll();
+    setBugs(all.filter(i => i.type === 'BUG'));
+    setSuggestions(all.filter(i => i.type === 'SUGGESTION'));
   };
 
+  // Synchronisation continue Firestore en temps réel (/afrisos_feedbacks) avec fusion locale
   useEffect(() => {
-    loadData();
+    // 1. Initialisation instantanée depuis le cache local (secours hors ligne)
+    loadLocalCache();
+
+    if (!db) return;
+
+    try {
+      const feedbacksRef = collection(db, 'afrisos_feedbacks');
+      const q = query(feedbacksRef, orderBy('createdAt', 'desc'), limit(100));
+
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          const remoteItems: UserFeedbackItem[] = snapshot.docs.map((docSnap) => {
+            const data = docSnap.data();
+            return {
+              id: docSnap.id,
+              type: data.type || (docSnap.id.startsWith('bug_') ? 'BUG' : 'SUGGESTION'),
+              category: data.category || 'Général',
+              title: data.title,
+              description: data.description || '',
+              affectedModule: data.affectedModule,
+              mediaUrl: data.mediaUrl,
+              priority: data.priority,
+              context: data.context,
+              userId: data.userId,
+              userName: data.userName,
+              userEmail: data.userEmail,
+              status: data.status || (data.type === 'BUG' ? 'NOUVEAU' : 'NOUVELLE'),
+              createdAt: typeof data.createdAt?.toDate === 'function'
+                ? data.createdAt.toDate().toISOString()
+                : (typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString()),
+              updatedAt: typeof data.updatedAt?.toDate === 'function'
+                ? data.updatedAt.toDate().toISOString()
+                : (typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString()),
+              adminNotes: data.adminNotes,
+              source: data.source || 'app',
+              isLocalOnly: false
+            };
+          });
+
+          // Fusion sans doublons : on repère les retours présents UNIQUEMENT sur le stockage local du téléphone
+          const currentLocal = UserFeedbackRepository.getAll();
+          const remoteIdSet = new Set(remoteItems.map(r => r.id));
+          const localOnlyItems = currentLocal
+            .filter(loc => !remoteIdSet.has(loc.id))
+            .map(loc => ({ ...loc, isLocalOnly: true }));
+
+          const merged = [...remoteItems, ...localOnlyItems];
+          merged.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+          // Sauvegarde locale pour usage ultérieur hors connexion
+          UserFeedbackRepository.saveAllLocal(merged);
+
+          setBugs(merged.filter(i => i.type === 'BUG'));
+          setSuggestions(merged.filter(i => i.type === 'SUGGESTION'));
+
+          // Mise à jour de l'élément sélectionné
+          setSelectedItem(prev => {
+            if (!prev) return null;
+            return merged.find(m => m.id === prev.id) || prev;
+          });
+        },
+        (error) => {
+          console.warn('[FeedbackCenter] onSnapshot Firestore notice, repli sur cache local:', error.message || error);
+          loadLocalCache();
+        }
+      );
+
+      return () => unsubscribe();
+    } catch (e) {
+      console.warn('[FeedbackCenter] Subscription error:', e);
+      loadLocalCache();
+    }
   }, []);
 
+  // Synchronisation du champ de notes quand l'élément sélectionné change
+  useEffect(() => {
+    setAdminNotesInput(selectedItem?.adminNotes || '');
+  }, [selectedItem?.id]);
+
   const handleUpdateStatus = async (item: UserFeedbackItem, newStatus: any) => {
-    await UserFeedbackRepository.updateStatus(item.id, newStatus);
-    triggerQuickAction(`Statut mis à jour pour ${item.id} -> ${newStatus}`);
-    loadData();
+    await UserFeedbackRepository.updateStatus(item.id, newStatus, adminNotesInput);
+    triggerQuickAction(`Statut mis à jour pour #${item.id} -> ${newStatus}`);
     if (selectedItem?.id === item.id) {
-      setSelectedItem(prev => prev ? { ...prev, status: newStatus } : null);
+      setSelectedItem(prev => prev ? { ...prev, status: newStatus, adminNotes: adminNotesInput, updatedAt: new Date().toISOString() } : null);
+    }
+  };
+
+  const handleSaveAdminNotes = async () => {
+    if (!selectedItem) return;
+    setIsSavingNotes(true);
+    try {
+      await UserFeedbackRepository.updateAdminNotes(selectedItem.id, adminNotesInput);
+      triggerQuickAction(`Notes administrateur enregistrées pour #${selectedItem.id}`);
+      setSelectedItem(prev => prev ? { ...prev, adminNotes: adminNotesInput, updatedAt: new Date().toISOString() } : null);
+    } finally {
+      setIsSavingNotes(false);
     }
   };
 
@@ -67,7 +161,6 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
     if (!confirm('Supprimer définitivement cet élément ?')) return;
     await UserFeedbackRepository.deleteItem(id);
     triggerQuickAction(`Retour #${id} supprimé.`);
-    loadData();
     if (selectedItem?.id === id) {
       setSelectedItem(null);
     }
@@ -77,13 +170,20 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
   const currentList = activeTab === 'bugs' ? bugs : suggestions;
   const filteredList = currentList.filter(item => {
     if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+
+    // Filtre source (Tous / Via Raphaël / Via l'app) - anciens retours sans source traités comme 'app'
+    const itemSource = item.source === 'raphael' ? 'raphael' : 'app';
+    if (sourceFilter === 'RAPHAEL' && itemSource !== 'raphael') return false;
+    if (sourceFilter === 'APP' && itemSource !== 'app') return false;
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchDesc = item.description.toLowerCase().includes(q);
       const matchCat = item.category.toLowerCase().includes(q);
       const matchUser = (item.userName || '').toLowerCase().includes(q);
+      const matchUserId = (item.userId || '').toLowerCase().includes(q);
       const matchMod = (item.affectedModule || '').toLowerCase().includes(q);
-      return matchDesc || matchCat || matchUser || matchMod;
+      return matchDesc || matchCat || matchUser || matchUserId || matchMod;
     }
     return true;
   });
@@ -119,6 +219,12 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
     }
   };
 
+  const formatShortUserId = (userId?: string) => {
+    if (!userId) return '';
+    if (userId.length <= 8) return userId;
+    return `${userId.substring(0, 8)}…`;
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none">
       
@@ -136,7 +242,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-blue-500/15 text-blue-700 dark:text-blue-400 border border-blue-500/30 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-                  FEEDBACK CENTRAL
+                  FEEDBACK CENTRAL (FIRESTORE)
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
@@ -149,7 +255,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
           </div>
 
           <button 
-            onClick={loadData}
+            onClick={loadLocalCache}
             className="px-4 py-2.5 rounded-2xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] hover:border-[#D4AF37] transition-all flex items-center gap-2 text-xs font-mono font-bold cursor-pointer shrink-0 active:scale-95 shadow-2xs"
           >
             <RefreshCw className="w-4 h-4" />
@@ -161,39 +267,80 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
         <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
-      {/* Segmented Control - BUGS vs RECOMMANDATIONS */}
-      <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800">
-        <button
-          onClick={() => {
-            setActiveTab('bugs');
-            setStatusFilter('ALL');
-            setSelectedItem(null);
-          }}
-          className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
-            activeTab === 'bugs'
-              ? 'bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/40 shadow-sm'
-              : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
-          }`}
-        >
-          <Bug className="w-4 h-4" />
-          <span>BUGS DÉTECTÉS ({bugs.length})</span>
-        </button>
+      {/* Segmented Control - BUGS vs RECOMMANDATIONS & Filtre Source */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+        <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 flex-1">
+          <button
+            onClick={() => {
+              setActiveTab('bugs');
+              setStatusFilter('ALL');
+              setSelectedItem(null);
+            }}
+            className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'bugs'
+                ? 'bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/40 shadow-sm'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            <Bug className="w-4 h-4" />
+            <span>BUGS DÉTECTÉS ({bugs.length})</span>
+          </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('suggestions');
-            setStatusFilter('ALL');
-            setSelectedItem(null);
-          }}
-          className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
-            activeTab === 'suggestions'
-              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40 shadow-sm'
-              : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
-          }`}
-        >
-          <Lightbulb className="w-4 h-4" />
-          <span>RECOMMANDATIONS ({suggestions.length})</span>
-        </button>
+          <button
+            onClick={() => {
+              setActiveTab('suggestions');
+              setStatusFilter('ALL');
+              setSelectedItem(null);
+            }}
+            className={`py-3 px-4 rounded-xl font-mono text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'suggestions'
+                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40 shadow-sm'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            <Lightbulb className="w-4 h-4" />
+            <span>RECOMMANDATIONS ({suggestions.length})</span>
+          </button>
+        </div>
+
+        {/* Filtre Source : Tous / Via Raphaël / Via l'app */}
+        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#FAF7F0] dark:bg-black/60 border border-[#E5E0D5] dark:border-gray-800 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSourceFilter('ALL')}
+            className={`py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer ${
+              sourceFilter === 'ALL'
+                ? 'bg-[#171513] text-white dark:bg-white dark:text-black shadow-xs'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            Tous
+          </button>
+          <button
+            type="button"
+            onClick={() => setSourceFilter('RAPHAEL')}
+            className={`py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              sourceFilter === 'RAPHAEL'
+                ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            <span>🤖</span>
+            <span>Via Raphaël</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSourceFilter('APP')}
+            className={`py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              sourceFilter === 'APP'
+                ? 'bg-[#171513] text-white dark:bg-white dark:text-black shadow-xs'
+                : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            <span>📱</span>
+            <span>Via l'app</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -255,6 +402,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
           ) : (
             filteredList.map(item => {
               const isSelected = selectedItem?.id === item.id;
+              const shortUid = formatShortUserId(item.userId);
               return (
                 <div
                   key={item.id}
@@ -266,9 +414,23 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(item.status)}`}>
                         {item.status}
+                      </span>
+                      {item.isLocalOnly && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                          LOCAL
+                        </span>
+                      )}
+                      {item.source === 'raphael' && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                          <span>🤖</span>
+                          <span>Via Raphaël</span>
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono text-[#57524D] dark:text-gray-400 px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 font-bold">
+                        {item.type === 'BUG' ? 'BUG' : 'RECOMMANDATION'}
                       </span>
                       <span className="text-[10px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37] px-2 py-0.5 rounded-full bg-[#D4AF37]/10">
                         {item.category}
@@ -280,23 +442,27 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-500 whitespace-nowrap flex items-center gap-1">
+                    <span className="text-[10px] font-mono text-[#8C867E] dark:text-gray-500 whitespace-nowrap flex items-center gap-1 shrink-0">
                       <Clock className="w-3 h-3" />
                       <span>{formatDate(item.createdAt)}</span>
                     </span>
                   </div>
 
-                  <p className="text-xs text-[#171513] dark:text-gray-300 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#171513] dark:text-gray-200 line-clamp-2 leading-relaxed">
                     {item.description}
                   </p>
 
                   <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80 text-[10px] text-[#8C867E] dark:text-gray-500 font-mono">
-                    <span className="flex items-center gap-1">
-                      <User className="w-3 h-3" />
-                      <span>{item.userName || 'Anonyme'} {item.userEmail ? `(${item.userEmail})` : ''}</span>
+                    <span className="flex items-center gap-1.5 truncate">
+                      <User className="w-3 h-3 shrink-0" />
+                      <span className="font-bold text-[#171513] dark:text-gray-300">{item.userName || 'Anonyme'}</span>
+                      {shortUid && (
+                        <span className="text-gray-400 dark:text-gray-500">({shortUid})</span>
+                      )}
+                      {item.userEmail && <span className="hidden sm:inline text-gray-400">· {item.userEmail}</span>}
                     </span>
                     {item.mediaUrl && (
-                      <span className="text-[#A98720] dark:text-[#D4AF37] font-bold">1 capture jointe</span>
+                      <span className="text-[#A98720] dark:text-[#D4AF37] font-bold shrink-0">1 capture jointe</span>
                     )}
                   </div>
                 </div>
@@ -311,10 +477,21 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
             <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-4 sticky top-4 shadow-xl">
               
               <div className="flex items-center justify-between pb-3 border-b border-[#E5E0D5] dark:border-gray-800">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-black border ${getStatusBadge(selectedItem.status)}`}>
                     {selectedItem.status}
                   </span>
+                  {selectedItem.isLocalOnly && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                      LOCAL (TÉLÉPHONE)
+                    </span>
+                  )}
+                  {selectedItem.source === 'raphael' && (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-extrabold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                      <span>🤖</span>
+                      <span>Via Raphaël</span>
+                    </span>
+                  )}
                   <span className="text-[10px] font-mono text-[#6B6661] dark:text-gray-400">
                     ID: {selectedItem.id}
                   </span>
@@ -354,20 +531,53 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               {/* Métadonnées */}
               <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
                 <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
+                  <span className="text-[#6B6661] dark:text-gray-400 block">Type</span>
+                  <strong className="text-[#171513] dark:text-white">{selectedItem.type === 'BUG' ? 'Signalement Bug' : 'Recommandation'}</strong>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
                   <span className="text-[#6B6661] dark:text-gray-400 block">Catégorie</span>
                   <strong className="text-[#A98720] dark:text-[#D4AF37]">{selectedItem.category}</strong>
                 </div>
 
                 {selectedItem.affectedModule && (
-                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50">
-                    <span className="text-[#6B6661] dark:text-gray-400 block">Module</span>
+                  <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
+                    <span className="text-[#6B6661] dark:text-gray-400 block">Module concerné</span>
                     <strong className="text-[#171513] dark:text-white">{selectedItem.affectedModule}</strong>
                   </div>
                 )}
 
                 <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
                   <span className="text-[#6B6661] dark:text-gray-400 block">Auteur</span>
-                  <span className="text-[#171513] dark:text-white">{selectedItem.userName} {selectedItem.userEmail ? `• ${selectedItem.userEmail}` : ''}</span>
+                  <span className="text-[#171513] dark:text-white font-bold">{selectedItem.userName || 'Anonyme'}</span>
+                  {selectedItem.userId && (
+                    <span className="text-gray-400 dark:text-gray-500 ml-1.5 font-normal">({selectedItem.userId})</span>
+                  )}
+                  {selectedItem.userEmail && (
+                    <span className="text-gray-400 block mt-0.5 font-normal">✉️ {selectedItem.userEmail}</span>
+                  )}
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block">Canal d'origine</span>
+                  <strong className="text-[#171513] dark:text-white flex items-center gap-1.5">
+                    {selectedItem.source === 'raphael' ? (
+                      <>
+                        <span>🤖</span>
+                        <span className="text-[#A98720] dark:text-[#D4AF37]">Via Raphaël (Assistant conversationnel)</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>📱</span>
+                        <span>Via l'application (Formulaire standard)</span>
+                      </>
+                    )}
+                  </strong>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900/60 border border-[#E5E0D5] dark:border-gray-800/50 col-span-2">
+                  <span className="text-[#6B6661] dark:text-gray-400 block">Date de création</span>
+                  <span className="text-[#171513] dark:text-gray-300">{formatDate(selectedItem.createdAt)}</span>
                 </div>
               </div>
 
@@ -375,7 +585,7 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
               {selectedItem.mediaUrl && (
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400">
-                    Capture d'écran
+                    Capture d'écran jointe
                   </span>
                   <a 
                     href={selectedItem.mediaUrl} 
@@ -397,6 +607,36 @@ export const FeedbackCenter: React.FC<FeedbackCenterProps> = ({
                   </a>
                 </div>
               )}
+
+              {/* Notes Administrateur */}
+              <div className="space-y-1.5 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono font-bold uppercase text-[#6B6661] dark:text-gray-400 flex items-center gap-1">
+                    <Edit3 className="w-3 h-3" />
+                    Notes Administrateur (Firestore)
+                  </span>
+                  {adminNotesInput !== (selectedItem.adminNotes || '') && (
+                    <span className="text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold">
+                      Non enregistré
+                    </span>
+                  )}
+                </div>
+                <textarea
+                  value={adminNotesInput}
+                  onChange={(e) => setAdminNotesInput(e.target.value)}
+                  placeholder="Ajouter des notes internes pour l'équipe (synchronisées Firestore)..."
+                  rows={2}
+                  className="w-full p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:border-[#D4AF37] resize-none"
+                />
+                <button
+                  onClick={handleSaveAdminNotes}
+                  disabled={isSavingNotes}
+                  className="w-full py-2 px-3 rounded-xl bg-[#FAF7F0] dark:bg-white/5 border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] hover:border-[#D4AF37] text-[10px] font-mono font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-95 shadow-2xs"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{isSavingNotes ? 'Enregistrement...' : 'Enregistrer les notes'}</span>
+                </button>
+              </div>
 
               {/* Modification du statut */}
               <div className="space-y-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">

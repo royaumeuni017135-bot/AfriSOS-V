@@ -48,6 +48,56 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
+import { BugReportView } from './BugReportView';
+import { SuggestionView } from './SuggestionView';
+
+/**
+ * Détecte si le message de l'utilisateur exprime un bug ou une suggestion :
+ * - BUG : bug, bogue, problème, ne marche pas, ne fonctionne pas, plante, erreur, lent, bloqué
+ * - SUGGESTION : suggestion, idée, amélioration, il faudrait, je propose, ajouter
+ * Si les deux sont présents, BUG prime.
+ * Jamais pour une salutation simple.
+ */
+export const detectFeedbackIntent = (rawText?: string): 'BUG' | 'SUGGESTION' | null => {
+  if (!rawText || typeof rawText !== 'string') return null;
+
+  if (CopilotService.isSimpleGreeting(rawText)) {
+    return null;
+  }
+
+  const normalized = rawText
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  const bugKeywords = [
+    'bug',
+    'bogue',
+    'probleme',
+    'ne marche pas',
+    'ne fonctionne pas',
+    'plante',
+    'erreur',
+    'lent',
+    'bloque'
+  ];
+
+  const suggestionKeywords = [
+    'suggestion',
+    'idee',
+    'amelioration',
+    'il faudrait',
+    'je propose',
+    'ajouter'
+  ];
+
+  const hasBug = bugKeywords.some(kw => normalized.includes(kw));
+  const hasSuggestion = suggestionKeywords.some(kw => normalized.includes(kw));
+
+  if (hasBug) return 'BUG';
+  if (hasSuggestion) return 'SUGGESTION';
+  return null;
+};
 
 interface CopilotViewProps {
   incidents: Incident[];
@@ -143,6 +193,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [lastSyncTime, setLastSyncTime] = useState<string>(
     new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   );
+
+  // État de la fenêtre modale de feedback (bug ou suggestion détecté)
+  const [feedbackModal, setFeedbackModal] = useState<{
+    isOpen: boolean;
+    type: 'BUG' | 'SUGGESTION';
+    initialDescription: string;
+  } | null>(null);
 
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -1445,8 +1502,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             onScroll={handleScroll}
             className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth"
           >
-            {messages.map((msg) => {
+            {messages.map((msg, index) => {
               const isUser = msg.sender === 'user';
+              const prevUserMsg = !isUser ? messages.slice(0, index).reverse().find(m => m.sender === 'user') : undefined;
+              const feedbackIntent = prevUserMsg ? detectFeedbackIntent(prevUserMsg.text) : null;
+              const isLastAssistantMessageInBlock = !isUser && (index === messages.length - 1 || messages[index + 1]?.sender === 'user');
 
               return (
                 <div
@@ -1531,6 +1591,24 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Bouton discret de feedback sous la réponse de Raphaël si bug ou idée détecté */}
+                  {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
+                    <div className="mt-2 pl-1 max-w-[92%] sm:max-w-[80%]">
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackModal({
+                          isOpen: true,
+                          type: feedbackIntent,
+                          initialDescription: prevUserMsg?.text || ''
+                        })}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1A1A1A] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-gray-300 light:text-gray-800 hover:text-[#D4AF37] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all shadow-sm active:scale-95 cursor-pointer"
+                      >
+                        <span>{feedbackIntent === 'BUG' ? '🛠️' : '💡'}</span>
+                        <span>{feedbackIntent === 'BUG' ? "Envoyer ce bug à l'équipe" : "Envoyer cette suggestion à l'équipe"}</span>
+                      </button>
+                    </div>
+                  )}
 
                   {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2.5 max-w-[92%] sm:max-w-[80%] pl-1">
@@ -1725,6 +1803,25 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
           </footer>
         </>
+      )}
+
+      {/* Fenêtres modales de retour (Bug / Suggestion) */}
+      {feedbackModal?.isOpen && feedbackModal.type === 'BUG' && (
+        <BugReportView
+          isModal={true}
+          initialDescription={feedbackModal.initialDescription}
+          source="raphael"
+          onClose={() => setFeedbackModal(null)}
+        />
+      )}
+
+      {feedbackModal?.isOpen && feedbackModal.type === 'SUGGESTION' && (
+        <SuggestionView
+          isModal={true}
+          initialDescription={feedbackModal.initialDescription}
+          source="raphael"
+          onClose={() => setFeedbackModal(null)}
+        />
       )}
 
     </div>
