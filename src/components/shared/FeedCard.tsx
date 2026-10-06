@@ -161,25 +161,25 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
 
   // Identifiants et permissions
-  const currentUid = firebaseUser?.uid || currentUser.id;
+  const currentUid = firebaseUser?.uid || currentUser?.id || '';
   const isAuthor = Boolean(
     (firebaseUser?.uid && pub.authorId === firebaseUser.uid) || 
-    pub.authorId === currentUser.id
+    (currentUser?.id && pub.authorId === currentUser.id)
   );
   const isFounder = Boolean(
     isSuperFounder || 
-    currentUser.role === 'FOUNDER' || 
-    PublicationService.isFounder(currentUser.email || firebaseUser?.email)
+    currentUser?.role === 'FOUNDER' || 
+    PublicationService.isFounder(currentUser?.email || firebaseUser?.email)
   );
   const canDelete = Boolean(onDelete && (isAuthor || isSuperFounder));
   const canEdit = Boolean(isAuthor || isSuperFounder);
   
   const isSentinelOrFounder = Boolean(
     isSuperFounder || 
-    currentUser.role === 'SENTINEL' || 
-    currentUser.role === 'FOUNDER' || 
-    currentUser.isOfficialNeighborhoodSentinelle || 
-    (currentUser as any).isSentinel
+    currentUser?.role === 'SENTINEL' || 
+    currentUser?.role === 'FOUNDER' || 
+    currentUser?.isOfficialNeighborhoodSentinelle || 
+    (currentUser as any)?.isSentinel
   );
   const canUpdateSituation = isAuthor || isSentinelOrFounder;
 
@@ -189,7 +189,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     setIsUpdatingStatus(true);
     try {
       const nowIso = new Date().toISOString();
-      const updatedBy = getPublicAuthorName({ authorName: currentUser.name, authorPseudo: (currentUser as any).publicPseudo });
+      const updatedBy = getPublicAuthorName({ authorName: currentUser?.name || 'Citoyen', authorPseudo: (currentUser as any)?.publicPseudo });
       
       const updatedPub: CitizenPublication = {
         ...pub,
@@ -220,8 +220,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   };
   const hasReported = Boolean(
     pub.reportedBy && Array.isArray(pub.reportedBy) && (
-      pub.reportedBy.includes(currentUid) || 
-      pub.reportedBy.includes(currentUser.id)
+      (currentUid && pub.reportedBy.includes(currentUid)) || 
+      (currentUser?.id && pub.reportedBy.includes(currentUser.id))
     )
   );
 
@@ -774,7 +774,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {/* 4. 🗺️ Voir sur la carte                                           */}
       {/* 5. ⋯ (Plus d'options pop-up : Partager, Favoris, Modifier, etc.)   */}
       {/* ------------------------------------------------------------------ */}
-      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-hidden">
+      <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
         <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
           {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled) */}
           {!pub.likesDisabled && (
@@ -843,11 +843,15 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           )}
 
           {/* 5. ⋯ Bouton 'Plus d'options' avec pop-up */}
-          <div className="relative flex-shrink-0" ref={menuRef}>
+          <div className="relative flex-shrink-0 z-30" ref={menuRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               id={`feed-more-btn-${pub.id}`}
-              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setIsMenuOpen(prev => !prev);
+              }}
               className={`w-[40px] h-[40px] rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
                 isMenuOpen
                   ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-amber-900 dark:text-[#D4AF37]'
@@ -862,16 +866,21 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             {/* Menu Pop-up contextuel */}
             {isMenuOpen && (
               <div 
-                className="absolute right-0 bottom-full mb-2 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-xl z-50 animate-in fade-in zoom-in-95 duration-100 space-y-1"
+                className="absolute right-0 bottom-full mb-2 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-gray-200 dark:border-gray-800 shadow-2xl z-[100] animate-in fade-in zoom-in-95 duration-100 space-y-1"
                 role="menu"
+                onClick={(e) => e.stopPropagation()}
               >
                 {/* ↗️ Partager */}
                 {!hideShare && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
                       setIsMenuOpen(false);
-                      onShare(pub);
+                      if (onShare) {
+                        try { onShare(pub); } catch (err) { console.warn('Share error:', err); }
+                      }
                     }}
                     className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                     role="menuitem"
@@ -884,9 +893,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 {/* 🔖 Enregistrer / Retirer des favoris */}
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
                     setIsMenuOpen(false);
-                    onToggleSave(pub.id);
+                    if (onToggleSave) {
+                      try { onToggleSave(pub.id); } catch (err) { console.warn('Save error:', err); }
+                    }
                   }}
                   className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   role="menuitem"
@@ -898,7 +911,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 {/* 🔗 Copier le lien */}
                 <button
                   type="button"
-                  onClick={handleCopyLink}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    handleCopyLink();
+                  }}
                   className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                   role="menuitem"
                 >
@@ -921,7 +938,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 {canEdit && (
                   <button
                     type="button"
-                    onClick={handleOpenEditDialog}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenEditDialog();
+                    }}
                     className="w-full px-3 py-2 text-xs font-semibold text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                     role="menuitem"
                   >
@@ -933,9 +954,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 {canDelete && onDelete && (
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
                       setIsMenuOpen(false);
-                      onDelete(pub.id);
+                      try { onDelete(pub.id); } catch (err) { console.warn('Delete error:', err); }
                     }}
                     className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left"
                     role="menuitem"
@@ -949,7 +972,11 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                 {!isAuthor && (
                   <button
                     type="button"
-                    onClick={handleOpenReportDialog}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      handleOpenReportDialog();
+                    }}
                     disabled={hasReported}
                     className={`w-full px-3 py-2 text-xs font-semibold rounded-xl flex items-center gap-2.5 transition-colors cursor-pointer text-left ${
                       hasReported
