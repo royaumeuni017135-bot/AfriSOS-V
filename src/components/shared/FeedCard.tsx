@@ -37,6 +37,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { PublicProfileModal } from '../PublicProfileModal';
+import { useLiveAvatar } from '../../hooks/useLiveAvatar';
 
 /**
  * Nettoie le titre et extrait les pastilles de précision.
@@ -131,6 +132,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
+  const liveAvatar = useLiveAvatar(pub.authorId, pub.authorAvatar);
+
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -171,8 +174,8 @@ export const FeedCard: React.FC<FeedCardProps> = ({
     currentUser?.role === 'FOUNDER' || 
     PublicationService.isFounder(currentUser?.email || firebaseUser?.email)
   );
-  const canDelete = Boolean(onDelete && (isAuthor || isSuperFounder));
-  const canEdit = Boolean(isAuthor || isSuperFounder);
+  const canDelete = Boolean(onDelete && (isAuthor || isFounder));
+  const canEdit = Boolean(isAuthor || isFounder);
   
   const isSentinelOrFounder = Boolean(
     isSuperFounder || 
@@ -441,9 +444,9 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           className="flex items-center gap-2.5 min-w-0 cursor-pointer group hover:opacity-90 transition-opacity"
           title="Voir le profil public"
         >
-          {pub.authorAvatar ? (
+          {liveAvatar ? (
             <img
-              src={pub.authorAvatar}
+              src={liveAvatar}
               alt={getPublicAuthorName(pub)}
               draggable={false}
               onContextMenu={(e) => e.preventDefault()}
@@ -520,7 +523,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             {pub.mediaType === 'PHOTO' ? '📷 Photo' : '🎥 Vidéo'}
           </span>
 
-          {(isSuperFounder || (pub.status && pub.status !== 'PUBLISHED')) && (
+          {(isFounder || (pub.status && pub.status !== 'PUBLISHED')) && (
             <span className={`text-[9px] font-mono font-black px-1.5 py-0.2 rounded border ${
               pub.status === 'PUBLISHED'
                 ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
@@ -532,7 +535,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             </span>
           )}
 
-          {isSuperFounder && onFounderStatusChange && (
+          {isFounder && onFounderStatusChange && (
             <div className="flex items-center gap-1">
               {pub.status !== 'HIDDEN' ? (
                 <button
@@ -1152,7 +1155,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           authorId: pub.authorId,
           authorName: pub.authorName,
           authorPseudo: pub.authorPseudo,
-          authorAvatar: pub.authorAvatar,
+          authorAvatar: liveAvatar || pub.authorAvatar,
           authorLevel: pub.authorLevel,
           city: pub.location?.city
         }}

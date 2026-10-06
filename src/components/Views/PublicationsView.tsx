@@ -7,6 +7,8 @@ import {
   X, 
   Clock, 
   Newspaper,
+  EyeOff,
+  Eye,
 } from 'lucide-react';
 import { 
   Alert,
@@ -32,7 +34,7 @@ import { auth } from '../../config/firebase';
 import { VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
 
-export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED';
+export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
 export interface FeedItemGroup {
   id: string;
@@ -139,6 +141,10 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const feedSub = useSubFeature('publications_feed');
+
+  const isSuperFounder = useMemo(() => {
+    return PublicationService.isFounder(user.email);
+  }, [user.email]);
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
@@ -155,7 +161,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
   // 2. Flux unifié (exactement le même hook que HomeView.tsx)
   const currentUid = firebaseUser?.uid || user.id;
-  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: false });
+  const { feedItems: allFeedItems } = useUnifiedFeed(alerts, cityIncidents, publications, selectedCity, currentUid, { excludeMine: false, includeHidden: isSuperFounder });
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
   const [commentModalPub, setCommentModalPub] = useState<CitizenPublication | null>(null);
@@ -178,10 +184,6 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const commentsEndRef = useRef<HTMLDivElement>(null);
-
-  const isSuperFounder = useMemo(() => {
-    return PublicationService.isFounder(user.email);
-  }, [user.email]);
 
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [selectedLocation, setSelectedLocation] = useState<CitizenPublicationLocation>({
@@ -611,6 +613,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
           return i.status === 'RESOLVED';
         });
         break;
+      case 'HIDDEN':
+        items = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.status === 'HIDDEN');
+        break;
       case 'ALL':
       default:
         items = allFeedItems;
@@ -692,7 +697,8 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         if (i.itemType === 'INCIDENT' && i.incidentData) return isIncidentExpired(i.incidentData) || i.incidentData.intelligenceStatus === 'EXPIRED';
         if (i.itemType === 'PUBLICATION' && i.publicationData) return isPublicationExpired(i.publicationData, incidents);
         return i.status === 'RESOLVED';
-      }).length
+      }).length,
+      hidden: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.status === 'HIDDEN').length
     };
   }, [allFeedItems, savedIds, firebaseUser?.uid, user.id, incidents]);
 
@@ -853,6 +859,26 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
             </span>
           )}
         </button>
+
+        {isSuperFounder && (
+          <button
+            type="button"
+            onClick={() => setFilter('HIDDEN')}
+            className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
+              filter === 'HIDDEN'
+                ? 'bg-yellow-600 text-white shadow-sm'
+                : 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 border border-yellow-500/20'
+            }`}
+          >
+            <EyeOff className="w-3.5 h-3.5 shrink-0" />
+            <span>Masquées</span>
+            {counts.hidden > 0 && (
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-yellow-500/20 text-yellow-800 dark:text-yellow-200">
+                {counts.hidden}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Sous-filtre de statut : En cours / Terminées */}

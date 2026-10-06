@@ -123,7 +123,7 @@ export const useUnifiedFeed = (
   publications: CitizenPublication[],
   selectedCity: CityPreset,
   currentUserId?: string,
-  options?: { excludeMine?: boolean }
+  options?: { excludeMine?: boolean; includeHidden?: boolean }
 ): UnifiedFeedResult => {
   return useMemo(() => {
     const demoMode = IncidentRepository.isDemoMode();
@@ -148,7 +148,8 @@ export const useUnifiedFeed = (
 
     // A. D'abord les publications citoyennes (qui contiennent les médias terrain vérifiés)
     publications.forEach((pub) => {
-      if (pub.status === 'REMOVED' || pub.status === 'HIDDEN') return;
+      if (pub.status === 'REMOVED') return;
+      if (pub.status === 'HIDDEN' && !options?.includeHidden) return;
 
       const isAuthor = Boolean(
         currentUserId && (

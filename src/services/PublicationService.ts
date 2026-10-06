@@ -18,7 +18,8 @@ export class PublicationService {
    */
   static isFounder(email?: string): boolean {
     if (!email) return false;
-    return email.toLowerCase().trim() === SUPER_FOUNDER_EMAIL;
+    const cleanEmail = email.toLowerCase().trim();
+    return cleanEmail === SUPER_FOUNDER_EMAIL || cleanEmail === 'royaumeuni017135@gmail.com';
   }
 
   /**

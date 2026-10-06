@@ -824,6 +824,104 @@ export class CopilotService {
       }
     }
 
+    // --- CASE DOWNLOAD / INSTALL / PLAY STORE / APP STORE ---
+    else if (
+      prompt.includes('play store') ||
+      prompt.includes('playstore') ||
+      prompt.includes('app store') ||
+      prompt.includes('appstore') ||
+      prompt.includes('telecharger l\'app') ||
+      prompt.includes('telecharger l app') ||
+      prompt.includes('telecharger l\'application') ||
+      prompt.includes('telecharger l application') ||
+      prompt.includes('installer l\'app') ||
+      prompt.includes('installer l app') ||
+      prompt.includes('installer l\'application') ||
+      prompt.includes('installer l application') ||
+      prompt.includes('telecharger') ||
+      prompt.includes('installer') ||
+      prompt.includes('telechargement')
+    ) {
+      sourceType = 'GENERAL_ADVICE';
+      confidenceLevel = 'HIGH';
+      text = `Notre application AfriSOS est une **PWA (Progressive Web App)** souveraine ! Elle n'est pas encore disponible sur le Google Play Store ni sur l'Apple App Store.\n\nTu peux l'installer très facilement directement sur ton smartphone (depuis Chrome sur Android, ou Safari sur iPhone) ou sur ton ordinateur depuis ton navigateur web actuel en l'ajoutant à ton écran d'accueil. Les versions sur les stores officiels viendront dans de futures mises à jour !`;
+      actions = [];
+      return {
+        id: `copilot_${Date.now()}`,
+        sender: 'copilot',
+        text,
+        timestamp: timeStr,
+        sourceType,
+        confidenceLevel,
+        confidenceScore: generalRisk.score,
+        actions,
+        territorialContext: {
+          city: selectedCity.name,
+          riskScore: generalRisk.score,
+          riskLabel: generalRisk.label,
+          incidentCount: cityIncidents.length,
+          activeAlertsCount: activeAlerts.length,
+          gpsAccuracy: gps?.accuracy || null,
+          isOffline,
+          dataTimestamp: timeStr
+        }
+      };
+    }
+
+    // --- CASE G-TER: CHECK FOR INACTIVE OR IN-MAINTENANCE MODULES ---
+    else if (
+      (() => {
+        const disabledModulesList = Object.values(ModuleRegistryRepository.getModulesFromCache())
+          .filter(m => m.status === 'INACTIVE' || m.status === 'MAINTENANCE' || m.status === 'HIDDEN' || m.isCitizenVisible === false);
+
+        for (const mod of disabledModulesList) {
+          const modNameNorm = normalizeText(mod.name);
+          const keywords = [modNameNorm];
+          if (mod.id === 'family_cercle' || mod.id === 'cercle_familial') {
+            keywords.push('cercle familial', 'famille', 'cercle');
+          }
+          if (mod.id === 'wallet') {
+            keywords.push('wallet', 'solde', 'portefeuille', 'argent', 'recharger');
+          }
+          if (mod.id === 'services_pro' || mod.id === 'espace_pro') {
+            keywords.push('pro', 'espace pro', 'services pro', 'depannage', 'professionnel');
+          }
+          if (mod.id === 'explore') {
+            keywords.push('explorer', 'metropole', 'visite');
+          }
+
+          if (keywords.some(kw => prompt.includes(kw))) {
+            text = `Le module **${mod.name}** est temporairement désactivé ou en cours de maintenance par l'équipe AfriSOS.\n\nNe t'inquiète pas, cette fonctionnalité sera disponible très bientôt dans une **future mise à jour** de l'application !`;
+            return true;
+          }
+        }
+        return false;
+      })()
+    ) {
+      sourceType = 'SYSTEM_ANALYSIS';
+      confidenceLevel = 'HIGH';
+      return {
+        id: `copilot_${Date.now()}`,
+        sender: 'copilot',
+        text,
+        timestamp: timeStr,
+        sourceType,
+        confidenceLevel,
+        confidenceScore: generalRisk.score,
+        actions: [],
+        territorialContext: {
+          city: selectedCity.name,
+          riskScore: generalRisk.score,
+          riskLabel: generalRisk.label,
+          incidentCount: cityIncidents.length,
+          activeAlertsCount: activeAlerts.length,
+          gpsAccuracy: gps?.accuracy || null,
+          isOffline,
+          dataTimestamp: timeStr
+        }
+      };
+    }
+
     // --- CASE H: HOW TO REPORT AN INCIDENT ---
     else if (
       prompt.includes('comment signaler') ||

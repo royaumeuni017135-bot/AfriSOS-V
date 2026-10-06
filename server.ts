@@ -2818,8 +2818,8 @@ NATURE DE L'APPLICATION (PWA & DISTRIBUTION) :
 - ❌ RÈGLE STRICTE : Ne dis JAMAIS à un utilisateur d'aller sur le Google Play Store ou l'App Store !
 
 GESTION DES MODULES DÉSACTIVÉS / EN MAINTENANCE :
-- Si un module ou une fonctionnalité est désactivé(e) par le Fondateur, ou si l'utilisateur demande à utiliser un service désactivé :
-  Explique-lui avec sympathie et dans ton ton amical habituel que ce module est temporairement désactivé et qu'il sera de retour dans une **FUTURE MISE À JOUR** de l'application. Ne dis JAMAIS que c'est sur le Play Store !`;
+- Si un module ou une fonctionnalité est désactivé(e) par le Fondateur (regarde la liste des MODULES ACTUELLEMENT DÉSACTIVÉS ci-dessous, comme par exemple le Cercle Familial), ou s'il demande des informations sur comment y accéder :
+  Tu dois impérativement lui expliquer avec sympathie et dans ton ton amical habituel que cette fonctionnalité est temporairement désactivée et qu'elle sera activée très bientôt dans une **FUTURE MISE À JOUR** de l'application. Ne dis JAMAIS que c'est disponible ou téléchargeable sur le Google Play Store ou l'Apple App Store !`;
 
     const disabledModules = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
