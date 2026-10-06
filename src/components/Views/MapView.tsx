@@ -1108,20 +1108,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
-        <div className="absolute top-16 left-3 right-3 z-[450] p-3 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
-          <div className="flex items-center justify-between pb-1.5 border-b border-gray-800 light:border-[#E5E0D5]">
-            <span className="text-xs font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
-              ⚡ Filtrer la carte par catégorie
+        <div className="absolute top-16 left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5">
+          <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
+            <span className="text-[11px] font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
+              ⚡ Filtrer par catégorie
             </span>
             <button
               onClick={() => setShowFilterMenu(false)}
-              className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+              className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="grid grid-cols-2 xs:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto overscroll-contain pr-1">
+          <div className="grid grid-cols-2 xs:grid-cols-3 gap-1 max-h-48 overflow-y-auto overscroll-contain pr-1">
             {CATEGORY_FILTERS.map((f) => (
               <button
                 key={f.id}
@@ -1129,13 +1129,13 @@ export const MapView: React.FC<MapViewProps> = ({
                   setActiveFilter(f.id);
                   setShowFilterMenu(false);
                 }}
-                className={`flex items-center gap-1.5 px-2.5 py-2 min-h-[40px] rounded-xl text-xs font-bold text-left transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 py-1.5 min-h-[36px] rounded-xl text-[13px] font-bold text-left transition-all cursor-pointer ${
                   activeFilter === f.id
                     ? 'bg-[#D4AF37] text-black font-black shadow-sm'
                     : 'bg-gray-800/60 light:bg-[#EAE6DD] text-gray-300 light:text-[#171513] hover:bg-gray-700 light:hover:bg-[#DDD8CE]'
                 }`}
               >
-                <span>{f.icon}</span>
+                <span className="text-sm">{f.icon}</span>
                 <span className="truncate">{f.label}</span>
               </button>
             ))}
@@ -1249,25 +1249,25 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
           {showLayersMenu && (
-            <div className="absolute top-16 right-3 z-[450] w-64 max-h-[75vh] overflow-y-auto overscroll-contain p-3.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-3">
-              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2">
-                <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-xs flex items-center gap-1.5">
-                  <Layers className="w-4 h-4" /> Calques & Légende
+            <div className="absolute top-16 right-3 z-[450] w-60 max-h-[75vh] overflow-y-auto overscroll-contain p-2.5 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-2">
+              <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1.5">
+                <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-[11px] flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5" /> Calques & Légende
                 </span>
                 <button 
                   onClick={() => setShowLayersMenu(false)}
-                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+                  className="p-1 rounded-full hover:bg-white/10 text-gray-400 light:text-[#7A746E] min-h-[32px] min-w-[32px] flex items-center justify-center cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
               {/* Modes d'affichage des Calques avec compatibilité ModuleRegistry */}
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <span className="text-[10px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
-                  Mode d'affichage des données
+                  Mode d'affichage
                 </span>
-                <div className="grid grid-cols-1 gap-1.5">
+                <div className="grid grid-cols-1 gap-1">
                   {[
                     { id: 'map_incidents', mode: 'incidents', label: '🚨 Incidents Bruts' },
                     { id: 'map_situations_ai', mode: 'situations', label: '🧠 Clusters Intelligence' },
@@ -1291,7 +1291,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           setViewMode(item.mode as any);
                           setShowLayersMenu(false);
                         }}
-                        className={`flex items-center justify-between px-3 py-2.5 min-h-[44px] rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                        className={`flex items-center justify-between px-2.5 py-2 min-h-[38px] rounded-xl text-[13px] font-mono font-bold border transition-all cursor-pointer ${
                           !isAllowed
                             ? 'opacity-60 bg-gray-900/40 border-gray-800 text-gray-400'
                             : isSelected
@@ -1315,14 +1315,14 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* Calque des Territoires & Verrouillage (OPEN / LOCKED) */}
-              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
+              <div className="pt-1.5 border-t border-gray-800 light:border-[#E5E0D5] space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
-                    Territoires (OPEN / LOCKED)
+                  <span className="text-[9.5px] uppercase tracking-wider text-gray-400 light:text-[#7A746E] font-mono font-bold block">
+                    Territoires (O/L)
                   </span>
                   <button
                     onClick={() => setShowTerritoryLayer(!showTerritoryLayer)}
-                    className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold transition-all cursor-pointer ${
                       showTerritoryLayer
                         ? 'bg-[#10B981] text-black font-black'
                         : 'bg-gray-800 text-gray-400'
@@ -1332,7 +1332,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   </button>
                 </div>
 
-                <div className="p-2 rounded-xl bg-black/40 light:bg-[#EAE6DD] border border-gray-800 light:border-[#D5CEBF] flex items-center justify-between text-[10.5px] font-mono">
+                <div className="p-1.5 rounded-xl bg-black/40 light:bg-[#EAE6DD] border border-gray-800 light:border-[#D5CEBF] flex items-center justify-between text-[10px] font-mono">
                   <span className="text-emerald-400 font-bold flex items-center gap-1">
                     <span>🔓</span> {territoryStats.openCount} OPEN
                   </span>
@@ -1343,7 +1343,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
                 {/* Sélecteur rapide de commune pour le Fondateur */}
                 {effectiveMode === 'FOUNDER' && (
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     <label className="text-[9px] uppercase font-mono text-[#D4AF37] block font-bold">
                       Gestion rapide commune
                     </label>
@@ -1363,7 +1363,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         }
                       }}
                       value={selectedTerritoryNode?.id || ''}
-                      className="w-full px-2.5 py-2 rounded-xl bg-gray-900 light:bg-white border border-gray-800 light:border-[#D5CEBF] text-white light:text-gray-900 text-xs font-mono focus:outline-none focus:border-[#D4AF37]"
+                      className="w-full px-2 py-1.5 rounded-xl bg-gray-900 light:bg-white border border-gray-800 light:border-[#D5CEBF] text-white light:text-gray-900 text-xs font-mono focus:outline-none focus:border-[#D4AF37]"
                     >
                       <option value="">Sélectionner une commune...</option>
                       {territoryNodesWithCoords.map((n) => {
@@ -1380,27 +1380,27 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* Légende des risques intégrée */}
-              <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-1.5">
-                <span className="text-[10px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono font-bold block">
-                  Légende des Niveaux de Risque
+              <div className="pt-1.5 border-t border-gray-800 light:border-[#E5E0D5] space-y-1">
+                <span className="text-[9.5px] uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono font-bold block">
+                  Risques
                 </span>
-                <div className="space-y-1 text-[11px] font-mono">
-                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span>🟢 Confirmé / Normal</span>
+                <div className="space-y-1 text-[10px] font-mono">
+                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                    <span>🟢 Normal</span>
                   </div>
-                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
-                    <span>🟡 À vérifier / Modéré</span>
+                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                    <span>🟡 Modéré</span>
                   </div>
-                  <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
-                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0" />
-                    <span>🟠 Probable / Élevé</span>
+                  <div className="flex items-center gap-1.5 p-1 rounded-lg bg-black/30 light:bg-white/60">
+                    <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" />
+                    <span>🟠 Élevé</span>
                   </div>
                   {isModuleActive('map_sos_radar') && (
-                    <div className="flex items-center gap-2 p-1.5 rounded-lg bg-black/30 light:bg-white/60">
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
-                      <span>🔴 Critique / Urgence SOS</span>
+                    <div className="flex items-center gap-1.5 p-1 rounded-lg bg-black/30 light:bg-white/60">
+                      <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                      <span>🔴 Critique</span>
                     </div>
                   )}
                 </div>
@@ -1412,7 +1412,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {!hasSelectedItem && (
             <>
               {/* Pill de territoire compact en bas à gauche */}
-              <div className="absolute bottom-[100px] left-3 z-[400] max-w-[240px] xs:max-w-[280px]">
+              <div className="absolute bottom-[100px] left-3 z-[400] max-w-[200px] xs:max-w-[240px] sm:max-w-[280px]">
                 <button
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] font-mono font-bold shadow-xl backdrop-blur-md hover:border-[#D4AF37]/50 transition-all min-h-[40px] cursor-pointer"
@@ -1424,6 +1424,28 @@ export const MapView: React.FC<MapViewProps> = ({
                   </span>
                 </button>
               </div>
+
+              {/* BOUTON FLOTTANT D'ACCÈS RAPIDE À RAPHAËL (En bas à droite, au-dessus de la barre de navigation, sans conflit avec les contrôles ni les fiches) */}
+              {isModuleCitizenVisible('copilot') && (
+                <div className="absolute bottom-[100px] right-3 z-[400] animate-in fade-in">
+                  <button
+                    onClick={() => {
+                      const access = canAccessModule('copilot');
+                      if (!access.allowed) {
+                        setGpsNotification(access.reason || "Assistant Raphaël temporairement indisponible");
+                        setTimeout(() => setGpsNotification(null), 4000);
+                        return;
+                      }
+                      setIsCopilotOpen(true);
+                    }}
+                    className="w-12 h-12 rounded-full bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37] text-[#D4AF37] shadow-[0_4px_25px_rgba(0,0,0,0.5)] light:shadow-[0_4px_20px_rgba(212,175,55,0.25)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
+                    title="Ouvrir Raphaël (Copilot IA)"
+                    aria-label="Assistant Raphaël"
+                  >
+                    <Bot className="w-6 h-6 text-[#D4AF37] group-hover:scale-110 transition-transform" />
+                  </button>
+                </div>
+              )}
 
               {/* Panneau d'informations territoriales complètes (Affiché uniquement au clic) */}
               {showTerritoryDetails && (
