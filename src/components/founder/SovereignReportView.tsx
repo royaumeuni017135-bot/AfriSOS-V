@@ -224,6 +224,8 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         return item;
       });
 
+      const effectiveAvatar = user?.avatar || firebaseUser?.photoURL;
+
       const publicationPayload: CreatePublicationInput = {
         authorId: firebaseUser?.uid || 'founder',
         authorName: 'AfriSOS officiel',
@@ -231,7 +233,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         caption: captionText,
         title: `👑 [OFFICIEL] ${title}`,
         ...(description ? { description } : {}),
-        ...(user?.avatar || firebaseUser?.photoURL ? { authorAvatar: user?.avatar || firebaseUser?.photoURL } : {}),
+        ...(effectiveAvatar ? { authorAvatar: effectiveAvatar } : {}),
         mediaType: cleanMediaList[0]?.type || (cleanMediaList.length > 0 ? 'PHOTO' : 'TEXT'),
         ...(cleanMediaList[0]?.url ? { mediaUrl: cleanMediaList[0].url } : {}),
         ...(cleanMediaList[0]?.posterUrl ? { posterUrl: cleanMediaList[0].posterUrl } : {}),

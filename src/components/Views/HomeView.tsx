@@ -959,12 +959,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
       const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
+      const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
 
       const result = await PublicationService.createPublication({
         authorId,
         authorName: user.name,
         authorPseudo,
-        ...(user.avatar ? { authorAvatar: user.avatar } : {}),
+        ...(effectiveAvatar ? { authorAvatar: effectiveAvatar } : {}),
         authorLevel: user.level,
         caption: quickCaption.trim(),
         mediaType: quickMediaType,

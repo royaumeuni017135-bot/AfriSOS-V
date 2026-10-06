@@ -170,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (existing && existing.id === fUser.uid) {
       const googlePhoto = fUser.photoURL;
-      const shouldUseGooglePhoto = googlePhoto && (!existing.avatar || existing.avatar.includes('unsplash.com'));
+      const shouldUseGooglePhoto = Boolean(googlePhoto) && !existing.avatar;
       const finalPseudo = isTargetFounderPseudo 
         ? founderFixedPseudo 
         : (existing.publicPseudo || generateStablePublicPseudo(fUser.uid, undefined, fUser.displayName, fUser.email));
@@ -180,7 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         publicPseudo: finalPseudo,
         email: fUser.email || existing.email,
         name: (existing.name && existing.name !== 'Citoyen AfriSOS' && existing.name !== 'Membre AfriSOS') ? existing.name : (fUser.displayName || existing.name || 'Membre AfriSOS'),
-        avatar: shouldUseGooglePhoto ? googlePhoto : (existing.avatar || googlePhoto || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150')
+        avatar: existing.avatar || (shouldUseGooglePhoto ? googlePhoto : undefined) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'
       });
       UserRepository.save(memberProfile);
     } else {
