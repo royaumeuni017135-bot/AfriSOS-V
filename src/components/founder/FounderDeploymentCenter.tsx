@@ -44,8 +44,16 @@ import {
   Sliders,
   Power,
   ArrowLeft,
-  Tag
+  Tag,
+  Trash2,
+  Volume2,
+  Camera,
+  FastForward,
+  Mic,
+  RefreshCw
 } from 'lucide-react';
+import { collection, query, getDocs, writeBatch, doc, setDoc } from 'firebase/firestore';
+import { db } from '../../config/firebase';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -272,12 +280,16 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
     resetCountry
   } = useCountryRegistry();
 
-  const { firebaseUser, user } = useAuth();
+  const { firebaseUser, user, raphaelConfig, updateRaphaelConfig } = useAuth();
   const currentEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
 
   // Tabs
   const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
+
+  // Raphael AI advanced config open state
+  const [isRaphaelConfigOpen, setIsRaphaelConfigOpen] = useState(false);
+  const [isWipingConversations, setIsWipingConversations] = useState(false);
 
   useEffect(() => {
     if (initialCenterTab) {
@@ -285,6 +297,54 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
     }
   }, [initialCenterTab]);
 
+  const handleToggleRaphaelSetting = async (key: string, value: boolean) => {
+    try {
+      await updateRaphaelConfig({ [key]: value });
+      setToastMessage({ 
+        text: `Réglage Raphaël "${key}" mis à jour avec succès.`, 
+        type: 'success' 
+      });
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (error) {
+      setToastMessage({ text: 'Erreur lors de la mise à jour du réglage Raphaël.', type: 'error' });
+    }
+  };
+
+  const handleWipeAllConversations = async () => {
+    promptConfirmation({
+      title: "VIDER TOUTES LES CONVERSATIONS ?",
+      message: "Cette action supprimera DÉFINITIVEMENT tous les échanges de tous les citoyens avec Raphaël AI.",
+      warning: "Portée : Tous les logs d'interaction stockés dans Firestore (collection 'raphael_logs'). Cette opération est irréversible.",
+      confirmLabel: "EFFACER TOUT DÉFINITIVEMENT",
+      confirmVariant: "danger",
+      action: async () => {
+        setIsWipingConversations(true);
+        try {
+          const q = query(collection(db, 'raphael_logs'));
+          const snap = await getDocs(q);
+          
+          if (snap.empty) {
+            showToast('Aucune conversation à supprimer.', 'info');
+            setIsWipingConversations(false);
+            return;
+          }
+
+          const batch = writeBatch(db);
+          snap.docs.forEach((doc) => {
+            batch.delete(doc.ref);
+          });
+          await batch.commit();
+          
+          showToast(`${snap.size} interactions Raphaël ont été effacées de la base de données.`, 'success');
+        } catch (error) {
+          console.error('[FounderDeploymentCenter] Error wiping conversations:', error);
+          showToast('Erreur lors de la suppression des conversations.', 'error');
+        } finally {
+          setIsWipingConversations(false);
+        }
+      }
+    });
+  };
   const handleToggleFontStatus = (fontId: string) => {
     const current = getDisabledFonts();
     let updated: string[];
@@ -1659,6 +1719,117 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                     </button>
                   </div>
                 </div>
+
+                {/* CONFIGURATION SPÉCIFIQUE RAPHAËL AI (Nouveaux réglages dépliables) */}
+                {activeModalModule.id === 'copilot' && (
+                  <div className="pt-2 space-y-3 border-t border-gray-800 light:border-[#E5E0D5]">
+                    <button
+                      type="button"
+                      onClick={() => setIsRaphaelConfigOpen(!isRaphaelConfigOpen)}
+                      className="w-full flex items-center justify-between p-2 rounded-xl bg-[#D4AF37]/5 hover:bg-[#D4AF37]/10 transition-all border border-[#D4AF37]/20 cursor-pointer group"
+                    >
+                      <h4 className="text-[11px] font-mono font-black uppercase text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-2">
+                        <Sparkles className="w-4 h-4" />
+                        <span>Réglages Avancés Raphaël AI</span>
+                      </h4>
+                      {isRaphaelConfigOpen ? <ChevronDown className="w-4 h-4 text-[#D4AF37]" /> : <ChevronRight className="w-4 h-4 text-[#D4AF37]" />}
+                    </button>
+
+                    {isRaphaelConfigOpen && (
+                      <div className="p-4 rounded-2xl bg-black/20 dark:bg-black/40 border border-[#D4AF37]/30 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {/* Toggle Voice Selector */}
+                          <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Mic className="w-4 h-4 text-sky-400 shrink-0" />
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-bold block">Sélecteur de Voix</span>
+                                <span className="text-[9px] text-gray-400 block truncate">Choix de la voix par l'utilisateur</span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleToggleRaphaelSetting('voiceSelectorEnabled', !raphaelConfig.voiceSelectorEnabled)}
+                              className={`w-10 h-5 rounded-full transition-all relative ${raphaelConfig.voiceSelectorEnabled ? 'bg-emerald-500' : 'bg-gray-600'}`}
+                            >
+                              <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${raphaelConfig.voiceSelectorEnabled ? 'right-1' : 'left-1'}`} />
+                            </button>
+                          </div>
+
+                          {/* Toggle Auto Playback */}
+                          <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Volume2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-bold block">Lecture Auto</span>
+                                <span className="text-[9px] text-gray-400 block truncate">Synthèse après dictée vocale</span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleToggleRaphaelSetting('autoPlaybackEnabled', !raphaelConfig.autoPlaybackEnabled)}
+                              className={`w-10 h-5 rounded-full transition-all relative ${raphaelConfig.autoPlaybackEnabled ? 'bg-emerald-500' : 'bg-gray-600'}`}
+                            >
+                              <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${raphaelConfig.autoPlaybackEnabled ? 'right-1' : 'left-1'}`} />
+                            </button>
+                          </div>
+
+                          {/* Toggle Photo Analysis */}
+                          <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Camera className="w-4 h-4 text-amber-400 shrink-0" />
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-bold block">Analyse Photo</span>
+                                <span className="text-[9px] text-gray-400 block truncate">Envoi d'images au moteur AI</span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleToggleRaphaelSetting('photoAnalysisEnabled', !raphaelConfig.photoAnalysisEnabled)}
+                              className={`w-10 h-5 rounded-full transition-all relative ${raphaelConfig.photoAnalysisEnabled ? 'bg-emerald-500' : 'bg-gray-600'}`}
+                            >
+                              <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${raphaelConfig.photoAnalysisEnabled ? 'right-1' : 'left-1'}`} />
+                            </button>
+                          </div>
+
+                          {/* Toggle Playback Speed */}
+                          <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <FastForward className="w-4 h-4 text-purple-400 shrink-0" />
+                              <div className="min-w-0">
+                                <span className="text-[11px] font-bold block">Vitesse Lecture</span>
+                                <span className="text-[9px] text-gray-400 block truncate">Contrôle de vitesse (0.5x - 2x)</span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleToggleRaphaelSetting('playbackSpeedControlEnabled', !raphaelConfig.playbackSpeedControlEnabled)}
+                              className={`w-10 h-5 rounded-full transition-all relative ${raphaelConfig.playbackSpeedControlEnabled ? 'bg-emerald-500' : 'bg-gray-600'}`}
+                            >
+                              <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${raphaelConfig.playbackSpeedControlEnabled ? 'right-1' : 'left-1'}`} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Action: Wipe Conversations */}
+                        <div className="pt-2 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={handleWipeAllConversations}
+                            disabled={isWipingConversations}
+                            className="w-full py-3 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[11px] font-black font-mono uppercase flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                          >
+                            {isWipingConversations ? (
+                              <RefreshCw className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
+                            <span>Vider toutes les conversations (Global)</span>
+                          </button>
+                          <p className="mt-2 text-[9px] text-gray-500 text-center italic leading-relaxed">
+                            ⚠️ Supprime l'intégralité de la collection raphael_logs pour tous les utilisateurs.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Status Selector */}
                 <div className="space-y-2">

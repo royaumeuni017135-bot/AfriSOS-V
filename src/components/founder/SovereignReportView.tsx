@@ -15,7 +15,8 @@ import {
   MapPin,
   Search,
   Layers,
-  FileText
+  FileText,
+  Sliders
 } from 'lucide-react';
 import { 
   IncidentType, 
@@ -82,11 +83,15 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState('');
   
+  const [likesDisabled, setLikesDisabled] = useState(false);
+  const [commentsDisabled, setCommentsDisabled] = useState(false);
+  
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     essential: true,
     details: false,
     media: false,
-    programming: false
+    programming: false,
+    settings: false
   });
 
   // Modal controls
@@ -236,7 +241,9 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
         isOfficial: true,
         isIndefinite: isIndefinite,
         ...(!isIndefinite && validFrom ? { validFrom } : {}),
-        ...(!isIndefinite && validUntil ? { validUntil } : {})
+        ...(!isIndefinite && validUntil ? { validUntil } : {}),
+        ...(likesDisabled ? { likesDisabled: true } : {}),
+        ...(commentsDisabled ? { commentsDisabled: true } : {})
       };
 
       const result = await PublicationService.createPublication(publicationPayload);
@@ -503,6 +510,52 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
                   <p className="text-[9px] text-[#6B6661] italic">Note : Fuseau horaire Africa/Abidjan (GMT+0)</p>
                 </div>
               )}
+            </div>
+          )}
+        </div>
+
+        {/* 5. RÉGLAGES DE LA PUBLICATION */}
+        <div className="rounded-2xl border border-[#E5E0D5] dark:border-gray-800 bg-white dark:bg-[#0A0A0A] overflow-hidden">
+          <button 
+            onClick={() => toggleSection('settings')}
+            className="w-full p-4 flex items-center justify-between hover:bg-black/[0.02] transition-colors"
+          >
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-[#D4AF37]" />
+              <span className="text-xs font-black uppercase tracking-wider">Réglages de la publication</span>
+            </div>
+            <ChevronDown className={`w-4 h-4 transition-transform ${openSections.settings ? 'rotate-180' : ''}`} />
+          </button>
+
+          {openSections.settings && (
+            <div className="p-4 pt-0 space-y-4 animate-in fade-in">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-bold block">Désactiver les J'aime</span>
+                  <span className="text-[9px] text-gray-500">Masque les boutons de vote pour cette publication</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLikesDisabled(!likesDisabled)}
+                  className={`w-10 h-5 rounded-full transition-all relative ${likesDisabled ? 'bg-[#D4AF37]' : 'bg-gray-300 dark:bg-gray-700'}`}
+                >
+                  <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${likesDisabled ? 'right-1' : 'left-1'}`} />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-bold block">Désactiver les commentaires</span>
+                  <span className="text-[9px] text-gray-500">Empêche les réponses citoyennes sur ce signalement</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCommentsDisabled(!commentsDisabled)}
+                  className={`w-10 h-5 rounded-full transition-all relative ${commentsDisabled ? 'bg-[#D4AF37]' : 'bg-gray-300 dark:bg-gray-700'}`}
+                >
+                  <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${commentsDisabled ? 'right-1' : 'left-1'}`} />
+                </button>
+              </div>
             </div>
           )}
         </div>

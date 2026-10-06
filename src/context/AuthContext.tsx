@@ -32,6 +32,15 @@ export interface SystemConfig {
   updatedBy?: string;
 }
 
+export interface RaphaelConfig {
+  voiceSelectorEnabled: boolean;
+  autoPlaybackEnabled: boolean;
+  photoAnalysisEnabled: boolean;
+  playbackSpeedControlEnabled: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   googleLoginEnabled: true,
   appleLoginEnabled: true,
@@ -44,6 +53,13 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
     text: "Bienvenue sur AfriSOS, l'écosystème de vigilance citoyenne.",
     active: false
   }
+};
+
+export const DEFAULT_RAPHAEL_CONFIG: RaphaelConfig = {
+  voiceSelectorEnabled: true,
+  autoPlaybackEnabled: true,
+  photoAnalysisEnabled: true,
+  playbackSpeedControlEnabled: true,
 };
 
 export const AFRICAN_DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200';
@@ -73,6 +89,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isGuest: boolean;
   systemConfig: SystemConfig;
+  raphaelConfig: RaphaelConfig;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
   continueAsGuest: () => void;
@@ -92,6 +109,7 @@ export interface AuthContextType {
   setAuthError: (err: string | null) => void;
   updateUserProfile: (updatedData: Partial<SentinelleUser>) => Promise<void>;
   updateSystemConfig: (updatedData: Partial<SystemConfig>) => Promise<void>;
+  updateRaphaelConfig: (updatedData: Partial<RaphaelConfig>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -102,6 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isGuest, setIsGuest] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
   const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
+  const [raphaelConfig, setRaphaelConfig] = useState<RaphaelConfig>(DEFAULT_RAPHAEL_CONFIG);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalReason, setAuthModalReason] = useState<string | null>(null);
@@ -117,6 +136,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isFirestore(db)) {
       const systemRef = doc(db, 'publicConfig', 'system');
       await setDoc(systemRef, {
+        ...updatedData,
+        updatedAt: new Date().toISOString(),
+        updatedBy: firebaseUser?.email || 'Founder'
+      }, { merge: true });
+    }
+  };
+
+  const updateRaphaelConfig = async (updatedData: Partial<RaphaelConfig>) => {
+    if (!isFounderEmail(firebaseUser?.email)) {
+      console.warn('[AuthContext] Only Founder can update Raphael config.');
+      return;
+    }
+    if (isFirestore(db)) {
+      const raphaelRef = doc(db, 'publicConfig', 'raphael');
+      await setDoc(raphaelRef, {
         ...updatedData,
         updatedAt: new Date().toISOString(),
         updatedBy: firebaseUser?.email || 'Founder'
@@ -225,7 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (isFirestore(db)) {
       const systemRef = doc(db, 'publicConfig', 'system');
-      const unsubscribe = onSnapshot(systemRef, (snap) => {
+      const unsubSystem = onSnapshot(systemRef, (snap) => {
         if (snap.exists()) {
           setSystemConfig({ ...DEFAULT_SYSTEM_CONFIG, ...snap.data() });
         } else {
@@ -234,7 +268,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }, (err) => {
         console.warn('[AuthContext] System config subscription error:', err);
       });
-      return () => unsubscribe();
+
+      const raphaelRef = doc(db, 'publicConfig', 'raphael');
+      const unsubRaphael = onSnapshot(raphaelRef, (snap) => {
+        if (snap.exists()) {
+          setRaphaelConfig({ ...DEFAULT_RAPHAEL_CONFIG, ...snap.data() });
+        } else {
+          setRaphaelConfig(DEFAULT_RAPHAEL_CONFIG);
+        }
+      }, (err) => {
+        console.warn('[AuthContext] Raphael config subscription error:', err);
+      });
+
+      return () => {
+        unsubSystem();
+        unsubRaphael();
+      };
     }
   }, []);
 
@@ -668,6 +717,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !isGuest && user.id !== GUEST_USER_ID,
         isGuest,
         systemConfig,
+        raphaelConfig,
         signInWithGoogle,
         signInWithApple,
         continueAsGuest,
@@ -686,7 +736,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authError,
         setAuthError,
         updateUserProfile,
-        updateSystemConfig
+        updateSystemConfig,
+        updateRaphaelConfig
       }}
     >
       {children}

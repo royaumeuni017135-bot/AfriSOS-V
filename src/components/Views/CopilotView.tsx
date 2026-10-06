@@ -90,7 +90,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onOpenSecondaryView,
   initialQuery
 }) => {
-  const { user } = useAuth();
+  const { user, raphaelConfig } = useAuth();
 
   // Sub-feature hooks
   const chatSub = useSubFeature('copilot_chat');
@@ -175,6 +175,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   });
 
   const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => {
+    try {
+      return parseFloat(localStorage.getItem('afrisos_copilot_playback_speed') || '1');
+    } catch {
+      return 1;
+    }
+  });
   const [attachedImage, setAttachedImage] = useState<{ base64: string; mimeType: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -420,7 +427,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         baseRate -= 0.05; // Ralentissement sur l'emphase
       }
 
-      utterance.rate = Math.max(0.7, Math.min(1.5, baseRate + randomRateOffset));
+      // Vitesse globale dictée par le Fondateur ou l'utilisateur (via localStorage)
+      const currentBaseSpeed = playbackSpeed;
+      utterance.rate = Math.max(0.5, Math.min(2.0, currentBaseSpeed + randomRateOffset));
       utterance.pitch = Math.max(0.7, Math.min(1.2, 0.98 + randomPitchOffset));
 
       const voices = window.speechSynthesis.getVoices();
@@ -867,8 +876,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
-      // Lecture vocale automatique uniquement si la question a été posée par dictée vocale (réflexe symétrique)
-      if (isVoiceInput && response.message?.text) {
+      // Lecture vocale automatique uniquement si activé par le Fondateur ET question posée par dictée vocale
+      if (isVoiceInput && response.message?.text && raphaelConfig.autoPlaybackEnabled) {
         speakMessage(response.message.id, response.message.text);
       }
 
@@ -1147,14 +1156,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             {/* Paramètres Vocaux (⚙️) */}
             {isSpeechSynthesisSupported && voices.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowVoiceSettingsModal(true)}
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
-                title="Paramètres de voix de Raphaël"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
+              (raphaelConfig.voiceSelectorEnabled || raphaelConfig.playbackSpeedControlEnabled) && (
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceSettingsModal(true)}
+                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer transition-all shadow-xs"
+                  title="Paramètres de voix de Raphaël"
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )
             )}
 
             {/* Clear Chat History */}
@@ -1301,7 +1312,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           )}
 
           {/* RAPHAËL VOICE SELECTOR */}
-          {isSpeechSynthesisSupported && voices.length > 0 && (
+          {isSpeechSynthesisSupported && voices.length > 0 && raphaelConfig.voiceSelectorEnabled && (
             <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
               <div className="flex items-center gap-2 text-gray-400 light:text-[#57524D]">
                 <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -1355,29 +1366,62 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
-                    Sélectionnez la voix vocale :
-                  </label>
-                  <select
-                    value={selectedVoiceName}
-                    onChange={(e) => {
-                      const newVoice = e.target.value;
-                      setSelectedVoiceName(newVoice);
-                      try {
-                        localStorage.setItem('afrisos_copilot_voice_name', newVoice);
-                      } catch {}
-                    }}
-                    className="w-full text-xs bg-black light:bg-white text-white light:text-[#171513] border border-gray-700 light:border-gray-300 rounded-xl px-3 py-2.5 outline-none focus:border-[#D4AF37]"
-                  >
-                    <option value="">Sélection automatique (Défaut)</option>
-                    {voices.map((v) => (
-                      <option key={v.name} value={v.name}>
-                        {v.name} ({v.lang})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {raphaelConfig.voiceSelectorEnabled && (
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                      Sélectionnez la voix vocale :
+                    </label>
+                    <select
+                      value={selectedVoiceName}
+                      onChange={(e) => {
+                        const newVoice = e.target.value;
+                        setSelectedVoiceName(newVoice);
+                        try {
+                          localStorage.setItem('afrisos_copilot_voice_name', newVoice);
+                        } catch {}
+                      }}
+                      className="w-full text-xs bg-black light:bg-white text-white light:text-[#171513] border border-gray-700 light:border-gray-300 rounded-xl px-3 py-2.5 outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="">Sélection automatique (Défaut)</option>
+                      {voices.map((v) => (
+                        <option key={v.name} value={v.name}>
+                          {v.name} ({v.lang})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {raphaelConfig.playbackSpeedControlEnabled && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                        Vitesse de lecture :
+                      </label>
+                      <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{playbackSpeed.toFixed(1)}x</span>
+                    </div>
+                    <input 
+                      type="range"
+                      min="0.5"
+                      max="2.0"
+                      step="0.1"
+                      value={playbackSpeed}
+                      onChange={(e) => {
+                        const speed = parseFloat(e.target.value);
+                        setPlaybackSpeed(speed);
+                        try {
+                          localStorage.setItem('afrisos_copilot_playback_speed', speed.toString());
+                        } catch {}
+                      }}
+                      className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[8px] text-gray-500 font-mono">
+                      <span>Lent</span>
+                      <span>Normal</span>
+                      <span>Rapide</span>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-800 light:border-gray-200">
                   <button
@@ -1568,15 +1612,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   />
 
                   {/* Bouton + / Trombone pour joindre une photo */}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isTyping}
-                    className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] cursor-pointer"
-                    title="Joindre une photo (galerie ou appareil photo)"
-                  >
-                    <Paperclip className="w-5 h-5" />
-                  </button>
+                  {raphaelConfig.photoAnalysisEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isTyping}
+                      className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F3EFE6] hover:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#2A2A2A] light:border-[#E5DFD5] transition-all active:scale-95 flex items-center justify-center shrink-0 min-w-[48px] min-h-[48px] cursor-pointer"
+                      title="Joindre une photo (galerie ou appareil photo)"
+                    >
+                      <Paperclip className="w-5 h-5" />
+                    </button>
+                  )}
 
                   <div className="relative flex-1">
                     <textarea

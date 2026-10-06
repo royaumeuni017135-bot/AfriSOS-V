@@ -333,16 +333,28 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     pendingVotesRef.current.add(pubId);
 
     const currentLikedBy = Array.isArray(pubToLike.likedBy) ? [...pubToLike.likedBy] : [];
+    const currentDislikedBy = Array.isArray(pubToLike.dislikedBy) ? [...pubToLike.dislikedBy] : [];
     const isAlreadyLiked = currentLikedBy.includes(firebaseUser.uid);
+    
     let updatedLikedBy: string[];
+    let updatedDislikedBy = [...currentDislikedBy];
+
     if (isAlreadyLiked) {
       updatedLikedBy = currentLikedBy.filter(id => id !== firebaseUser.uid);
     } else {
       updatedLikedBy = [...currentLikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
+      // Retrait automatique du dislike si présent
+      updatedDislikedBy = updatedDislikedBy.filter(id => id !== firebaseUser.uid);
     }
 
     // MISE À JOUR OPTIMISTE LOCALE UNIQUE
-    setPublications(prev => prev.map(p => p.id === pubId ? { ...p, likedBy: updatedLikedBy, likesCount: updatedLikedBy.length } : p));
+    setPublications(prev => prev.map(p => p.id === pubId ? { 
+      ...p, 
+      likedBy: updatedLikedBy, 
+      likesCount: updatedLikedBy.length,
+      dislikedBy: updatedDislikedBy,
+      dislikesCount: updatedDislikedBy.length
+    } : p));
 
     try {
       const res = await PublicationService.toggleLike(pubId, firebaseUser.uid, user.id);
@@ -351,7 +363,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         setPublications(prev => prev.map(p => p.id === pubId ? {
           ...p,
           likedBy: res.likedBy || updatedLikedBy,
-          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
+          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length,
+          dislikedBy: res.dislikedBy || updatedDislikedBy,
+          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
         } : p));
       }
     } catch (err: any) {
@@ -392,16 +406,28 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     pendingVotesRef.current.add(pubId);
 
     const currentDislikedBy = Array.isArray(pubToDislike.dislikedBy) ? [...pubToDislike.dislikedBy] : [];
+    const currentLikedBy = Array.isArray(pubToDislike.likedBy) ? [...pubToDislike.likedBy] : [];
     const isAlreadyDisliked = currentDislikedBy.includes(firebaseUser.uid);
+    
     let updatedDislikedBy: string[];
+    let updatedLikedBy = [...currentLikedBy];
+
     if (isAlreadyDisliked) {
       updatedDislikedBy = currentDislikedBy.filter(id => id !== firebaseUser.uid);
     } else {
       updatedDislikedBy = [...currentDislikedBy.filter(id => id !== firebaseUser.uid), firebaseUser.uid];
+      // Retrait automatique du like si présent
+      updatedLikedBy = updatedLikedBy.filter(id => id !== firebaseUser.uid);
     }
 
     // MISE À JOUR OPTIMISTE LOCALE UNIQUE
-    setPublications(prev => prev.map(p => p.id === pubId ? { ...p, dislikedBy: updatedDislikedBy, dislikesCount: updatedDislikedBy.length } : p));
+    setPublications(prev => prev.map(p => p.id === pubId ? { 
+      ...p, 
+      dislikedBy: updatedDislikedBy, 
+      dislikesCount: updatedDislikedBy.length,
+      likedBy: updatedLikedBy,
+      likesCount: updatedLikedBy.length
+    } : p));
 
     try {
       const res = await PublicationService.toggleDislike(pubId, firebaseUser.uid, user.id);
@@ -409,7 +435,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         setPublications(prev => prev.map(p => p.id === pubId ? {
           ...p,
           dislikedBy: res.dislikedBy || updatedDislikedBy,
-          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length
+          dislikesCount: typeof res.dislikesCount === 'number' ? res.dislikesCount : updatedDislikedBy.length,
+          likedBy: res.likedBy || updatedLikedBy,
+          likesCount: typeof res.likesCount === 'number' ? res.likesCount : updatedLikedBy.length
         } : p));
       }
     } catch (err: any) {

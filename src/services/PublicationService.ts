@@ -434,7 +434,14 @@ export class PublicationService {
     publicationId: string, 
     userId: string,
     _altUserId?: string
-  ): Promise<{ success: boolean; likesCount: number; likedBy: string[]; isLiked: boolean }> {
+  ): Promise<{ 
+    success: boolean; 
+    likesCount: number; 
+    likedBy: string[]; 
+    dislikesCount: number;
+    dislikedBy: string[];
+    isLiked: boolean 
+  }> {
     return PublicationRepository.toggleLike(publicationId, userId, _altUserId);
   }
 
@@ -446,7 +453,14 @@ export class PublicationService {
     publicationId: string,
     userId: string,
     _altUserId?: string
-  ): Promise<{ success: boolean; dislikesCount: number; dislikedBy: string[]; isDisliked: boolean }> {
+  ): Promise<{ 
+    success: boolean; 
+    dislikesCount: number; 
+    dislikedBy: string[]; 
+    likesCount: number;
+    likedBy: string[];
+    isDisliked: boolean 
+  }> {
     return PublicationRepository.toggleDislike(publicationId, userId, _altUserId);
   }
 

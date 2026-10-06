@@ -1310,6 +1310,8 @@ export interface CitizenPublication {
   isDerivedFromIncident?: boolean;
   validFrom?: string;
   validUntil?: string;
+  likesDisabled?: boolean;
+  commentsDisabled?: boolean;
 }
 
 export interface CreatePublicationInput {
@@ -1333,6 +1335,8 @@ export interface CreatePublicationInput {
   isIndefinite?: boolean;
   validFrom?: string;
   validUntil?: string;
+  likesDisabled?: boolean;
+  commentsDisabled?: boolean;
 }
 
 // ============================================================================

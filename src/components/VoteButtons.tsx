@@ -55,12 +55,19 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
 
     // Optimistic update si le callback est fourni
     if (onVoteChange) {
-      const alreadyLiked = prevLikedBy.includes(userId);
-      const newLikedBy = alreadyLiked 
-        ? prevLikedBy.filter(id => id !== userId)
-        : [...prevLikedBy.filter(id => id !== userId), userId];
-      const newLikesCount = newLikedBy.length;
-      onVoteChange(newLikesCount, newLikedBy, dislikesCount, dislikedBy);
+      const alreadyLiked = likedBy.includes(userId);
+      let newLikedBy: string[];
+      let newDislikedBy = [...dislikedBy];
+
+      if (alreadyLiked) {
+        newLikedBy = likedBy.filter(id => id !== userId);
+      } else {
+        newLikedBy = [...likedBy.filter(id => id !== userId), userId];
+        // Retrait automatique du dislike opposé
+        newDislikedBy = newDislikedBy.filter(id => id !== userId);
+      }
+      
+      onVoteChange(newLikedBy.length, newLikedBy, newDislikedBy.length, newDislikedBy);
     }
 
     try {
@@ -86,12 +93,19 @@ export const VoteButtons: React.FC<VoteButtonsProps> = ({
     const prevDislikedBy = [...dislikedBy];
 
     if (onVoteChange) {
-      const alreadyDisliked = prevDislikedBy.includes(userId);
-      const newDislikedBy = alreadyDisliked
-        ? prevDislikedBy.filter(id => id !== userId)
-        : [...prevDislikedBy.filter(id => id !== userId), userId];
-      const newDislikesCount = newDislikedBy.length;
-      onVoteChange(likesCount, likedBy, newDislikesCount, newDislikedBy);
+      const alreadyDisliked = dislikedBy.includes(userId);
+      let newDislikedBy: string[];
+      let newLikedBy = [...likedBy];
+
+      if (alreadyDisliked) {
+        newDislikedBy = dislikedBy.filter(id => id !== userId);
+      } else {
+        newDislikedBy = [...dislikedBy.filter(id => id !== userId), userId];
+        // Retrait automatique du like opposé
+        newLikedBy = newLikedBy.filter(id => id !== userId);
+      }
+
+      onVoteChange(newLikedBy.length, newLikedBy, newDislikedBy.length, newDislikedBy);
     }
 
     try {
