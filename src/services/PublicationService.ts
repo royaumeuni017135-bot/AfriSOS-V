@@ -13,13 +13,43 @@ const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
 const recentSubmissionsCache = new Map<string, number>();
 
 export class PublicationService {
+  private static registeredCofounderEmails = new Set<string>();
+
   /**
-   * Vérifie si un utilisateur est le Fondateur Suprême
+   * Enregistre dynamiquement un e-mail de cofondateur vérifié
    */
-  static isFounder(email?: string): boolean {
+  static registerCofounderEmail(email?: string | null): void {
+    if (!email) return;
+    this.registeredCofounderEmails.add(email.toLowerCase().trim());
+  }
+
+  /**
+   * Supprime immédiatement un e-mail de cofondateur révoqué
+   */
+  static removeCofounderEmail(email?: string | null): void {
+    if (!email) return;
+    this.registeredCofounderEmails.delete(email.toLowerCase().trim());
+  }
+
+  /**
+   * Vérifie si un utilisateur est le Fondateur Suprême ou un Cofondateur accrédité
+   */
+  static isFounder(email?: string, userObj?: any): boolean {
+    if (userObj) {
+      if (
+        userObj.role === 'FOUNDER' || 
+        userObj.displayRole === 'COFOUNDER' || 
+        userObj.isFounder === true || 
+        userObj.isCoFounder === true
+      ) {
+        return true;
+      }
+    }
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail === SUPER_FOUNDER_EMAIL || cleanEmail === 'royaumeuni017135@gmail.com';
+    if (cleanEmail === SUPER_FOUNDER_EMAIL || cleanEmail === 'royaumeuni017135@gmail.com') return true;
+    if (this.registeredCofounderEmails.has(cleanEmail)) return true;
+    return false;
   }
 
   /**

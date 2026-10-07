@@ -162,6 +162,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
   // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
+  const [isPlayingVideo, setIsPlayingVideo] = useState(false);
 
   // Identifiants et permissions
   const currentUid = firebaseUser?.uid || currentUser?.id || '';
@@ -671,48 +672,52 @@ export const FeedCard: React.FC<FeedCardProps> = ({
             }}
           >
             {isVideo ? (
-              <>
-                {firstMedia.posterUrl ? (
-                  <img 
-                    src={firstMedia.posterUrl} 
-                    alt="Aperçu vidéo" 
-                    draggable={false}
-                    onContextMenu={(e) => e.preventDefault()}
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                    className="w-full h-full object-cover select-none group-hover:scale-105 transition-transform duration-300" 
-                  />
-                ) : (
-                  <video
-                    src={firstMedia.url}
-                    preload="metadata"
-                    muted
-                    playsInline
-                    controlsList="nodownload noremoteplayback"
-                    disablePictureInPicture
-                    onContextMenu={(e) => e.preventDefault()}
-                    onLoadedMetadata={(e) => {
-                      try { e.currentTarget.currentTime = 0.5; } catch {}
+              isPlayingVideo ? (
+                <video
+                  src={firstMedia.url}
+                  autoPlay
+                  controls
+                  playsInline
+                  controlsList="nodownload noremoteplayback"
+                  disablePictureInPicture
+                  className="w-full h-full object-cover bg-zinc-950 rounded-2xl"
+                  style={{ backgroundColor: '#09090b' }}
+                />
+              ) : (
+                <>
+                  {firstMedia.posterUrl ? (
+                    <img 
+                      src={firstMedia.posterUrl} 
+                      alt="Aperçu vidéo" 
+                      draggable={false}
+                      onContextMenu={(e) => e.preventDefault()}
+                      style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                      className="w-full h-full object-cover select-none" 
+                    />
+                  ) : (
+                    <div 
+                      className="w-full h-full flex flex-col items-center justify-center gap-2 select-none"
+                      style={{ backgroundColor: '#09090b' }}
+                    >
+                      <Play className="w-10 h-10 text-[var(--afrisos-gold)] opacity-70" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Vidéo citoyenne</span>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsPlayingVideo(true);
                     }}
-                    className="w-full h-full object-cover bg-zinc-950 rounded-2xl group-hover:scale-105 transition-transform duration-300"
-                    style={{ backgroundColor: '#09090b' }}
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      const parent = e.currentTarget.parentElement;
-                      if (parent) {
-                        const icon = document.createElement('div');
-                        icon.className = "flex flex-col items-center justify-center gap-2 text-gray-400 bg-[#09090b] w-full h-full";
-                        icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-[var(--afrisos-gold)]"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg><span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Vidéo citoyenne</span>';
-                        parent.appendChild(icon);
-                      }
-                    }}
-                  />
-                )}
-                <div className="absolute inset-0 flex items-center justify-center group-hover:bg-black/15 transition-colors pointer-events-none" style={{ backgroundColor: 'rgba(0, 0, 0, 0.25)' }}>
-                  <div className="w-12 h-12 rounded-full bg-black/75 border border-white/30 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                    <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
-                  </div>
-                </div>
-              </>
+                    className="absolute inset-0 flex items-center justify-center bg-black/30 hover:bg-black/40 transition-colors cursor-pointer"
+                    aria-label="Lire la vidéo"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-black/80 border border-white/30 text-white flex items-center justify-center shadow-lg">
+                      <Play className="w-6 h-6 ml-0.5 fill-white text-white" />
+                    </div>
+                  </button>
+                </>
+              )
             ) : (
               <img
                 src={firstMedia.url}
@@ -738,13 +743,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
             {/* Badge +N */}
             {hasMultipleMedia && (
-              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-black border border-white/20 backdrop-blur-md flex items-center gap-1.5 shadow-lg z-10 animate-in zoom-in-50">
+              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/85 text-white text-[11px] font-black border border-white/20 flex items-center gap-1.5 shadow-lg z-10 animate-in zoom-in-50">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>+{mediaList.length - 1}</span>
               </div>
             )}
 
-            <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/70 text-white text-[10px] flex items-center gap-1 backdrop-blur-xs shadow-md">
+            <div className="absolute bottom-2.5 right-2.5 p-1.5 rounded-lg bg-black/85 text-white text-[10px] flex items-center gap-1 shadow-md">
               <Maximize2 className="w-3 h-3" />
               <span>Agrandir</span>
             </div>
@@ -779,26 +784,36 @@ export const FeedCard: React.FC<FeedCardProps> = ({
       {/* ------------------------------------------------------------------ */}
       <div className="pt-2 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-1 overflow-visible">
         <div className="flex items-center gap-1.5 min-w-0 flex-shrink">
-          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled) */}
+          {/* 1. 👍 et 2. 👎 — Composant VoteButtons unifié (masqué si likesDisabled ou si incident de terrain) */}
           {!pub.likesDisabled && (
-            <div className="flex-shrink-0">
-              <VoteButtons
-                itemId={pub.id}
-                itemType="publication"
-                likesCount={likesCount}
-                likedBy={likedBy}
-                dislikesCount={dislikesCount}
-                dislikedBy={dislikedBy}
-                firebaseUser={firebaseUser}
-                isGuest={isGuest}
-                isDerivedFromIncident={isDerivedFromIncident}
-                isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
-                triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
-                onVoteChange={handleVoteChange}
-                serviceToggleLike={handleServiceToggleLike}
-                serviceToggleDislike={handleServiceToggleDislike}
-              />
-            </div>
+            isDerivedFromIncident ? (
+              <div 
+                className="flex-shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[11px] font-bold select-none min-h-[38px]"
+                title="Signalement issu d'un incident de terrain"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span>Signalement de terrain</span>
+              </div>
+            ) : (
+              <div className="flex-shrink-0">
+                <VoteButtons
+                  itemId={pub.id}
+                  itemType="publication"
+                  likesCount={likesCount}
+                  likedBy={likedBy}
+                  dislikesCount={dislikesCount}
+                  dislikedBy={dislikedBy}
+                  firebaseUser={firebaseUser}
+                  isGuest={isGuest}
+                  isDerivedFromIncident={false}
+                  isVotePending={isVotePending || PublicationRepository.isVotePending(pub.id)}
+                  triggerAuthRequiredModal={triggerAuthRequiredModal || (() => {})}
+                  onVoteChange={handleVoteChange}
+                  serviceToggleLike={handleServiceToggleLike}
+                  serviceToggleDislike={handleServiceToggleDislike}
+                />
+              </div>
+            )
           )}
 
           {/* 3. 💬 Commenter (masqué ou grisé avec mention « Commentaires désactivés » si commentsDisabled) */}

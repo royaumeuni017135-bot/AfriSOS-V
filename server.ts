@@ -1133,11 +1133,31 @@ async function getFounderUids(currentAuthUser?: any): Promise<Set<string>> {
 
   try {
     // 2. Identification by Role in Firestore (Case-sensitive in DB)
-    const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER"]).get();
+    const roleSnap = await adminDb.collection("users").where("role", "in", ["FOUNDER", "SUPER_FOUNDER", "COFOUNDER"]).get();
     roleSnap.forEach(doc => {
       uids.add(doc.id);
       const data = doc.data();
       console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par rôle: ${data.role} (${data.email || 'no-email'})`);
+    });
+
+    // 2.1 Identification by displayRole or isCoFounder
+    const cofounderSnap = await adminDb.collection("users").where("displayRole", "==", "COFOUNDER").get();
+    cofounderSnap.forEach(doc => {
+      uids.add(doc.id);
+      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par displayRole: COFOUNDER`);
+    });
+
+    const cofounderBoolSnap = await adminDb.collection("users").where("isCoFounder", "==", true).get();
+    cofounderBoolSnap.forEach(doc => {
+      uids.add(doc.id);
+      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par isCoFounder == true`);
+    });
+
+    // 2.2 Identification by adminPermissions collection
+    const adminPermsCofounder = await adminDb.collection("adminPermissions").where("displayRole", "==", "COFOUNDER").get();
+    adminPermsCofounder.forEach(doc => {
+      uids.add(doc.id);
+      console.log(`[Founder Search] UID ${doc.id.slice(0, 5)}... reconnu par adminPermissions COFOUNDER`);
     });
 
     // 3. Identification by Email in Firestore (Case-sensitive query)

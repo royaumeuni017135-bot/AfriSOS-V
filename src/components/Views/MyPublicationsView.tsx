@@ -239,7 +239,7 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
       ) : (
         groupedGroups.map((group: FeedItemGroup) => (
           <section key={group.id} className="space-y-3">
-            <div className="sticky top-14 z-10 py-1 px-3 rounded-xl bg-gray-100/90 dark:bg-[#121212]/90 backdrop-blur-md border border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
+            <div className="sticky top-14 z-10 py-1 px-3 rounded-xl bg-gray-200 dark:bg-[#18181b] border border-gray-300 dark:border-gray-800 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300">
               <span>📅 {group.label}</span>
               <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10">
                 {group.items.length} contribution{group.items.length > 1 ? 's' : ''}

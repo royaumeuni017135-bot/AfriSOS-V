@@ -6,6 +6,34 @@ export const MediaJobIndicator: React.FC = () => {
   const [jobs, setJobs] = useState<MediaJob[]>([]);
   const [showPopup, setShowPopup] = useState(false);
   const [recentlyPublishedJobId, setRecentlyPublishedJobId] = useState<string | null>(null);
+  const [indicatorTop, setIndicatorTop] = useState<number>(105);
+
+  useEffect(() => {
+    const updatePosition = () => {
+      const headerEl = document.querySelector('header');
+      if (headerEl) {
+        const rect = headerEl.getBoundingClientRect();
+        if (rect.bottom > 0) {
+          setIndicatorTop(Math.round(rect.bottom + 8));
+        } else {
+          setIndicatorTop(16);
+        }
+      } else {
+        setIndicatorTop(16);
+      }
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, { passive: true });
+    const interval = setInterval(updatePosition, 1000);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition);
+      clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     const unsubscribe = MediaJobQueue.subscribe((updatedJobs) => {
@@ -57,13 +85,13 @@ export const MediaJobIndicator: React.FC = () => {
 
   return (
     <>
-      {/* Cercle flottant en haut à gauche, sous le header, z-index sous le bouton SOS */}
+      {/* Cercle flottant en haut à gauche, sous le header, z-index supérieur au header mais sous le bouton SOS */}
       <div
         style={{
           position: 'fixed',
-          top: '68px',
+          top: `${indicatorTop}px`,
           left: '16px',
-          zIndex: 38,
+          zIndex: 48,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -136,7 +164,7 @@ export const MediaJobIndicator: React.FC = () => {
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 42,
+            zIndex: 55,
             backgroundColor: 'rgba(0, 0, 0, 0.6)',
             display: 'flex',
             alignItems: 'center',

@@ -118,7 +118,13 @@ export const MapView: React.FC<MapViewProps> = ({
   // Sécurité et vérification d'identité Souveraine : Le mode FOUNDER n'est accordé qu'avec l'authentification Fondateur certifiée
   const { firebaseUser, user: authUser } = useAuth();
   const currentUserEmail = (firebaseUser?.email || user?.email || authUser?.email || '').toLowerCase().trim();
-  const isFounderAuthorized = currentUserEmail === 'jhs.kmj7@gmail.com';
+  const isFounderAuthorized = currentUserEmail === 'jhs.kmj7@gmail.com' ||
+    currentUserEmail === 'royaumeuni017135@gmail.com' ||
+    authUser?.role === 'FOUNDER' ||
+    authUser?.displayRole === 'COFOUNDER' ||
+    (authUser as any)?.isCoFounder === true ||
+    (authUser as any)?.isFounder === true ||
+    PublicationService.isFounder(currentUserEmail, authUser || user);
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');

@@ -21,7 +21,7 @@ export type SentinelleLevel =
   | 'Ambassadeur'
   | 'Héros AfriSOS';
 
-export type SentinelRole = 'USER' | 'SENTINEL' | 'SENIOR_SENTINEL' | 'LEAD_SENTINEL' | 'FOUNDER';
+export type SentinelRole = 'USER' | 'SENTINEL' | 'SENIOR_SENTINEL' | 'LEAD_SENTINEL' | 'ADMIN' | 'FOUNDER';
 
 export type SentinelStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'INACTIVE' | 'REVOKED';
 

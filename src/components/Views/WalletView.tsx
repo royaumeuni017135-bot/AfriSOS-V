@@ -6,6 +6,7 @@ import {
   ShoppingCart, RefreshCw, FileText, Lock, Upload, Image as ImageIcon,
   CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info
 } from 'lucide-react';
+import { PublicationService } from '../../services/PublicationService';
 
 const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -185,7 +186,13 @@ export const WalletView: React.FC<WalletViewProps> = ({
   onBack 
 }) => {
   const { systemConfig, user: authUser, isGuest } = useAuth();
-  const isFounder = authUser?.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com';
+  const isFounder = authUser?.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' ||
+    authUser?.email?.toLowerCase().trim() === 'royaumeuni017135@gmail.com' ||
+    authUser?.role === 'FOUNDER' ||
+    (authUser as any)?.displayRole === 'COFOUNDER' ||
+    (authUser as any)?.isFounder === true ||
+    (authUser as any)?.isCoFounder === true ||
+    PublicationService.isFounder(authUser?.email, authUser);
 
   // Wallet Sub-Feature Hooks
   const balanceSub = useSubFeature('wallet_balance');

@@ -23,6 +23,7 @@ import {
   SupportedCountry
 } from '../../data/locations';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
+import { PublicationService } from '../../services/PublicationService';
 import { ThemeMode } from '../../utils/storage';
 import { useAuth } from '../../context/AuthContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
@@ -76,12 +77,20 @@ export const Header: React.FC<HeaderProps> = ({
   const { visibleCountriesList } = useCountryRegistry();
   const { isModuleVisible, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
 
-  // Contrôle d'accès souverain Fondateur strict
+  // Contrôle d'accès souverain Fondateur et Cofondateur
   const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
-    ((firebaseUser || (user && user?.email)) && userEmail === 'jhs.kmj7@gmail.com')
+    ((firebaseUser || (user && user?.email)) && (
+      userEmail === 'jhs.kmj7@gmail.com' ||
+      userEmail === 'royaumeuni017135@gmail.com' ||
+      user?.role === 'FOUNDER' ||
+      (user as any)?.displayRole === 'COFOUNDER' ||
+      (user as any)?.isFounder === true ||
+      (user as any)?.isCoFounder === true ||
+      PublicationService.isFounder(userEmail, user)
+    ))
   );
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles

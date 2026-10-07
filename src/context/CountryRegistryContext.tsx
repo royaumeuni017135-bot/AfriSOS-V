@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, ReactNo
 import { CountryConfig, CountryStatus } from '../types/countryRegistry';
 import { CountryRegistryRepository } from '../repositories/CountryRegistryRepository';
 import { useAuth } from './AuthContext';
+import { PublicationService } from '../services/PublicationService';
 
 interface CountryRegistryContextType {
   countries: Record<string, CountryConfig>;
@@ -26,8 +27,10 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    return email === 'jhs.kmj7@gmail.com';
-  }, [firebaseUser?.email, user?.email]);
+    if (email === 'jhs.kmj7@gmail.com' || email === 'royaumeuni017135@gmail.com') return true;
+    if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
+    return PublicationService.isFounder(email, user);
+  }, [firebaseUser?.email, user]);
 
   const [countries, setCountries] = useState<Record<string, CountryConfig>>(
     CountryRegistryRepository.getCountriesFromCache()

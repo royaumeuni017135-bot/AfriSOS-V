@@ -43,7 +43,7 @@ import {
   TrendingUp,
   Play,
   Volume2,
-  Map,
+  Map as MapIcon,
   Brain
 } from 'lucide-react';
 import { MediaJobQueue } from '../../services/MediaJobQueue';
@@ -1494,7 +1494,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   title="Carte"
                   aria-label="Carte"
                 >
-                  <Map className="w-4 h-4" />
+                  <MapIcon className="w-4 h-4" />
                 </button>
               )}
 

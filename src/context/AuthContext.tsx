@@ -12,6 +12,7 @@ import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirest
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
 import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
+import { PublicationService } from '../services/PublicationService';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -129,8 +130,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [pendingSignOutCallback, setPendingSignOutCallback] = useState<(() => void) | null>(null);
 
   const updateSystemConfig = async (updatedData: Partial<SystemConfig>) => {
-    if (!isFounderEmail(firebaseUser?.email)) {
-      console.warn('[AuthContext] Only Founder can update system config.');
+    const isAuthorized = isFounderEmail(firebaseUser?.email) || 
+      user?.role === 'FOUNDER' || 
+      (user as any)?.displayRole === 'COFOUNDER' || 
+      (user as any)?.isCoFounder === true || 
+      (user as any)?.isFounder === true ||
+      PublicationService.isFounder(firebaseUser?.email || user?.email, user);
+    if (!isAuthorized) {
+      console.warn('[AuthContext] Only Founder or Cofounder can update system config.');
       return;
     }
     if (isFirestore(db)) {
@@ -138,14 +145,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(systemRef, {
         ...updatedData,
         updatedAt: new Date().toISOString(),
-        updatedBy: firebaseUser?.email || 'Founder'
+        updatedBy: firebaseUser?.email || user?.email || 'Founder'
       }, { merge: true });
     }
   };
 
   const updateRaphaelConfig = async (updatedData: Partial<RaphaelConfig>) => {
-    if (!isFounderEmail(firebaseUser?.email)) {
-      console.warn('[AuthContext] Only Founder can update Raphael config.');
+    const isAuthorized = isFounderEmail(firebaseUser?.email) || 
+      user?.role === 'FOUNDER' || 
+      (user as any)?.displayRole === 'COFOUNDER' || 
+      (user as any)?.isCoFounder === true || 
+      (user as any)?.isFounder === true ||
+      PublicationService.isFounder(firebaseUser?.email || user?.email, user);
+    if (!isAuthorized) {
+      console.warn('[AuthContext] Only Founder or Cofounder can update Raphael config.');
       return;
     }
     if (isFirestore(db)) {
@@ -153,7 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(raphaelRef, {
         ...updatedData,
         updatedAt: new Date().toISOString(),
-        updatedBy: firebaseUser?.email || 'Founder'
+        updatedBy: firebaseUser?.email || user?.email || 'Founder'
       }, { merge: true });
     }
   };
@@ -231,6 +244,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userRef = doc(db, 'users', fUser.uid);
       setDoc(userRef, {
         displayName: memberProfile.name,
+        email: fUser.email || '',
         pseudo: memberProfile.pseudo || '',
         publicPseudo: memberProfile.publicPseudo || '',
         bio: memberProfile.bio || '',
@@ -254,7 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isFounderEmail = (email?: string | null): boolean => {
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail === "jhs.kmj7@gmail.com";
+    return cleanEmail === "jhs.kmj7@gmail.com" || cleanEmail === "royaumeuni017135@gmail.com";
   };
 
   // Real-time system configuration subscription (Œil de Dieu)
@@ -360,30 +374,97 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setShowOnboarding(false);
           localStorage.setItem(AUTH_MODE_KEY, 'google');
 
-          // Restauration de l'historique de vote (votedIncidents) depuis Firestore
+          // Restauration réactive en temps réel du rôle, privilèges et historique de vote depuis Firestore
           if (isFirestore(db)) {
             const userRef = doc(db, 'users', fUser.uid);
-            getDoc(userRef).then((docSnap) => {
-              if (docSnap.exists()) {
-                const data = docSnap.data();
-                if (data && data.votedIncidents) {
-                  // Récupère les votes locaux existants pour cet utilisateur
-                  let localVotes: Record<string, 'confirm' | 'contest'> = {};
-                  try {
-                    const raw = localStorage.getItem(`afrisos_user_votes_${fUser.uid}`);
-                    localVotes = raw ? JSON.parse(raw) : {};
-                  } catch {}
+            const adminPermRef = doc(db, 'adminPermissions', fUser.uid);
 
-                  // Fusionne les votes : la donnée Firestore est prioritaire, mais préserve les votes locaux récents
-                  const mergedVotes = { ...data.votedIncidents, ...localVotes };
-                  localStorage.setItem(`afrisos_user_votes_${fUser.uid}`, JSON.stringify(mergedVotes));
-                  
-                  // Déclenche un événement personnalisé pour notifier l'application de rafraîchir ses données
-                  window.dispatchEvent(new CustomEvent('afrisos_votes_restored'));
+            // Écoute temps réel continue du document utilisateur pour révocation instantanée
+            const unsubProfile = onSnapshot(userRef, (uSnap) => {
+              const uData = uSnap.exists() ? uSnap.data() : null;
+              const isSupreme = isFounderEmail(fUser.email);
+              const isCofounder = !isSupreme && (
+                uData?.displayRole === 'COFOUNDER' || 
+                uData?.role === 'FOUNDER' || 
+                uData?.isCoFounder === true
+              );
+              const isAdmin = !isSupreme && !isCofounder && (
+                uData?.role === 'ADMIN' || 
+                uData?.displayRole === 'ADMIN'
+              );
+
+              if (isSupreme) {
+                PublicationService.registerCofounderEmail(fUser.email);
+                const updatedProfile: SentinelleUser = {
+                  ...memberProfile,
+                  role: 'FOUNDER',
+                  displayRole: 'COFOUNDER',
+                  badgeTitle: '👑 Fondateur Suprême',
+                  isOfficialNeighborhoodSentinelle: true
+                };
+                (updatedProfile as any).isFounder = true;
+                (updatedProfile as any).isCoFounder = true;
+                UserRepository.save(updatedProfile);
+                setUser(updatedProfile);
+              } else if (isCofounder) {
+                PublicationService.registerCofounderEmail(fUser.email);
+                const updatedProfile: SentinelleUser = {
+                  ...memberProfile,
+                  role: 'FOUNDER',
+                  displayRole: 'COFOUNDER',
+                  badgeTitle: '👑 Cofondateur',
+                  isOfficialNeighborhoodSentinelle: true
+                };
+                (updatedProfile as any).isFounder = true;
+                (updatedProfile as any).isCoFounder = true;
+                UserRepository.save(updatedProfile);
+                setUser(updatedProfile);
+              } else if (isAdmin) {
+                PublicationService.removeCofounderEmail(fUser.email);
+                const updatedProfile: SentinelleUser = {
+                  ...memberProfile,
+                  role: 'ADMIN',
+                  displayRole: 'ADMIN',
+                  badgeTitle: '🛡️ Administrateur'
+                };
+                (updatedProfile as any).isFounder = false;
+                (updatedProfile as any).isCoFounder = false;
+                UserRepository.save(updatedProfile);
+                setUser(updatedProfile);
+              } else {
+                // Statut citoyen standard (ou après révocation immédiate par le Fondateur)
+                PublicationService.removeCofounderEmail(fUser.email);
+                const updatedProfile: SentinelleUser = {
+                  ...memberProfile,
+                  role: (uData?.role || 'USER') as any,
+                  displayRole: undefined,
+                  badgeTitle: uData?.badgeTitle || 'Membre AfriSOS'
+                };
+                (updatedProfile as any).isFounder = false;
+                (updatedProfile as any).isCoFounder = false;
+                UserRepository.save(updatedProfile);
+                setUser(updatedProfile);
+
+                if (uData?.revokedAt) {
+                  window.dispatchEvent(new CustomEvent('afrisos_rights_revoked', { 
+                    detail: { reason: 'Vos privilèges ont été révoqués par le Fondateur Suprême.' } 
+                  }));
                 }
               }
-            }).catch((err) => {
-              console.warn('[AuthContext] Erreur lors de la récupération des votedIncidents sur Firestore:', err);
+
+              if (uData && uData.votedIncidents) {
+                let localVotes: Record<string, 'confirm' | 'contest'> = {};
+                try {
+                  const raw = localStorage.getItem(`afrisos_user_votes_${fUser.uid}`);
+                  localVotes = raw ? JSON.parse(raw) : {};
+                } catch {}
+
+                const mergedVotes = { ...uData.votedIncidents, ...localVotes };
+                localStorage.setItem(`afrisos_user_votes_${fUser.uid}`, JSON.stringify(mergedVotes));
+                window.dispatchEvent(new CustomEvent('afrisos_votes_restored'));
+              }
+            }, (err) => {
+              console.warn('[AuthContext] Erreur écoute profil utilisateur Firestore:', err);
             });
           }
         } else {

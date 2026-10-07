@@ -174,11 +174,17 @@ function MainAppContent() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Check if current authenticated user is the Super Founder
+  // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isSuperFounder = Boolean(
     (firebaseUser || (user && user.email)) &&
-    currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim()
+    (currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim() ||
+     currentUserEmail === 'royaumeuni017135@gmail.com' ||
+     user?.role === 'FOUNDER' ||
+     (user as any)?.displayRole === 'COFOUNDER' ||
+     (user as any)?.isFounder === true ||
+     (user as any)?.isCoFounder === true ||
+     PublicationService.isFounder(currentUserEmail, user))
   );
 
   // Theme & Layout state
@@ -231,6 +237,35 @@ function MainAppContent() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  // Éjection immédiate et sans délai si les privilèges fondateurs sont révoqués
+  useEffect(() => {
+    const handleRightsRevoked = (e: any) => {
+      const reason = e?.detail?.reason || 'Vos privilèges ont été révoqués par le Fondateur Suprême.';
+      showToast(reason);
+      if (isFounderRoute || secondaryView === 'founder') {
+        window.history.pushState({}, '', '/');
+        setIsFounderRoute(false);
+        setSecondaryView('none');
+        setActiveTab('home');
+      }
+    };
+
+    window.addEventListener('afrisos_rights_revoked', handleRightsRevoked as EventListener);
+    return () => {
+      window.removeEventListener('afrisos_rights_revoked', handleRightsRevoked as EventListener);
+    };
+  }, [isFounderRoute, secondaryView]);
+
+  useEffect(() => {
+    if (!isSuperFounder && (isFounderRoute || secondaryView === 'founder')) {
+      window.history.pushState({}, '', '/');
+      setIsFounderRoute(false);
+      setSecondaryView('none');
+      setActiveTab('home');
+      showToast('Accès révoqué par le Fondateur Suprême.');
+    }
+  }, [isSuperFounder, isFounderRoute, secondaryView]);
 
   const openDrawer = () => {
     window.history.pushState({ modal: 'drawer' }, '');

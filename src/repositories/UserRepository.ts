@@ -13,12 +13,19 @@ export class UserRepository {
     if (!user) return user;
     
     const emailNorm = (user.email || '').toLowerCase().trim();
-    const isFounder = emailNorm === 'jhs.kmj7@gmail.com' || user.role === 'FOUNDER';
+    const isFounder = 
+      emailNorm === 'jhs.kmj7@gmail.com' || 
+      emailNorm === 'royaumeuni017135@gmail.com' || 
+      user.role === 'FOUNDER' || 
+      (user as any).displayRole === 'COFOUNDER' || 
+      (user as any).isCoFounder === true || 
+      (user as any).isFounder === true;
 
     if (isFounder) {
       return {
         ...user,
         role: 'FOUNDER',
+        displayRole: (user as any).displayRole || 'COFOUNDER',
         isOfficialNeighborhoodSentinelle: true
       };
     }

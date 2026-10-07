@@ -10,6 +10,38 @@ import {
   orderBy, 
   limit 
 } from 'firebase/firestore';
+import { PublicationService } from '../PublicationService';
+
+export const SUPREME_FOUNDER_EMAILS = [
+  'jhs.kmj7@gmail.com',
+  'royaumeuni017135@gmail.com'
+];
+
+export function isSupremeFounder(email?: string | null, userId?: string | null): boolean {
+  if (!email && !userId) return false;
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (SUPREME_FOUNDER_EMAILS.includes(cleanEmail)) return true;
+  if (userId === 'founder_primary' || userId === 'usr_founder') return true;
+  return false;
+}
+
+export interface RegisteredUser {
+  id: string; // ID Firestore réel (Firebase UID)
+  name: string;
+  email: string;
+  city: string;
+  trustScore: number;
+  role: 'USER' | 'SENTINEL' | 'DRIVER' | 'PRO' | 'MODERATOR' | 'ADMIN' | 'FOUNDER';
+  displayRole?: 'COFOUNDER' | 'ADMIN' | string;
+  isFounder?: boolean;
+  isCoFounder?: boolean;
+  status: 'ACTIVE' | 'SUSPENDED';
+  contributionsCount: number;
+  photoURL?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  isRealDoc?: boolean;
+}
 
 export type AdminPermission =
   | 'users.read'
@@ -172,6 +204,10 @@ export class AdminManagementService {
                 updatedAt: data.updatedAt,
                 isFirestoreDoc: true
               });
+
+              if (data.displayRole === 'COFOUNDER' && data.email) {
+                PublicationService.registerCofounderEmail(data.email);
+              }
             });
             this.saveAdminsLocal(list);
             callback(list);
@@ -189,6 +225,64 @@ export class AdminManagementService {
     } catch (e) {
       console.warn('[AdminManagementService] Subscription error:', e);
       callback(this.getAdminsLocal());
+      return () => {};
+    }
+  }
+
+  /**
+   * Écoute en temps réel de tous les utilisateurs enregistrés dans Firestore (/users)
+   * Aucune simulation : lit directement les profils citoyens créés en base de données.
+   */
+  static subscribeRegisteredUsers(callback: (users: RegisteredUser[]) => void): () => void {
+    if (!db) {
+      callback([]);
+      return () => {};
+    }
+
+    try {
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, limit(300));
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          const list: RegisteredUser[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const rawRole = (data.role || (data.isAdmin ? 'ADMIN' : data.isFounder ? 'FOUNDER' : 'USER')).toUpperCase() as any;
+            const displayRole = data.displayRole;
+            const email = (data.email || '').toLowerCase().trim();
+            const isMainFounder = email === 'jhs.kmj7@gmail.com' || email === 'royaumeuni017135@gmail.com';
+            const isCoFounder = displayRole === 'COFOUNDER' || data.isCoFounder === true;
+            const isFounder = isMainFounder || rawRole === 'FOUNDER' || data.isFounder === true || isCoFounder;
+
+            list.push({
+              id: docSnap.id,
+              name: data.displayName || data.name || data.fullName || 'Citoyen AfriSOS',
+              email: data.email || 'Non renseigné',
+              city: data.city || data.location?.city || 'Abidjan',
+              trustScore: typeof data.trustScore === 'number' ? data.trustScore : 90,
+              role: isCoFounder || isFounder ? 'FOUNDER' : rawRole,
+              displayRole: isCoFounder ? 'COFOUNDER' : displayRole,
+              isFounder,
+              isCoFounder,
+              status: data.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+              contributionsCount: data.contributions || data.contributionsCount || data.contributionsTotal || 0,
+              photoURL: data.photoURL || data.avatar,
+              createdAt: data.createdAt,
+              updatedAt: data.updatedAt,
+              isRealDoc: true
+            });
+          });
+          callback(list);
+        },
+        (error) => {
+          console.warn('[AdminManagementService] Erreur écoute /users:', error);
+          callback([]);
+        }
+      );
+    } catch (e) {
+      console.warn('[AdminManagementService] Erreur init écoute /users:', e);
+      callback([]);
       return () => {};
     }
   }
@@ -361,11 +455,28 @@ export class AdminManagementService {
     const audits = [auditLog, ...this.getAuditLogsLocal()];
     this.saveAuditLogsLocal(audits);
 
-    // 3. Écriture Firestore dans /adminPermissions et /adminAuditLogs
+    // 3. Écriture Firestore dans /adminPermissions, /users et /adminAuditLogs
     if (db) {
       try {
         const adminDocRef = doc(db, 'adminPermissions', targetUser.id);
         await setDoc(adminDocRef, newAdmin, { merge: true });
+
+        // Mise à jour impérative du document utilisateur réel dans Firestore (/users)
+        const userDocRef = doc(db, 'users', targetUser.id);
+        await setDoc(userDocRef, {
+          role: isCofounder ? 'FOUNDER' : 'ADMIN',
+          displayRole: isCofounder ? 'COFOUNDER' : 'ADMIN',
+          isFounder: isCofounder,
+          isCoFounder: isCofounder,
+          badgeTitle: isCofounder ? '👑 Cofondateur' : '🛡️ Administrateur',
+          email: targetUser.email,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        if (isCofounder) {
+          PublicationService.registerCofounderEmail(targetUser.email);
+        }
+
         await this.syncAuditLogFirestore(auditLog);
       } catch (err: any) {
         console.error('[AdminManagementService] Firestore write failed:', err);
@@ -385,13 +496,21 @@ export class AdminManagementService {
     permissions: Record<AdminPermission, boolean>
   ): Promise<AdminUser> {
     if (!actor.isFounder) {
-      throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier les permissions d\'un administrateur.');
+      throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier les permissions.');
+    }
+
+    if (isSupremeFounder(undefined, targetUserId)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine absolue et ses droits sont inviolables.');
     }
 
     const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     if (!admin) {
       throw new Error('Administrateur introuvable.');
+    }
+
+    if (isSupremeFounder(admin.email, admin.id)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine absolue et ses droits sont inviolables.');
     }
 
     const nowIso = new Date().toISOString();
@@ -434,19 +553,32 @@ export class AdminManagementService {
   }
 
   /**
-   * Révoquer les droits d'un administrateur avec suppression Firestore
+   * Révoquer les droits d'un administrateur ou cofondateur avec suppression immédiate et irrévocable
    */
   static async revokeAdminRights(
     actor: { id: string; name: string; isFounder: boolean },
     targetUserId: string
   ): Promise<void> {
     if (!actor.isFounder) {
-      throw new Error('Action refusée : Seul le Fondateur Suprême peut révoquer les droits d\'un administrateur.');
+      throw new Error('Action refusée : Seul le Fondateur Suprême peut révoquer les droits.');
+    }
+
+    if (isSupremeFounder(undefined, targetUserId)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
     const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     const adminName = admin ? admin.name : targetUserId;
+
+    if (admin && isSupremeFounder(admin.email, admin.id)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
+    }
+
+    // Retirer immédiatement l'e-mail des cofondateurs autorisés
+    if (admin && admin.email) {
+      PublicationService.removeCofounderEmail(admin.email);
+    }
 
     const updatedAdmins = admins.filter(a => a.id !== targetUserId);
     this.saveAdminsLocal(updatedAdmins);
@@ -458,7 +590,7 @@ export class AdminManagementService {
       targetUserId: targetUserId,
       targetUserName: adminName,
       action: 'REVOKE_ADMIN',
-      details: `Révocation complète des privilèges d'administrateur. Rétrogradation au statut d'utilisateur standard.`,
+      details: `Révocation immédiate et irrévocable de tous les privilèges. Rétrogradation définitive au statut de citoyen standard.`,
       timestamp: new Date().toISOString(),
       isFirestoreDoc: true
     };
@@ -470,6 +602,21 @@ export class AdminManagementService {
       try {
         const adminDocRef = doc(db, 'adminPermissions', targetUserId);
         await deleteDoc(adminDocRef);
+
+        // Rétablir le statut citoyen standard dans /users avec horodatage de révocation
+        const userDocRef = doc(db, 'users', targetUserId);
+        await setDoc(userDocRef, {
+          role: 'USER',
+          displayRole: null,
+          isFounder: false,
+          isCoFounder: false,
+          isAdmin: false,
+          badgeTitle: 'Membre AfriSOS',
+          revokedAt: new Date().toISOString(),
+          revokedBy: actor.name,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
         await this.syncAuditLogFirestore(auditLog);
       } catch (err: any) {
         console.error('[AdminManagementService] Firestore delete failed:', err);
@@ -485,13 +632,21 @@ export class AdminManagementService {
     targetUserId: string
   ): Promise<AdminUser> {
     if (!actor.isFounder) {
-      throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier le statut d\'un administrateur.');
+      throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier le statut.');
+    }
+
+    if (isSupremeFounder(undefined, targetUserId)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême ne peut pas être suspendu.');
     }
 
     const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     if (!admin) {
       throw new Error('Administrateur introuvable.');
+    }
+
+    if (isSupremeFounder(admin.email, admin.id)) {
+      throw new Error('Action strictement interdite : Le Fondateur Suprême ne peut pas être suspendu.');
     }
 
     const nowIso = new Date().toISOString();

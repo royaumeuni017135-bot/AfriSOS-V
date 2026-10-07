@@ -45,6 +45,7 @@ import { FounderSecurityModal } from './FounderSecurityModal';
 import { GodsEyeCenter } from './GodsEyeCenter';
 import { TrendsCenter } from './TrendsCenter';
 import { FOUNDER_EMAIL } from '../../services/SentinelService';
+import { PublicationService } from '../../services/PublicationService';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 
@@ -179,7 +180,15 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
   const isUserLoggedIn = Boolean(firebaseUser || (isAuthenticated && user?.email));
-  const isFounderAuthorized = isUserLoggedIn && currentUserEmail === SUPER_FOUNDER_EMAIL;
+  const isFounderAuthorized = isUserLoggedIn && (
+    currentUserEmail === SUPER_FOUNDER_EMAIL ||
+    currentUserEmail === 'royaumeuni017135@gmail.com' ||
+    user?.role === 'FOUNDER' ||
+    user?.displayRole === 'COFOUNDER' ||
+    (user as any)?.isFounder === true ||
+    (user as any)?.isCoFounder === true ||
+    PublicationService.isFounder(currentUserEmail, user)
+  );
 
   const addAuditLog = (action: string, category: 'moderation' | 'broadcast' | 'system' | 'security') => {
     const newLog: AuditLog = {
