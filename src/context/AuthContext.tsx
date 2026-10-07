@@ -13,6 +13,7 @@ import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
 import { generateStablePublicPseudo, generateRandomCitizenPseudo, FOUNDER_FIXED_CITIZEN_PSEUDO } from '../utils/publicIdentity';
 import { PublicationService } from '../services/PublicationService';
+import { FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
 
 const AUTH_MODE_KEY = 'afrisos_auth_mode_v1';
 const GUEST_USER_ID = 'guest_user_id';
@@ -177,8 +178,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let memberProfile: SentinelleUser;
 
     const emailLower = (fUser.email || '').toLowerCase().trim();
-    const isFounderUser = emailLower === 'jhs.kmj7@gmail.com';
-    const isTargetFounderPseudo = emailLower === 'jhs.kmj7@gmail.com';
+    const isFounderUser = isSupremeFounder(emailLower);
+    const isTargetFounderPseudo = isSupremeFounder(emailLower);
     const founderFixedPseudo = FOUNDER_FIXED_CITIZEN_PSEUDO; // "Veilleur-000-001"
 
     if (existing && existing.id === fUser.uid) {
@@ -266,9 +267,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const isFounderEmail = (email?: string | null): boolean => {
-    if (!email) return false;
-    const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail === "jhs.kmj7@gmail.com";
+    return isSupremeFounder(email);
   };
 
   // Real-time system configuration subscription (Œil de Dieu)

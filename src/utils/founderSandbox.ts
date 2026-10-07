@@ -1,4 +1,4 @@
-import { FOUNDER_EMAIL } from '../services/SentinelService';
+import { FOUNDER_EMAIL } from '../config/founder';
 import { SentinelleUser } from '../types';
 import { auth } from '../config/firebase';
 
@@ -8,7 +8,17 @@ export interface SandboxSimulationState {
   simulatedData: Record<string, any>;
 }
 
+export interface FamilyCitizenTestModeState {
+  active: boolean;
+  step: 1 | 2 | 3 | 4 | 5;
+  circleCreated: boolean;
+  inviteSent: boolean;
+  inviteAccepted: boolean;
+  sosTriggered: boolean;
+}
+
 const SANDBOX_STORAGE_KEY = 'afrisos_founder_sandbox_v1';
+const FAMILY_TEST_MODE_STORAGE_KEY = 'afrisos_founder_family_test_mode_v1';
 
 export class FounderSandboxService {
   private static getStoredState(): SandboxSimulationState {
@@ -88,6 +98,43 @@ export class FounderSandboxService {
   static resetCitizenTestMode() {
     try {
       localStorage.removeItem('afrisos_founder_citizen_test_mode_v1');
+    } catch {}
+  }
+
+  static getFamilyCitizenTestMode(): FamilyCitizenTestModeState {
+    try {
+      const raw = localStorage.getItem(FAMILY_TEST_MODE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          active: Boolean(parsed.active),
+          step: (parsed.step >= 1 && parsed.step <= 5) ? parsed.step : 1,
+          circleCreated: Boolean(parsed.circleCreated),
+          inviteSent: Boolean(parsed.inviteSent),
+          inviteAccepted: Boolean(parsed.inviteAccepted),
+          sosTriggered: Boolean(parsed.sosTriggered)
+        };
+      }
+    } catch {}
+    return {
+      active: false,
+      step: 1,
+      circleCreated: false,
+      inviteSent: false,
+      inviteAccepted: false,
+      sosTriggered: false
+    };
+  }
+
+  static saveFamilyCitizenTestMode(state: FamilyCitizenTestModeState) {
+    try {
+      localStorage.setItem(FAMILY_TEST_MODE_STORAGE_KEY, JSON.stringify(state));
+    } catch {}
+  }
+
+  static resetFamilyCitizenTestMode() {
+    try {
+      localStorage.removeItem(FAMILY_TEST_MODE_STORAGE_KEY);
     } catch {}
   }
 

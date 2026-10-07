@@ -1,5 +1,6 @@
 import { SentinelleUser } from '../types';
 import { CURRENT_USER } from '../data/mockData';
+import { isSupremeFounder } from '../config/founder';
 
 const USER_STORAGE_KEY = 'afrisos_user_v1';
 
@@ -14,7 +15,7 @@ export class UserRepository {
     
     const emailNorm = (user.email || '').toLowerCase().trim();
     const isFounder = 
-      emailNorm === 'jhs.kmj7@gmail.com' || 
+      isSupremeFounder(emailNorm) || 
       user.role === 'FOUNDER' || 
       (user as any).displayRole === 'COFOUNDER' || 
       (user as any).isCoFounder === true || 

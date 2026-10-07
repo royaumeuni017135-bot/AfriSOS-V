@@ -26,7 +26,8 @@ export type FounderTab =
   | 'poles'
   | 'gods-eye'
   | 'trends'
-  | 'services';
+  | 'services'
+  | 'family';
 
 export interface AuditLog {
   id: string;

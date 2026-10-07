@@ -276,15 +276,24 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         isFounder() ||
         (
-          resource.data.ownerId == request.auth.uid &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId'])
-        ) ||
-        (
-          request.auth.uid in resource.data.memberIds &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId'])
+          resource.data.status != 'BLOCKED' && (
+            (
+              resource.data.ownerId == request.auth.uid &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+            ) ||
+            (
+              request.auth.uid in resource.data.memberIds &&
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId', 'plan', 'active', 'expiryDate', 'billingPeriod', 'maxMembers', 'transactionId', 'status', 'blockedAt', 'blockedBy', 'blockedReason'])
+            )
+          )
         )
       );
-      allow delete: if isAuthenticated() && (isFounder() || resource.data.ownerId == request.auth.uid);
+      allow delete: if isAuthenticated() && (isFounder() || (resource.data.ownerId == request.auth.uid && resource.data.status != 'BLOCKED'));
+    }
+
+    // Family Audit Logs collection (Journal des actions du fondateur)
+    match /family_audit_logs/{logId} {
+      allow read, write: if isFounder();
     }
 
     // System Module Registry (Founder Deployment Center)

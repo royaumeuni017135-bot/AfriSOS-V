@@ -5,8 +5,9 @@ import { auth } from '../config/firebase';
 import { generateStablePublicPseudo } from '../utils/publicIdentity';
 import { OfflineReportQueue } from './OfflineReportQueue';
 import { calculatePublicationExpiresAt } from '../config/expirationConfig';
+import { SUPER_FOUNDER_EMAIL, isSupremeFounder } from '../config/founder';
 
-export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+export { SUPER_FOUNDER_EMAIL };
 const SAVED_PUBLICATIONS_STORAGE_PREFIX = 'afrisos_saved_pubs_';
 
 // Cache anti-rebond pour éviter les soumissions accidentelles en double

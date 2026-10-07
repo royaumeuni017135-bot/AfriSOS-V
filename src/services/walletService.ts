@@ -25,8 +25,9 @@ import {
   orderBy,
   onSnapshot
 } from 'firebase/firestore';
+import { SUPER_FOUNDER_EMAIL } from '../config/founder';
 
-export const SUPER_FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+export { SUPER_FOUNDER_EMAIL };
 
 export const DEFAULT_WALLET_CONFIG: WalletAppConfig = {
   minTopupAmount: 500,

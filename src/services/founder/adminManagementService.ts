@@ -11,18 +11,9 @@ import {
   limit 
 } from 'firebase/firestore';
 import { PublicationService } from '../PublicationService';
+import { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, isSupremeFounder } from '../../config/founder';
 
-export const SUPREME_FOUNDER_EMAILS = [
-  'jhs.kmj7@gmail.com'
-];
-
-export function isSupremeFounder(email?: string | null, userId?: string | null): boolean {
-  if (!email && !userId) return false;
-  const cleanEmail = (email || '').toLowerCase().trim();
-  if (SUPREME_FOUNDER_EMAILS.includes(cleanEmail)) return true;
-  if (userId === 'founder_primary' || userId === 'usr_founder') return true;
-  return false;
-}
+export { FOUNDER_EMAIL, SUPREME_FOUNDER_EMAILS, isSupremeFounder };
 
 export interface RegisteredUser {
   id: string; // ID Firestore réel (Firebase UID)
@@ -138,7 +129,7 @@ const INITIAL_ADMINS: AdminUser[] = [
     status: 'ACTIVE',
     permissions: { ...DEFAULT_ADMIN_PERMISSIONS, 'intelligence.manage': true },
     promotedAt: new Date(Date.now() - 14 * 86400000).toISOString(),
-    promotedBy: 'Fondateur Suprême (jhs.kmj7@gmail.com)',
+    promotedBy: `Fondateur Suprême (${FOUNDER_EMAIL})`,
     isFirestoreDoc: false
   }
 ];
@@ -190,7 +181,7 @@ export class AdminManagementService {
             snapshot.forEach((d) => {
               const data = d.data();
               const email = (data.email || '').toLowerCase().trim();
-              if (isSupremeFounder(email, d.id) || email === 'jhs.kmj7@gmail.com') {
+              if (isSupremeFounder(email)) {
                 return; // Le fondateur suprême n'apparaît jamais dans la liste des administrateurs nommés
               }
               list.push({
@@ -255,8 +246,8 @@ export class AdminManagementService {
             const displayRole = data.displayRole;
             const email = (data.email || '').toLowerCase().trim();
 
-            // Le fondateur suprême unique (jhs.kmj7@gmail.com) n'apparaît jamais dans la liste des utilisateurs
-            if (isSupremeFounder(email, docSnap.id) || email === 'jhs.kmj7@gmail.com') {
+            // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
+            if (isSupremeFounder(email)) {
               return;
             }
 
@@ -404,12 +395,12 @@ export class AdminManagementService {
    * Promouvoir un utilisateur au rôle Administrateur avec écriture Firestore
    */
   static async promoteUserToAdmin(
-    actor: { id: string; name: string; isFounder: boolean },
+    actor: { id: string; name: string; email?: string; isFounder: boolean },
     targetUser: { id: string; name: string; email: string; city?: string },
     permissions: Record<AdminPermission, boolean>,
     displayRole?: 'COFOUNDER' | 'ADMIN'
   ): Promise<AdminUser> {
-    if (!actor.isFounder) {
+    if (!actor.isFounder && !isSupremeFounder(actor.email)) {
       throw new Error('Action refusée : Seul le Fondateur Suprême possède l\'autorité pour nommer un administrateur.');
     }
 
@@ -499,16 +490,12 @@ export class AdminManagementService {
    * Mettre à jour les permissions d'un administrateur avec écriture Firestore
    */
   static async updateAdminPermissions(
-    actor: { id: string; name: string; isFounder: boolean },
+    actor: { id: string; name: string; email?: string; isFounder: boolean },
     targetUserId: string,
     permissions: Record<AdminPermission, boolean>
   ): Promise<AdminUser> {
-    if (!actor.isFounder) {
+    if (!actor.isFounder && !isSupremeFounder(actor.email)) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier les permissions.');
-    }
-
-    if (isSupremeFounder(undefined, targetUserId)) {
-      throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine absolue et ses droits sont inviolables.');
     }
 
     const admins = this.getAdminsLocal();
@@ -517,7 +504,7 @@ export class AdminManagementService {
       throw new Error('Administrateur introuvable.');
     }
 
-    if (isSupremeFounder(admin.email, admin.id)) {
+    if (isSupremeFounder(admin.email)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine absolue et ses droits sont inviolables.');
     }
 
@@ -564,15 +551,15 @@ export class AdminManagementService {
    * Révoquer les droits d'un administrateur ou cofondateur avec suppression immédiate et irrévocable
    */
   static async revokeAdminRights(
-    actor: { id: string; name: string; isFounder: boolean },
+    actor: { id: string; name: string; email?: string; isFounder: boolean },
     targetUserId: string,
     targetEmail?: string
   ): Promise<void> {
-    if (!actor.isFounder) {
+    if (!actor.isFounder && !isSupremeFounder(actor.email)) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut révoquer les droits.');
     }
 
-    if (isSupremeFounder(targetEmail, targetUserId)) {
+    if (isSupremeFounder(targetEmail)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
@@ -581,7 +568,7 @@ export class AdminManagementService {
     const adminName = admin ? admin.name : targetUserId;
     const emailToClean = targetEmail || admin?.email;
 
-    if (emailToClean && isSupremeFounder(emailToClean, targetUserId)) {
+    if (emailToClean && isSupremeFounder(emailToClean)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
@@ -638,15 +625,11 @@ export class AdminManagementService {
    * Suspendre ou réactiver un administrateur avec synchronisation Firestore
    */
   static async toggleAdminStatus(
-    actor: { id: string; name: string; isFounder: boolean },
+    actor: { id: string; name: string; email?: string; isFounder: boolean },
     targetUserId: string
   ): Promise<AdminUser> {
-    if (!actor.isFounder) {
+    if (!actor.isFounder && !isSupremeFounder(actor.email)) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut modifier le statut.');
-    }
-
-    if (isSupremeFounder(undefined, targetUserId)) {
-      throw new Error('Action strictement interdite : Le Fondateur Suprême ne peut pas être suspendu.');
     }
 
     const admins = this.getAdminsLocal();
@@ -655,7 +638,7 @@ export class AdminManagementService {
       throw new Error('Administrateur introuvable.');
     }
 
-    if (isSupremeFounder(admin.email, admin.id)) {
+    if (isSupremeFounder(admin.email)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême ne peut pas être suspendu.');
     }
 

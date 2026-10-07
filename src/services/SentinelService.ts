@@ -25,8 +25,9 @@ import {
   limit, 
   serverTimestamp 
 } from 'firebase/firestore';
+import { FOUNDER_EMAIL } from '../config/founder';
 
-export const FOUNDER_EMAIL = 'jhs.kmj7@gmail.com';
+export { FOUNDER_EMAIL };
 
 // XP Thresholds and Rank Mapping
 export const SENTINEL_RANK_THRESHOLDS: { rank: SentinelRankTitle; minXp: number; role: SentinelRole }[] = [

@@ -125,7 +125,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     return registeredUsers.filter((u) => {
       const emailNorm = (u.email || '').toLowerCase().trim();
       // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
-      if (isSupremeFounder(u.email, u.id) || emailNorm === 'jhs.kmj7@gmail.com') {
+      if (isSupremeFounder(emailNorm)) {
         return false;
       }
       const nameNorm = (u.name || '').toLowerCase();
@@ -163,7 +163,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     const q = modalUserSearch.toLowerCase().trim();
     const baseList = registeredUsers.filter((u) => {
       const emailNorm = (u.email || '').toLowerCase().trim();
-      return !isSupremeFounder(u.email, u.id) && emailNorm !== 'jhs.kmj7@gmail.com';
+      return !isSupremeFounder(emailNorm);
     });
     if (!q) return baseList.slice(0, 15);
     return baseList.filter((u) => {
@@ -738,7 +738,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
                   {/* Actions */}
                   <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80">
-                    {isSupremeFounder(admin.email, admin.id) ? (
+                    {isSupremeFounder(admin.email) ? (
                       <span className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-[#D4AF37] border border-amber-500/40 text-[11px] font-mono font-bold">
                         👑 Immunité Souveraine Inviolable
                       </span>

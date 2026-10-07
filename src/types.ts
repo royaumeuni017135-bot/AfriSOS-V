@@ -1230,6 +1230,15 @@ export interface FamilyCircle {
   expiryDate?: string;
   billingPeriod?: 'monthly' | 'yearly';
   transactionId?: string;
+  status?: 'ACTIVE' | 'BLOCKED';
+  blockedAt?: string;
+  blockedBy?: string;
+  blockedReason?: string;
+  founderMessage?: {
+    text: string;
+    sentAt: string;
+    sentBy: string;
+  };
 }
 
 // ==========================================

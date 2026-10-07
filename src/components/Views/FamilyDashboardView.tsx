@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Users, 
   Shield, 
@@ -7,6 +7,7 @@ import {
   Bell, 
   Lock, 
   Heart, 
+  MessageSquare,
   CheckCircle2, 
   AlertCircle, 
   ArrowUpRight, 
@@ -41,8 +42,11 @@ import { FAMILY_PLANS } from '../../config/familyPlans';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
-import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole } from '../../types';
+import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole, FamilyCircle } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useAuth } from '../../context/AuthContext';
+import { FounderSandboxService, FamilyCitizenTestModeState } from '../../utils/founderSandbox';
+import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 
 interface FamilyDashboardViewProps {
@@ -51,8 +55,11 @@ interface FamilyDashboardViewProps {
 }
 
 export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ currentUser, onBack }) => {
+  const { firebaseUser, user: authUser } = useAuth();
+  const isFounder = FounderSandboxService.isFounder(authUser || currentUser, firebaseUser);
+
   const {
-    circle,
+    circle: realCircle,
     loading,
     error,
     createCircle,
@@ -69,6 +76,9 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Sub-feature hooks
   const membersSub = useSubFeature('family_members');
   const liveTrackingSub = useSubFeature('family_live_tracking');
+
+  // Family Citizen Test Mode State (Sandbox)
+  const [familyTestMode, setFamilyTestMode] = useState<FamilyCitizenTestModeState>(() => FounderSandboxService.getFamilyCitizenTestMode());
 
   // Expanded panel state: 'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'
   const [activePanel, setActivePanel] = useState<'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'>('none');
@@ -88,15 +98,15 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
 
   // Real data state
-  const [myActiveSOS, setMyActiveSOS] = useState<SOSAlertData | null>(null);
+  const [realMyActiveSOS, setRealMyActiveSOS] = useState<SOSAlertData | null>(null);
   const [myActiveTrip, setMyActiveTrip] = useState<ProtectedTrip | null>(null);
   
   // Simulated data for circle (to make the app incredibly interactive and real)
-  const [simulatedAlerts, setSimulatedAlerts] = useState<Array<{ id: string; text: string; time: string; type: 'sos' | 'trip' | 'system' }>>([
+  const [realSimulatedAlerts, setRealSimulatedAlerts] = useState<Array<{ id: string; text: string; time: string; type: 'sos' | 'trip' | 'system' }>>([
     { id: '1', text: "Bienvenue dans l'espace sécurisé AfriSOS Family !", time: "10 min", type: 'system' }
   ]);
 
-  const [simulatedInvitations, setSimulatedInvitations] = useState<FamilyInvitation[]>([
+  const [realSimulatedInvitations, setRealSimulatedInvitations] = useState<FamilyInvitation[]>([
     {
       id: 'inv_demo_sekou',
       circleId: 'circle_demo_sekou',
@@ -112,12 +122,208 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const userId = currentUser.uid || currentUser.id || '';
   const { balance: walletBalance } = useWalletBalance(userId);
 
+  // Handlers for Family Citizen Test Mode
+  const handleStartOrRestartFamilyTestMode = () => {
+    const initialTestState: FamilyCitizenTestModeState = {
+      active: true,
+      step: 1,
+      circleCreated: false,
+      inviteSent: false,
+      inviteAccepted: false,
+      sosTriggered: false
+    };
+    setFamilyTestMode(initialTestState);
+    FounderSandboxService.saveFamilyCitizenTestMode(initialTestState);
+    setSuccessMessage('🧪 Mode Test Citoyen Family activé — Départ à l\'État 1 (Aucun cercle créé).');
+    setTimeout(() => setSuccessMessage(null), 4000);
+  };
+
+  const handleResetAndExitFamilyTestMode = () => {
+    const resetState: FamilyCitizenTestModeState = {
+      active: false,
+      step: 1,
+      circleCreated: false,
+      inviteSent: false,
+      inviteAccepted: false,
+      sosTriggered: false
+    };
+    setFamilyTestMode(resetState);
+    FounderSandboxService.resetFamilyCitizenTestMode();
+    setSuccessMessage('🧪 Mode test Family réinitialisé et quitté.');
+    setTimeout(() => setSuccessMessage(null), 4000);
+  };
+
+  const handleAdvanceFamilyTestStep = (targetStep: 1 | 2 | 3 | 4 | 5) => {
+    const nextState: FamilyCitizenTestModeState = {
+      active: true,
+      step: targetStep,
+      circleCreated: targetStep >= 2,
+      inviteSent: targetStep >= 3,
+      inviteAccepted: targetStep >= 4,
+      sosTriggered: targetStep === 5
+    };
+    setFamilyTestMode(nextState);
+    FounderSandboxService.saveFamilyCitizenTestMode(nextState);
+
+    let msg = '';
+    switch (targetStep) {
+      case 2:
+        msg = '⚡ [MODE TEST] Famille "Famille Kouassi" créée ! Passage à l\'État 2.';
+        break;
+      case 3:
+        msg = '⚡ [MODE TEST] Invitation envoyée à aya.kouassi@afrisos.org ! Passage à l\'État 3.';
+        break;
+      case 4:
+        msg = '⚡ [MODE TEST] Invitation acceptée par le proche ! 2 membres actifs (État 4).';
+        break;
+      case 5:
+        msg = '🚨 [MODE TEST] SOS Familial déclenché par Aya Kouassi ! Alerte active (État 5).';
+        break;
+      default:
+        msg = '⚡ [MODE TEST] Réinitialisation à l\'État 1.';
+    }
+    setSuccessMessage(msg);
+    setTimeout(() => setSuccessMessage(null), 4000);
+  };
+
+  // Simulated Family Circle for Sandbox Mode
+  const simulatedFamilyCircle: FamilyCircle | null = useMemo(() => {
+    if (!familyTestMode.active || familyTestMode.step < 2) return null;
+
+    const ownerMember: FamilyMember = {
+      id: `mem_founder_${userId || 'primary'}`,
+      userId: userId || 'usr_founder',
+      circleId: 'circle_test_kouassi',
+      name: currentUser.name || 'Fondateur Suprême',
+      email: currentUser.email || FOUNDER_EMAIL,
+      phone: currentUser.phone || '+225 07 00 00 00 00',
+      role: 'OWNER',
+      status: 'ACTIVE',
+      permissions: {
+        locationOnSos: true,
+        locationOnActiveRoute: true,
+        emergencyAlerts: true,
+        routeAlerts: true
+      },
+      joinedAt: new Date(Date.now() - 3600000).toISOString()
+    };
+
+    const ayaMember: FamilyMember = {
+      id: 'mem_aya_kouassi',
+      userId: 'usr_aya_kouassi',
+      circleId: 'circle_test_kouassi',
+      name: 'Aya Kouassi',
+      email: 'aya.kouassi@afrisos.org',
+      phone: '+225 07 12 34 56 78',
+      role: 'MEMBER',
+      status: 'ACTIVE',
+      permissions: {
+        locationOnSos: true,
+        locationOnActiveRoute: true,
+        emergencyAlerts: true,
+        routeAlerts: true
+      },
+      joinedAt: new Date().toISOString()
+    };
+
+    const members = familyTestMode.step >= 4 ? [ownerMember, ayaMember] : [ownerMember];
+    const invitations: FamilyInvitation[] = familyTestMode.step === 3 ? [
+      {
+        id: 'inv_aya_test',
+        circleId: 'circle_test_kouassi',
+        circleName: 'Famille Kouassi',
+        invitedEmail: 'aya.kouassi@afrisos.org',
+        invitedBy: currentUser.name || 'Fondateur Suprême',
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 5 * 86400000).toISOString()
+      }
+    ] : [];
+
+    return {
+      id: 'circle_test_kouassi',
+      name: 'Famille Kouassi',
+      description: 'Cercle familial de test sécurisé — Mode Test Citoyen',
+      code: 'KOUASSI-2026',
+      ownerId: userId || 'usr_founder',
+      plan: 'PRO',
+      memberIds: members.map(m => m.userId),
+      members,
+      invitations,
+      createdAt: new Date(Date.now() - 3600000).toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  }, [familyTestMode, currentUser, userId]);
+
+  // Simulated SOS for Step 5
+  const simulatedSOSAlert: SOSAlertData = useMemo(() => ({
+    id: 'sos_fam_test_001',
+    userId: 'usr_aya_kouassi',
+    userName: 'Aya Kouassi',
+    userPhone: '+225 07 12 34 56 78',
+    city: 'Abidjan',
+    emergencyType: 'MEDICAL' as SOSEmergencyType,
+    status: 'ACTIVE',
+    location: {
+      lat: 5.359952,
+      lng: -4.008256,
+      accuracy: 10,
+      addressName: 'Cocody Riviera Palmeraie (près du carrefour Guiraud), Abidjan'
+    },
+    locationAvailable: true,
+    timestamp: new Date().toISOString(),
+    batteryLevel: 82,
+    batteryCharging: false,
+    batteryAvailable: true,
+    networkStatus: 'online',
+    syncedToCloud: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    emergencyContactsNotified: [currentUser.name || 'Fondateur Suprême', 'Aya Kouassi']
+  }), [currentUser]);
+
+  // Effective state bindings (Priority given to Test Mode when active)
+  const circle = familyTestMode.active ? simulatedFamilyCircle : realCircle;
+  const myActiveSOS = familyTestMode.active
+    ? (familyTestMode.step === 5 ? simulatedSOSAlert : null)
+    : realMyActiveSOS;
+
+  const simulatedInvitations = familyTestMode.active
+    ? (familyTestMode.step === 3 && simulatedFamilyCircle?.invitations
+        ? simulatedFamilyCircle.invitations
+        : [])
+    : realSimulatedInvitations;
+
+  const simulatedAlerts = familyTestMode.active
+    ? (familyTestMode.step === 5
+        ? [
+            { id: 'sos_alert_now', text: '🚨 SOS Médical déclenché par Aya Kouassi (Cocody Riviera Palmeraie)', time: "À l'instant", type: 'sos' as const },
+            { id: 'invite_ok', text: 'Aya Kouassi a rejoint votre cercle familial.', time: '5 min', type: 'system' as const }
+          ]
+        : familyTestMode.step === 4
+        ? [
+            { id: 'invite_ok', text: 'Aya Kouassi a rejoint votre cercle familial.', time: "À l'instant", type: 'system' as const },
+            { id: 'trip_ok', text: 'Aya Kouassi a démarré un trajet sécurisé vers Riviera 2.', time: '2 min', type: 'trip' as const }
+          ]
+        : familyTestMode.step === 3
+        ? [
+            { id: 'invite_sent', text: 'Invitation envoyée avec succès à aya.kouassi@afrisos.org', time: "À l'instant", type: 'system' as const }
+          ]
+        : familyTestMode.step === 2
+        ? [
+            { id: 'circle_init', text: 'Votre cercle familial "Famille Kouassi" a été initialisé.', time: "À l'instant", type: 'system' as const }
+          ]
+        : [
+            { id: '1', text: "Bienvenue dans l'espace sécurisé AfriSOS Family !", time: "10 min", type: 'system' as const }
+          ])
+    : realSimulatedAlerts;
+
   // Load active states
   useEffect(() => {
     if (!userId) return;
 
     const sos = SOSRepository.getActiveSOS();
-    setMyActiveSOS(sos);
+    setRealMyActiveSOS(sos);
 
     const trip = ProtectedTripRepository.getActiveTrip();
     setMyActiveTrip(trip);
@@ -126,7 +332,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Periodic polling to keep states fresh
   useEffect(() => {
     const interval = setInterval(() => {
-      setMyActiveSOS(SOSRepository.getActiveSOS());
+      setRealMyActiveSOS(SOSRepository.getActiveSOS());
       setMyActiveTrip(ProtectedTripRepository.getActiveTrip());
     }, 3000);
     return () => clearInterval(interval);
@@ -164,7 +370,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       await inviteMember(inviteEmail.toLowerCase().trim());
       setInviteEmail('');
       setSuccessMessage(`Invitation envoyée avec succès à ${inviteEmail} !`);
-      setSimulatedAlerts(prev => [
+      setRealSimulatedAlerts(prev => [
         { id: `alert_${Date.now()}`, text: `Invitation envoyée à ${inviteEmail}`, time: "À l'instant", type: 'system' },
         ...prev
       ]);
@@ -219,7 +425,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       
       // Save directly to localStorage
       localStorage.setItem('afrisos_family_circle_v1', JSON.stringify(demoCircle));
-      setSimulatedInvitations([]);
+      setRealSimulatedInvitations([]);
       setSuccessMessage(`Félicitations ! Vous avez rejoint le cercle : ${inv.circleName}`);
       setTimeout(() => {
         setSuccessMessage(null);
@@ -317,9 +523,9 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       };
 
       const sos = await SOSRepository.triggerSOS(payload);
-      setMyActiveSOS(sos);
+      setRealMyActiveSOS(sos);
       setSuccessMessage('🔴 ALERTE SOS FAMILIALE DÉCLENCHÉE ! Les secours et vos proches ont été notifiés.');
-      setSimulatedAlerts(prev => [
+      setRealSimulatedAlerts(prev => [
         { id: `alert_${Date.now()}`, text: `🚨 SOS déclenché par vous (Type: ${type})`, time: "À l'instant", type: 'sos' },
         ...prev
       ]);
@@ -330,12 +536,12 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   };
 
   const handleResolveFamilySOS = async () => {
-    if (!myActiveSOS) return;
+    if (!realMyActiveSOS) return;
     try {
-      await SOSRepository.resolveSOS(myActiveSOS.id, 'SOS familial clôturé en sécurité par l\'utilisateur.');
-      setMyActiveSOS(null);
+      await SOSRepository.resolveSOS(realMyActiveSOS.id, 'SOS familial clôturé en sécurité par l\'utilisateur.');
+      setRealMyActiveSOS(null);
       setSuccessMessage('L\'alerte SOS a été résolue et clôturée en sécurité.');
-      setSimulatedAlerts(prev => [
+      setRealSimulatedAlerts(prev => [
         { id: `alert_${Date.now()}`, text: "🟢 SOS résolu en sécurité", time: "À l'instant", type: 'system' },
         ...prev
       ]);
@@ -371,7 +577,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
 
         setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet !`);
-        setSimulatedAlerts(prev => [
+        setRealSimulatedAlerts(prev => [
           { id: `alert_${Date.now()}`, text: `Abonnement mis à niveau vers ${targetPlanInfo.name}`, time: "À l'instant", type: 'system' },
           ...prev
         ]);
@@ -437,6 +643,81 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{successMessage}</span>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* FOUNDER SANDBOX MASTER CARD (Visible only to Founder) */}
+        {/* ========================================================= */}
+        {isFounder && (
+          <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 light:bg-amber-50 space-y-3 shadow-md">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-amber-800 flex items-center gap-1.5 font-mono">
+                <Crown className="w-4 h-4 text-[#D4AF37]" />
+                <span>Mode Fondateur Suprême</span>
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black bg-amber-500/20 text-[#D4AF37] border border-amber-500/30">
+                IMMUNITÉ ACTIVE
+              </span>
+            </div>
+            <p className="text-xs text-gray-300 light:text-[#57524D]">
+              Vous êtes connecté avec le compte Fondateur officiel. Mode bac à sable disponible pour simuler et valider le cycle complet Family sans impacter les données réelles.
+            </p>
+
+            <div className="pt-1.5 border-t border-white/10 dark:border-white/5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (familyTestMode.active) {
+                    handleResetAndExitFamilyTestMode();
+                  } else {
+                    handleStartOrRestartFamilyTestMode();
+                  }
+                }}
+                className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98 ${
+                  familyTestMode.active
+                    ? 'bg-red-600 hover:bg-red-700 text-white'
+                    : 'bg-[#5c54db] hover:bg-[#483fd3] text-white'
+                }`}
+              >
+                <span>🧪 {familyTestMode.active ? 'Désactiver le Mode Test Citoyen' : 'Activer le Mode Test Citoyen'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================= */}
+        {/* PERMANENT TEST MODE BANNER (Visible when Test Mode is ON) */}
+        {/* ========================================================= */}
+        {familyTestMode.active && (
+          <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg animate-in fade-in">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0 animate-ping" />
+              <span>
+                {familyTestMode.step === 1 && "🧪 ÉTAT 1/5 (MODE TEST FAMILY) : Aucun cercle créé — Écran d'accueil"}
+                {familyTestMode.step === 2 && "🧪 ÉTAT 2/5 (MODE TEST FAMILY) : Famille créée — 1 membre (Fondateur)"}
+                {familyTestMode.step === 3 && "🧪 ÉTAT 3/5 (MODE TEST FAMILY) : Invitation envoyée à aya.kouassi@afrisos.org"}
+                {familyTestMode.step === 4 && "🧪 ÉTAT 4/5 (MODE TEST FAMILY) : 2 membres actifs — Suivi & Sécurité opérationnels"}
+                {familyTestMode.step === 5 && "🧪 ÉTAT 5/5 (MODE TEST FAMILY) : 🚨 SOS FAMILIAL DÉCLENCHÉ — Alerte d'urgence active"}
+              </span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+              <button
+                type="button"
+                onClick={handleStartOrRestartFamilyTestMode}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-900 text-amber-100 hover:bg-amber-950 text-xs font-black transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                title="Réinitialiser et repartir de l'État 1"
+              >
+                🔄 Resimuler
+              </button>
+              <button
+                type="button"
+                onClick={handleResetAndExitFamilyTestMode}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-black light:bg-[#FAF7F0] text-white light:text-[#171513] border border-transparent light:border-[#E5DFD5] hover:bg-neutral-800 text-xs font-black transition-all cursor-pointer active:scale-95"
+              >
+                Quitter le mode test
+              </button>
+            </div>
           </div>
         )}
 
@@ -556,11 +837,24 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 <button
                   type="submit"
                   disabled={creating || !newCircleName.trim()}
-                  className="w-full py-3 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer"
+                  className="w-full min-h-[44px] py-3 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-stone-900 font-extrabold text-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg active:scale-95 cursor-pointer"
                 >
                   <Users className="w-4 h-4" />
                   <span>{creating ? 'Création de la famille...' : 'Créer la famille'}</span>
                 </button>
+
+                {isFounder && (
+                  <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
+                    <button
+                      type="button"
+                      onClick={() => handleAdvanceFamilyTestStep(2)}
+                      className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                    >
+                      <Zap className="w-4 h-4 fill-current animate-bounce" />
+                      <span>⚡ Simuler création de famille "Famille Kouassi" (Passer à l'État 2)</span>
+                    </button>
+                  </div>
+                )}
               </form>
             </div>
           </div>
@@ -570,6 +864,38 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           // CASE B: USER IS MEMBER OF A FAMILY CIRCLE
           // =========================================================
           <div className="space-y-4">
+            
+            {/* BLOCKED CIRCLE WARNING BANNER */}
+            {circle.status === 'BLOCKED' && (
+              <div className="p-4 rounded-3xl bg-rose-500/15 border-2 border-rose-500 text-rose-700 dark:text-rose-300 space-y-2 shadow-xl animate-in fade-in">
+                <div className="flex items-center gap-2 font-black text-sm uppercase tracking-wide">
+                  <Lock className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <span>Cercle Familial Suspendu par la Direction</span>
+                </div>
+                <p className="text-xs font-mono leading-relaxed">
+                  Ce cercle familial a été temporairement suspendu par la Direction d'AfriSOS. Les fonctionnalités de géolocalisation et SOS familial sont désactivées.
+                  {circle.blockedReason && <span className="block mt-1 font-bold">Motif : {circle.blockedReason}</span>}
+                </p>
+              </div>
+            )}
+
+            {/* FOUNDER OFFICIAL MESSAGE BANNER */}
+            {circle.founderMessage && (
+              <div className="p-4 rounded-3xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-200 space-y-1.5 shadow-lg animate-in fade-in">
+                <div className="flex items-center justify-between font-bold text-xs font-mono">
+                  <span className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+                    <MessageSquare className="w-4 h-4" />
+                    <span>Communication Officielle du Fondateur</span>
+                  </span>
+                  <span className="text-[10px] opacity-75">
+                    {new Date(circle.founderMessage.sentAt).toLocaleDateString('fr-FR')}
+                  </span>
+                </div>
+                <p className="text-xs font-serif italic text-[#171513] dark:text-white">
+                  "{circle.founderMessage.text}"
+                </p>
+              </div>
+            )}
             
             {/* 1. MON CERCLE OVERVIEW CARD */}
             <div className="p-4 rounded-3xl bg-gradient-to-br from-[#121215] via-[#0E0E10] to-[#070708] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-gray-800 light:border-[#E5E0D5] shadow-xl space-y-3.5">
@@ -657,6 +983,63 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
               </div>
             </div>
+
+            {/* Founder Step Advance Buttons (Interactive Sandbox) */}
+            {isFounder && (
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 animate-in fade-in">
+                <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#D4AF37]">
+                  <span className="flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Progression Sandbox Family</span>
+                  </span>
+                  <span>Étape {familyTestMode.active ? familyTestMode.step : (circle ? (myActiveSOS ? 5 : circle.members.length > 1 ? 4 : 2) : 1)}/5</span>
+                </div>
+
+                {(!familyTestMode.active || familyTestMode.step === 2) && (
+                  <button
+                    type="button"
+                    onClick={() => handleAdvanceFamilyTestStep(3)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 fill-current animate-bounce" />
+                    <span>⚡ Simuler l'envoi d'invitation à aya.kouassi@afrisos.org (Passer à l'État 3)</span>
+                  </button>
+                )}
+
+                {familyTestMode.active && familyTestMode.step === 3 && (
+                  <button
+                    type="button"
+                    onClick={() => handleAdvanceFamilyTestStep(4)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 fill-current animate-bounce" />
+                    <span>⚡ Simuler l'acceptation de l'invitation par le proche (Passer à l'État 4)</span>
+                  </button>
+                )}
+
+                {(!familyTestMode.active || familyTestMode.step === 4) && !myActiveSOS && (
+                  <button
+                    type="button"
+                    onClick={() => handleAdvanceFamilyTestStep(5)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 fill-current animate-bounce" />
+                    <span>⚡ Simuler le déclenchement d'un SOS Familial (Passer à l'État 5)</span>
+                  </button>
+                )}
+
+                {myActiveSOS && (
+                  <button
+                    type="button"
+                    onClick={() => handleAdvanceFamilyTestStep(4)}
+                    className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-black font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-98 cursor-pointer"
+                  >
+                    <Zap className="w-4 h-4 fill-current animate-bounce" />
+                    <span>⚡ Résoudre l'alerte SOS Familiale (Retour à l'État 4)</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* 2. THE 6 CORE ACTION SECTIONS (GRID ARCHITECTURE) */}
             <div className="grid grid-cols-2 gap-2.5">

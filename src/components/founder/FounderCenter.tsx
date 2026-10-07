@@ -14,6 +14,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import { FounderTab, AuditLog, SentinelItem, CityStatusMap } from './founderTypes';
 import { FounderHeader } from './FounderHeader';
 import { FounderModulesNav } from './FounderModules';
+import { FOUNDER_EMAIL } from '../../config/founder';
 
 import { FounderOverview } from './FounderOverview';
 import { FounderPolesView } from './FounderPolesView';
@@ -44,7 +45,7 @@ import { FounderServicesCenter } from './FounderServicesCenter';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { GodsEyeCenter } from './GodsEyeCenter';
 import { TrendsCenter } from './TrendsCenter';
-import { FOUNDER_EMAIL } from '../../services/SentinelService';
+import { FamilyCenter } from './FamilyCenter';
 import { PublicationService } from '../../services/PublicationService';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
@@ -154,7 +155,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     {
       id: 'log-1',
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      action: 'Session du Trône initialisée avec privilèges Fondateur Suprême (jhs.kmj7@gmail.com)',
+      action: `Session du Trône initialisée avec privilèges Fondateur Suprême (${FOUNDER_EMAIL})`,
       category: 'security'
     },
     {
@@ -447,6 +448,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
         <ViewScrollContainer viewKey="founder-users" isActive={activeTab === 'users'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <UsersCenter triggerQuickAction={triggerQuickAction} />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <FamilyCenter />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-administrators" isActive={activeTab === 'administrators'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">

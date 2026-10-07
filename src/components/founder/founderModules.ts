@@ -5,6 +5,7 @@ import {
   AlertOctagon, 
   ShieldCheck, 
   Users, 
+  Heart,
   ShieldAlert, 
   MessageSquare, 
   Compass, 
@@ -166,6 +167,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Gouvernance',
     colorHex: '#64748B',
     badgeClass: 'text-slate-400 light:text-slate-600 border-slate-500/30 bg-slate-500/10'
+  },
+  { 
+    id: 'family', 
+    label: '👪 Cercles Familiaux', 
+    icon: Heart, 
+    desc: 'Gestion, blocage & offres des cercles Family',
+    category: 'users',
+    categoryLabel: 'Gouvernance',
+    colorHex: '#EC4899',
+    badgeClass: 'text-pink-500 light:text-pink-600 border-pink-500/30 bg-pink-500/10'
   },
   { 
     id: 'administrators', 

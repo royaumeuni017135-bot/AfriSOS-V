@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2 } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
-import { AdminManagementService, isSupremeFounder } from '../../services/founder/adminManagementService';
+import { AdminManagementService } from '../../services/founder/adminManagementService';
+import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
 
 export interface PlatformUser {
   id: string;
@@ -62,7 +63,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
               const data = docSnap.data();
               const email = (data.email || '').toLowerCase().trim();
               // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
-              if (isSupremeFounder(email, docSnap.id) || email === 'jhs.kmj7@gmail.com') {
+              if (isSupremeFounder(email)) {
                 return;
               }
 
@@ -147,7 +148,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   const handleRevokeUserRights = async (user: PlatformUser) => {
     try {
       await AdminManagementService.revokeAdminRights(
-        { id: 'usr_founder', name: 'Fondateur Suprême', isFounder: true },
+        { id: 'usr_founder', name: 'Fondateur Suprême', email: FOUNDER_EMAIL, isFounder: true },
         user.id,
         user.email
       );
@@ -173,7 +174,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         'intelligence.manage': true
       };
       await AdminManagementService.promoteUserToAdmin(
-        { id: 'usr_founder', name: 'Fondateur Suprême', isFounder: true },
+        { id: 'usr_founder', name: 'Fondateur Suprême', email: FOUNDER_EMAIL, isFounder: true },
         { id: user.id, name: user.name, email: user.email, city: user.city },
         allPerms,
         'COFOUNDER'
@@ -351,7 +352,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end shrink-0" onClick={(e) => e.stopPropagation()}>
                 {/* Révocation directe si admin ou cofondateur et pas le fondateur suprême */}
-                {(u.role === 'ADMIN' || u.displayRole === 'COFOUNDER' || (u.role as string) === 'FOUNDER') && !isSupremeFounder(u.email, u.id) && (
+                {(u.role === 'ADMIN' || u.displayRole === 'COFOUNDER' || (u.role as string) === 'FOUNDER') && !isSupremeFounder(u.email) && (
                   <button
                     onClick={() => handleRevokeUserRights(u)}
                     className="px-2.5 py-1.5 rounded-xl font-mono text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 transition-all cursor-pointer flex items-center gap-1"
@@ -363,7 +364,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                 )}
 
                 {/* Promotion directe si citoyen standard */}
-                {u.role !== 'ADMIN' && u.displayRole !== 'COFOUNDER' && (u.role as string) !== 'FOUNDER' && !isSupremeFounder(u.email, u.id) && (
+                {u.role !== 'ADMIN' && u.displayRole !== 'COFOUNDER' && (u.role as string) !== 'FOUNDER' && !isSupremeFounder(u.email) && (
                   <button
                     onClick={() => handlePromoteCofounder(u)}
                     className="px-2.5 py-1.5 rounded-xl font-mono text-xs font-bold bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 hover:brightness-110 transition-all cursor-pointer flex items-center gap-1 shadow-xs"
@@ -442,7 +443,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
 
             {/* Actions de nomination / révocation */}
             <div className="space-y-2 pt-1">
-              {(selectedUser.role === 'ADMIN' || selectedUser.displayRole === 'COFOUNDER' || (selectedUser.role as string) === 'FOUNDER') && !isSupremeFounder(selectedUser.email, selectedUser.id) ? (
+              {(selectedUser.role === 'ADMIN' || selectedUser.displayRole === 'COFOUNDER' || (selectedUser.role as string) === 'FOUNDER') && !isSupremeFounder(selectedUser.email) ? (
                 <button
                   onClick={() => handleRevokeUserRights(selectedUser)}
                   className="w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all bg-red-600 hover:bg-red-700 text-white flex items-center justify-center gap-2 shadow-sm"
@@ -450,7 +451,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                   <Trash2 className="w-4 h-4" />
                   <span>Révoquer immédiatement les privilèges (Statut Citoyen)</span>
                 </button>
-              ) : !isSupremeFounder(selectedUser.email, selectedUser.id) ? (
+              ) : !isSupremeFounder(selectedUser.email) ? (
                 <button
                   onClick={() => handlePromoteCofounder(selectedUser)}
                   className="w-full py-2.5 rounded-xl font-black text-xs cursor-pointer transition-all bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 flex items-center justify-center gap-2 shadow-md"
