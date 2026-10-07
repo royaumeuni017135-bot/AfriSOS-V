@@ -557,27 +557,29 @@ export class AdminManagementService {
    */
   static async revokeAdminRights(
     actor: { id: string; name: string; isFounder: boolean },
-    targetUserId: string
+    targetUserId: string,
+    targetEmail?: string
   ): Promise<void> {
     if (!actor.isFounder) {
       throw new Error('Action refusée : Seul le Fondateur Suprême peut révoquer les droits.');
     }
 
-    if (isSupremeFounder(undefined, targetUserId)) {
+    if (isSupremeFounder(targetEmail, targetUserId)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
     const admins = this.getAdminsLocal();
     const admin = admins.find(a => a.id === targetUserId);
     const adminName = admin ? admin.name : targetUserId;
+    const emailToClean = targetEmail || admin?.email;
 
-    if (admin && isSupremeFounder(admin.email, admin.id)) {
+    if (emailToClean && isSupremeFounder(emailToClean, targetUserId)) {
       throw new Error('Action strictement interdite : Le Fondateur Suprême possède l\'immunité souveraine inviolable et ne peut jamais être révoqué.');
     }
 
     // Retirer immédiatement l'e-mail des cofondateurs autorisés
-    if (admin && admin.email) {
-      PublicationService.removeCofounderEmail(admin.email);
+    if (emailToClean) {
+      PublicationService.removeCofounderEmail(emailToClean);
     }
 
     const updatedAdmins = admins.filter(a => a.id !== targetUserId);

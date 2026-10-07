@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock } from 'lucide-react';
+import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2 } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
+import { AdminManagementService, isSupremeFounder } from '../../services/founder/adminManagementService';
 
 export interface PlatformUser {
   id: string;
@@ -129,10 +130,52 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
         setUsersList((prev) =>
           prev.map((u) => (u.id === user.id ? { ...u, status: user.status } : u))
         );
-        alert(`Échec de la mise à jour Firestore : ${err?.message || err}`);
+        triggerQuickAction(`Échec mise à jour Firestore : ${err?.message || err}`);
       }
     } else {
       triggerQuickAction(`Compte test ${user.name} ${actionLabel} (mode local).`);
+    }
+  };
+
+  // Révocation directe des privilèges administratifs ou cofondateur
+  const handleRevokeUserRights = async (user: PlatformUser) => {
+    try {
+      await AdminManagementService.revokeAdminRights(
+        { id: 'usr_founder', name: 'Fondateur Suprême', isFounder: true },
+        user.id,
+        user.email
+      );
+      triggerQuickAction(`🚫 Privilèges révoqués pour ${user.name}. Rétrogradé au statut de citoyen standard.`);
+      setSelectedUser(null);
+    } catch (err: any) {
+      triggerQuickAction(`Erreur révocation : ${err?.message || err}`);
+    }
+  };
+
+  // Nomination directe au titre de Cofondateur
+  const handlePromoteCofounder = async (user: PlatformUser) => {
+    try {
+      const allPerms = {
+        'users.read': true,
+        'moderation.manage': true,
+        'sentinels.manage': true,
+        'support.manage': true,
+        'alerts.manage': true,
+        'broadcast.manage': true,
+        'deployment.manage': true,
+        'business.manage': true,
+        'intelligence.manage': true
+      };
+      await AdminManagementService.promoteUserToAdmin(
+        { id: 'usr_founder', name: 'Fondateur Suprême', isFounder: true },
+        { id: user.id, name: user.name, email: user.email, city: user.city },
+        allPerms,
+        'COFOUNDER'
+      );
+      triggerQuickAction(`👑 ${user.name} a été nommé Cofondateur avec pleins privilèges.`);
+      setSelectedUser(null);
+    } catch (err: any) {
+      triggerQuickAction(`Erreur nomination : ${err?.message || err}`);
     }
   };
 
@@ -300,12 +343,36 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0" onClick={(e) => e.stopPropagation()}>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end shrink-0" onClick={(e) => e.stopPropagation()}>
+                {/* Révocation directe si admin ou cofondateur et pas le fondateur suprême */}
+                {(u.role === 'ADMIN' || u.displayRole === 'COFOUNDER' || (u.role as string) === 'FOUNDER') && !isSupremeFounder(u.email, u.id) && (
+                  <button
+                    onClick={() => handleRevokeUserRights(u)}
+                    className="px-2.5 py-1.5 rounded-xl font-mono text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 transition-all cursor-pointer flex items-center gap-1"
+                    title="Révoquer tous les privilèges administratifs et rétablir le statut Citoyen"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Révoquer</span>
+                  </button>
+                )}
+
+                {/* Promotion directe si citoyen standard */}
+                {u.role !== 'ADMIN' && u.displayRole !== 'COFOUNDER' && (u.role as string) !== 'FOUNDER' && !isSupremeFounder(u.email, u.id) && (
+                  <button
+                    onClick={() => handlePromoteCofounder(u)}
+                    className="px-2.5 py-1.5 rounded-xl font-mono text-xs font-bold bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 hover:brightness-110 transition-all cursor-pointer flex items-center gap-1 shadow-xs"
+                    title="Nommer directement Cofondateur"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>👑 Cofondateur</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => toggleUserStatus(u)}
                   className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer ${
                     u.status === 'ACTIVE' 
-                      ? 'bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30' 
+                      ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30' 
                       : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
                   }`}
                 >
@@ -349,7 +416,9 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
               </div>
               <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
                 <span className="text-[#6B6661] dark:text-gray-400">Rôle RBAC :</span>
-                <span className="text-[#171513] dark:text-white font-bold">{selectedUser.role}</span>
+                <span className="text-[#171513] dark:text-white font-bold">
+                  {selectedUser.displayRole === 'COFOUNDER' ? '👑 Cofondateur' : selectedUser.role}
+                </span>
               </div>
               <div className="flex justify-between py-1 border-b border-[#E5E0D5] dark:border-gray-800/80">
                 <span className="text-[#6B6661] dark:text-gray-400">Ville :</span>
@@ -365,19 +434,40 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                toggleUserStatus(selectedUser);
-                setSelectedUser(null);
-              }}
-              className={`w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${
-                selectedUser.status === 'ACTIVE'
-                  ? 'bg-red-500/20 text-red-700 dark:text-red-300 border border-red-500/40 hover:bg-red-500/30'
-                  : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
-              }`}
-            >
-              {selectedUser.status === 'ACTIVE' ? 'Suspendre l\'accès au réseau (Firestore)' : 'Restaurer l\'accès (Firestore)'}
-            </button>
+            {/* Actions de nomination / révocation */}
+            <div className="space-y-2 pt-1">
+              {(selectedUser.role === 'ADMIN' || selectedUser.displayRole === 'COFOUNDER' || (selectedUser.role as string) === 'FOUNDER') && !isSupremeFounder(selectedUser.email, selectedUser.id) ? (
+                <button
+                  onClick={() => handleRevokeUserRights(selectedUser)}
+                  className="w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all bg-red-600 hover:bg-red-700 text-white flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Révoquer immédiatement les privilèges (Statut Citoyen)</span>
+                </button>
+              ) : !isSupremeFounder(selectedUser.email, selectedUser.id) ? (
+                <button
+                  onClick={() => handlePromoteCofounder(selectedUser)}
+                  className="w-full py-2.5 rounded-xl font-black text-xs cursor-pointer transition-all bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 flex items-center justify-center gap-2 shadow-md"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Nommer Cofondateur (Pleins Pouvoirs)</span>
+                </button>
+              ) : null}
+
+              <button
+                onClick={() => {
+                  toggleUserStatus(selectedUser);
+                  setSelectedUser(null);
+                }}
+                className={`w-full py-2.5 rounded-xl font-bold text-xs cursor-pointer transition-all ${
+                  selectedUser.status === 'ACTIVE'
+                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/30'
+                    : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
+                }`}
+              >
+                {selectedUser.status === 'ACTIVE' ? 'Suspendre l\'accès au réseau (Firestore)' : 'Restaurer l\'accès (Firestore)'}
+              </button>
+            </div>
           </div>
         </div>
       )}

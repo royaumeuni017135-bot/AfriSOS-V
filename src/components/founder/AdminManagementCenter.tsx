@@ -168,6 +168,14 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     }).slice(0, 20);
   }, [registeredUsers, modalUserSearch]);
 
+  // Revocation modal state
+  const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string; email?: string; roleTitle?: string } | null>(null);
+  const [isRevoking, setIsRevoking] = useState(false);
+
+  // Direct Cofounder nomination modal state
+  const [directCofounderTarget, setDirectCofounderTarget] = useState<RegisteredUser | null>(null);
+  const [isPromotingCofounder, setIsPromotingCofounder] = useState(false);
+
   // Quick action: Open nomination modal pre-filled for a specific registered user
   const handleOpenPromoteForUser = (target: RegisteredUser, prefillRole: 'COFOUNDER' | 'ADMIN' = 'COFOUNDER') => {
     setSelectedTargetUser(target);
@@ -206,46 +214,9 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
     setIsPromoteModalOpen(true);
   };
 
-  // Quick action: Direct 1-click Cofounder nomination with strict privileges
-  const handleDirectPromoteCofounder = async (target: RegisteredUser) => {
-    const confirmPrompt = window.confirm(
-      `👑 NOMINATION AU TITRE SOUVERAIN DE COFONDATEUR :\n\n` +
-      `Voulez-vous nommer impérativement ${target.name} (${target.email}) au titre de COFONDATEUR ?\n\n` +
-      `• Pleins privilèges identiques au Fondateur (accès complet à tous les écrans, modules, commandes et paramètres)\n` +
-      `• Toutes les permissions administratives actives (9/9)\n` +
-      `• Enregistrement permanent dans Firestore (/users et /adminPermissions)\n\n` +
-      `Confirmer cette décision ?`
-    );
-
-    if (!confirmPrompt) return;
-
-    setIsSubmitting(true);
-    try {
-      const allPerms: Record<AdminPermission, boolean> = {
-        'users.read': true,
-        'moderation.manage': true,
-        'sentinels.manage': true,
-        'support.manage': true,
-        'alerts.manage': true,
-        'broadcast.manage': true,
-        'deployment.manage': true,
-        'business.manage': true,
-        'intelligence.manage': true
-      };
-
-      await AdminManagementService.promoteUserToAdmin(
-        { id: currentUser.id, name: currentUser.name, isFounder: true },
-        { id: target.id, name: target.name, email: target.email, city: target.city },
-        allPerms,
-        'COFOUNDER'
-      );
-
-      triggerQuickAction(`👑 ${target.name} a été nommé Cofondateur avec pleins privilèges (synchronisé dans Firestore).`);
-    } catch (err: any) {
-      alert(err.message || 'Erreur lors de la nomination du cofondateur.');
-    } finally {
-      setIsSubmitting(false);
-    }
+  // Quick action: Direct 1-click Cofounder nomination modal trigger
+  const handleDirectPromoteCofounder = (target: RegisteredUser) => {
+    setDirectCofounderTarget(target);
   };
 
   // Submit handler for nomination modal
@@ -295,24 +266,15 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       triggerQuickAction(`Permissions de ${editingAdmin.name} mises à jour dans Firestore.`);
       setEditingAdmin(null);
     } catch (err: any) {
-      alert(err.message || 'Erreur');
+      triggerQuickAction(`Erreur : ${err.message || 'Échec de la mise à jour'}`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Revoke admin/cofounder rights
-  const handleRevoke = async (adminId: string, adminName: string) => {
-    if (!window.confirm(`Voulez-vous vraiment révoquer les privilèges de ${adminName} et le rétrograder au statut citoyen standard ?`)) return;
-    try {
-      await AdminManagementService.revokeAdminRights(
-        { id: currentUser.id, name: currentUser.name, isFounder: true },
-        adminId
-      );
-      triggerQuickAction(`Droits révoqués pour ${adminName} (rôle citoyen standard rétabli dans Firestore).`);
-    } catch (err: any) {
-      alert(err.message);
-    }
+  // Revoke admin/cofounder rights modal trigger
+  const handleRevoke = (adminId: string, adminName: string, email?: string, roleTitle?: string) => {
+    setRevokeTarget({ id: adminId, name: adminName, email, roleTitle });
   };
 
   // Suspend or activate admin
@@ -324,7 +286,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
       );
       triggerQuickAction(`Statut de ${adminName} mis à jour dans Firestore.`);
     } catch (err: any) {
-      alert(err.message);
+      triggerQuickAction(`Erreur : ${err.message || 'Impossible de changer le statut'}`);
     }
   };
 
@@ -609,22 +571,23 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                                   ⚙️ Permissions
                                 </button>
                                 <button
-                                  onClick={() => handleRevoke(existingAdmin?.id || user.id, user.name)}
-                                  className="px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-[11px] font-bold cursor-pointer"
-                                  title="Rétrograder au rang de citoyen"
+                                  onClick={() => handleRevoke(existingAdmin?.id || user.id, user.name, user.email, 'Cofondateur')}
+                                  className="px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                                  title="Révoquer immédiatement les droits de Cofondateur"
                                 >
-                                  Rétrograder
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Révoquer</span>
                                 </button>
                               </div>
                             ) : isAdmin ? (
                               <div className="flex items-center justify-end gap-2">
                                 <button
                                   onClick={() => handleDirectPromoteCofounder(user)}
-                                  disabled={isSubmitting}
-                                  className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 font-black text-[11px] hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
+                                  className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 text-stone-950 font-black text-[11px] hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer flex items-center gap-1"
                                   title="Promouvoir immédiatement au titre de Cofondateur"
                                 >
-                                  👑 Promouvoir Cofondateur
+                                  <Crown className="w-3 h-3" />
+                                  <span>Promouvoir Cofondateur</span>
                                 </button>
                                 <button
                                   onClick={() => {
@@ -640,17 +603,18 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                                   ⚙️ Droits
                                 </button>
                                 <button
-                                  onClick={() => handleRevoke(existingAdmin?.id || user.id, user.name)}
-                                  className="px-2 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-[11px] font-bold cursor-pointer"
+                                  onClick={() => handleRevoke(existingAdmin?.id || user.id, user.name, user.email, 'Administrateur')}
+                                  className="px-2 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                                  title="Révoquer les droits d'administration"
                                 >
-                                  Révoquer
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Révoquer</span>
                                 </button>
                               </div>
                             ) : (
                               <div className="flex items-center justify-end gap-2">
                                 <button
                                   onClick={() => handleDirectPromoteCofounder(user)}
-                                  disabled={isSubmitting}
                                   className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-black text-[11px] shadow-sm flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                   title="Nommer directement Cofondateur avec les mêmes privilèges que le Fondateur"
                                 >
@@ -660,7 +624,6 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
 
                                 <button
                                   onClick={() => handleOpenPromoteForUser(user, 'ADMIN')}
-                                  disabled={isSubmitting}
                                   className="px-3 py-1.5 rounded-xl bg-purple-600/10 hover:bg-purple-600/20 text-purple-700 dark:text-purple-300 border border-purple-500/30 font-bold text-[11px] flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
                                   title="Nommer Administrateur avec choix des permissions déléguées"
                                 >
@@ -796,8 +759,9 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                         </button>
 
                         <button
-                          onClick={() => handleRevoke(admin.id, admin.name)}
-                          className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
+                          onClick={() => handleRevoke(admin.id, admin.name, admin.email, admin.displayRole === 'COFOUNDER' ? 'Cofondateur' : 'Administrateur')}
+                          className="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/30 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                          title="Révoquer immédiatement tous les privilèges"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Révoquer immédiatement</span>
@@ -1218,6 +1182,193 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : CONFIRMATION DE RÉVOCATION IMMÉDIATE */}
+      {revokeTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white dark:bg-[#0C0F17] border-2 border-red-500/60 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative text-[#171513] dark:text-white">
+            <button
+              onClick={() => {
+                if (!isRevoking) setRevokeTarget(null);
+              }}
+              className="absolute top-4 right-4 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white p-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-red-500/20 border border-red-500/50 flex items-center justify-center text-red-500 shrink-0">
+                <Trash2 className="w-6 h-6 animate-bounce" />
+              </div>
+              <div>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30">
+                  RÉVOCATION SOUVERAINE IMMÉDIATE
+                </span>
+                <h3 className="text-base font-black font-serif text-[#171513] dark:text-white mt-1">
+                  Confirmer la Révocation
+                </h3>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-red-500/5 border border-red-500/20 space-y-2 text-xs">
+              <div className="flex justify-between font-mono">
+                <span className="text-[#6B6661] dark:text-gray-400">Utilisateur :</span>
+                <strong className="text-[#171513] dark:text-white">{revokeTarget.name}</strong>
+              </div>
+              {revokeTarget.email && (
+                <div className="flex justify-between font-mono">
+                  <span className="text-[#6B6661] dark:text-gray-400">E-mail :</span>
+                  <span className="text-[#57524D] dark:text-gray-300">{revokeTarget.email}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-mono">
+                <span className="text-[#6B6661] dark:text-gray-400">Rôle actuel :</span>
+                <span className="text-red-600 dark:text-red-400 font-bold">{revokeTarget.roleTitle || 'Privilèges élevés'}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#6B6661] dark:text-gray-400 leading-relaxed">
+              ⚠️ Cette action retire <strong>immédiatement et sans délai</strong> tous les privilèges d'administration et d'accès fondateur de cet utilisateur. Il sera rétrogradé au statut de citoyen standard dans Firestore.
+            </p>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isRevoking}
+                onClick={() => setRevokeTarget(null)}
+                className="px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-[#6B6661] dark:text-gray-300 text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isRevoking}
+                onClick={async () => {
+                  setIsRevoking(true);
+                  try {
+                    await AdminManagementService.revokeAdminRights(
+                      { id: currentUser.id, name: currentUser.name, isFounder: true },
+                      revokeTarget.id,
+                      revokeTarget.email
+                    );
+                    triggerQuickAction(`🚫 Privilèges révoqués pour ${revokeTarget.name}. Rétrogradation au statut citoyen standard immédiate.`);
+                    setRevokeTarget(null);
+                  } catch (err: any) {
+                    triggerQuickAction(`Erreur : ${err.message || 'Impossible de révoquer.'}`);
+                  } finally {
+                    setIsRevoking(false);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold shadow-lg cursor-pointer disabled:opacity-50 flex items-center gap-2"
+              >
+                {isRevoking ? 'Révocation en cours...' : '⚡ Confirmer la Révocation'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : CONFIRMATION NOMINATION DIRECTE COFONDATEUR */}
+      {directCofounderTarget && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white dark:bg-[#0C0F17] border-2 border-[#D4AF37]/60 rounded-3xl p-6 w-full max-w-md space-y-5 shadow-2xl relative text-[#171513] dark:text-white">
+            <button
+              onClick={() => {
+                if (!isPromotingCofounder) setDirectCofounderTarget(null);
+              }}
+              className="absolute top-4 right-4 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white p-1.5 rounded-xl bg-[#FAF7F0] dark:bg-gray-900 border border-[#E5E0D5] dark:border-gray-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] shrink-0">
+                <Crown className="w-6 h-6 animate-pulse" />
+              </div>
+              <div>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase bg-amber-500/20 text-amber-600 dark:text-[#D4AF37] border border-amber-500/30">
+                  NOMINATION SOUVERAINE
+                </span>
+                <h3 className="text-base font-black font-serif text-[#171513] dark:text-white mt-1">
+                  Nommer Cofondateur
+                </h3>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-2 text-xs">
+              <div className="flex justify-between font-mono">
+                <span className="text-[#6B6661] dark:text-gray-400">Bénéficiaire :</span>
+                <strong className="text-[#171513] dark:text-white">{directCofounderTarget.name}</strong>
+              </div>
+              <div className="flex justify-between font-mono">
+                <span className="text-[#6B6661] dark:text-gray-400">E-mail :</span>
+                <span className="text-[#57524D] dark:text-gray-300">{directCofounderTarget.email}</span>
+              </div>
+              <div className="flex justify-between font-mono">
+                <span className="text-[#6B6661] dark:text-gray-400">Commune :</span>
+                <span className="text-[#171513] dark:text-white font-bold">{directCofounderTarget.city}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs text-[#6B6661] dark:text-gray-400 leading-relaxed bg-[#FAF7F0] dark:bg-black/40 p-3 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
+              <p className="font-bold text-[#171513] dark:text-white">Privilèges accordés :</p>
+              <ul className="list-disc list-inside space-y-1 text-[11px]">
+                <li>Accès intégral au Tableau de bord Fondateur</li>
+                <li>Toutes les 9 permissions administratives activées</li>
+                <li>Rôle <code className="font-mono text-[#D4AF37]">FOUNDER / COFOUNDER</code> persisté dans Firestore</li>
+              </ul>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isPromotingCofounder}
+                onClick={() => setDirectCofounderTarget(null)}
+                className="px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-[#6B6661] dark:text-gray-300 text-xs font-bold cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isPromotingCofounder}
+                onClick={async () => {
+                  setIsPromotingCofounder(true);
+                  try {
+                    const allPerms: Record<AdminPermission, boolean> = {
+                      'users.read': true,
+                      'moderation.manage': true,
+                      'sentinels.manage': true,
+                      'support.manage': true,
+                      'alerts.manage': true,
+                      'broadcast.manage': true,
+                      'deployment.manage': true,
+                      'business.manage': true,
+                      'intelligence.manage': true
+                    };
+
+                    await AdminManagementService.promoteUserToAdmin(
+                      { id: currentUser.id, name: currentUser.name, isFounder: true },
+                      { id: directCofounderTarget.id, name: directCofounderTarget.name, email: directCofounderTarget.email, city: directCofounderTarget.city },
+                      allPerms,
+                      'COFOUNDER'
+                    );
+
+                    triggerQuickAction(`👑 ${directCofounderTarget.name} est désormais Cofondateur avec pleins pouvoirs.`);
+                    setDirectCofounderTarget(null);
+                  } catch (err: any) {
+                    triggerQuickAction(`Erreur : ${err.message || 'Impossible de nommer.'}`);
+                  } finally {
+                    setIsPromotingCofounder(false);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-amber-500 text-stone-950 text-xs font-black shadow-lg cursor-pointer disabled:opacity-50 flex items-center gap-2"
+              >
+                {isPromotingCofounder ? 'Attribution en cours...' : '👑 Confirmer les Pleins Pouvoirs'}
+              </button>
+            </div>
           </div>
         </div>
       )}
