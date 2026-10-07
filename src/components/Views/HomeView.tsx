@@ -46,6 +46,7 @@ import {
   Map,
   Brain
 } from 'lucide-react';
+import { MediaJobQueue } from '../../services/MediaJobQueue';
 import { 
   Incident, 
   SentinelleUser, 
@@ -908,15 +909,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setQuickMediaFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setQuickMediaPreview(reader.result as string);
+      if (file.size > 150 * 1024 * 1024) {
+        setQuickError('La vidéo est trop volumineuse (maximum 150 Mo).');
+        e.target.value = '';
+        return;
+      }
+
+      // Validation de la durée max 60,5 secondes
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => {
+        window.URL.revokeObjectURL(video.src);
+        if (video.duration > 60.5) {
+          setQuickError("Cette vidéo dépasse 1 minute. Choisis-en une plus courte.");
+          e.target.value = '';
+          return;
+        }
+
+        setQuickError(null);
         setQuickMediaType('VIDEO');
         setIsPublishModalOpen(true);
+        const objUrl = URL.createObjectURL(file);
+        setQuickMediaPreview(objUrl);
+        setQuickMediaFile(file);
       };
-      reader.readAsDataURL(file);
+      video.src = URL.createObjectURL(file);
     }
+    e.target.value = '';
   };
 
   const handlePublishSubmit = async (e: React.FormEvent) => {
@@ -941,6 +960,53 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setQuickError(null);
 
     try {
+      if (quickMediaType === 'VIDEO' && quickMediaFile) {
+        const authorId = firebaseUser?.uid || auth?.currentUser?.uid || user.id;
+        const authorPseudo = user.publicPseudo || generateStablePublicPseudo(authorId, user.role, user.name, user.email);
+        const effectiveAvatar = user.avatar || firebaseUser?.photoURL;
+        const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        const filesMap = new Map<string, File>();
+        filesMap.set(storageKey, quickMediaFile);
+
+        await MediaJobQueue.enqueue({
+          sourceForm: 'HOME_QUICK',
+          caption: quickCaption.trim(),
+          title: quickCaption.trim(),
+          authorId,
+          authorName: user.name,
+          authorPseudo,
+          authorAvatar: effectiveAvatar,
+          authorLevel: user.level,
+          city: selectedCity.name,
+          district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
+          location: {
+            city: selectedCity.name,
+            district: quickDistrict || selectedCity.districts?.[0] || selectedCity.name,
+            zone: selectedCity.name,
+            addressName: quickDistrict ? `${quickDistrict}, ${selectedCity.name}` : selectedCity.name,
+            lat: selectedCity.lat,
+            lng: selectedCity.lng,
+            latitude: selectedCity.lat,
+            longitude: selectedCity.lng,
+            isGpsConfirmed: false
+          },
+          videos: [{
+            id: `vid_${Date.now()}`,
+            storageKey,
+            name: quickMediaFile.name,
+            size: quickMediaFile.size
+          }]
+        }, filesMap);
+
+        setQuickCaption('');
+        setQuickMediaPreview(null);
+        setQuickMediaFile(null);
+        setQuickMediaType('PHOTO');
+        setIsPublishModalOpen(false);
+        showToast('Ta publication est en cours d\'envoi');
+        return;
+      }
+
       const authUser = await waitForAuthenticatedUser(12000);
       const token = await authUser.getIdToken(true);
 

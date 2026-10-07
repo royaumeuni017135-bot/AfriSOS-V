@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { Incident, Alert, CitizenPublication, CityPreset, SentinelleUser, CitizenPublicationLocation } from '../../types';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { FeedCard } from '../shared/FeedCard';
 import { DatePickerCalendar, formatDateToKey, formatKeyToHuman } from '../shared/DatePickerCalendar';
-import { User, Bookmark } from 'lucide-react';
+import { User, Bookmark, RefreshCw, Trash2, AlertCircle, Clock } from 'lucide-react';
 import { groupFeedItemsByDate, FeedItemGroup } from './PublicationsView';
+import { MediaJobQueue, MediaJob } from '../../services/MediaJobQueue';
 
 interface MyPublicationsViewProps {
   user: SentinelleUser;
@@ -37,6 +38,13 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
   const currentUid = firebaseUser?.uid || user.id;
   const { feedItems } = useUnifiedFeed(alerts, incidents, publications, selectedCity, currentUid);
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
+  const [queuedJobs, setQueuedJobs] = useState<MediaJob[]>([]);
+
+  useEffect(() => {
+    return MediaJobQueue.subscribe((jobs) => {
+      setQueuedJobs(jobs.filter(j => j.state !== 'publié'));
+    });
+  }, []);
 
   // Filtrer uniquement les publications et incidents de l'utilisateur connecté
   const myItems = useMemo(() => {
@@ -97,6 +105,96 @@ export const MyPublicationsView: React.FC<MyPublicationsViewProps> = ({
           </div>
         </div>
       </header>
+
+      {/* 2. File d'attente des envois en arrière-plan */}
+      {queuedJobs.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#D4AF37]" /> Envois en cours ({queuedJobs.length})
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {queuedJobs.map(job => {
+              const isFailed = job.state === 'échec';
+              const isCompressing = job.state === 'compression';
+              const isUploading = job.state === 'envoi';
+              const title = job.payload.title || job.payload.caption || 'Publication vidéo';
+
+              return (
+                <div
+                  key={job.id}
+                  className={`p-3.5 rounded-2xl border transition-all ${
+                    isFailed
+                      ? 'bg-red-500/10 border-red-500/30 text-red-200'
+                      : 'bg-white dark:bg-[#121214] border-[#D4AF37]/30 text-gray-900 dark:text-white shadow-sm'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {isFailed ? (
+                        <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                      ) : (
+                        <RefreshCw className="w-4 h-4 text-[#D4AF37] animate-spin shrink-0" />
+                      )}
+                      <h4 className="text-xs font-bold truncate">
+                        {title}
+                      </h4>
+                    </div>
+                    <span className={`text-[11px] font-black font-mono shrink-0 ${isFailed ? 'text-red-400' : 'text-[#D4AF37]'}`}>
+                      {isFailed ? 'ÉCHEC' : `${job.progress}%`}
+                    </span>
+                  </div>
+
+                  {/* Barre de progression */}
+                  {!isFailed && (
+                    <div className="w-full h-1.5 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden mb-2">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3E5AB] transition-all duration-300"
+                        style={{ width: `${Math.max(5, job.progress)}%` }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-gray-500 dark:text-gray-400">
+                      {isFailed 
+                        ? (job.errorMessage || 'Traitement impossible')
+                        : isCompressing 
+                          ? 'Optimisation vidéo...' 
+                          : isUploading 
+                            ? 'Envoi vers le réseau...' 
+                            : 'En attente...'}
+                    </span>
+
+                    {isFailed && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => MediaJobQueue.retry(job.id)}
+                          className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-black text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Réessayer
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => MediaJobQueue.remove(job.id)}
+                          className="px-2.5 py-1 rounded-lg bg-red-950/60 text-red-300 border border-red-800/50 text-[10px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Supprimer
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Calendrier de filtrage personnel */}
       <DatePickerCalendar

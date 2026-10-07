@@ -37,8 +37,11 @@ import {
   AppPreferences, 
   TextSize, 
   FontFamily,
-  getDisabledFonts
+  getDisabledFonts,
+  setDisabledFonts
 } from '../../utils/storage';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../../config/firebase';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { LocationService } from '../../services/LocationService';
@@ -220,6 +223,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const userEmail = (currentUser?.email || firebaseUser?.email || '').toLowerCase().trim();
   const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
+  const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
+
+  useEffect(() => {
+    if (!db) return;
+    try {
+      const docRef = doc(db, 'systemConfig', 'fonts');
+      const unsubscribe = onSnapshot(docRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          const list = Array.isArray(data?.disabledFonts) ? data.disabledFonts : [];
+          setDisabledFontsState(list);
+          setDisabledFonts(list); // Sync fallback in localStorage
+        }
+      });
+      return () => unsubscribe();
+    } catch (error) {
+      console.error('[SettingsView] Error subscribing to system fonts:', error);
+    }
+  }, []);
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
@@ -1468,7 +1490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* Zone de défilement vertical indépendante */}
             <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-2.5">
-              {AVAILABLE_FONTS.filter(font => !getDisabledFonts().includes(font.id)).map((font) => {
+              {AVAILABLE_FONTS.filter(font => !disabledFonts.includes(font.id)).map((font) => {
                 const isSelected = fontFamily === font.id;
                 return (
                   <button

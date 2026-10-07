@@ -28,6 +28,7 @@ import {
 } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { MediaJobQueue } from '../../services/MediaJobQueue';
 import { TerritoryRegistryRepository } from '../../repositories/TerritoryRegistryRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { LocationMapPickerModal } from '../Publications/LocationMapPickerModal';
@@ -44,7 +45,7 @@ interface SelectedMedia {
   file: File;
   preview: string;
   type: 'PHOTO' | 'VIDEO';
-  status: 'PENDING' | 'UPLOADING' | 'SUCCESS' | 'ERROR';
+  status: 'PENDING' | 'COMPRESSING' | 'UPLOADING' | 'SUCCESS' | 'ERROR';
   progress: number;
   statusText?: string;
   error?: string;
@@ -139,17 +140,44 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
   const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files) {
-      Array.from(files).forEach(file => {
-        const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-        const videoObjectUrl = URL.createObjectURL(file);
-        setSelectedMedia(prev => [...prev, {
-          id,
-          file,
-          preview: videoObjectUrl,
-          type: 'VIDEO',
-          status: 'PENDING',
-          progress: 0
-        }]);
+      const currentVideos = selectedMedia.filter(m => m.type === 'VIDEO');
+      const remainingSlots = 2 - currentVideos.length;
+      
+      if (remainingSlots <= 0) {
+        alert('Vous avez déjà atteint la limite de 2 vidéos.');
+        e.target.value = '';
+        return;
+      }
+
+      const filesToAdd = Array.from(files).slice(0, remainingSlots);
+
+      filesToAdd.forEach(file => {
+        if (file.size > 150 * 1024 * 1024) {
+          alert(`La vidéo ${file.name} est trop volumineuse (maximum 150 Mo).`);
+          return;
+        }
+        
+        const video = document.createElement('video');
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+          window.URL.revokeObjectURL(video.src);
+          if (video.duration > 60.5) { 
+            alert("Cette vidéo dépasse 1 minute. Choisis-en une plus courte.");
+            return;
+          }
+          
+          const id = `media_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+          const videoObjectUrl = URL.createObjectURL(file);
+          setSelectedMedia(prev => [...prev, {
+            id,
+            file,
+            preview: videoObjectUrl,
+            type: 'VIDEO',
+            status: 'PENDING',
+            progress: 0
+          }]);
+        };
+        video.src = URL.createObjectURL(file);
       });
     }
     e.target.value = '';
@@ -162,6 +190,63 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
   const executeFinalSubmit = async () => {
     if (!selectedCoordinates || !title || !description) {
       alert('Veuillez remplir le titre, la description et la position.');
+      return;
+    }
+
+    const videoItems = selectedMedia.filter(m => m.type === 'VIDEO');
+    if (videoItems.length > 0) {
+      const loc: CitizenPublicationLocation = {
+        lat: selectedCoordinates.lat,
+        lng: selectedCoordinates.lng,
+        latitude: selectedCoordinates.lat,
+        longitude: selectedCoordinates.lng,
+        addressName: addressName || district || selectedCity.name,
+        city: selectedCity.name,
+        district: district || selectedCity.name,
+        zone: selectedCity.name,
+        isGpsConfirmed: true
+      };
+
+      const filesMap = new Map<string, File>();
+      const videosForJob = videoItems.map((v) => {
+        const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        filesMap.set(storageKey, v.file);
+        return {
+          id: v.id,
+          storageKey,
+          name: v.file.name,
+          size: v.file.size
+        };
+      });
+
+      const photoItems = selectedMedia.filter(m => m.type === 'PHOTO');
+      const photosUploaded: { type: 'PHOTO'; url: string; posterUrl?: string }[] = [];
+      for (const p of photoItems) {
+        if (p.url) {
+          photosUploaded.push({ type: 'PHOTO', url: p.url, posterUrl: p.posterUrl });
+        }
+      }
+
+      await MediaJobQueue.enqueue({
+        sourceForm: 'SOVEREIGN_REPORT',
+        title,
+        description,
+        caption: title ? (description ? `${title} — ${description}` : title) : description,
+        location: loc,
+        isOfficial: true,
+        isIndefinite,
+        validFrom,
+        validUntil,
+        likesDisabled,
+        commentsDisabled,
+        authorId: firebaseUser?.uid || 'founder',
+        authorAvatar: user?.avatar || firebaseUser?.photoURL || undefined,
+        photos: photosUploaded,
+        videos: videosForJob
+      }, filesMap);
+
+      alert('Ta publication est en cours d\'envoi');
+      onSuccess();
       return;
     }
 
@@ -444,10 +529,19 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
                       )}
                       <button 
                         onClick={() => handleRemoveMedia(m.id)}
-                        className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 text-white"
+                        className="absolute top-0.5 right-0.5 p-1 rounded-full bg-black/60 text-white z-20"
                       >
                         <X className="w-2 h-2" />
                       </button>
+
+                      {(m.status === 'COMPRESSING' || m.status === 'UPLOADING') && (
+                        <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10 p-1">
+                          <RefreshCw className="w-3.5 h-3.5 text-white animate-spin mb-1" />
+                          <span className="text-[8px] font-black text-white text-center leading-tight">
+                            {m.statusText || `${m.progress}%`}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

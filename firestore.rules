@@ -511,5 +511,11 @@ service cloud.firestore {
     match /engine_history/{docId} {
       allow read, write: if false;
     }
+
+    // System Config / Fonts (Founder Control, anyone can read)
+    match /systemConfig/{docId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
   }
 }

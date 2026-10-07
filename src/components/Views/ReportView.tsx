@@ -28,6 +28,7 @@ import {
 import { IncidentType, CityPreset, CitizenPublicationLocation, GeographicPoint, MediaItem } from '../../types';
 import { getExpirationDurationHours } from '../../config/expirationConfig';
 import { addIncident, AddIncidentResult } from '../../utils/storage';
+import { MediaJobQueue } from '../../services/MediaJobQueue';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { waitForAuthenticatedUser } from '../../services/AuthService';
@@ -85,7 +86,7 @@ interface SelectedMedia {
   file: File;
   preview: string;
   type: 'PHOTO' | 'VIDEO';
-  status: 'PENDING' | 'UPLOADING' | 'SUCCESS' | 'ERROR';
+  status: 'PENDING' | 'COMPRESSING' | 'UPLOADING' | 'SUCCESS' | 'ERROR';
   progress: number;
   statusText?: string;
   error?: string;
@@ -619,6 +620,84 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     }
 
     // 1. Filter out items that are already SUCCESS or being uploaded
+    const videoItems = selectedMedia.filter(m => m.type === 'VIDEO');
+    if (videoItems.length > 0) {
+      submissionLockRef.current = true;
+      setShowConfirmationModal(false);
+
+      const title = `${INCIDENT_TYPES.find(t => t.type === type)?.label || 'Incident'} · ${district}`;
+      const lat = selectedCoordinates?.lat ?? gpsLocation?.lat ?? selectedCity.lat;
+      const lng = selectedCoordinates?.lng ?? gpsLocation?.lng ?? selectedCity.lng;
+
+      const enrichedDetails = [
+        subtype || null,
+        currentStatus === 'en_cours' ? 'En cours' : currentStatus === 'en_amelioration' ? 'En amélioration' : currentStatus === 'termine' ? 'Terminé' : null,
+        hasCasualties === 'oui' ? 'Blessés' : hasCasualties === 'non' ? 'Aucun blessé' : null,
+        servicesNeeded.length > 0 ? servicesNeeded.join(', ') : null,
+        ongoingDanger === 'oui' ? 'Danger présent' : null,
+        (peopleCountSub.active && peopleCount) ? (peopleCount === '1' ? '1 personne' : peopleCount === '2_5' ? '2-5 personnes' : peopleCount === '6_10' ? '6-10 personnes' : 'Plus de 10 personnes') : null,
+        (accessibilitySub.active && accessibility) ? (accessibility === 'voiture' ? 'Accessible 🚗' : accessibility === 'pied' ? 'À pied 🚶' : 'Inaccessible 🚧') : null,
+        (witnessTypeSub.active && witnessType) ? (witnessType === 'direct' ? 'Vu directement' : 'Rapporté') : null,
+        (incidentTimeSub.active && incidentTime) ? (incidentTime === 'maintenant' ? 'Maintenant' : incidentTime === '15min' ? 'Il y a 15 min' : incidentTime === '1h' ? 'Il y a 1h' : 'Plusieurs heures') : null,
+        (proximityHelpSub.active && proximityHelp) ? 'Aide requise 🚨' : null
+      ].filter(Boolean).join(' • ');
+
+      const filesMap = new Map<string, File>();
+      const videosForJob = videoItems.map((v) => {
+        const storageKey = `vid_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+        filesMap.set(storageKey, v.file);
+        return {
+          id: v.id,
+          storageKey,
+          name: v.file.name,
+          size: v.file.size
+        };
+      });
+
+      // Photos
+      const photoItems = selectedMedia.filter(m => m.type === 'PHOTO');
+      const photosUploaded: { type: 'PHOTO'; url: string; posterUrl?: string }[] = [];
+      for (const p of photoItems) {
+        if (p.url) {
+          photosUploaded.push({ type: 'PHOTO', url: p.url, posterUrl: p.posterUrl });
+        }
+      }
+
+      MediaJobQueue.enqueue({
+        sourceForm: 'REPORT',
+        type,
+        subtype,
+        title,
+        details: enrichedDetails || undefined,
+        description: description.trim() || undefined,
+        location: {
+          lat,
+          lng,
+          addressName: addressName || `${district}, ${selectedCity.name}`,
+          city: selectedCity.name,
+          district: district
+        },
+        city: selectedCity.name,
+        district,
+        severity,
+        authorHasPass: sentinelPass.active,
+        photos: photosUploaded,
+        videos: videosForJob
+      }, filesMap);
+
+      NotificationService.dispatchNotification({
+        title: 'Ta publication est en cours d\'envoi',
+        message: 'Votre vidéo est traitée en arrière-plan. Vous pouvez continuer à naviguer.',
+        type: 'community',
+        severity: 'faible'
+      });
+
+      alert('Ta publication est en cours d\'envoi');
+      submissionLockRef.current = false;
+      onReportSuccess();
+      return;
+    }
+
     const mediaToUpload = selectedMedia.filter(m => m.status === 'PENDING' || m.status === 'ERROR');
     
     if (mediaToUpload.length === 0 && selectedMedia.some(m => m.status === 'UPLOADING')) {
@@ -1784,7 +1863,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                     )}
 
                     {/* Status Overlay */}
-                    {v.status === 'UPLOADING' && (
+                    {(v.status === 'UPLOADING' || v.status === 'COMPRESSING') && (
                       <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center z-10 p-4">
                         <RefreshCw className="w-6 h-6 text-white animate-spin mb-2" />
                         <span className="text-xs font-black text-white text-center leading-tight">
@@ -2056,7 +2135,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
               <p>Pour optimiser la transmission de vos alertes :</p>
               <ul className="list-disc pl-4 space-y-1">
                 <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Vidéo :</span> Limité à 2 clips de 60 secondes chacun pour garantir une publication instantanée.</li>
-                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Compression :</span> L'application compresse automatiquement vos fichiers. Ne quittez pas l'écran pendant le traitement.</li>
+                <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Compression :</span> Les vidéos sont compressées pour charger plus vite.</li>
                 <li><span className="font-bold text-[#8A6A12] dark:text-[#D4AF37]">Note :</span> Ces limites sont temporaires et seront augmentées lors de la prochaine phase de déploiement.</li>
               </ul>
             </div>

@@ -52,7 +52,7 @@ import {
   Mic,
   RefreshCw
 } from 'lucide-react';
-import { collection, query, getDocs, writeBatch, doc, setDoc } from 'firebase/firestore';
+import { collection, query, getDocs, writeBatch, doc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
@@ -287,6 +287,24 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   const [activeCenterTab, setActiveCenterTab] = useState<'preview' | 'modules' | 'countries' | 'fonts' | 'versions' | 'audit'>(initialCenterTab);
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
 
+  useEffect(() => {
+    if (!db) return;
+    try {
+      const docRef = doc(db, 'systemConfig', 'fonts');
+      const unsubscribe = onSnapshot(docRef, (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          const list = Array.isArray(data?.disabledFonts) ? data.disabledFonts : [];
+          setDisabledFontsState(list);
+          setDisabledFonts(list); // Sync local storage fallback
+        }
+      });
+      return () => unsubscribe();
+    } catch (error) {
+      console.error('[FounderDeploymentCenter] Error listening to system fonts:', error);
+    }
+  }, []);
+
   // Raphael AI advanced config open state
   const [isRaphaelConfigOpen, setIsRaphaelConfigOpen] = useState(false);
   const [isWipingConversations, setIsWipingConversations] = useState(false);
@@ -345,17 +363,26 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
       }
     });
   };
-  const handleToggleFontStatus = (fontId: string) => {
-    const current = getDisabledFonts();
+  const handleToggleFontStatus = async (fontId: string) => {
+    const current = disabledFonts;
     let updated: string[];
     if (current.includes(fontId)) {
       updated = current.filter(id => id !== fontId);
     } else {
       updated = [...current, fontId];
     }
-    setDisabledFonts(updated);
-    setDisabledFontsState(updated);
-    setToastMessage({ text: `Police ${fontId} ${updated.includes(fontId) ? 'désactivée' : 'activée'} avec succès`, type: 'success' });
+    try {
+      if (db) {
+        const docRef = doc(db, 'systemConfig', 'fonts');
+        await setDoc(docRef, { disabledFonts: updated }, { merge: true });
+      }
+      setDisabledFonts(updated);
+      setDisabledFontsState(updated);
+      setToastMessage({ text: `Police ${fontId} ${updated.includes(fontId) ? 'désactivée' : 'activée'} avec succès`, type: 'success' });
+    } catch (error) {
+      console.error('[FounderDeploymentCenter] Error toggling font status:', error);
+      setToastMessage({ text: 'Erreur lors de la mise à jour sur Firestore', type: 'error' });
+    }
     setTimeout(() => setToastMessage(null), 3000);
   };
 

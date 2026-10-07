@@ -54,6 +54,7 @@ import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
+import { MediaJobIndicator } from './components/shared/MediaJobIndicator';
 
 import { 
   Incident, 
@@ -1688,6 +1689,7 @@ function MainAppContent() {
       />
 
       {/* Global Modals */}
+      <MediaJobIndicator />
       <ReportBottomSheet
         isOpen={isReportOpen}
         onClose={() => {
