@@ -13,8 +13,7 @@ import {
 import { PublicationService } from '../PublicationService';
 
 export const SUPREME_FOUNDER_EMAILS = [
-  'jhs.kmj7@gmail.com',
-  'royaumeuni017135@gmail.com'
+  'jhs.kmj7@gmail.com'
 ];
 
 export function isSupremeFounder(email?: string | null, userId?: string | null): boolean {
@@ -190,6 +189,10 @@ export class AdminManagementService {
             const list: AdminUser[] = [];
             snapshot.forEach((d) => {
               const data = d.data();
+              const email = (data.email || '').toLowerCase().trim();
+              if (isSupremeFounder(email, d.id) || email === 'jhs.kmj7@gmail.com') {
+                return; // Le fondateur suprême n'apparaît jamais dans la liste des administrateurs nommés
+              }
               list.push({
                 id: d.id,
                 name: data.name || 'Administrateur',
@@ -251,9 +254,14 @@ export class AdminManagementService {
             const rawRole = (data.role || (data.isAdmin ? 'ADMIN' : data.isFounder ? 'FOUNDER' : 'USER')).toUpperCase() as any;
             const displayRole = data.displayRole;
             const email = (data.email || '').toLowerCase().trim();
-            const isMainFounder = email === 'jhs.kmj7@gmail.com' || email === 'royaumeuni017135@gmail.com';
-            const isCoFounder = displayRole === 'COFOUNDER' || data.isCoFounder === true;
-            const isFounder = isMainFounder || rawRole === 'FOUNDER' || data.isFounder === true || isCoFounder;
+
+            // Le fondateur suprême unique (jhs.kmj7@gmail.com) n'apparaît jamais dans la liste des utilisateurs
+            if (isSupremeFounder(email, docSnap.id) || email === 'jhs.kmj7@gmail.com') {
+              return;
+            }
+
+            const isCoFounder = (displayRole === 'COFOUNDER' || data.isCoFounder === true) && !data.revokedAt && data.role !== 'USER';
+            const isFounder = (!data.revokedAt && (rawRole === 'FOUNDER' || data.isFounder === true)) || isCoFounder;
 
             list.push({
               id: docSnap.id,

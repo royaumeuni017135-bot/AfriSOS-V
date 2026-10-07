@@ -47,7 +47,7 @@ export class PublicationService {
     }
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    if (cleanEmail === SUPER_FOUNDER_EMAIL || cleanEmail === 'royaumeuni017135@gmail.com') return true;
+    if (cleanEmail === SUPER_FOUNDER_EMAIL) return true;
     if (this.registeredCofounderEmails.has(cleanEmail)) return true;
     return false;
   }

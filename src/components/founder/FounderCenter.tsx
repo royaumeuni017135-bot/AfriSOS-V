@@ -182,11 +182,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   const isUserLoggedIn = Boolean(firebaseUser || (isAuthenticated && user?.email));
   const isFounderAuthorized = isUserLoggedIn && (
     currentUserEmail === SUPER_FOUNDER_EMAIL ||
-    currentUserEmail === 'royaumeuni017135@gmail.com' ||
-    user?.role === 'FOUNDER' ||
-    user?.displayRole === 'COFOUNDER' ||
-    (user as any)?.isFounder === true ||
-    (user as any)?.isCoFounder === true ||
+    (user?.role === 'FOUNDER' && (user as any)?.revokedAt === undefined) ||
+    (user?.displayRole === 'COFOUNDER' && (user as any)?.revokedAt === undefined) ||
+    ((user as any)?.isFounder === true && (user as any)?.revokedAt === undefined) ||
+    ((user as any)?.isCoFounder === true && (user as any)?.revokedAt === undefined) ||
     PublicationService.isFounder(currentUserEmail, user)
   );
 

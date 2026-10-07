@@ -60,6 +60,12 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
             const fetchedUsers: PlatformUser[] = [];
             snapshot.forEach((docSnap) => {
               const data = docSnap.data();
+              const email = (data.email || '').toLowerCase().trim();
+              // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
+              if (isSupremeFounder(email, docSnap.id) || email === 'jhs.kmj7@gmail.com') {
+                return;
+              }
+
               fetchedUsers.push({
                 id: docSnap.id,
                 name: data.displayName || data.name || data.fullName || 'Citoyen AfriSOS',

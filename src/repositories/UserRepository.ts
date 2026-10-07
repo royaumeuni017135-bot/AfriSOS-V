@@ -15,7 +15,6 @@ export class UserRepository {
     const emailNorm = (user.email || '').toLowerCase().trim();
     const isFounder = 
       emailNorm === 'jhs.kmj7@gmail.com' || 
-      emailNorm === 'royaumeuni017135@gmail.com' || 
       user.role === 'FOUNDER' || 
       (user as any).displayRole === 'COFOUNDER' || 
       (user as any).isCoFounder === true || 

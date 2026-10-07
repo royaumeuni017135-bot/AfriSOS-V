@@ -124,6 +124,10 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
   const filteredRegisteredUsers = useMemo(() => {
     return registeredUsers.filter((u) => {
       const emailNorm = (u.email || '').toLowerCase().trim();
+      // Le fondateur suprême unique n'apparaît jamais dans la liste des utilisateurs
+      if (isSupremeFounder(u.email, u.id) || emailNorm === 'jhs.kmj7@gmail.com') {
+        return false;
+      }
       const nameNorm = (u.name || '').toLowerCase();
       const cityNorm = (u.city || '').toLowerCase();
       const searchNorm = userSearch.toLowerCase().trim();
@@ -157,8 +161,12 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
   // Modal registered users selection list
   const modalFilteredUsers = useMemo(() => {
     const q = modalUserSearch.toLowerCase().trim();
-    if (!q) return registeredUsers.slice(0, 15);
-    return registeredUsers.filter((u) => {
+    const baseList = registeredUsers.filter((u) => {
+      const emailNorm = (u.email || '').toLowerCase().trim();
+      return !isSupremeFounder(u.email, u.id) && emailNorm !== 'jhs.kmj7@gmail.com';
+    });
+    if (!q) return baseList.slice(0, 15);
+    return baseList.filter((u) => {
       return (
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
@@ -466,7 +474,7 @@ export const AdminManagementCenter: React.FC<AdminManagementCenterProps> = ({ cu
                     filteredRegisteredUsers.map((user) => {
                       const emailNorm = (user.email || '').toLowerCase().trim();
                       const existingAdmin = adminMap.get(user.id) || adminMap.get(emailNorm);
-                      const isMainFounder = emailNorm === 'jhs.kmj7@gmail.com' || emailNorm === 'royaumeuni017135@gmail.com';
+                      const isMainFounder = emailNorm === 'jhs.kmj7@gmail.com';
                       const isCofounder = existingAdmin?.displayRole === 'COFOUNDER' || user.displayRole === 'COFOUNDER' || user.isCoFounder === true;
                       const isAdmin = !isCofounder && (existingAdmin?.role === 'ADMIN' || user.role === 'ADMIN');
                       const isSentinel = user.role === 'SENTINEL' || (user.role as string) === 'LEAD_SENTINEL' || (user.role as string) === 'SENIOR_SENTINEL';

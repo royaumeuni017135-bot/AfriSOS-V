@@ -179,11 +179,8 @@ function MainAppContent() {
   const isSuperFounder = Boolean(
     (firebaseUser || (user && user.email)) &&
     (currentUserEmail === FOUNDER_EMAIL.toLowerCase().trim() ||
-     currentUserEmail === 'royaumeuni017135@gmail.com' ||
-     user?.role === 'FOUNDER' ||
-     (user as any)?.displayRole === 'COFOUNDER' ||
-     (user as any)?.isFounder === true ||
-     (user as any)?.isCoFounder === true ||
+     ((user?.role === 'FOUNDER' || (user as any)?.isFounder === true) && (user as any)?.revokedAt === undefined) ||
+     ((user?.displayRole === 'COFOUNDER' || (user as any)?.isCoFounder === true) && (user as any)?.revokedAt === undefined) ||
      PublicationService.isFounder(currentUserEmail, user))
   );
 

@@ -268,7 +268,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isFounderEmail = (email?: string | null): boolean => {
     if (!email) return false;
     const cleanEmail = email.toLowerCase().trim();
-    return cleanEmail === "jhs.kmj7@gmail.com" || cleanEmail === "royaumeuni017135@gmail.com";
+    return cleanEmail === "jhs.kmj7@gmail.com";
   };
 
   // Real-time system configuration subscription (Œil de Dieu)

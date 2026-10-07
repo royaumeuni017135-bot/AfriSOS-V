@@ -187,7 +187,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
 }) => {
   const { systemConfig, user: authUser, isGuest } = useAuth();
   const isFounder = authUser?.email?.toLowerCase().trim() === 'jhs.kmj7@gmail.com' ||
-    authUser?.email?.toLowerCase().trim() === 'royaumeuni017135@gmail.com' ||
     authUser?.role === 'FOUNDER' ||
     (authUser as any)?.displayRole === 'COFOUNDER' ||
     (authUser as any)?.isFounder === true ||

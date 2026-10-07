@@ -119,11 +119,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const { firebaseUser, user: authUser } = useAuth();
   const currentUserEmail = (firebaseUser?.email || user?.email || authUser?.email || '').toLowerCase().trim();
   const isFounderAuthorized = currentUserEmail === 'jhs.kmj7@gmail.com' ||
-    currentUserEmail === 'royaumeuni017135@gmail.com' ||
-    authUser?.role === 'FOUNDER' ||
-    authUser?.displayRole === 'COFOUNDER' ||
-    (authUser as any)?.isCoFounder === true ||
-    (authUser as any)?.isFounder === true ||
+    ((authUser?.role === 'FOUNDER' || (authUser as any)?.isFounder === true) && (authUser as any)?.revokedAt === undefined) ||
+    ((authUser?.displayRole === 'COFOUNDER' || (authUser as any)?.isCoFounder === true) && (authUser as any)?.revokedAt === undefined) ||
     PublicationService.isFounder(currentUserEmail, authUser || user);
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 

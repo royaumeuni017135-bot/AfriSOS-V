@@ -27,7 +27,7 @@ export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ chi
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    if (email === 'jhs.kmj7@gmail.com' || email === 'royaumeuni017135@gmail.com') return true;
+    if (email === 'jhs.kmj7@gmail.com') return true;
     if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
     return PublicationService.isFounder(email, user);
   }, [firebaseUser?.email, user]);

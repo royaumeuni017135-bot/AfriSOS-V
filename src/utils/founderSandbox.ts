@@ -41,16 +41,15 @@ export class FounderSandboxService {
    */
   static isFounder(user?: SentinelleUser | { email?: string; role?: string; displayRole?: string; isFounder?: boolean; isCoFounder?: boolean } | null, firebaseUser?: { email?: string | null } | null): boolean {
     const target1 = FOUNDER_EMAIL.toLowerCase().trim();
-    const target2 = 'royaumeuni017135@gmail.com';
 
     const userEmail = (user?.email || '').toLowerCase().trim();
-    if (userEmail && (userEmail === target1 || userEmail === target2)) return true;
+    if (userEmail && userEmail === target1) return true;
 
     const fbEmail = (firebaseUser?.email || '').toLowerCase().trim();
-    if (fbEmail && (fbEmail === target1 || fbEmail === target2)) return true;
+    if (fbEmail && fbEmail === target1) return true;
 
     const currentAuthEmail = (auth?.currentUser?.email || '').toLowerCase().trim();
-    if (currentAuthEmail && (currentAuthEmail === target1 || currentAuthEmail === target2)) return true;
+    if (currentAuthEmail && currentAuthEmail === target1) return true;
 
     if (
       user?.role === 'FOUNDER' || 

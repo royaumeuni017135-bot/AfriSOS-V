@@ -42,7 +42,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-    if (email === FOUNDER_EMAIL.toLowerCase().trim() || email === 'royaumeuni017135@gmail.com') return true;
+    if (email === FOUNDER_EMAIL.toLowerCase().trim()) return true;
     if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
     return PublicationService.isFounder(email, user);
   }, [firebaseUser?.email, user]);
