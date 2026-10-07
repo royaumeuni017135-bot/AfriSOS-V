@@ -794,7 +794,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Rôle / Titre</span>
                 <span className="font-bold text-gray-800 dark:text-gray-200">
-                  {user.displayRole === 'COFOUNDER' ? '👑 Cofondateur' : (user.badgeTitle || 'Membre AfriSOS')}
+                  {user.displayRole === 'FOUNDER' || (user as any).isFounder
+                    ? '👑 Fondateur Suprême'
+                    : user.displayRole === 'COFOUNDER'
+                    ? '👑 Cofondateur'
+                    : (user.badgeTitle || 'Membre AfriSOS')}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
@@ -918,7 +922,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <p className="text-xs text-[#D4AF37] font-bold mt-0.5 flex items-center gap-1">
               <ShieldIcon className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span className="truncate">
-                {isGuest ? 'Utilisateur non connecté' : user.displayRole === 'COFOUNDER' ? `${user.level} — 👑 Cofondateur` : `${user.level} — ${user.badgeTitle}`}
+                {isGuest 
+                  ? 'Utilisateur non connecté' 
+                  : user.displayRole === 'FOUNDER' || (user as any).isFounder
+                  ? `${user.level} — 👑 Fondateur Suprême`
+                  : user.displayRole === 'COFOUNDER' 
+                  ? `${user.level} — 👑 Cofondateur` 
+                  : `${user.level} — ${user.badgeTitle || 'Membre AfriSOS'}`}
               </span>
             </p>
 

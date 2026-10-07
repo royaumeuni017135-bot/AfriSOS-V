@@ -10,10 +10,12 @@ export interface SandboxSimulationState {
 
 export interface FamilyCitizenTestModeState {
   active: boolean;
-  step: 1 | 2 | 3 | 4 | 5;
+  step: 1 | 2 | 3 | 4 | 5 | 6;
   circleCreated: boolean;
   inviteSent: boolean;
   inviteAccepted: boolean;
+  planUpgraded?: boolean;
+  simulatedPlan?: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
   sosTriggered: boolean;
 }
 
@@ -108,10 +110,12 @@ export class FounderSandboxService {
         const parsed = JSON.parse(raw);
         return {
           active: Boolean(parsed.active),
-          step: (parsed.step >= 1 && parsed.step <= 5) ? parsed.step : 1,
+          step: (parsed.step >= 1 && parsed.step <= 6) ? parsed.step : 1,
           circleCreated: Boolean(parsed.circleCreated),
           inviteSent: Boolean(parsed.inviteSent),
           inviteAccepted: Boolean(parsed.inviteAccepted),
+          planUpgraded: Boolean(parsed.planUpgraded),
+          simulatedPlan: parsed.simulatedPlan || 'FREE',
           sosTriggered: Boolean(parsed.sosTriggered)
         };
       }
@@ -122,6 +126,8 @@ export class FounderSandboxService {
       circleCreated: false,
       inviteSent: false,
       inviteAccepted: false,
+      planUpgraded: false,
+      simulatedPlan: 'FREE',
       sosTriggered: false
     };
   }

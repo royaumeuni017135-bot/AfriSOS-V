@@ -17,6 +17,10 @@ export interface AIModelInfo {
 export interface AIEngineConfig {
   primaryProvider: AIProviderId;
   primaryModel: string;
+  defaultModel?: string; // Modèle de secours général
+  conversationModel?: string; // Discussion libre avec Raphaël
+  territoryAnalysisModel?: string; // Analyse de zone/quartier, getRiskIndex, getNeighborhoodStatus
+  photoAnalysisModel?: string; // Analyse d'image/photo
   fallbackChain: string[];
   temperature: number; // e.g. 0.2 to 0.7
   updatedAt: string;

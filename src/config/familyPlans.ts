@@ -1,3 +1,6 @@
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { db } from './firebase';
+
 export interface FamilyPlanInfo {
   id: 'FREE' | 'PLUS' | 'PRO' | 'MAX';
   name: string;
@@ -12,7 +15,7 @@ export interface FamilyPlanInfo {
   badgeColor?: string;
 }
 
-export const FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo> = {
+export const DEFAULT_FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo> = {
   FREE: {
     id: 'FREE',
     name: 'Family Free',
@@ -86,3 +89,76 @@ export const FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInf
     badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/40'
   }
 };
+
+export let FAMILY_PLANS: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo> = {
+  ...DEFAULT_FAMILY_PLANS
+};
+
+type FamilyPlansSubscriber = (plans: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>) => void;
+const subscribers: Set<FamilyPlansSubscriber> = new Set();
+
+let isListenerActive = false;
+
+export function subscribeFamilyPlans(callback: FamilyPlansSubscriber): () => void {
+  subscribers.add(callback);
+  // Emit current state immediately
+  callback(FAMILY_PLANS);
+
+  if (!isListenerActive && db) {
+    isListenerActive = true;
+    try {
+      const planRef = doc(db, 'pricing_config', 'family_plans');
+      onSnapshot(planRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data && data.plans) {
+            FAMILY_PLANS = {
+              FREE: { ...DEFAULT_FAMILY_PLANS.FREE, ...(data.plans.FREE || {}) },
+              PLUS: { ...DEFAULT_FAMILY_PLANS.PLUS, ...(data.plans.PLUS || {}) },
+              PRO: { ...DEFAULT_FAMILY_PLANS.PRO, ...(data.plans.PRO || {}) },
+              MAX: { ...DEFAULT_FAMILY_PLANS.MAX, ...(data.plans.MAX || {}) }
+            };
+            subscribers.forEach(sub => sub(FAMILY_PLANS));
+          }
+        } else {
+          // Initialize if document does not exist yet
+          setDoc(planRef, {
+            plans: DEFAULT_FAMILY_PLANS,
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'SYSTEM'
+          }).catch(() => {});
+        }
+      }, (err) => {
+        console.warn('[FamilyPlans] Error listening to pricing_config/family_plans:', err?.message);
+      });
+    } catch (e) {
+      console.warn('[FamilyPlans] Failed to initialize listener:', e);
+    }
+  }
+
+  return () => {
+    subscribers.delete(callback);
+  };
+}
+
+export async function saveFamilyPlansToFirestore(
+  updatedPlans: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>,
+  founderEmail: string
+): Promise<boolean> {
+  try {
+    if (!db) return false;
+    const planRef = doc(db, 'pricing_config', 'family_plans');
+    await setDoc(planRef, {
+      plans: updatedPlans,
+      updatedAt: new Date().toISOString(),
+      updatedBy: founderEmail
+    }, { merge: true });
+
+    FAMILY_PLANS = { ...updatedPlans };
+    subscribers.forEach(sub => sub(FAMILY_PLANS));
+    return true;
+  } catch (err) {
+    console.error('[FamilyPlans] Error saving family plans to Firestore:', err);
+    return false;
+  }
+}

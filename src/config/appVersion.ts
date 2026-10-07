@@ -66,7 +66,7 @@ export const INITIAL_COMPONENT_VERSIONS: Record<string, ComponentVersionInfo> = 
     description: 'Cerveau cognitif, orchestration des modèles LLM et agents d’intervention.',
     sourceFile: 'server.ts & src/components/founder/RaphaelEngineCenter.tsx',
     releasedAt: '2026-09-28T00:00:00Z',
-    notes: 'Moteur Raphaël v1 : Modèle primaire gemini-2.5-flash avec historique de configuration.'
+    notes: 'Moteur Raphaël v1 : Modèle primaire gemini-3.8-flash avec historique de configuration.'
   },
   INTELLIGENCE_ENGINE: {
     id: 'INTELLIGENCE_ENGINE',

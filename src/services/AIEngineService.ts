@@ -17,6 +17,21 @@ export interface AIEngineStateResponse {
   error?: string;
 }
 
+export interface KnowledgeCard {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface PromptEngineConfig {
+  systemInstructionBase: string;
+  knowledgeBase: KnowledgeCard[];
+  customDirectives: string[];
+  toolToggles: Record<string, boolean>;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export class AIEngineService {
   private static async getAuthHeaders(): Promise<Record<string, string>> {
     const headers: Record<string, string> = {
@@ -101,14 +116,15 @@ export class AIEngineService {
     userEmail: string,
     provider: AIProviderId,
     modelId: string,
-    temperature: number = 0.7
+    temperature: number = 0.7,
+    taskType?: 'conversation' | 'territory' | 'photo' | 'default'
   ): Promise<AIEngineTestResult> {
     try {
       const headers = await this.getAuthHeaders();
       const res = await fetch('/api/admin/engine/test-model', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ userEmail, provider, modelId, temperature })
+        body: JSON.stringify({ userEmail, provider, modelId, temperature, taskType })
       });
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
@@ -194,6 +210,56 @@ export class AIEngineService {
       return await res.json();
     } catch (err: any) {
       return { success: false, message: err?.message || 'Erreur de restauration' };
+    }
+  }
+
+  /**
+   * Récupère la configuration dynamique du Prompt, des Connaissances et des Skills
+   */
+  static async getPromptConfig(): Promise<{ success: boolean; config: PromptEngineConfig }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const res = await fetch('/api/admin/engine/get-prompt-config', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({})
+      });
+      if (!res.ok) throw new Error('Échec du chargement de la configuration du prompt');
+      return await res.json();
+    } catch (err: any) {
+      console.warn('[AIEngineService] getPromptConfig fallback:', err);
+      return {
+        success: false,
+        config: {
+          systemInstructionBase: '',
+          knowledgeBase: [],
+          customDirectives: [],
+          toolToggles: {
+            triggerNearestSentinelAlert: true,
+            getIncidentsNearby: true,
+            getRiskIndex: true,
+            getActiveRoute: true,
+            getNeighborhoodStatus: true
+          }
+        }
+      };
+    }
+  }
+
+  /**
+   * Sauvegarde la configuration du Prompt, des Connaissances et des Skills de Raphaël
+   */
+  static async savePromptConfig(config: PromptEngineConfig): Promise<{ success: boolean; message?: string }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const res = await fetch('/api/admin/engine/save-prompt-config', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ config })
+      });
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, message: err?.message || 'Erreur lors de la sauvegarde du prompt' };
     }
   }
 }

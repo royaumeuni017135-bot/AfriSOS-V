@@ -296,6 +296,12 @@ service cloud.firestore {
       allow read, write: if isFounder();
     }
 
+    // Pricing Config collection (Tarifs et abonnements éditables)
+    match /pricing_config/{configId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
+
     // System Module Registry (Founder Deployment Center)
     match /systemModules/{moduleId} {
       allow read: if true;

@@ -25,7 +25,12 @@ import {
 import { db, isFirestore } from '../../config/firebase';
 import { collection, doc, onSnapshot, updateDoc, deleteDoc, setDoc, query, orderBy, limit } from 'firebase/firestore';
 import { FamilyCircle } from '../../types';
-import { FAMILY_PLANS } from '../../config/familyPlans';
+import { 
+  FAMILY_PLANS, 
+  FamilyPlanInfo, 
+  subscribeFamilyPlans, 
+  saveFamilyPlansToFirestore 
+} from '../../config/familyPlans';
 import { FounderSandboxService } from '../../utils/founderSandbox';
 import { useAuth } from '../../context/AuthContext';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
@@ -48,8 +53,57 @@ export const FamilyCenter: React.FC = () => {
   const isFounder = FounderSandboxService.isFounder(user, firebaseUser);
   const founderEmail = user?.email || firebaseUser?.email || FOUNDER_EMAIL;
 
-  // Active View Tab: 'circles' | 'audit'
-  const [activeTab, setActiveTab] = useState<'circles' | 'audit'>('circles');
+  // Active View Tab: 'circles' | 'plans' | 'audit'
+  const [activeTab, setActiveTab] = useState<'circles' | 'plans' | 'audit'>('circles');
+
+  // Family Plans Editing State (Partie A)
+  const [familyPlans, setFamilyPlans] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(FAMILY_PLANS);
+  const [savingPlans, setSavingPlans] = useState(false);
+  const [confirmSavePlansModalOpen, setConfirmSavePlansModalOpen] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeFamilyPlans((updatedPlans) => {
+      setFamilyPlans(updatedPlans);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleUpdatePlanField = (
+    planKey: 'FREE' | 'PLUS' | 'PRO' | 'MAX',
+    field: keyof FamilyPlanInfo,
+    value: any
+  ) => {
+    setFamilyPlans(prev => {
+      const copy = { ...prev };
+      if (field === 'isRecommended' && value === true) {
+        // Unset isRecommended on all other plans
+        (Object.keys(copy) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).forEach(k => {
+          copy[k] = { ...copy[k], isRecommended: k === planKey };
+        });
+      } else {
+        copy[planKey] = { ...copy[planKey], [field]: value };
+      }
+      return copy;
+    });
+  };
+
+  const handleExecuteSaveFamilyPlans = async () => {
+    setSavingPlans(true);
+    try {
+      const ok = await saveFamilyPlansToFirestore(familyPlans, founderEmail);
+      if (ok) {
+        await logFounderAction('pricing_config', 'Grille Tarifaire Family', 'CHANGE_PLAN', 'Mise à jour des tarifs et quotas des abonnements Family par le Fondateur');
+        showFeedback('✅ Tarification et offres des abonnements Family mises à jour en direct !');
+      } else {
+        showFeedback('❌ Échec de l\'enregistrement des tarifs.', 'error');
+      }
+    } catch (err: any) {
+      showFeedback(`Erreur : ${err.message}`, 'error');
+    } finally {
+      setSavingPlans(false);
+      setConfirmSavePlansModalOpen(false);
+    }
+  };
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -533,7 +587,7 @@ export const FamilyCenter: React.FC = () => {
           </div>
 
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 bg-[#FAF7F0] dark:bg-black/60 p-1.5 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2 bg-[#FAF7F0] dark:bg-black/60 p-1.5 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 w-full md:w-auto">
             <button
               onClick={() => setActiveTab('circles')}
               className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl font-mono text-xs font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 cursor-pointer ${
@@ -545,6 +599,19 @@ export const FamilyCenter: React.FC = () => {
               <Users className="w-4 h-4" />
               <span>Cercles Familiaux ({circles.length})</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('plans')}
+              className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl font-mono text-xs font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 cursor-pointer ${
+                activeTab === 'plans'
+                  ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              <Crown className="w-4 h-4 text-amber-400" />
+              <span>Grille Tarifaire (Abonnements)</span>
+            </button>
+
             <button
               onClick={() => setActiveTab('audit')}
               className={`flex-1 md:flex-initial px-4 py-2.5 rounded-xl font-mono text-xs font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 cursor-pointer ${

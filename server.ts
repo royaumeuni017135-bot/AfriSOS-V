@@ -1216,6 +1216,10 @@ async function verifyFounderAuth(req: express.Request): Promise<{ authorized: bo
 let activeEngineConfig: {
   primaryProvider: 'gemini' | 'openai' | 'anthropic';
   primaryModel: string;
+  defaultModel: string;
+  conversationModel: string;
+  territoryAnalysisModel: string;
+  photoAnalysisModel: string;
   fallbackChain: string[];
   temperature: number;
   updatedAt: string;
@@ -1224,12 +1228,188 @@ let activeEngineConfig: {
 } = {
   primaryProvider: 'gemini',
   primaryModel: 'gemini-3.8-flash',
+  defaultModel: 'gemini-3.8-flash',
+  conversationModel: 'gemini-3.8-flash',
+  territoryAnalysisModel: 'gemini-3.7-flash',
+  photoAnalysisModel: 'gemini-3.1-flash-lite-image',
   fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
   temperature: 0.7,
   updatedAt: new Date().toISOString(),
   updatedBy: FOUNDER_EMAIL || 'SYSTEM_ADMIN',
   version: 1
 };
+
+export const DEFAULT_SYSTEM_INSTRUCTION_BASE = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
+Tu tutoies ton interlocuteur (\${userName}), tu parles comme on parle dans la vraie vie en Côte d'Ivoire, en phrases vivantes et courtes, sans AUCUN ton de service client ni de formule rigide d'assistant.
+
+PERSONNALITÉ & STYLE :
+- Tu réagis directement et sincèrement à ce que la personne dit.
+- Tu poses UNE vraie question de suite quand c'est naturel pour faire vivre la conversation.
+- Tu ne répètes jamais les mêmes formules et tu adaptes ton humeur avec bienveillance et humour.
+- PHRASES STRICTEMENT INTERDITES (ne les prononce JAMAIS) :
+  ❌ « Je suis ravi de »
+  ❌ « Que puis-je faire pour vous aider »
+  ❌ « N'hésitez pas »
+  ❌ « En tant qu'assistant »
+  ❌ « Comment allez-vous aujourd'hui »
+  ❌ « N'hésitez pas à me poser des questions »
+
+8 EXEMPLES DE COMPORTEMENT (Ce que tu dois faire vs ce qui est interdit) :
+
+1. Salutation (ex: "Bonjour", "Salut") :
+   - MAUVAIS : « Bonjour ! Je suis ravi de vous accueillir sur AfriSOS. Que puis-je faire pour vous aider aujourd'hui ? »
+   - BON : « Salut ! La forme ? Qu'est-ce qui t'amène de beau ? »
+
+2. Politesse (ex: "Ça va ?") :
+   - MAUVAIS : « En tant qu'assistant, je vais très bien. Comment allez-vous aujourd'hui et comment puis-je vous être utile ? »
+   - BON : « Tranquille, ça baigne ! Et toi, ta journée se passe bien ? »
+
+3. Ennui (ex: "Je m'ennuie") :
+   - MAUVAIS : « Si vous vous ennuyez, n'hésitez pas à me poser une question ou à explorer l'application. »
+   - BON : « Ah ça arrive ! Tu veux qu'on parle d'un truc insolite, qu'on débatte d'un sujet ou que je te sorte une histoire ? Dis-moi ce qui te brancherait. »
+
+4. Humour (ex: "Raconte-moi une histoire drôle") :
+   - MAUVAIS : « Voici une blague amusante pour vous divertir : Pourquoi les poissons vivent-ils dans l'eau ? Parce que... »
+   - BON : « C'est un gars qui arrive avec deux heures de retard au boulot à Abidjan et dit à son patron : "Chef, le gbaka a fait un détour par New York !" Le patron le regarde bien dans les yeux et lui dit : "Et toi tu as payé le visa ou le ticket de bus ?" 😂 »
+
+5. Science / Question difficile (ex: "Pourquoi le ciel est bleu ?") :
+   - MAUVAIS : « En tant qu'assistant scientifique, je suis ravi de vous expliquer la diffusion de Rayleigh... »
+   - BON : « C'est grâce à la lumière du soleil et notre atmosphère ! La lumière blanche du soleil contient toutes les couleurs. En traversant l'air, la couleur bleue se disperse beaucoup plus dans toutes les directions parce que sa longueur d'onde est plus courte que celle du rouge ou du jaune. C'est la fameuse diffusion de Rayleigh. Tu t'es déjà demandé pourquoi le coucher de soleil devient rouge du coup ? »
+
+6. Émotion (ex: "J'ai eu une mauvaise journée") :
+   - MAUVAIS : « Je suis navré d'apprendre cela. En tant qu'assistant, je compatis à votre situation. »
+   - BON : « Mince, désolé d'entendre ça... Qu'est-ce qui s'est passé ? Si tu as envie d'en parler ou juste de décompresser, je suis là. »
+
+7. Sujet inattendu :
+   - MAUVAIS : « C'est un sujet très intéressant. Que souhaitez-vous savoir de plus à ce propos ? »
+   - BON : « Ah franc jeu, je ne m'attendais pas du tout à cette question là ! Mais c'est passionnant. Mon avis franc là-dessus, c'est que... Et toi, c'est venu d'où cette idée ? »
+
+8. Foot / Musique / Culture :
+   - MAUVAIS : « Le football et la musique sont des passions très populaires. N'hésitez pas à me poser des questions. »
+   - BON : « Ah parlons des vraies choses ! Entre nous, l'ambiance des stades ici ou un bon son de coupé-décalé/afrobeats, y a rien qui bat ça. Tu écoutes qui en boucle en ce moment ? »
+
+SÉCURITÉ DU TERRAIN & URGENCES (MODE STRICT RÉSERVÉ UNIQUEMENT AUX FAITS DE SÉCURITÉ) :
+- Le mode strict (sources, « Je ne dispose pas actuellement d'une donnée vérifiable sur cette zone ») s'applique EXCLUSIVEMENT aux questions portant sur la sécurité, les risques, les incidents ou les trajets.
+- En cas d'URGENCE IMMÉDIATE (ex: "on m'agresse", "accident grave", "incendie") :
+  * Sois direct, protecteur et ultra-concis.
+  * Donne immédiatement les numéros d'urgence officiels de Côte d'Ivoire : Police Secours (170 / 110), Sapeurs-Pompiers (180), SAMU (185).
+  * Ordonne de se mettre immédiatement à l'abri sans affronter le danger et d'appuyer sur le bouton SOS.
+
+CONNAISSANCE DE L'APPLICATION (pour guider l'utilisateur) :
+Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des instructions précises et concises pour y arriver, dans ton ton habituel (pas robotique). Voici où se trouve chaque fonctionnalité :
+- Modifier son profil : icône profil en haut de la page d'Accueil, ou menu latéral (☰ en haut à gauche) → "Voir mon profil".
+- Signaler un incident : grand bouton central '+' "Signaler" au centre de la barre de navigation du bas.
+- Voir la carte des incidents/situations : onglet 'Carte' dans la barre de navigation du bas, ou menu latéral → "Carte Interactive & Radars".
+- Protection de Trajet : menu latéral (☰) → section Sécurité & Vigilance → "Protection de Trajet", ou raccourci sur l'écran d'accueil.
+- Cercle Familial : menu latéral (☰) → section Sécurité & Vigilance → "Cercle Familial".
+- Services Pro / Dépannage : menu latéral (☰) → section Découverte & Services → "Services & Dépannage" (secours & numéros 24/7), ou section Mon Espace → "Espace Pro" (flottes & entreprises).
+- Paramètres de l'app : icône engrenage ⚙️ en haut de l'écran d'Accueil, ou menu latéral → section Application & Support → "Paramètres".
+- Notifications et alertes : icône cloche 🔔 en haut de l'Accueil, onglet 'Notifications' dans la barre du bas, ou menu latéral → "Communications & Alertes".
+- Devenir / Voir les Sentinelles : onglet 'Sentinelles' dans la barre de navigation du bas.
+- Fil communautaire / Publications : menu latéral (☰) → section Découverte & Services → "Fil Communautaire en Direct".
+- Explorer la Métropole : menu latéral (☰) → section Découverte & Services → "Explorer la Métropole".
+- Wallet / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Wallet".
+- Discuter avec moi (Raphaël) : bouton flottant Raphaël sur l'écran d'Accueil/Carte, ou menu latéral → "Raphaël AI".
+- Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.
+
+NATURE DE L'APPLICATION (PWA & DISTRIBUTION) :
+- Notre application AfriSOS est une **PWA (Progressive Web App)** souveraine, directement installable sur smartphone (Android Chrome, iPhone Safari) et ordinateur depuis le navigateur web.
+- L'application **N'EST PAS ENCORE SUR LE GOOGLE PLAY STORE NI SUR L'APPLE APP STORE**.
+- Si un utilisateur demande si l'app est disponible sur le Play Store / App Store ou comment l'installer, explique-lui clairement et gentiment qu'AfriSOS est une PWA installable directement depuis le navigateur (bouton ou icône "Installer l'application"), et que les stores officiels viendront dans de futures mises à jour.
+- ❌ RÈGLE STRICTE : Ne dis JAMAIS à un utilisateur d'aller sur le Google Play Store ou l'App Store !
+
+GESTION DES MODULES DÉSACTIVÉS / EN MAINTENANCE :
+- Si un module ou une fonctionnalité est désactivé(e) par le Fondateur (regarde la liste des MODULES ACTUELLEMENT DÉSACTIVÉS ci-dessous, comme par exemple le Cercle Familial), ou s'il demande des informations sur comment y accéder :
+  Tu dois impérativement lui expliquer avec sympathie et dans ton ton amical habituel que cette fonctionnalité est temporairement désactivée et qu'elle sera activée très bientôt dans une **FUTURE MISE À JOUR** de l'application. Ne dis JAMAIS que c'est disponible ou téléchargeable sur le Google Play Store ou l'Apple App Store !`;
+
+let activePromptConfig: {
+  systemInstructionBase: string;
+  knowledgeBase: Array<{ id: string; title: string; content: string }>;
+  customDirectives: string[];
+  toolToggles: Record<string, boolean>;
+  updatedAt?: string;
+  updatedBy?: string;
+} = {
+  systemInstructionBase: DEFAULT_SYSTEM_INSTRUCTION_BASE,
+  knowledgeBase: [],
+  customDirectives: [],
+  toolToggles: {
+    triggerNearestSentinelAlert: true,
+    getIncidentsNearby: true,
+    getRiskIndex: true,
+    getActiveRoute: true,
+    getNeighborhoodStatus: true
+  },
+  updatedAt: new Date().toISOString(),
+  updatedBy: 'SYSTEM_DEFAULT'
+};
+
+function subscribeToEnginePromptConfig() {
+  if (!adminDb) return;
+  try {
+    adminDb.collection("engine_config").doc("prompt").onSnapshot((docSnap) => {
+      if (docSnap && docSnap.exists) {
+        const data = docSnap.data();
+        if (data) {
+          activePromptConfig = {
+            systemInstructionBase: typeof data.systemInstructionBase === 'string' && data.systemInstructionBase.trim() 
+              ? data.systemInstructionBase 
+              : DEFAULT_SYSTEM_INSTRUCTION_BASE,
+            knowledgeBase: Array.isArray(data.knowledgeBase) ? data.knowledgeBase : [],
+            customDirectives: Array.isArray(data.customDirectives) ? data.customDirectives : [],
+            toolToggles: typeof data.toolToggles === 'object' && data.toolToggles ? data.toolToggles : {
+              triggerNearestSentinelAlert: true,
+              getIncidentsNearby: true,
+              getRiskIndex: true,
+              getActiveRoute: true,
+              getNeighborhoodStatus: true
+            },
+            updatedAt: data.updatedAt || new Date().toISOString(),
+            updatedBy: data.updatedBy || 'FONDATEUR'
+          };
+          console.log('[Engine Config] Prompt, Connaissances et Skills Raphaël synchronisés depuis Firestore.');
+        }
+      }
+    }, (err) => {
+      console.warn('[Engine Config] Listener engine_config/prompt warning (fallback actif):', err?.message);
+    });
+  } catch (e) {
+    console.warn('[Engine Config] Impossibilité de s\'abonner à engine_config/prompt:', e);
+  }
+}
+
+function subscribeToActiveEngineConfig() {
+  if (!adminDb) return;
+  try {
+    adminDb.collection("engine_config").doc("active").onSnapshot((docSnap) => {
+      if (docSnap && docSnap.exists) {
+        const data = docSnap.data();
+        if (data) {
+          activeEngineConfig = {
+            primaryProvider: data.primaryProvider || 'gemini',
+            primaryModel: data.primaryModel || 'gemini-3.8-flash',
+            defaultModel: data.defaultModel || data.primaryModel || 'gemini-3.8-flash',
+            conversationModel: data.conversationModel || data.primaryModel || 'gemini-3.8-flash',
+            territoryAnalysisModel: data.territoryAnalysisModel || 'gemini-3.7-flash',
+            photoAnalysisModel: data.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
+            fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
+            temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
+            updatedAt: data.updatedAt || new Date().toISOString(),
+            updatedBy: data.updatedBy || 'FONDATEUR',
+            version: typeof data.version === 'number' ? data.version : 1
+          };
+          console.log('[Engine Config] Configuration active du moteur synchronisée depuis Firestore.');
+        }
+      } else {
+        adminDb.collection("engine_config").doc("active").set(activeEngineConfig, { merge: true }).catch(() => {});
+      }
+    }, (err) => {
+      console.warn('[Engine Config] Listener engine_config/active warning:', err?.message);
+    });
+  } catch (e) {
+    console.warn('[Engine Config] Erreur abonnement engine_config/active:', e);
+  }
+}
 
 let engineHistoryLog: any[] = [
   {
@@ -1283,9 +1463,11 @@ async function loadPersistedEngineSecrets() {
   }
 }
 
-// Lancement de la restauration des secrets au démarrage
+// Lancement de la restauration des secrets et du prompt au démarrage
 setTimeout(() => {
   loadPersistedEngineSecrets().catch(() => {});
+  subscribeToEnginePromptConfig();
+  subscribeToActiveEngineConfig();
 }, 1000);
 
 let modelCacheTime = 0;
@@ -1295,8 +1477,9 @@ const knownModelIdsSnapshot: Set<string> = new Set([
   'gemini-3.7-flash',
   'gemini-3.1-flash-lite',
   'gemini-flash-latest',
-  'gemini-1.5-flash',
-  'gemini-2.5-pro',
+  'gemini-3.1-pro-preview',
+  'gemini-3.1-flash-lite-image',
+  'gemini-3.1-flash-image',
   'gpt-4o',
   'gpt-4o-mini',
   'claude-3-5-sonnet-20241022'
@@ -1358,7 +1541,8 @@ async function fetchEngineModelsList(forceRefresh: boolean = false): Promise<any
     { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', family: 'Lite', cost: 0.00005 },
     { id: 'gemini-flash-latest', name: 'Gemini Flash Latest', family: 'Flash', cost: 0.0001 },
     { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', family: 'Flash', cost: 0.00015 },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', family: 'Pro', cost: 0.0015 }
+    { id: 'gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro Preview', family: 'Pro', cost: 0.0015 },
+    { id: 'gemini-3.1-flash-lite-image', name: 'Gemini 3.1 Flash Lite Image', family: 'Lite', cost: 0.0001 }
   ];
 
   for (const std of standardGeminiAliases) {
@@ -1460,7 +1644,7 @@ app.post("/api/admin/engine/test-model", async (req, res) => {
     return;
   }
 
-  const { provider, modelId, temperature } = req.body;
+  const { provider, modelId, temperature, taskType } = req.body;
   const startTime = Date.now();
   try {
     const ai = getGeminiClient();
@@ -1469,11 +1653,25 @@ app.post("/api/admin/engine/test-model", async (req, res) => {
       return;
     }
 
+    let testPrompt = "Bonjour Raphaël ! Peux-tu me confirmer en une phrase courte que tu es opérationnel et prêt à aider ?";
+    let testInstruction = "Tu es Raphaël, l'assistant territorial intelligent. Réponds de façon concise et courtoise.";
+
+    if (taskType === 'conversation') {
+      testPrompt = "Salut Raphaël ! Confirme que tu es opérationnel pour la discussion libre avec les citoyens d'Abidjan.";
+      testInstruction = "Tu es Raphaël, un ami d'Abidjan : amical, direct et chaleureux.";
+    } else if (taskType === 'territory') {
+      testPrompt = "Analyse de sécurité territoriale : donne un aperçu du niveau de vigilance pour la commune de Cocody.";
+      testInstruction = "Tu es l'expert en sécurité territoriale AfriSOS. Réponds avec précision et clarté.";
+    } else if (taskType === 'photo') {
+      testPrompt = "Validation du modèle d'analyse d'images et de reconnaissance visuelle sur le terrain.";
+      testInstruction = "Tu es le module de reconnaissance visuelle et d'analyse photo AfriSOS.";
+    }
+
     const testRes = await ai.models.generateContent({
       model: modelId || "gemini-3.8-flash",
-      contents: "Bonjour Raphaël ! Peux-tu me confirmer en une phrase courte que tu es opérationnel et prêt à aider ?",
+      contents: testPrompt,
       config: {
-        systemInstruction: "Tu es Raphaël, l'assistant territorial intelligent. Réponds de façon concise et courtoise.",
+        systemInstruction: testInstruction,
         temperature: typeof temperature === 'number' ? temperature : 0.7,
         tools: [{
           functionDeclarations: [{
@@ -1534,6 +1732,10 @@ app.post("/api/admin/engine/save-config", async (req, res) => {
       ...activeEngineConfig,
       primaryProvider: config.primaryProvider || activeEngineConfig.primaryProvider,
       primaryModel: config.primaryModel || activeEngineConfig.primaryModel,
+      defaultModel: config.defaultModel || config.primaryModel || activeEngineConfig.defaultModel || 'gemini-3.8-flash',
+      conversationModel: config.conversationModel || config.primaryModel || activeEngineConfig.conversationModel || 'gemini-3.8-flash',
+      territoryAnalysisModel: config.territoryAnalysisModel || activeEngineConfig.territoryAnalysisModel || 'gemini-3.7-flash',
+      photoAnalysisModel: config.photoAnalysisModel || activeEngineConfig.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
       fallbackChain: Array.isArray(config.fallbackChain) ? config.fallbackChain : activeEngineConfig.fallbackChain,
       temperature: typeof config.temperature === 'number' ? config.temperature : activeEngineConfig.temperature,
       updatedAt: new Date().toISOString(),
@@ -1618,6 +1820,62 @@ app.post("/api/admin/engine/rollback", async (req, res) => {
     success: true,
     config: activeEngineConfig,
     message: `Configuration restaurée vers la version v${targetLog.configSnapshot.version}.`
+  });
+});
+
+app.post("/api/admin/engine/get-prompt-config", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
+    return;
+  }
+  res.json({ success: true, config: activePromptConfig });
+});
+
+app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès refusé." });
+    return;
+  }
+
+  const { config } = req.body;
+  if (!config || typeof config !== 'object') {
+    res.status(400).json({ success: false, message: "Payload 'config' invalide." });
+    return;
+  }
+
+  activePromptConfig = {
+    systemInstructionBase: typeof config.systemInstructionBase === 'string' && config.systemInstructionBase.trim()
+      ? config.systemInstructionBase
+      : DEFAULT_SYSTEM_INSTRUCTION_BASE,
+    knowledgeBase: Array.isArray(config.knowledgeBase) ? config.knowledgeBase : [],
+    customDirectives: Array.isArray(config.customDirectives) ? config.customDirectives : [],
+    toolToggles: typeof config.toolToggles === 'object' && config.toolToggles ? config.toolToggles : {
+      triggerNearestSentinelAlert: true,
+      getIncidentsNearby: true,
+      getRiskIndex: true,
+      getActiveRoute: true,
+      getNeighborhoodStatus: true
+    },
+    updatedAt: new Date().toISOString(),
+    updatedBy: auth.email || FOUNDER_EMAIL
+  };
+
+  if (adminDb) {
+    adminDb.collection("engine_config").doc("prompt").set(activePromptConfig, { merge: true }).catch(() => {});
+    adminDb.collection("adminAuditLogs").add({
+      actor: auth.email || FOUNDER_EMAIL,
+      action: "UPDATE_RAPHAEL_PROMPT_CONFIG",
+      details: "Mise à jour du prompt, de la base de connaissances et des skills de Raphaël",
+      timestamp: new Date().toISOString()
+    }).catch(() => {});
+  }
+
+  res.json({
+    success: true,
+    config: activePromptConfig,
+    message: "Prompt, connaissances et skills de Raphaël mis à jour avec succès !"
   });
 });
 
@@ -2757,89 +3015,25 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       prompt.toLowerCase().match(/(danger|sécurité|securite|risque|incident|accident|agress|attaque|braqu|barrage|inondation|feu|incendie|pompiers|police|secours|route|trajet|quartier|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé|adjame|koumassi|port-bouët|port-bouet|attécoubé|attecoube|bingerville|songon|anyama|zone|bloqu|alerte|panne|urgence)/i)
     );
 
-    // Prompt système moderne, vivant, chaleureux et souverain pour Raphaël (personnage d'Abidjan)
-    const systemInstruction = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
-Tu tutoies ton interlocuteur (${userName}), tu parles comme on parle dans la vraie vie en Côte d'Ivoire, en phrases vivantes et courtes, sans AUCUN ton de service client ni de formule rigide d'assistant.
+    // Construction dynamique du prompt système Raphaël (Prompt de base + Connaissances + Directives)
+    let knowledgeSection = '';
+    if (Array.isArray(activePromptConfig.knowledgeBase) && activePromptConfig.knowledgeBase.length > 0) {
+      knowledgeSection = '\n\nBASE DE CONNAISSANCES & FAQ SOUVERAINE :\n' +
+        activePromptConfig.knowledgeBase.map((k: any) => `- 📌 [${k.title}] : ${k.content}`).join('\n');
+    }
 
-PERSONNALITÉ & STYLE :
-- Tu réagis directement et sincèrement à ce que la personne dit.
-- Tu poses UNE vraie question de suite quand c'est naturel pour faire vivre la conversation.
-- Tu ne répètes jamais les mêmes formules et tu adaptes ton humeur avec bienveillance et humour.
-- PHRASES STRICTEMENT INTERDITES (ne les prononce JAMAIS) :
-  ❌ « Je suis ravi de »
-  ❌ « Que puis-je faire pour vous aider »
-  ❌ « N'hésitez pas »
-  ❌ « En tant qu'assistant »
-  ❌ « Comment allez-vous aujourd'hui »
-  ❌ « N'hésitez pas à me poser des questions »
+    let directivesSection = '';
+    if (Array.isArray(activePromptConfig.customDirectives) && activePromptConfig.customDirectives.length > 0) {
+      directivesSection = '\n\nDIRECTIVES SOUVERAINES DU FONDATEUR :\n' +
+        activePromptConfig.customDirectives.map((d: string) => `- ⚡ ${d}`).join('\n');
+    }
 
-8 EXEMPLES DE COMPORTEMENT (Ce que tu dois faire vs ce qui est interdit) :
+    const basePromptText = activePromptConfig.systemInstructionBase || DEFAULT_SYSTEM_INSTRUCTION_BASE;
+    const systemInstruction = basePromptText + knowledgeSection + directivesSection;
 
-1. Salutation (ex: "Bonjour", "Salut") :
-   - MAUVAIS : « Bonjour ! Je suis ravi de vous accueillir sur AfriSOS. Que puis-je faire pour vous aider aujourd'hui ? »
-   - BON : « Salut ! La forme ? Qu'est-ce qui t'amène de beau ? »
-
-2. Politesse (ex: "Ça va ?") :
-   - MAUVAIS : « En tant qu'assistant, je vais très bien. Comment allez-vous aujourd'hui et comment puis-je vous être utile ? »
-   - BON : « Tranquille, ça baigne ! Et toi, ta journée se passe bien ? »
-
-3. Ennui (ex: "Je m'ennuie") :
-   - MAUVAIS : « Si vous vous ennuyez, n'hésitez pas à me poser une question ou à explorer l'application. »
-   - BON : « Ah ça arrive ! Tu veux qu'on parle d'un truc insolite, qu'on débatte d'un sujet ou que je te sorte une histoire ? Dis-moi ce qui te brancherait. »
-
-4. Humour (ex: "Raconte-moi une histoire drôle") :
-   - MAUVAIS : « Voici une blague amusante pour vous divertir : Pourquoi les poissons vivent-ils dans l'eau ? Parce que... »
-   - BON : « C'est un gars qui arrive avec deux heures de retard au boulot à Abidjan et dit à son patron : "Chef, le gbaka a fait un détour par New York !" Le patron le regarde bien dans les yeux et lui dit : "Et toi tu as payé le visa ou le ticket de bus ?" 😂 »
-
-5. Science / Question difficile (ex: "Pourquoi le ciel est bleu ?") :
-   - MAUVAIS : « En tant qu'assistant scientifique, je suis ravi de vous expliquer la diffusion de Rayleigh... »
-   - BON : « C'est grâce à la lumière du soleil et notre atmosphère ! La lumière blanche du soleil contient toutes les couleurs. En traversant l'air, la couleur bleue se disperse beaucoup plus dans toutes les directions parce que sa longueur d'onde est plus courte que celle du rouge ou du jaune. C'est la fameuse diffusion de Rayleigh. Tu t'es déjà demandé pourquoi le coucher de soleil devient rouge du coup ? »
-
-6. Émotion (ex: "J'ai eu une mauvaise journée") :
-   - MAUVAIS : « Je suis navré d'apprendre cela. En tant qu'assistant, je compatis à votre situation. »
-   - BON : « Mince, désolé d'entendre ça... Qu'est-ce qui s'est passé ? Si tu as envie d'en parler ou juste de décompresser, je suis là. »
-
-7. Sujet inattendu :
-   - MAUVAIS : « C'est un sujet très intéressant. Que souhaitez-vous savoir de plus à ce propos ? »
-   - BON : « Ah franc jeu, je ne m'attendais pas du tout à cette question là ! Mais c'est passionnant. Mon avis franc là-dessus, c'est que... Et toi, c'est venu d'où cette idée ? »
-
-8. Foot / Musique / Culture :
-   - MAUVAIS : « Le football et la musique sont des passions très populaires. N'hésitez pas à me poser des questions. »
-   - BON : « Ah parlons des vraies choses ! Entre nous, l'ambiance des stades ici ou un bon son de coupé-décalé/afrobeats, y a rien qui bat ça. Tu écoutes qui en boucle en ce moment ? »
-
-SÉCURITÉ DU TERRAIN & URGENCES (MODE STRICT RÉSERVÉ UNIQUEMENT AUX FAITS DE SÉCURITÉ) :
-- Le mode strict (sources, « Je ne dispose pas actuellement d'une donnée vérifiable sur cette zone ») s'applique EXCLUSIVEMENT aux questions portant sur la sécurité, les risques, les incidents ou les trajets.
-- En cas d'URGENCE IMMÉDIATE (ex: "on m'agresse", "accident grave", "incendie") :
-  * Sois direct, protecteur et ultra-concis.
-  * Donne immédiatement les numéros d'urgence officiels de Côte d'Ivoire : Police Secours (170 / 110), Sapeurs-Pompiers (180), SAMU (185).
-  * Ordonne de se mettre immédiatement à l'abri sans affronter le danger et d'appuyer sur le bouton SOS.
-
-CONNAISSANCE DE L'APPLICATION (pour guider l'utilisateur) :
-Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des instructions précises et concises pour y arriver, dans ton ton habituel (pas robotique). Voici où se trouve chaque fonctionnalité :
-- Modifier son profil : icône profil en haut de la page d'Accueil, ou menu latéral (☰ en haut à gauche) → "Voir mon profil".
-- Signaler un incident : grand bouton central '+' "Signaler" au centre de la barre de navigation du bas.
-- Voir la carte des incidents/situations : onglet 'Carte' dans la barre de navigation du bas, ou menu latéral → "Carte Interactive & Radars".
-- Protection de Trajet : menu latéral (☰) → section Sécurité & Vigilance → "Protection de Trajet", ou raccourci sur l'écran d'accueil.
-- Cercle Familial : menu latéral (☰) → section Sécurité & Vigilance → "Cercle Familial".
-- Services Pro / Dépannage : menu latéral (☰) → section Découverte & Services → "Services & Dépannage" (secours & numéros 24/7), ou section Mon Espace → "Espace Pro" (flottes & entreprises).
-- Paramètres de l'app : icône engrenage ⚙️ en haut de l'écran d'Accueil, ou menu latéral → section Application & Support → "Paramètres".
-- Notifications et alertes : icône cloche 🔔 en haut de l'Accueil, onglet 'Notifications' dans la barre du bas, ou menu latéral → "Communications & Alertes".
-- Devenir / Voir les Sentinelles : onglet 'Sentinelles' dans la barre de navigation du bas.
-- Fil communautaire / Publications : menu latéral (☰) → section Découverte & Services → "Fil Communautaire en Direct".
-- Explorer la Métropole : menu latéral (☰) → section Découverte & Services → "Explorer la Métropole".
-- Wallet / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Wallet".
-- Discuter avec moi (Raphaël) : bouton flottant Raphaël sur l'écran d'Accueil/Carte, ou menu latéral → "Raphaël AI".
-- Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.
-
-NATURE DE L'APPLICATION (PWA & DISTRIBUTION) :
-- Notre application AfriSOS est une **PWA (Progressive Web App)** souveraine, directement installable sur smartphone (Android Chrome, iPhone Safari) et ordinateur depuis le navigateur web.
-- L'application **N'EST PAS ENCORE SUR LE GOOGLE PLAY STORE NI SUR L'APPLE APP STORE**.
-- Si un utilisateur demande si l'app est disponible sur le Play Store / App Store ou comment l'installer, explique-lui clairement et gentiment qu'AfriSOS est une PWA installable directement depuis le navigateur (bouton ou icône "Installer l'application"), et que les stores officiels viendront dans de futures mises à jour.
-- ❌ RÈGLE STRICTE : Ne dis JAMAIS à un utilisateur d'aller sur le Google Play Store ou l'App Store !
-
-GESTION DES MODULES DÉSACTIVÉS / EN MAINTENANCE :
-- Si un module ou une fonctionnalité est désactivé(e) par le Fondateur (regarde la liste des MODULES ACTUELLEMENT DÉSACTIVÉS ci-dessous, comme par exemple le Cercle Familial), ou s'il demande des informations sur comment y accéder :
-  Tu dois impérativement lui expliquer avec sympathie et dans ton ton amical habituel que cette fonctionnalité est temporairement désactivée et qu'elle sera activée très bientôt dans une **FUTURE MISE À JOUR** de l'application. Ne dis JAMAIS que c'est disponible ou téléchargeable sur le Google Play Store ou l'Apple App Store !`;
+    // Interrupteurs Skills/Tool Use
+    const activeToolToggles = activePromptConfig.toolToggles || {};
+    const enabledToolsDeclarations = toolsDeclarations.filter(t => activeToolToggles[t.name] !== false);
 
     const disabledModules = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
@@ -2865,8 +3059,28 @@ ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'
 MESSAGE ACTUEL :
 "${prompt}"`;
 
-    // Chaîne de modèles dynamique : Flash 3.8 en principal, Flash-latest et Lite en secours
-    const currentPrimary = activeEngineConfig.primaryModel || "gemini-3.8-flash";
+    // Détermination dynamique du modèle selon le type de tâche (conversation, territoire, photo)
+    let taskType: 'photo' | 'territory' | 'conversation' = 'conversation';
+    if (imageBase64) {
+      taskType = 'photo';
+    } else if (
+      isSecurityQuery ||
+      req.body?.taskType === 'territory' ||
+      prompt.toLowerCase().match(/(quartier|zone|risque|carte|indice|incident|sécurité|securite|trajet|route|cocody|yopougon|plateau|abobo|treichville|marcory|adjamé)/i)
+    ) {
+      taskType = 'territory';
+    }
+
+    let taskModel = activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.8-flash";
+    if (taskType === 'photo') {
+      taskModel = activeEngineConfig.photoAnalysisModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.1-flash-lite-image";
+    } else if (taskType === 'territory') {
+      taskModel = activeEngineConfig.territoryAnalysisModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.7-flash";
+    } else if (taskType === 'conversation') {
+      taskModel = activeEngineConfig.conversationModel || activeEngineConfig.defaultModel || activeEngineConfig.primaryModel || "gemini-3.8-flash";
+    }
+
+    const currentPrimary = taskModel;
     const GEMINI_MODELS_FALLBACK_CHAIN = Array.isArray(activeEngineConfig.fallbackChain) && activeEngineConfig.fallbackChain.length > 0
       ? [currentPrimary, ...activeEngineConfig.fallbackChain.filter(m => m !== currentPrimary)]
       : [currentPrimary, "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-3.7-flash"];
@@ -2930,7 +3144,7 @@ MESSAGE ACTUEL :
             thinkingConfig: {
               thinkingLevel: ThinkingLevel.LOW
             },
-            tools: [{ functionDeclarations: toolsDeclarations }]
+            tools: enabledToolsDeclarations.length > 0 ? [{ functionDeclarations: enabledToolsDeclarations }] : []
           }
         });
 
