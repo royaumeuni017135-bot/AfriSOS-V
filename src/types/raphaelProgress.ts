@@ -46,6 +46,8 @@ export interface RaphaelSkillNode {
   order: number;
   position?: { x: number; y: number };
   enabled: boolean;
+  partnershipRequired?: boolean;
+  partnerName?: string;
   impactType?: 'gemini_tool' | 'prompt_directive' | 'knowledge_entry' | 'physical_safety_feature' | 'none';
   impactDetail?: string;
   isPhysicalSafety?: boolean;
@@ -55,7 +57,7 @@ export interface RaphaelSkillNode {
   updatedAt: string;
 }
 
-export type RaphaelSkillStatus = 'LOCKED' | 'AVAILABLE' | 'UNLOCKED' | 'DISABLED';
+export type RaphaelSkillStatus = 'LOCKED' | 'AVAILABLE' | 'UNLOCKED' | 'DISABLED' | 'PARTNERSHIP_REQUIRED';
 
 // Liste souveraine des IDs officiels touchant à la sécurité physique et aux secours
 export const PHYSICAL_SAFETY_SKILL_IDS = new Set<string>([
@@ -95,6 +97,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 1,
     enabled: true,
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 300,
     createdAt: new Date().toISOString(),
@@ -115,6 +118,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 2,
     enabled: true,
     isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getIncidentsNearby',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -132,6 +137,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 3,
     enabled: true,
     isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getRiskIndex',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -149,6 +156,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 4,
     enabled: true,
     isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getActiveRoute',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -166,6 +175,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 5,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 600,
     createdAt: new Date().toISOString(),
@@ -184,6 +194,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 6,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 900,
     createdAt: new Date().toISOString(),
@@ -204,6 +215,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 7,
     enabled: true,
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -221,6 +233,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 8,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -238,6 +251,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 9,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -255,6 +269,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 10,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -272,6 +287,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 11,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -291,6 +307,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 12,
     enabled: true,
     isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'triggerNearestSentinelAlert',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -308,6 +326,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 13,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getNeighborhoodStatus',
     purchasable: false,
     price: 400,
     createdAt: new Date().toISOString(),
@@ -326,6 +346,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 14,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -343,6 +364,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 15,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 500,
     createdAt: new Date().toISOString(),
@@ -361,6 +383,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 16,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 800,
     createdAt: new Date().toISOString(),
@@ -381,6 +404,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 17,
     enabled: true,
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: true,
     price: 500,
     createdAt: new Date().toISOString(),
@@ -399,6 +423,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 18,
     enabled: true,
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: true,
     price: 500,
     createdAt: new Date().toISOString(),
@@ -417,6 +442,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 19,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 650,
     createdAt: new Date().toISOString(),
@@ -435,6 +461,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 20,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'knowledge_entry',
+    impactDetail: 'Lexique et expressions populaires ivoiriennes courantes : gbaka (minicar), wôrô-wôrô (taxi communal), kpaflottement (embouteillage), gnanbro (régulateur informel).',
     purchasable: false,
     price: 750,
     createdAt: new Date().toISOString(),
@@ -453,6 +481,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 21,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
     purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -472,6 +501,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 22,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Personnalise les recommandations en tenant compte des habitudes et préférences de déplacement du citoyen.',
     purchasable: false,
     price: 350,
     createdAt: new Date().toISOString(),
@@ -490,6 +521,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 23,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Analyse méthodiquement chaque élément visuel des photographies de terrain pour détecter tout indice de péril ou d\'entrave.',
     purchasable: false,
     price: 500,
     createdAt: new Date().toISOString(),
@@ -508,6 +541,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 24,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 600,
     createdAt: new Date().toISOString(),
@@ -526,6 +560,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 25,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Présente une synthèse matinale concise de sécurité adaptée au quartier de l\'utilisateur.',
     purchasable: false,
     price: 700,
     createdAt: new Date().toISOString(),
@@ -544,6 +580,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     order: 26,
     enabled: false, // Bientôt disponible
     isPhysicalSafety: false,
+    impactType: 'none',
     purchasable: false,
     price: 1000,
     createdAt: new Date().toISOString(),

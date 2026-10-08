@@ -235,23 +235,50 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
   const nodeCoordinates = useMemo(() => {
     const coords: Record<string, { x: number; y: number }> = {};
     
+    // Regrouper les nœuds par branche et rang pour répartir angulairement les doublons
+    const branchRankGroups: Record<string, RaphaelSkillNode[]> = {};
+
     skillNodes.forEach((node) => {
       if (node.id === 'raphael_nexus' || node.branch === 'core') {
         coords[node.id] = { x: 0, y: 0 };
         return;
       }
+      const key = `${node.branch}_${node.rank || 1}`;
+      if (!branchRankGroups[key]) {
+        branchRankGroups[key] = [];
+      }
+      branchRankGroups[key].push(node);
+    });
 
-      const branchCfg = BRANCH_CONFIG[node.branch];
-      const angleDeg = branchCfg ? branchCfg.angleDeg : 0;
-      const angleRad = (angleDeg * Math.PI) / 180;
-      const rank = node.rank || 1;
-      
-      // Rayon radial automatique : Rang 1 près du centre, Rang 5 à l'extrémité
-      const radius = 85 + rank * 95;
-      coords[node.id] = {
-        x: Math.round(radius * Math.cos(angleRad)),
-        y: Math.round(radius * Math.sin(angleRad))
-      };
+    Object.keys(branchRankGroups).forEach((key) => {
+      const group = branchRankGroups[key];
+      // Trier par order puis nom/id pour un agencement stable et prédictible
+      group.sort((a, b) => (a.order || 0) - (b.order || 0) || a.id.localeCompare(b.id));
+      const count = group.length;
+
+      group.forEach((node, idx) => {
+        const branchCfg = BRANCH_CONFIG[node.branch];
+        const baseAngleDeg = branchCfg ? branchCfg.angleDeg : 0;
+        const rank = node.rank || 1;
+        const baseRadius = 85 + rank * 95;
+
+        // Si 1 seul nœud sur ce rang/branche (cas des 26 nœuds actuels) : décalage strictement nul (formule d'origine conservée)
+        // Si plusieurs nœuds sur le même rang/branche (~50 nœuds) : décalage angulaire centré et léger étagement radial
+        let finalAngleDeg = baseAngleDeg;
+        let finalRadius = baseRadius;
+
+        if (count > 1) {
+          const offsetIndex = idx - (count - 1) / 2;
+          finalAngleDeg = baseAngleDeg + offsetIndex * 15;
+          finalRadius = baseRadius + Math.abs(offsetIndex) * 12;
+        }
+
+        const angleRad = (finalAngleDeg * Math.PI) / 180;
+        coords[node.id] = {
+          x: Math.round(finalRadius * Math.cos(angleRad)),
+          y: Math.round(finalRadius * Math.sin(angleRad))
+        };
+      });
     });
 
     return coords;
@@ -658,7 +685,15 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
                     </div>
                   )}
 
-                  {!isUnlocked && !isComingSoon && !isAvailable && (
+                  {!isUnlocked && !isComingSoon && node.partnershipRequired && (
+                    <div className={`absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full border flex items-center justify-center text-[8px] font-mono font-bold shadow-md gap-0.5 ${
+                      isLightTheme ? 'bg-amber-600 border-white text-white' : 'bg-amber-700 border-black text-amber-200'
+                    }`} title={node.partnerName ? `Partenariat requis : ${node.partnerName}` : "Partenariat requis"}>
+                      <Lock className="w-2.5 h-2.5" />
+                    </div>
+                  )}
+
+                  {!isUnlocked && !isComingSoon && !node.partnershipRequired && !isAvailable && (
                     <div className={`absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border flex items-center justify-center text-[9px] shadow-md ${
                       isLightTheme 
                         ? 'bg-stone-300 border-stone-400 text-stone-600' 
@@ -764,6 +799,26 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
                       : 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
                   }`}>
                     <CheckCircle2 className="w-4 h-4" /> TECHNIQUE ÉVEILLÉE & MAÎTRISÉE
+                  </div>
+                ) : selectedNode.partnershipRequired ? (
+                  <div className={`p-4 rounded-2xl border space-y-2 text-center ${
+                    isLightTheme ? 'bg-amber-50 border-amber-300' : 'bg-amber-950/40 border-amber-500/40'
+                  }`}>
+                    <div className={`font-black text-xs flex items-center justify-center gap-1.5 ${
+                      isLightTheme ? 'text-amber-800' : 'text-amber-300'
+                    }`}>
+                      <Lock className="w-4 h-4" /> PARTENARIAT REQUIS
+                    </div>
+                    <p className={`text-[11px] leading-relaxed ${isLightTheme ? 'text-amber-900/90' : 'text-amber-200/90'}`}>
+                      {selectedNode.partnerName
+                        ? `Cette compétence nécessite un accord et une intégration officielle avec : « ${selectedNode.partnerName} ». Elle ne peut ni être achetée ni éveillée sans ce partenariat.`
+                        : `Cette compétence nécessite un accord de partenariat officiel préalable avant d'être activée sur le réseau.`}
+                    </p>
+                    <div className={`w-full py-2.5 rounded-xl border font-mono font-bold text-[11px] flex items-center justify-center gap-1.5 ${
+                      isLightTheme ? 'bg-amber-100/80 border-amber-300 text-amber-900' : 'bg-amber-900/30 border-amber-700/50 text-amber-300'
+                    }`}>
+                      <Lock className="w-3.5 h-3.5" /> VERROU PARTENARIAT ACTIF
+                    </div>
                   </div>
                 ) : isComingSoon ? (
                   <div className={`p-3.5 rounded-2xl border space-y-1 text-center ${

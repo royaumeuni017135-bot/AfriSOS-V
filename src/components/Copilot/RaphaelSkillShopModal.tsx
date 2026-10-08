@@ -89,6 +89,10 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
       setErrorMessage("Interdit : cette compétence touche à la sécurité physique et ne peut être achetée.");
       return;
     }
+    if (skill.partnershipRequired) {
+      setErrorMessage(`Cette compétence nécessite un accord de partenariat officiel ${skill.partnerName ? `avec « ${skill.partnerName} » ` : ''}et ne peut pas être achetée.`);
+      return;
+    }
     setErrorMessage(null);
     setSelectedSkillForConfirm(skill);
   };
@@ -274,6 +278,15 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                         {node.name}
                       </h3>
 
+                      {node.partnershipRequired && (
+                        <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-mono text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span className="font-bold">
+                            Partenariat requis {node.partnerName ? `(${node.partnerName})` : ''}
+                          </span>
+                        </div>
+                      )}
+
                       <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed line-clamp-3">
                         {node.description}
                       </p>
@@ -291,6 +304,11 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                         <div className="min-h-[44px] sm:min-h-[48px] w-full px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 font-mono font-bold text-xs flex items-center justify-center gap-1.5">
                           <Check className="w-4 h-4 stroke-[3]" />
                           <span>DÉJÀ ACQUISE</span>
+                        </div>
+                      ) : node.partnershipRequired ? (
+                        <div className="min-h-[44px] sm:min-h-[48px] w-full px-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-mono font-bold text-xs flex items-center justify-center gap-1.5 cursor-not-allowed">
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>PARTENARIAT REQUIS</span>
                         </div>
                       ) : (
                         <button

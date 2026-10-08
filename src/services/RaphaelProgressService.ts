@@ -269,6 +269,11 @@ export class RaphaelProgressService {
       return 'DISABLED';
     }
 
+    // 2.b Si verrouillée par un partenariat requis
+    if (node.partnershipRequired) {
+      return 'PARTNERSHIP_REQUIRED';
+    }
+
     // 3. Vérification des compétences prérequises
     const hasPrereqs = node.prerequisiteSkillIds.every(id => progress.skills[id] === true);
     if (!hasPrereqs) {
@@ -487,7 +492,7 @@ export class RaphaelProgressService {
     const progress = await this.getProgress();
     const skillTree = await this.getSkillTree();
     const node = skillTree.find(n => n.id === skillId);
-    if (!node) return false;
+    if (!node || node.partnershipRequired) return false;
 
     const status = this.evaluateSkillStatus(node, progress);
     if (status === 'AVAILABLE' || status === 'UNLOCKED') {

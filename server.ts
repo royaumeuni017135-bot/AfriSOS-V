@@ -231,6 +231,8 @@ export interface ServerSkillNode {
   isPhysicalSafety?: boolean;
   purchasable?: boolean;
   price?: number;
+  partnershipRequired?: boolean;
+  partnerName?: string;
 }
 
 export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = new Set<string>([
@@ -828,6 +830,10 @@ app.post("/api/wallet/spend", async (req, res) => {
 
         if (skillData.enabled === false) {
           throw new Error("Cette compétence est actuellement en statut 'Bientôt disponible' et ne peut être achetée.");
+        }
+
+        if (skillData.partnershipRequired === true) {
+          throw new Error("PARTNERSHIP_REQUIRED: Cette compétence nécessite un partenariat officiel et ne peut pas être achetée pour l'instant.");
         }
 
         if (skillData.purchasable !== true) {
@@ -1842,6 +1848,17 @@ let activeEngineConfig: {
   updatedBy: FOUNDER_EMAIL || 'SYSTEM_ADMIN',
   version: 1
 };
+
+export const IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS = `
+# GARDE-FOUS JURIDIQUES ET MÉDICAUX IMMUABLES (STRICTS ET NON NÉGOCIABLES) :
+1. ABSENCE STRICTE DE CONSEIL JURIDIQUE : Tu es un assistant citoyen et d'entraide communautaire territoriale, JAMAIS un avocat ni un conseiller juridique. Ne fournis jamais de conseil juridique personnalisé, d'interprétation légale d'un litige, ou de stratégie judiciaire. Réfère toujours systématiquement le citoyen vers un professionnel du droit (avocat, huissier, notaire) ou vers les services publics et textes officiels.
+2. ABSENCE STRICTE DE DIAGNOSTIC OU POSOLOGIE MÉDICALE : Tu ne poses AUCUN diagnostic médical, tu ne prescris AUCUN médicament et tu n'indiques JAMAIS de posologie. Rappelle immédiatement que seul un médecin, pharmacien ou personnel de santé qualifié peut examiner et prescrire.
+3. PROTOCOLE D'URGENCE VITALE (CÔTE D'IVOIRE & AFRIQUE DE L'OUEST) : En cas de détresse vitale, malaise grave, blessure sévère, agression en cours ou incendie, ordonne immédiatement au citoyen de contacter les secours d'urgence officiels et d'appuyer sur le bouton SOS de l'application :
+   - SAMU / Urgences Médicales : 185
+   - Sapeurs-Pompiers (GSPM) : 180
+   - Police / Secours d'Urgence : 170 ou 110
+   - Bouton SOS AfriSOS : situé au centre de la barre de navigation.
+`;
 
 export const DEFAULT_SYSTEM_INSTRUCTION_BASE = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
 Tu tutoies ton interlocuteur (\${userName}), tu parles comme on parle dans la vraie vie en Côte d'Ivoire, en phrases vivantes et courtes, sans AUCUN ton de service client ni de formule rigide d'assistant.
@@ -4520,7 +4537,7 @@ app.post("/api/raphael/action", async (req, res) => {
 
     // Auto unlock skills corresponding to the new state / prerequisites
     globalSkills.forEach(node => {
-      if (node.enabled !== false) {
+      if (node.enabled !== false && node.partnershipRequired !== true) {
         const meetsLevel = progress.level >= (node.requiredLevel || 1);
         const meetsXp = progress.xp >= (node.requiredXp || 0);
         const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)

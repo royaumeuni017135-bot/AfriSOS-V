@@ -72,6 +72,7 @@ export interface Incident {
   confidenceScore?: number; // 0 - 100
   intelligenceStatus?: SituationStatus;
   situationId?: string;
+  status?: string; // Statut brut Firestore ('RESOLVED', etc.)
   expiresAt?: string; // ISO date de péremption garantie
   currentStatus?: 'en_cours' | 'en_amelioration' | 'termine' | '';
   statusUpdatedAt?: string; // ISO date de dernière mise à jour de situation

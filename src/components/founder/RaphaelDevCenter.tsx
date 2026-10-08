@@ -30,7 +30,8 @@ import {
   FileText,
   BookOpen,
   ShoppingBag,
-  DollarSign
+  DollarSign,
+  Handshake
 } from 'lucide-react';
 import { RaphaelSkillNode, RaphaelEvolutionStage } from '../../types/raphaelProgress';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
@@ -97,6 +98,8 @@ export const RaphaelDevCenter: React.FC = () => {
   const [formIsPhysicalSafety, setFormIsPhysicalSafety] = useState<boolean>(false);
   const [formPurchasable, setFormPurchasable] = useState<boolean>(false);
   const [formPrice, setFormPrice] = useState<number>(500);
+  const [formPartnershipRequired, setFormPartnershipRequired] = useState<boolean>(false);
+  const [formPartnerName, setFormPartnerName] = useState<string>('');
 
   // Garde-fou sécurité : modale de confirmation solennelle
   const [safetyWarningModalOpen, setSafetyWarningModalOpen] = useState<boolean>(false);
@@ -201,6 +204,8 @@ export const RaphaelDevCenter: React.FC = () => {
     setFormIsPhysicalSafety(false);
     setFormPurchasable(false);
     setFormPrice(500);
+    setFormPartnershipRequired(false);
+    setFormPartnerName('');
     setIsModalOpen(true);
   };
 
@@ -221,6 +226,8 @@ export const RaphaelDevCenter: React.FC = () => {
     setFormIsPhysicalSafety(Boolean(node.isPhysicalSafety || PHYSICAL_SAFETY_SKILL_IDS.has(node.id)));
     setFormPurchasable(!isSafetySkill(node) && Boolean(node.purchasable));
     setFormPrice(node.price || 500);
+    setFormPartnershipRequired(Boolean(node.partnershipRequired));
+    setFormPartnerName(node.partnerName || '');
     setIsModalOpen(true);
   };
 
@@ -247,6 +254,24 @@ export const RaphaelDevCenter: React.FC = () => {
       loadSkills();
     } else {
       showToast('error', res.error || 'Erreur lors de la mise à jour');
+    }
+  };
+
+  // Toggle rapide Verrou Partenariat Requis (levée ou activation immédiate sans redéployer)
+  const handleQuickTogglePartnershipRequired = async (node: RaphaelSkillNode) => {
+    const newPartnershipRequired = !node.partnershipRequired;
+    const updatedNode: RaphaelSkillNode = {
+      ...node,
+      partnershipRequired: newPartnershipRequired,
+      updatedAt: new Date().toISOString()
+    };
+
+    const res = await RaphaelProgressService.saveSkillNode(updatedNode);
+    if (res.success) {
+      showToast('success', `Verrou Partenariat ${newPartnershipRequired ? 'activé' : 'levé'} pour "${node.name}" avec succès !`);
+      loadSkills();
+    } else {
+      showToast('error', res.error || 'Erreur lors de la mise à jour du verrou');
     }
   };
 
@@ -311,6 +336,8 @@ export const RaphaelDevCenter: React.FC = () => {
       isPhysicalSafety: Boolean(formIsPhysicalSafety || formImpactType === 'physical_safety_feature' || formBranch === 'safety'),
       purchasable: !Boolean(formIsPhysicalSafety || formImpactType === 'physical_safety_feature' || formBranch === 'safety') && Boolean(formPurchasable),
       price: !Boolean(formIsPhysicalSafety || formImpactType === 'physical_safety_feature' || formBranch === 'safety') && formPurchasable ? Number(formPrice) : undefined,
+      partnershipRequired: Boolean(formPartnershipRequired),
+      partnerName: formPartnershipRequired && formPartnerName.trim() ? formPartnerName.trim() : undefined,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -547,6 +574,14 @@ export const RaphaelDevCenter: React.FC = () => {
                           </span>
                         )}
 
+                        {/* Badge Partenariat Requis */}
+                        {node.partnershipRequired && (
+                          <span className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                            <Handshake className="w-3 h-3" />
+                            PARTENARIAT REQUIS {node.partnerName ? `(${node.partnerName})` : ''}
+                          </span>
+                        )}
+
                         {/* Badge Vendable en boutique (uniquement non-sécurité) */}
                         {!isPhysical && node.purchasable && (
                           <span className="px-2 py-0.5 rounded-md text-[9px] font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
@@ -597,6 +632,20 @@ export const RaphaelDevCenter: React.FC = () => {
                           <Lock className="w-3.5 h-3.5" />
                         </div>
                       )}
+
+                      {/* Toggle rapide Verrou Partenariat Requis */}
+                      <button
+                        type="button"
+                        onClick={() => handleQuickTogglePartnershipRequired(node)}
+                        className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                          node.partnershipRequired 
+                            ? 'bg-amber-500/25 text-amber-800 dark:text-amber-300 hover:bg-amber-500/35 border border-amber-500/40 shadow-2xs' 
+                            : 'bg-gray-500/10 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 border border-gray-300 dark:border-gray-800'
+                        }`}
+                        title={node.partnershipRequired ? `Verrou Partenariat actif ${node.partnerName ? `(${node.partnerName})` : ''} — Cliquer pour lever le verrou sans redéployer` : "Activer le verrou Partenariat requis (bloque achat et éveil)"}
+                      >
+                        <Handshake className="w-4 h-4" />
+                      </button>
 
                       <button
                         type="button"
@@ -1004,6 +1053,42 @@ export const RaphaelDevCenter: React.FC = () => {
                   )}
                 </div>
               )}
+
+              {/* SECTION VERROU PARTENARIAT REQUIS (Point 2) */}
+              <div className="p-3.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-amber-500/40 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <span className="font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                      <Handshake className="w-4 h-4" />
+                      Verrou Partenariat Requis
+                    </span>
+                    <span className="text-[10px] text-gray-500 block">
+                      Empêche l'achat et le déblocage citoyen tant que le partenariat officiel n'est pas actif.
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={formPartnershipRequired}
+                    onChange={(e) => setFormPartnershipRequired(e.target.checked)}
+                    className="w-5 h-5 accent-amber-500 cursor-pointer"
+                  />
+                </div>
+
+                {formPartnershipRequired && (
+                  <div className="space-y-1.5 pt-2 border-t border-[#E5E0D5] dark:border-gray-800">
+                    <label className="font-bold text-xs text-[#171513] dark:text-white block">
+                      Nom du Partenaire Officiel (optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={formPartnerName}
+                      onChange={(e) => setFormPartnerName(e.target.value)}
+                      placeholder="Ex: Ministère des Transports, SAMU, Police..."
+                      className="w-full min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-black border border-amber-500/50 text-[#171513] dark:text-white text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </div>
+                )}
+              </div>
 
               {/* Boutons d'action */}
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E5E0D5] dark:border-gray-800">

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Zap, ArrowLeft, Cpu, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
+import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { TerritoryNode } from '../../types/territory';
 import { getStoredIncidents, addNotification, voteIncident, saveIncidents } from '../../utils/storage';
 import { CITY_PRESETS } from '../../data/mockData';
@@ -289,7 +290,11 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   // ==========================================
   // 3. AUTHORIZED COMMAND CENTER (DIRECT ACCESS)
   // ==========================================
-  const criticalIncidentsCount = incidents.filter(i => i.severity === 'critique').length;
+  const criticalIncidentsCount = incidents.filter(i => 
+    (i.severity === 'critique' || i.severity === 'eleve') && 
+    i.status !== 'RESOLVED' && 
+    !isIncidentExpired(i)
+  ).length;
   const pendingModerationCount = incidents.filter(i => i.confirmationsCount < 3).length;
   const pendingSentinelsCount = sentinelsList.filter(s => !s.badgeGranted).length;
 
