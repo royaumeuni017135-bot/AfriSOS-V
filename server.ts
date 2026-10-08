@@ -3722,7 +3722,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
 
     const basePromptText = activePromptConfig.systemInstructionBase || DEFAULT_SYSTEM_INSTRUCTION_BASE;
-    const systemInstruction = basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection;
+    
+    // Ajout dynamique des compétences verrouillées
+    const lockedSkillsSection = '\n\nCOMPÉTENCES NON DISPONIBLES (FONCTIONS À DÉBLOQUER) :\n' +
+        globalSkills.filter(sk => !hasCitizenSkill(sk.id)).map(sk => `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`).join('\n');
+
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
