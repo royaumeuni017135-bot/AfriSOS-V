@@ -15,6 +15,11 @@ service cloud.firestore {
       );
     }
 
+    function isModuleActive(moduleId) {
+      return !exists(/databases/$(database)/documents/systemModules/$(moduleId)) ||
+             get(/databases/$(database)/documents/systemModules/$(moduleId)).data.active != false;
+    }
+
     function isValidSituation(data) {
       return data.keys().hasAll(['situationId', 'type', 'title', 'latitude', 'longitude', 'status', 'confidenceScore', 'severity']) &&
              data.situationId is string && data.situationId.size() <= 128 &&
@@ -58,7 +63,7 @@ service cloud.firestore {
 
       // 1. Création réservée à un utilisateur connecté (authorId = son uid ou admin)
       allow create: if isAuthenticated() && (
-        request.resource.data.authorId == request.auth.uid || isFounder()
+        isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('report_desc'))
       );
 
       // 2. Mise à jour :
@@ -88,7 +93,7 @@ service cloud.firestore {
 
       // 2. Authenticated users can create their own publication
       allow create: if isAuthenticated() && (
-        request.resource.data.authorId == request.auth.uid || isFounder()
+        isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('publications_feed'))
       );
 
       // 3. Strict deletion: ONLY original author or Founder
@@ -121,7 +126,7 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if true;
         allow create: if isAuthenticated() && (
-          request.resource.data.authorId == request.auth.uid || isFounder()
+          isFounder() || (request.resource.data.authorId == request.auth.uid && isModuleActive('publications_comments'))
         );
         allow update, delete: if isFounder() || (
           isAuthenticated() && resource.data.authorId == request.auth.uid
@@ -172,7 +177,7 @@ service cloud.firestore {
     // Sentinel Applications collection
     match /sentinelApplications/{appId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sentinel_application'));
       allow update, delete: if isFounder();
     }
 
@@ -340,7 +345,8 @@ service cloud.firestore {
                     request.resource.data.amountXof > 0 &&
                     request.resource.data.transactionRef is string &&
                     request.resource.data.transactionRef.size() >= 3 &&
-                    request.resource.data.transactionRef.size() <= 64;
+                    request.resource.data.transactionRef.size() <= 64 &&
+                    (isFounder() || isModuleActive('monetization_plans'));
       allow update: if isFounder();
       allow delete: if false;
     }
