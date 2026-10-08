@@ -317,6 +317,11 @@ export class RaphaelProgressService {
       return 'COMING_SOON';
     }
 
+    // Les fonctionnalités de sécurité physique et de secours sont toujours débloquées pour tous les citoyens authentifiés
+    if (feature.id === 'crisis_hotline_dial' || feature.id === 'advanced_trip_analysis') {
+      return 'UNLOCKED';
+    }
+
     // 3. Level constraint check
     if (progress.level < feature.requiredLevel) {
       return 'LOCKED';
@@ -492,5 +497,48 @@ export class RaphaelProgressService {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Enregistre ou met à jour un nœud de compétence dans Firestore (/raphaelSkillTree)
+   */
+  static async saveSkillNode(node: RaphaelSkillNode): Promise<{ success: boolean; error?: string }> {
+    if (!db) return { success: false, error: "Base de données non disponible" };
+    try {
+      const { doc, setDoc } = await import('firebase/firestore');
+      const docRef = doc(db, 'raphaelSkillTree', node.id);
+      await setDoc(docRef, {
+        ...node,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      // Invalider le cache local pour rafraîchissement immédiat
+      try {
+        localStorage.removeItem(SKILLS_STORAGE_KEY);
+      } catch {}
+      return { success: true };
+    } catch (err: any) {
+      console.error('[RaphaelProgressService] Error saving skill node:', err);
+      return { success: false, error: err?.message || 'Erreur lors de la sauvegarde du nœud' };
+    }
+  }
+
+  /**
+   * Supprime un nœud personnalisé de Firestore (/raphaelSkillTree)
+   */
+  static async deleteSkillNode(nodeId: string): Promise<{ success: boolean; error?: string }> {
+    if (!db) return { success: false, error: "Base de données non disponible" };
+    try {
+      const { doc, deleteDoc } = await import('firebase/firestore');
+      const docRef = doc(db, 'raphaelSkillTree', nodeId);
+      await deleteDoc(docRef);
+      // Invalider le cache local
+      try {
+        localStorage.removeItem(SKILLS_STORAGE_KEY);
+      } catch {}
+      return { success: true };
+    } catch (err: any) {
+      console.error('[RaphaelProgressService] Error deleting skill node:', err);
+      return { success: false, error: err?.message || 'Erreur lors de la suppression' };
+    }
   }
 }

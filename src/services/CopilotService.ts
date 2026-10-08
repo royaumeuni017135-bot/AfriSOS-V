@@ -403,7 +403,21 @@ export class CopilotService {
     let actions: CopilotAction[] = [];
     const relatedIncidentIds: string[] = [];
 
-    const hasSkill = (id: string) => unlockedSkills ? unlockedSkills[id] === true : true;
+    const hasSkill = (id: string) => {
+      // Les compétences de sécurité physique et de secours sont toujours débloquées pour tous les citoyens authentifiés
+      const safetySkills = [
+        'spatial_intelligence',
+        'risk_anticipation',
+        'predictive_rerouting',
+        'sentinel_coordination',
+        'armor_shield',
+        'priority_broadcasting'
+      ];
+      if (safetySkills.includes(id)) {
+        return true;
+      }
+      return unlockedSkills ? unlockedSkills[id] === true : true;
+    };
 
     // --- CASE A: CRITICAL EMERGENCY / AGGRESSION / DIRECT THREAT ---
     // (ALWAYS ACCESSIBLE, NEVER GATED FOR CITIZEN SAFETY)

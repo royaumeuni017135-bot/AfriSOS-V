@@ -350,6 +350,45 @@ export async function purchaseSentinelPassWithWallet(
 }
 
 /**
+ * Achat d'une compétence de Raphaël via le Wallet AfriSOS (déblocage immédiat).
+ */
+export async function purchaseRaphaelSkillWithWallet(
+  userId: string,
+  skillId: string,
+  idempotencyKey: string
+): Promise<{ success: boolean; error?: string; newBalance?: number }> {
+  if (!userId) return { success: false, error: 'Utilisateur non authentifié' };
+
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { success: false, error: 'Session expirée.' };
+
+    const res = await fetch('/api/wallet/spend', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        type: 'RAPHAEL_SKILL',
+        itemId: skillId,
+        idempotencyKey
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, error: data.error || "Échec de l'achat de la compétence." };
+    }
+
+    return { success: true, newBalance: data.newBalance };
+  } catch (error: any) {
+    console.error('[WalletService] Skill purchase error:', error);
+    return { success: false, error: `Erreur réseau : ${error.message}` };
+  }
+}
+
+/**
  * Achat d'un abonnement Business (Chauffeur, Pro, Enterprise) via le Wallet.
  */
 export async function purchasePlanWithWallet(

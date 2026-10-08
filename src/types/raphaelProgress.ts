@@ -46,11 +46,39 @@ export interface RaphaelSkillNode {
   order: number;
   position?: { x: number; y: number };
   enabled: boolean;
+  impactType?: 'gemini_tool' | 'prompt_directive' | 'knowledge_entry' | 'physical_safety_feature' | 'none';
+  impactDetail?: string;
+  isPhysicalSafety?: boolean;
+  purchasable?: boolean;
+  price?: number;
   createdAt: string;
   updatedAt: string;
 }
 
 export type RaphaelSkillStatus = 'LOCKED' | 'AVAILABLE' | 'UNLOCKED' | 'DISABLED';
+
+// Liste souveraine des IDs officiels touchant à la sécurité physique et aux secours
+export const PHYSICAL_SAFETY_SKILL_IDS = new Set<string>([
+  'spatial_intelligence',
+  'risk_anticipation',
+  'predictive_rerouting',
+  'sentinel_coordination',
+  'armor_shield',
+  'priority_broadcasting',
+  'crisis_communication',
+  'night_guard',
+  'sentinel_call',
+  'phone_voice_sos',
+  'family_watch'
+]);
+
+export function isPhysicalSafetySkill(node: RaphaelSkillNode | { id: string; branch?: string; isPhysicalSafety?: boolean; impactType?: string }): boolean {
+  if (node.isPhysicalSafety === true) return true;
+  if (node.branch === 'safety') return true;
+  if (node.impactType === 'physical_safety_feature') return true;
+  if (PHYSICAL_SAFETY_SKILL_IDS.has(node.id)) return true;
+  return false;
+}
 
 export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   // ==================== NOYAU CENTRAL (RANG 0) ====================
@@ -66,6 +94,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 1,
     enabled: true,
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 300,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -83,6 +114,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 2,
     enabled: true,
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -98,6 +131,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 3,
     enabled: true,
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -113,6 +148,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 4,
     enabled: true,
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -128,6 +165,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 5,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 600,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -143,6 +183,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 6,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 900,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -160,6 +203,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 7,
     enabled: true,
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -175,6 +220,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 8,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -190,6 +237,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 9,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -205,6 +254,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 10,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -220,6 +271,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 11,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -237,6 +290,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 12,
     enabled: true,
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -252,6 +307,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 13,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 400,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -267,6 +325,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 14,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -282,6 +342,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 15,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 500,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -297,6 +360,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 16,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 800,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -314,6 +380,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 17,
     enabled: true,
+    isPhysicalSafety: false,
+    purchasable: true,
+    price: 500,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -329,6 +398,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 18,
     enabled: true,
+    isPhysicalSafety: false,
+    purchasable: true,
+    price: 500,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -344,6 +416,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 19,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 650,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -359,6 +434,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 20,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 750,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -374,6 +452,8 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 21,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: true,
+    purchasable: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -391,6 +471,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 22,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 350,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -406,6 +489,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 23,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 500,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -421,6 +507,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 24,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 600,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -436,6 +525,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 25,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 700,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   },
@@ -451,6 +543,9 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
     requiredMissions: [],
     order: 26,
     enabled: false, // Bientôt disponible
+    isPhysicalSafety: false,
+    purchasable: false,
+    price: 1000,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }

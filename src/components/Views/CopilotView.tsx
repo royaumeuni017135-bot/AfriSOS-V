@@ -26,6 +26,7 @@ import {
   Play,
   Settings,
   Paperclip,
+  ShoppingBag,
   X
 } from 'lucide-react';
 import { 
@@ -48,6 +49,7 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
+import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
 
@@ -163,6 +165,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
+  const [isShopModalOpen, setIsShopModalOpen] = useState<boolean>(false);
 
   const hasSkill = (id: string) => {
     if (!progress) return true; // Default to accessible while loading to prevent UI flickering
@@ -1357,8 +1360,19 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       {getEvolutionStageLabel(progress.evolution)}
                     </h2>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <div className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 light:bg-[#8C7322]/10 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/20 light:border-[#8C7322]/30 flex flex-col items-center justify-center min-w-[56px]">
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    {/* BOUTIQUE DE COMPÉTENCES SOUVERAINE (Point 1) */}
+                    <button
+                      type="button"
+                      onClick={() => setIsShopModalOpen(true)}
+                      className="min-h-[44px] sm:min-h-[48px] px-3.5 sm:px-4 rounded-2xl bg-gradient-to-r from-[#D4AF37]/20 to-amber-500/20 hover:from-[#D4AF37]/30 hover:to-amber-500/30 border border-[#D4AF37]/50 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-2 font-mono font-bold text-xs shadow-2xs transition-all active:scale-95 cursor-pointer"
+                      title="Ouvrir la Boutique de Compétences"
+                    >
+                      <ShoppingBag className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37] shrink-0" />
+                      <span className="hidden sm:inline">Boutique</span>
+                    </button>
+
+                    <div className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 light:bg-[#8C7322]/10 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/20 light:border-[#8C7322]/30 flex flex-col items-center justify-center min-w-[56px] min-h-[44px]">
                       <span className="text-[8px] font-mono uppercase opacity-75">Niveau</span>
                       <span className="text-sm font-black">{progress.level}</span>
                     </div>
@@ -1881,6 +1895,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           }}
         />
       )}
+
+      {/* MODALE BOUTIQUE DE TECHNIQUES RAPHAËL */}
+      <RaphaelSkillShopModal
+        isOpen={isShopModalOpen}
+        onClose={() => setIsShopModalOpen(false)}
+        skillNodes={skillNodes}
+        progress={progress}
+        onPurchaseSuccess={() => {
+          fetchProgress();
+        }}
+      />
 
     </div>
   );

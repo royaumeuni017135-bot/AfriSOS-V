@@ -237,8 +237,8 @@ service cloud.firestore {
       // Lecture : le citoyen lit ses demandes, le Fondateur lit tout
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       
-      // Aucune écriture directe client : création exclusivement côté serveur via POST /api/services/request
-      allow create: if false;
+      // Création réservée au Fondateur ou aux citoyens connectés si le module est actif
+      allow create: if isFounder() || (isAuthenticated() && request.resource.data.userId == request.auth.uid && isModuleActive('services_quote'));
       
       // Modification et suppression réservées au Fondateur
       allow update, delete: if isFounder();
@@ -247,7 +247,7 @@ service cloud.firestore {
     // SOS Alerts collection (SOS Intelligent)
     match /sosAlerts/{sosId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sos_trigger'));
       allow update: if isFounder() || (
         isAuthenticated() && 
         resource.data.userId == request.auth.uid &&

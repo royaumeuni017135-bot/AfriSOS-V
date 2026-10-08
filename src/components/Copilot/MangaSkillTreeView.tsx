@@ -91,8 +91,15 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
   // Cadrage d'ouverture équilibré pour afficher les 5 branches radiales
   const [zoom, setZoom] = useState<number>(0.72);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Références d'interaction tactile et souris (Android & Desktop)
   const isDragging = useRef<boolean>(false);
   const dragStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragDistance = useRef<number>(0);
+  const initialPinchDistance = useRef<number | null>(null);
+  const initialPinchZoom = useRef<number>(0.72);
+  const isPinching = useRef<boolean>(false);
 
   // Détecter le thème de l'application dynamiquement (Ivoire en clair, Violet de nuit en sombre)
   const [isLightTheme, setIsLightTheme] = useState<boolean>(() => {
@@ -112,25 +119,111 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
+  // Gestionnaire natif de la molette / touchpad (zoom progressif centré)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleWheelNative = (e: WheelEvent) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+      setZoom(prevZoom => Math.min(2.8, Math.max(0.3, prevZoom * zoomFactor)));
+    };
+
+    container.addEventListener('wheel', handleWheelNative, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheelNative);
+    };
+  }, []);
+
+  // Détection distance entre 2 doigts pour le pincement (Pinch-to-Zoom)
+  const getTouchDistance = (t1: React.Touch | Touch, t2: React.Touch | Touch): number => {
+    const dx = t1.clientX - t2.clientX;
+    const dy = t1.clientY - t2.clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  };
+
+  // Centre entre 2 doigts
+  const getTouchCenter = (t1: React.Touch | Touch, t2: React.Touch | Touch): { x: number; y: number } => {
+    return {
+      x: (t1.clientX + t2.clientX) / 2,
+      y: (t1.clientY + t2.clientY) / 2
+    };
+  };
+
+  // Événements tactiles et souris fluides
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return; // Clic gauche uniquement
     isDragging.current = true;
-    const clientX = 'touches' in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    dragStart.current = { x: clientX - pan.x, y: clientY - pan.y };
+    dragDistance.current = 0;
+    dragStart.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
   };
 
-  const handleTouchMove = (e: React.TouchEvent | React.MouseEvent) => {
+  const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging.current) return;
-    const clientX = 'touches' in e ? e.touches[0].clientX : (e as React.MouseEvent).clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : (e as React.MouseEvent).clientY;
-    setPan({
-      x: clientX - dragStart.current.x,
-      y: clientY - dragStart.current.y
-    });
+    const newX = e.clientX - dragStart.current.x;
+    const newY = e.clientY - dragStart.current.y;
+    dragDistance.current += Math.abs(newX - pan.x) + Math.abs(newY - pan.y);
+    setPan({ x: newX, y: newY });
   };
 
-  const handleTouchEnd = () => {
+  const handleMouseUp = () => {
     isDragging.current = false;
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      // Démarrage du pincement à deux doigts (Pinch)
+      isPinching.current = true;
+      isDragging.current = false;
+      initialPinchDistance.current = getTouchDistance(e.touches[0], e.touches[1]);
+      initialPinchZoom.current = zoom;
+      const center = getTouchCenter(e.touches[0], e.touches[1]);
+      dragStart.current = { x: center.x - pan.x, y: center.y - pan.y };
+    } else if (e.touches.length === 1) {
+      // Démarrage glissement à un doigt (Pan)
+      isPinching.current = false;
+      isDragging.current = true;
+      dragDistance.current = 0;
+      dragStart.current = { x: e.touches[0].clientX - pan.x, y: e.touches[0].clientY - pan.y };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && isPinching.current && initialPinchDistance.current) {
+      // Zoom progressif fluide à deux doigts
+      const currentDistance = getTouchDistance(e.touches[0], e.touches[1]);
+      const ratio = currentDistance / initialPinchDistance.current;
+      const targetZoom = Math.min(2.8, Math.max(0.3, initialPinchZoom.current * ratio));
+      setZoom(targetZoom);
+
+      // Pan simultané lors du pincement
+      const center = getTouchCenter(e.touches[0], e.touches[1]);
+      setPan({
+        x: center.x - dragStart.current.x,
+        y: center.y - dragStart.current.y
+      });
+      dragDistance.current += 10;
+    } else if (e.touches.length === 1 && isDragging.current) {
+      // Glissement continu dans toutes les directions sans butée artificielle
+      const newX = e.touches[0].clientX - dragStart.current.x;
+      const newY = e.touches[0].clientY - dragStart.current.y;
+      dragDistance.current += Math.abs(newX - pan.x) + Math.abs(newY - pan.y);
+      setPan({ x: newX, y: newY });
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length === 1) {
+      // Si un doigt reste posé, basculer en glissement
+      isPinching.current = false;
+      isDragging.current = true;
+      dragStart.current = { x: e.touches[0].clientX - pan.x, y: e.touches[0].clientY - pan.y };
+    } else if (e.touches.length === 0) {
+      isDragging.current = false;
+      isPinching.current = false;
+      initialPinchDistance.current = null;
+    }
   };
 
   const handleResetFrame = () => {
@@ -164,19 +257,25 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
     return coords;
   }, [skillNodes]);
 
-  // Génération de particules discrètes en arrière-plan
-  const bgParticles = useMemo(() => {
+  // Génération de la constellation d'étoiles d'ambiance cosmologique (thème Manga / Constellation)
+  const cosmosStars = useMemo(() => {
     const list = [];
-    const count = 18;
+    const count = 48;
     for (let i = 0; i < count; i++) {
+      // Distribution pseudo-aléatoire stable
+      const seed1 = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+      const seed2 = Math.cos(i * 4.898 + 23.411) * 23421.631;
+      const r1 = seed1 - Math.floor(seed1);
+      const r2 = seed2 - Math.floor(seed2);
+      
       const angle = (i * (360 / count) * Math.PI) / 180;
-      const r = 120 + Math.random() * 380;
+      const radius = 60 + r1 * 500;
       list.push({
-        x: Math.round(r * Math.cos(angle)),
-        y: Math.round(r * Math.sin(angle)),
-        size: 1.5 + Math.random() * 2.5,
-        opacity: 0.15 + Math.random() * 0.35,
-        delay: `${(Math.random() * 4).toFixed(1)}s`
+        x: Math.round(radius * Math.cos(angle)),
+        y: Math.round(radius * Math.sin(angle)),
+        size: 1 + r2 * 2.2,
+        opacity: 0.2 + r1 * 0.5,
+        twinkleDuration: `${(2.5 + r2 * 3).toFixed(1)}s`
       });
     }
     return list;
@@ -296,41 +395,32 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
         }
       `}} />
 
-      {/* TRIBAL CHEVRON PATTERN BACKGROUND */}
-      <div className={`absolute inset-0 pointer-events-none mix-blend-overlay ${
-        isLightTheme ? 'opacity-20' : 'opacity-15'
-      }`}>
-        <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            {/* Pattern tribal géométrique traditionnel africain (Wakanda chevron / losanges) */}
-            <pattern id="tribalChevron" width="60" height="60" patternUnits="userSpaceOnUse">
-              <path d="M 0 30 L 30 0 L 60 30 L 30 60 Z" fill="none" stroke="currentColor" strokeWidth="1" className={isLightTheme ? 'text-[#8C7322]/15' : 'text-purple-600/20'} />
-              <path d="M 10 30 L 30 10 L 50 30 L 30 50 Z" fill="none" stroke="currentColor" strokeWidth="0.5" className={isLightTheme ? 'text-amber-800/10' : 'text-purple-500/10'} />
-              <circle cx="30" cy="30" r="3" fill="currentColor" className={isLightTheme ? 'text-[#8C7322]/20' : 'text-[#D4AF37]/15'} />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#tribalChevron)" />
-        </svg>
-      </div>
-
-      {/* GRADIENTS LUMINEUX & EFFETS VIBRANIUM */}
+      {/* FOND HARMONIEUX : COSMOS & CONSTELLATION SOUVERAINE RAPHAËL */}
+      {/* 1. Étoiles filantes et nébuleuses subtiles */}
       <div className={`absolute inset-0 pointer-events-none ${
         isLightTheme 
-          ? 'bg-gradient-to-tr from-[#FAF6F0] via-[#FAF7F0]/90 to-[#FFFDF8]' 
-          : 'bg-gradient-to-tr from-[#06010f]/95 via-[#0b031b]/90 to-[#12052b]/95'
-      }`} />
-      
-      {/* Halo de Vibranium central */}
-      <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full filter blur-[120px] pointer-events-none ${
-        isLightTheme 
-          ? 'bg-gradient-to-r from-amber-400/5 to-amber-600/5' 
-          : 'bg-gradient-to-r from-purple-800/10 to-yellow-600/5'
-      }`} />
+          ? 'bg-[#FAF8F5]' 
+          : 'bg-[#080312]'
+      }`}>
+        {/* Dégradés d'ambiance interstellaire */}
+        <div className={`absolute inset-0 ${
+          isLightTheme
+            ? 'bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-100/50 via-[#FAF8F5]/80 to-[#F5EFEB]'
+            : 'bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-purple-950/40 via-[#0B0418] to-[#04010A]'
+        }`} />
+
+        {/* Nébuleuse dorée au centre */}
+        <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full filter blur-[100px] pointer-events-none ${
+          isLightTheme 
+            ? 'bg-amber-400/10' 
+            : 'bg-[#D4AF37]/5'
+        }`} />
+      </div>
 
       {/* BOUTONS FLOTTANTS : ZOOM (+ / -) ET RECADRER/MAXIMIZE */}
       <div className="absolute bottom-4 right-4 z-20 flex flex-col gap-2 pointer-events-auto">
         <button 
-          onClick={() => setZoom(z => Math.min(1.5, z + 0.15))}
+          onClick={() => setZoom(z => Math.min(2.8, Number((z + 0.18).toFixed(2))))}
           className={`w-11 h-11 rounded-xl font-black text-lg flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer border ${
             isLightTheme 
               ? 'bg-white border-[#E5DFD5] text-[#8C7322] hover:bg-[#F3EFE6]' 
@@ -341,7 +431,7 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
           +
         </button>
         <button 
-          onClick={() => setZoom(z => Math.max(0.45, z - 0.15))}
+          onClick={() => setZoom(z => Math.max(0.3, Number((z - 0.18).toFixed(2))))}
           className={`w-11 h-11 rounded-xl font-black text-lg flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer border ${
             isLightTheme 
               ? 'bg-white border-[#E5DFD5] text-[#8C7322] hover:bg-[#F3EFE6]' 
@@ -364,20 +454,23 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
         </button>
       </div>
 
-      {/* PAN & ZOOM CONSTELLATION CANVAS */}
+      {/* PAN & ZOOM CONSTELLATION CANVAS (Android first: touch-action: none pour isolation stricte du scroll parent) */}
       <div 
-        className="w-full h-full cursor-grab active:cursor-grabbing relative overflow-hidden flex-1 flex items-center justify-center"
-        onMouseDown={handleTouchStart}
-        onMouseMove={handleTouchMove}
-        onMouseUp={handleTouchEnd}
+        ref={containerRef}
+        className="w-full h-full cursor-grab active:cursor-grabbing relative overflow-hidden flex-1 flex items-center justify-center touch-none overscroll-none"
+        style={{ touchAction: 'none' }}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
         <div 
-          className="absolute transition-transform duration-100 ease-out flex items-center justify-center"
+          className="absolute flex items-center justify-center pointer-events-none will-change-transform"
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: 'center center',
             width: '1200px',
             height: '1200px'
           }}
@@ -385,18 +478,18 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
           {/* SVG CANVAS : ENERGY LINES AND RADIAL DESIGN */}
           <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="-600 -600 1200 1200">
             
-            {/* 1. PARTICULES EN ARRIÈRE-PLAN */}
-            {bgParticles.map((pt, idx) => (
+            {/* 1. PARTICULES ET ÉTOILES DU THÈME CONSTELLATION */}
+            {cosmosStars.map((star, idx) => (
               <circle
-                key={`particle-${idx}`}
-                cx={pt.x}
-                cy={pt.y}
-                r={pt.size}
-                fill={isLightTheme ? '#B45309' : '#D4AF37'}
+                key={`cosmos-star-${idx}`}
+                cx={star.x}
+                cy={star.y}
+                r={star.size}
+                fill={isLightTheme ? '#8C7322' : '#D4AF37'}
                 className="particle-floating"
                 style={{
-                  '--base-opacity': pt.opacity,
-                  animationDelay: pt.delay
+                  '--base-opacity': star.opacity,
+                  animationDuration: star.twinkleDuration
                 } as any}
               />
             ))}
@@ -501,8 +594,14 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
             return (
               <div
                 key={node.id}
-                onClick={() => setSelectedNode(node)}
-                className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer group flex flex-col items-center justify-center transition-all duration-300"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  // Ne déclencher l'ouverture que si ce n'était pas un glissement intentionnel
+                  if (dragDistance.current < 12) {
+                    setSelectedNode(node);
+                  }
+                }}
+                className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-events-auto group flex flex-col items-center justify-center transition-all duration-300 select-none"
                 style={{
                   left: `calc(50% + ${pos.x}px)`,
                   top: `calc(50% + ${pos.y}px)`

@@ -214,6 +214,524 @@ app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
 // Note: Les constantes tarifaires SERVER_FAMILY_PLANS, SERVER_SHOP_SERVICES, SERVER_SENTINEL_PASS, SERVER_BUSINESS_PLANS
 // sont désormais importées directement depuis ./api/_lib/config pour garantir une source de vérité unique.
 
+export interface ServerSkillNode {
+  id: string;
+  name: string;
+  description: string;
+  branch: string;
+  rank?: number;
+  requiredLevel: number;
+  requiredXp: number;
+  prerequisiteSkillIds: string[];
+  requiredMissions: string[];
+  order: number;
+  enabled: boolean;
+  impactType?: 'gemini_tool' | 'prompt_directive' | 'knowledge_entry' | 'physical_safety_feature' | 'none';
+  impactDetail?: string;
+  isPhysicalSafety?: boolean;
+  purchasable?: boolean;
+  price?: number;
+}
+
+export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = new Set<string>([
+  'spatial_intelligence',
+  'risk_anticipation',
+  'predictive_rerouting',
+  'sentinel_coordination',
+  'armor_shield',
+  'priority_broadcasting',
+  'crisis_communication',
+  'night_guard',
+  'sentinel_call',
+  'phone_voice_sos',
+  'family_watch'
+]);
+
+export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
+  // ==================== NOYAU CENTRAL (RANG 0) ====================
+  {
+    id: 'raphael_nexus',
+    name: 'Noyau de Conscience',
+    description: 'Noyau central souverain de Raphaël, permettant la compréhension sémantique de base, le dialogue chaleureux et la conscience territoriale continue.',
+    branch: 'core',
+    rank: 0,
+    requiredLevel: 1,
+    requiredXp: 0,
+    prerequisiteSkillIds: [],
+    requiredMissions: [],
+    order: 1,
+    enabled: true,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 300
+  },
+
+  // ==================== BRANCHE 1 : MOBILITÉ & ITINÉRAIRES ====================
+  {
+    id: 'spatial_intelligence',
+    name: 'Intelligence Spatiale',
+    description: 'Analyse vectorielle spatiale intégrant les perturbations de circulation et barrages en temps réel sur la carte.',
+    branch: 'mobility',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 2,
+    enabled: true,
+    isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getIncidentsNearby',
+    purchasable: false
+  },
+  {
+    id: 'risk_anticipation',
+    name: 'Anticipation des Menaces',
+    description: 'Calcul prédictif d\'évaluation des axes urbains par corrélation d\'incidents et d\'alertes récentes.',
+    branch: 'mobility',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 150,
+    prerequisiteSkillIds: ['spatial_intelligence'],
+    requiredMissions: [],
+    order: 3,
+    enabled: true,
+    isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getRiskIndex',
+    purchasable: false
+  },
+  {
+    id: 'predictive_rerouting',
+    name: 'Recalcul Préventif',
+    description: 'Signaler en direct les obstacles, incidents et ralentissements sur le tracé de votre trajet protégé.',
+    branch: 'mobility',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['risk_anticipation'],
+    requiredMissions: [],
+    order: 4,
+    enabled: true,
+    isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'getActiveRoute',
+    purchasable: false
+  },
+  {
+    id: 'heatmap_zones',
+    name: 'Carte de Chaleur des Zones',
+    description: 'Cartographie thermique micro-locale de densité criminelle et de zones de vigilance renforcée.',
+    branch: 'mobility',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['predictive_rerouting'],
+    requiredMissions: [],
+    order: 5,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 600
+  },
+  {
+    id: 'itinerary_oracle',
+    name: 'Oracle d\'Itinéraire',
+    description: 'Modèle décisionnel autonome anticipant les congestions majeures et périls avant le départ.',
+    branch: 'mobility',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['heatmap_zones'],
+    requiredMissions: [],
+    order: 6,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 900
+  },
+
+  // ==================== BRANCHE 2 : PROTECTION & SECOURS ====================
+  {
+    id: 'crisis_communication',
+    name: 'Liaison de Crise',
+    description: 'Canal direct prioritaire et consignes d\'urgence immédiates avec les services de secours (SAMU, Police Secours).',
+    branch: 'safety',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 7,
+    enabled: true,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+  {
+    id: 'priority_broadcasting',
+    name: 'Diffusion d\'Urgence',
+    description: 'Diffusion géociblée d\'alertes communautaires aux citoyens situés dans le périmètre direct de l\'événement.',
+    branch: 'safety',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 150,
+    prerequisiteSkillIds: ['crisis_communication'],
+    requiredMissions: [],
+    order: 8,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+  {
+    id: 'armor_shield',
+    name: 'Bouclier Citoyen',
+    description: 'Déclenchement d\'une escorte virtuelle bienveillante et suivi de trajet télémétrique en direct.',
+    branch: 'safety',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['priority_broadcasting'],
+    requiredMissions: [],
+    order: 9,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+  {
+    id: 'family_watch',
+    name: 'Veille des Proches',
+    description: 'Interconnexion instantanée avec le Cercle Familial AfriSOS en cas d\'alerte ou d\'absence prolongée.',
+    branch: 'safety',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['armor_shield'],
+    requiredMissions: [],
+    order: 10,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+  {
+    id: 'night_guard',
+    name: 'Garde de Nuit',
+    description: 'Mode sentinelle nocturne automatique surveillant activement les zones sombres et calmes entre 22h et 6h.',
+    branch: 'safety',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['family_watch'],
+    requiredMissions: [],
+    order: 11,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+
+  // ==================== BRANCHE 3 : COMMUNAUTÉ & SENTINELLES ====================
+  {
+    id: 'sentinel_coordination',
+    name: 'Coordination Citoyenne',
+    description: 'Appel et synchronisation des Sentinelles de Quartier référentes pour sécuriser la zone.',
+    branch: 'community',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 12,
+    enabled: true,
+    isPhysicalSafety: true,
+    impactType: 'gemini_tool',
+    impactDetail: 'triggerNearestSentinelAlert',
+    purchasable: false
+  },
+  {
+    id: 'citizen_corroboration',
+    name: 'Corroboration Décentralisée',
+    description: 'Protocole de validation et consensus participatif pour certifier la véracité des faits signalés.',
+    branch: 'community',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['sentinel_coordination'],
+    requiredMissions: [],
+    order: 13,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getNeighborhoodStatus',
+    purchasable: false,
+    price: 400
+  },
+  {
+    id: 'sentinel_call',
+    name: 'Appel des Sentinelles',
+    description: 'Mobilisation d\'urgence des Sentinelles certifiées pour mission de vérification terrain et levée de doute.',
+    branch: 'community',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['citizen_corroboration'],
+    requiredMissions: [],
+    order: 14,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+  {
+    id: 'neighborhood_report',
+    name: 'Rapport de Quartier',
+    description: 'Génération automatique de bilans hebdomadaires de tranquillité et de salubrité pour les comités locaux.',
+    branch: 'community',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 600,
+    prerequisiteSkillIds: ['sentinel_call'],
+    requiredMissions: [],
+    order: 15,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'council_of_elders',
+    name: 'Conseil des Sages',
+    description: 'Instance consultative de modération et d\'arbitrage citoyen pour la réputation et l\'honneur des membres.',
+    branch: 'community',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 1000,
+    prerequisiteSkillIds: ['neighborhood_report'],
+    requiredMissions: [],
+    order: 16,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 800
+  },
+
+  // ==================== BRANCHE 4 : VOIX & PAROLE ====================
+  {
+    id: 'voice_listen',
+    name: 'Écoute',
+    description: 'Reconnaissance vocale Speech-to-Text permettant de dialoguer avec Raphaël les mains libres en marchant.',
+    branch: 'voice',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 50,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 17,
+    enabled: true,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: true,
+    price: 500
+  },
+  {
+    id: 'voice_speak',
+    name: 'Parole',
+    description: 'Synthèse vocale expressive francophone lisant les consignes et analyses de Raphaël à voix haute.',
+    branch: 'voice',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 100,
+    prerequisiteSkillIds: ['voice_listen'],
+    requiredMissions: [],
+    order: 18,
+    enabled: true,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: true,
+    price: 500
+  },
+  {
+    id: 'voice_live',
+    name: 'Dialogue Vocal Continu',
+    description: 'Mode conversationnel continu duplex en direct sans réactivation manuelle du microphone.',
+    branch: 'voice',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['voice_speak'],
+    requiredMissions: [],
+    order: 19,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 650
+  },
+  {
+    id: 'local_languages',
+    name: 'Langues du Pays',
+    description: 'Synthèse et compréhension des langues et dialectes nationaux (Baoulé, Dioula, Lingala, Wolof).',
+    branch: 'voice',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['voice_live'],
+    requiredMissions: [],
+    order: 20,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'knowledge_entry',
+    impactDetail: 'Lexique et expressions populaires ivoiriennes courantes : gbaka (minicar), wôrô-wôrô (taxi communal), kpaflottement (embouteillage), gnanbro (régulateur informel).',
+    purchasable: false,
+    price: 750
+  },
+  {
+    id: 'phone_voice_sos',
+    name: 'SOS Vocal Téléphonique',
+    description: 'Déclenchement d\'appel automatique robotisé vers les proches en cas de détresse sans manipulation d\'écran.',
+    branch: 'voice',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['local_languages'],
+    requiredMissions: [],
+    order: 21,
+    enabled: false,
+    isPhysicalSafety: true,
+    impactType: 'physical_safety_feature',
+    purchasable: false
+  },
+
+  // ==================== BRANCHE 5 : COGNITION & CÉRÉBRAL ====================
+  {
+    id: 'profile_memory',
+    name: 'Mémoire de Profil',
+    description: 'Personnalisation des briefings selon vos habitudes de trajet et votre profil citoyen sécurisé.',
+    branch: 'cognition',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 100,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 22,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Personnalise les recommandations en tenant compte des habitudes et préférences de déplacement du citoyen.',
+    purchasable: false,
+    price: 350
+  },
+  {
+    id: 'visual_analysis',
+    name: 'Vision des Preuves',
+    description: 'Analyse intelligente des photographies de terrain pour valider la nature et gravité des périls.',
+    branch: 'cognition',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 250,
+    prerequisiteSkillIds: ['profile_memory'],
+    requiredMissions: [],
+    order: 23,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Analyse méthodiquement chaque élément visuel des photographies de terrain pour détecter tout indice de péril ou d\'entrave.',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'web_grounding',
+    name: 'Recoupement Web',
+    description: 'Vérification et recoupement en ligne par Gemini des bulletins météo et communiqués officiels.',
+    branch: 'cognition',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 500,
+    prerequisiteSkillIds: ['visual_analysis'],
+    requiredMissions: [],
+    order: 24,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 600
+  },
+  {
+    id: 'daily_brief',
+    name: 'Rapport Quotidien',
+    description: 'Synthèse matinale audio-texte des conditions sécuritaires de votre quartier avant de partir.',
+    branch: 'cognition',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 750,
+    prerequisiteSkillIds: ['web_grounding'],
+    requiredMissions: [],
+    order: 25,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: 'Présente une synthèse matinale concise de sécurité adaptée au quartier de l\'utilisateur.',
+    purchasable: false,
+    price: 700
+  },
+  {
+    id: 'sovereign_autonomy',
+    name: 'Autonomie Souveraine',
+    description: 'Capacité de raisonnement offline poussée avec modèle local embarqué complet en cas de blackout réseau.',
+    branch: 'cognition',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 1200,
+    prerequisiteSkillIds: ['daily_brief'],
+    requiredMissions: [],
+    order: 26,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'none',
+    purchasable: false,
+    price: 1000
+  }
+];
+
+let cachedGlobalSkillTree: ServerSkillNode[] | null = null;
+let lastSkillTreeFetchTimestamp = 0;
+
+export async function getGlobalSkillsTree(): Promise<ServerSkillNode[]> {
+  const now = Date.now();
+  if (cachedGlobalSkillTree && (now - lastSkillTreeFetchTimestamp < 30000)) {
+    return cachedGlobalSkillTree;
+  }
+  let tree = [...SERVER_INITIAL_SKILL_TREE];
+  if (adminDb) {
+    try {
+      const skillsSnap = await adminDb.collection("raphaelSkillTree").get();
+      if (!skillsSnap.empty) {
+        const dbMap = new Map<string, ServerSkillNode>();
+        skillsSnap.forEach(doc => {
+          dbMap.set(doc.id, { id: doc.id, ...doc.data() } as ServerSkillNode);
+        });
+        const mergedMap = new Map<string, ServerSkillNode>();
+        tree.forEach(s => mergedMap.set(s.id, { ...s }));
+        dbMap.forEach((s, id) => mergedMap.set(id, { ...mergedMap.get(id), ...s }));
+        tree = Array.from(mergedMap.values());
+      }
+    } catch (e: any) {
+      console.warn("[Copilot API] Fallback sur l'arbre initial serveur (erreur Firestore):", e?.message || e);
+    }
+  }
+  cachedGlobalSkillTree = tree;
+  lastSkillTreeFetchTimestamp = now;
+  return tree;
+}
+
 app.post("/api/wallet/spend", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -260,6 +778,13 @@ app.post("/api/wallet/spend", async (req, res) => {
         price = serviceInfo.price;
         description = `Achat service : ${serviceInfo.name}`;
       } else if (type === "SENTINEL_PASS") {
+        if (type === "SENTINEL_PASS") {
+          const moduleRef = adminDb.collection("systemModules").doc("monetization_sentinel_pass");
+          const moduleSnap = await transaction.get(moduleRef);
+          if (moduleSnap.exists && moduleSnap.data()?.active === false) {
+            throw new Error("MODULE_DISABLED: Les achats de Pass Sentinelle sont temporairement suspendus.");
+          }
+        }
         price = SERVER_SENTINEL_PASS.priceXof;
         durationDays = SERVER_SENTINEL_PASS.durationDays;
         description = "Achat Pass Sentinelle & Privilèges (30j)";
@@ -269,6 +794,52 @@ app.post("/api/wallet/spend", async (req, res) => {
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
         price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
         description = `Abonnement ${planKey} (${billingPeriod})`;
+      } else if (type === "RAPHAEL_SKILL") {
+        if (!itemId || typeof itemId !== "string") {
+          throw new Error("Identifiant de la compétence manquant.");
+        }
+
+        // 1. Charger la compétence depuis /raphaelSkillTree ou SERVER_INITIAL_SKILL_TREE
+        let skillData: any = null;
+        const skillDocRef = adminDb.collection("raphaelSkillTree").doc(itemId);
+        const skillDocSnap = await transaction.get(skillDocRef);
+        if (skillDocSnap.exists) {
+          skillData = skillDocSnap.data();
+        } else {
+          skillData = SERVER_INITIAL_SKILL_TREE.find(s => s.id === itemId);
+        }
+
+        if (!skillData) {
+          throw new Error("Compétence introuvable dans le référentiel.");
+        }
+
+        // 2. VÉRIFICATION STRICTE DE SÉCURITÉ CÔTÉ SERVEUR (NON NÉGOCIABLE)
+        const isSafety = Boolean(
+          skillData.isPhysicalSafety === true ||
+          skillData.branch === 'safety' ||
+          skillData.impactType === 'physical_safety_feature' ||
+          SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillData.id) ||
+          SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(itemId)
+        );
+
+        if (isSafety) {
+          throw new Error("SECURITY_RESTRICTION: Cette compétence touche à la sécurité physique et ne peut en aucun cas être vendue ou monétisée en boutique.");
+        }
+
+        if (skillData.enabled === false) {
+          throw new Error("Cette compétence est actuellement en statut 'Bientôt disponible' et ne peut être achetée.");
+        }
+
+        if (skillData.purchasable !== true) {
+          throw new Error("Cette compétence n'est pas mise en vente par le Fondateur.");
+        }
+
+        if (!skillData.price || typeof skillData.price !== "number" || skillData.price <= 0) {
+          throw new Error("Le tarif de cette compétence n'est pas configuré.");
+        }
+
+        price = skillData.price;
+        description = `Achat compétence Raphaël : ${skillData.name || itemId}`;
       } else {
         throw new Error("Type de dépense inconnu.");
       }
@@ -320,6 +891,8 @@ app.post("/api/wallet/spend", async (req, res) => {
           ? "SERVICE_PAYMENT"
           : type === "PLAN_SUBSCRIPTION"
           ? "PLAN_PURCHASE"
+          : type === "RAPHAEL_SKILL"
+          ? "RAPHAEL_SKILL_PURCHASE"
           : "PASS_PAYMENT";
 
       const ledgerEntry = {
@@ -420,6 +993,28 @@ app.post("/api/wallet/spend", async (req, res) => {
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
+      } else if (type === "RAPHAEL_SKILL") {
+        const progressRef = adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state");
+        const progressSnap = await transaction.get(progressRef);
+        if (progressSnap.exists) {
+          transaction.update(progressRef, {
+            [`skills.${itemId}`]: true,
+            updatedAt: now.toISOString()
+          });
+        } else {
+          transaction.set(progressRef, {
+            userId: uid,
+            xp: 0,
+            level: 1,
+            evolution: "RAPHAEL_INITIE",
+            skills: { [itemId]: true },
+            unlockedFeatures: ["basic_conversation"],
+            missionsCompleted: [],
+            conditionsProgress: {},
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString()
+          });
+        }
       }
 
       transaction.set(idempotencyRef, {
@@ -739,6 +1334,15 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     const topupId = `top_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
     const result = await adminDb.runTransaction(async (transaction) => {
+      const founderUids = await getFounderUids(authUser);
+      if (!founderUids.has(authUser.uid)) {
+        const moduleRef = adminDb.collection("systemModules").doc("wallet_recharge");
+        const moduleSnap = await transaction.get(moduleRef);
+        if (moduleSnap.exists && moduleSnap.data()?.active === false) {
+          throw new Error("MODULE_DISABLED: Le module de rechargement du Wallet est temporairement suspendu.");
+        }
+      }
+
       const existingRefQuery = adminDb.collection("creditTopups")
         .where("method", "==", method)
         .where("operatorReference", "==", normalizedReference);
@@ -2858,7 +3462,9 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
   let authUser: { uid: string; email?: string; token?: string; email_verified?: boolean } | null = null;
   try {
-    const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, unlockedSkills, imageBase64, imageMimeType } = req.body;
+    // Note de sécurité souveraine (Règle 1) : req.body.unlockedSkills est expressément ignoré
+    // pour bannir toute confiance aveugle envers le client. Les compétences sont lues depuis Firestore.
+    const { prompt, conversationHistory, territorialContext, userLocation, selectedCity, imageBase64, imageMimeType } = req.body;
 
     if (!prompt || typeof prompt !== 'string') {
       res.status(400).json({ error: "Le paramètre 'prompt' est requis." });
@@ -2875,6 +3481,32 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const sessionId = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : `sess_${Date.now()}`;
     const userName = req.body?.userProfile?.firstName || req.body?.userProfile?.displayName || req.body?.userName || (isAuth ? 'Citoyen' : 'l\'ami');
     const userCity = selectedCity?.name || (typeof selectedCity === 'string' ? selectedCity : (req.body?.userProfile?.city || 'Abidjan'));
+
+    // Règle 1 : Lecture directe et souveraine de users/{uid}/raphaelProgress/state dans Firestore
+    let citizenSkills: Record<string, boolean> = {};
+    if (isAuth && adminDb) {
+      try {
+        const progressDocRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelProgress").doc("state");
+        const progressSnap = await progressDocRef.get();
+        if (progressSnap.exists) {
+          const progressData = progressSnap.data() as any;
+          if (progressData?.skills && typeof progressData.skills === 'object') {
+            citizenSkills = progressData.skills;
+          }
+        }
+      } catch (err: any) {
+        console.warn(`[Copilot API] Impossible de lire raphaelProgress pour ${verifiedUserId}:`, err?.message || err);
+      }
+    }
+
+    // Vérificateur souverain de compétence citoyenne
+    const hasCitizenSkill = (skillId: string): boolean => {
+      // Les compétences de sécurité physique et de secours sont toujours débloquées pour tout citoyen authentifié
+      if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) {
+        return true;
+      }
+      return citizenSkills[skillId] === true;
+    };
 
     // Helper d'anonymisation GPS pour les journaux d'observabilité Firestore (arrondi à 2 décimales, précision & adresse omises)
     const sanitizeGpsForLog = (loc: any) => {
@@ -2962,8 +3594,19 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }
     ];
 
-    const skillsMap = unlockedSkills || {};
-    const hasSkill = (id: string) => skillsMap[id] === true;
+    // Règle 2 : Chargement dynamique de l'arbre et filtrage conditionnel des outils
+    const globalSkills = await getGlobalSkillsTree();
+
+    const toolToSkillsMap: Record<string, ServerSkillNode[]> = {};
+    globalSkills.forEach(sk => {
+      if (sk.impactType === 'gemini_tool' && sk.impactDetail && sk.enabled) {
+        const toolName = sk.impactDetail.trim();
+        if (!toolToSkillsMap[toolName]) {
+          toolToSkillsMap[toolName] = [];
+        }
+        toolToSkillsMap[toolName].push(sk);
+      }
+    });
 
     // Anti-abus : Filtrage intelligent des DOUBLONS (même type & secteur dans les 10 min)
     // Ne bloque JAMAIS une nouvelle urgence ni une urgence plus grave !
@@ -3016,10 +3659,28 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     );
 
     // Construction dynamique du prompt système Raphaël (Prompt de base + Connaissances + Directives)
+    // Règle 4 : Pour chaque compétence débloquée ayant impactType "knowledge_entry",
+    // ajoute son impactDetail à la section de connaissances, uniquement pour ce citoyen.
+    const citizenKnowledgeEntries = globalSkills.filter(sk => 
+      hasCitizenSkill(sk.id) && 
+      sk.impactType === 'knowledge_entry' && 
+      sk.impactDetail && 
+      sk.impactDetail.trim()
+    );
+
+    let citizenKnowledgeSection = '';
+    if (citizenKnowledgeEntries.length > 0) {
+      citizenKnowledgeSection = '\n\nCONNAISSANCES PERSONNALISÉES DU CITOYEN (COMPÉTENCES DÉBLOQUÉES) :\n' +
+        citizenKnowledgeEntries.map(sk => `- 📌 [${sk.name}] : ${sk.impactDetail!.trim()}`).join('\n');
+    }
+
     let knowledgeSection = '';
     if (Array.isArray(activePromptConfig.knowledgeBase) && activePromptConfig.knowledgeBase.length > 0) {
       knowledgeSection = '\n\nBASE DE CONNAISSANCES & FAQ SOUVERAINE :\n' +
         activePromptConfig.knowledgeBase.map((k: any) => `- 📌 [${k.title}] : ${k.content}`).join('\n');
+    }
+    if (citizenKnowledgeSection) {
+      knowledgeSection += citizenKnowledgeSection;
     }
 
     let directivesSection = '';
@@ -3028,12 +3689,43 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
         activePromptConfig.customDirectives.map((d: string) => `- ⚡ ${d}`).join('\n');
     }
 
+    // Règle 3 : Pour chaque compétence débloquée ayant impactType "prompt_directive",
+    // ajoute son impactDetail à systemInstruction dans une section séparée des directives du fondateur, uniquement pour ce citoyen.
+    const citizenPromptDirectives = globalSkills.filter(sk => 
+      hasCitizenSkill(sk.id) && 
+      sk.impactType === 'prompt_directive' && 
+      sk.impactDetail && 
+      sk.impactDetail.trim()
+    );
+
+    let citizenDirectivesSection = '';
+    if (citizenPromptDirectives.length > 0) {
+      citizenDirectivesSection = '\n\nCOMPÉTENCES PERSONNELLES DU CITOYEN :\n' +
+        citizenPromptDirectives.map(sk => `- ⚡ [${sk.name}] : ${sk.impactDetail!.trim()}`).join('\n');
+    }
+
     const basePromptText = activePromptConfig.systemInstructionBase || DEFAULT_SYSTEM_INSTRUCTION_BASE;
-    const systemInstruction = basePromptText + knowledgeSection + directivesSection;
+    const systemInstruction = basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection;
 
     // Interrupteurs Skills/Tool Use
+    // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
+    // la compétence correspondante ET que le fondateur l'a activé globalement (les deux conditions réunies).
     const activeToolToggles = activePromptConfig.toolToggles || {};
-    const enabledToolsDeclarations = toolsDeclarations.filter(t => activeToolToggles[t.name] !== false);
+    const enabledToolsDeclarations = toolsDeclarations.filter(t => {
+      // Condition b : activation globale par le fondateur
+      if (activeToolToggles[t.name] === false) {
+        return false;
+      }
+
+      // Condition a : si l'outil est gouverné par une compétence, le citoyen doit l'avoir débloquée
+      const governingSkills = toolToSkillsMap[t.name];
+      if (governingSkills && governingSkills.length > 0) {
+        return governingSkills.some(sk => hasCitizenSkill(sk.id));
+      }
+
+      // Outil non conditionné par une compétence
+      return true;
+    });
 
     const disabledModules = Array.isArray(req.body?.disabledModules) ? req.body.disabledModules : [];
 
@@ -3643,130 +4335,6 @@ interface ServerRaphaelProgress {
   };
 }
 
-interface ServerSkillNode {
-  id: string;
-  name: string;
-  description: string;
-  branch: string;
-  requiredLevel: number;
-  requiredXp: number;
-  prerequisiteSkillIds: string[];
-  requiredMissions: string[];
-  order: number;
-  enabled: boolean;
-}
-
-const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
-  {
-    id: 'raphael_nexus',
-    name: 'Noyau de Conscience',
-    description: 'Noyau central de Raphaël, permettant la compréhension sémantique de base et l\'analyse territoriale passive.',
-    branch: 'core',
-    requiredLevel: 1,
-    requiredXp: 0,
-    prerequisiteSkillIds: [],
-    requiredMissions: [],
-    order: 1,
-    enabled: true
-  },
-  {
-    id: 'spatial_intelligence',
-    name: 'Intelligence Spatiale',
-    description: 'Analyse vectorielle avancée permettant d\'intégrer les interruptions de voies en temps réel sur la carte.',
-    branch: 'mobility',
-    requiredLevel: 1,
-    requiredXp: 50,
-    prerequisiteSkillIds: ['raphael_nexus'],
-    requiredMissions: [],
-    order: 2,
-    enabled: true
-  },
-  {
-    id: 'risk_anticipation',
-    name: 'Anticipation des Menaces',
-    description: 'Algorithme prédictif évaluant la dangerosité des rues de traverse par corrélation de faits d\'agression.',
-    branch: 'mobility',
-    requiredLevel: 3,
-    requiredXp: 300,
-    prerequisiteSkillIds: ['spatial_intelligence'],
-    requiredMissions: [],
-    order: 3,
-    enabled: true
-  },
-  {
-    id: 'predictive_rerouting',
-    name: 'Recalcul Préventif',
-    description: 'Calcul dynamique d\'itinéraires alternatifs ultra-sécurisés contournant proactivement les rassemblements de foule.',
-    branch: 'mobility',
-    requiredLevel: 5,
-    requiredXp: 800,
-    prerequisiteSkillIds: ['risk_anticipation'],
-    requiredMissions: [],
-    order: 4,
-    enabled: true
-  },
-  {
-    id: 'crisis_communication',
-    name: 'Liaison de Crise',
-    description: 'Canal de cryptage reliant directement le copilote avec les répartiteurs d\'urgence GSPM et Police Secours.',
-    branch: 'safety',
-    requiredLevel: 2,
-    requiredXp: 150,
-    prerequisiteSkillIds: ['raphael_nexus'],
-    requiredMissions: [],
-    order: 5,
-    enabled: true
-  },
-  {
-    id: 'priority_broadcasting',
-    name: 'Diffusion d\'Urgence',
-    description: 'Diffusion d\'alertes ultra-haute priorité géo-localisées pour prévenir les utilisateurs dans un périmètre à risque.',
-    branch: 'safety',
-    requiredLevel: 5,
-    requiredXp: 600,
-    prerequisiteSkillIds: ['crisis_communication'],
-    requiredMissions: [],
-    order: 6,
-    enabled: true
-  },
-  {
-    id: 'armor_shield',
-    name: 'Bouclier Citoyen',
-    description: 'Activation d\'un corridor de déplacement sous escorte collaborative virtuelle et suivi continu en direct.',
-    branch: 'safety',
-    requiredLevel: 10,
-    requiredXp: 1500,
-    prerequisiteSkillIds: ['priority_broadcasting'],
-    requiredMissions: [],
-    order: 7,
-    enabled: true
-  },
-  {
-    id: 'sentinel_coordination',
-    name: 'Coordination Citoyenne',
-    description: 'Ralliement et activation coordonnée des Sentinelles AfriSOS volontaires les plus proches en cas d\'alerte.',
-    branch: 'community',
-    requiredLevel: 4,
-    requiredXp: 400,
-    prerequisiteSkillIds: ['raphael_nexus'],
-    requiredMissions: [],
-    order: 8,
-    enabled: true
-  },
-  {
-    id: 'citizen_corroboration',
-    name: 'Corroboration Décentralisée',
-    description: 'Protocole de vote et consensus citoyen permettant de valider ou lever un signalement suspect sur la carte.',
-    branch: 'community',
-    requiredLevel: 7,
-    requiredXp: 900,
-    prerequisiteSkillIds: ['sentinel_coordination'],
-    requiredMissions: [],
-    order: 9,
-    enabled: true
-  }
-];
-
 function getXpRequiredForLevel(level: number): number {
   if (level <= 1) return 0;
   return (level - 1) * 100 + (level - 1) * (level - 2) * 50;
@@ -3799,24 +4367,7 @@ app.post("/api/raphael/action", async (req, res) => {
     let useInMemoryFallback = !adminDb;
 
     // Fetch skill tree dynamically from Firestore, fall back to SERVER_INITIAL_SKILL_TREE
-    let globalSkills = SERVER_INITIAL_SKILL_TREE;
-    try {
-      if (adminDb) {
-        const skillsColl = adminDb.collection("raphaelSkillTree");
-        const skillsSnap = await skillsColl.get();
-        const dbSkills: ServerSkillNode[] = [];
-        skillsSnap.forEach(s => {
-          dbSkills.push({ id: s.id, ...s.data() } as ServerSkillNode);
-        });
-        if (dbSkills.length > 0) {
-          dbSkills.sort((a, b) => a.order - b.order);
-          globalSkills = dbSkills;
-        }
-      }
-    } catch (e: any) {
-      const errMsg = e?.message || e?.toString() || "Firestore unavailable";
-      console.log(`[Raphael Action API] Skills tree fallback used (in-memory mode). Detail: ${errMsg.split('\n')[0]}`);
-    }
+    let globalSkills = await getGlobalSkillsTree();
 
     let progress: ServerRaphaelProgress;
 
