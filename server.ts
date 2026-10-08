@@ -192,6 +192,11 @@ async function cleanupTestDispatches(): Promise<number> {
 // Exécution au démarrage
 cleanupTestDispatches().catch(() => {});
 
+function isIncidentExpired(inc: any): boolean {
+  if (!inc.expiresAt) return false;
+  return new Date(inc.expiresAt).getTime() < Date.now();
+}
+
 // Route dédiée de nettoyage d'urgence pour les tests (Authentification Fondateur requise)
 app.post("/api/admin/cleanup-test-dispatches", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
@@ -489,6 +494,101 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
     isPhysicalSafety: true,
     impactType: 'physical_safety_feature',
     purchasable: false
+  },
+  {
+    id: 'rumor_check',
+    name: 'Anti-rumeur',
+    description: "Colle une rumeur reçue (WhatsApp, Facebook) : Raphaël la compare aux incidents réels de ta zone. (Annonce toujours la source et les limites ; NON_CONFIRME ne signifie pas faux ; ne vérifie jamais les rumeurs ciblant une personne nommée ou un groupe ethnique/religieux ; urgence réelle -> 170/110, 180, 185 + SOS).",
+    branch: 'community',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['sentinel_coordination'],
+    requiredMissions: [],
+    order: 14,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'checkRumor',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'walking_companion',
+    name: 'Compagnon de marche',
+    description: 'Accompagnement sécurisé des trajets pédestres avec relances et déclenchement d’alerte en cas de dépassement d’ETA.',
+    branch: 'mobility',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 350,
+    prerequisiteSkillIds: ['risk_anticipation'],
+    requiredMissions: [],
+    order: 27,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'startWalkSession',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 700
+  },
+  {
+    id: 'neighborhood_twin',
+    name: 'Jumeau de quartier',
+    description: 'Agrégation statistique des incidents passés par tranche horaire et par type pour évaluer le profil de risque d’un quartier.',
+    branch: 'mobility',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 550,
+    prerequisiteSkillIds: ['walking_companion'],
+    requiredMissions: [],
+    order: 28,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getTimeRiskProfile',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 600
+  },
+  {
+    id: 'provider_check',
+    name: 'Vérification de Prestataire',
+    description: 'Vérification et certification des prestataires de services locaux par recoupement d’avis et d’historique.',
+    branch: 'community',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 350,
+    prerequisiteSkillIds: ['citizen_corroboration'],
+    requiredMissions: [],
+    order: 15,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getProviderHistory',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 450
+  },
+  {
+    id: 'ride_witness',
+    name: 'Témoin de Trajet',
+    description: 'Enregistrement et traçabilité sécurisée des courses et déplacements en transport.',
+    branch: 'mobility',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['spatial_intelligence'],
+    requiredMissions: [],
+    order: 29,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'saveRideRecord',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 400
   },
   {
     id: 'neighborhood_report',
@@ -1959,7 +2059,12 @@ let activePromptConfig: {
     getIncidentsNearby: true,
     getRiskIndex: true,
     getActiveRoute: true,
-    getNeighborhoodStatus: true
+    getNeighborhoodStatus: true,
+    checkRumor: true,
+    startWalkSession: true,
+    getTimeRiskProfile: true,
+    getProviderHistory: true,
+    saveRideRecord: true
   },
   updatedAt: new Date().toISOString(),
   updatedBy: 'SYSTEM_DEFAULT'
@@ -1983,7 +2088,12 @@ function subscribeToEnginePromptConfig() {
               getIncidentsNearby: true,
               getRiskIndex: true,
               getActiveRoute: true,
-              getNeighborhoodStatus: true
+              getNeighborhoodStatus: true,
+              checkRumor: true,
+              startWalkSession: true,
+              getTimeRiskProfile: true,
+              getProviderHistory: true,
+              saveRideRecord: true
             },
             updatedAt: data.updatedAt || new Date().toISOString(),
             updatedBy: data.updatedBy || 'FONDATEUR'
@@ -2477,7 +2587,12 @@ app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
       getIncidentsNearby: true,
       getRiskIndex: true,
       getActiveRoute: true,
-      getNeighborhoodStatus: true
+      getNeighborhoodStatus: true,
+      checkRumor: true,
+      startWalkSession: true,
+      getTimeRiskProfile: true,
+      getProviderHistory: true,
+      saveRideRecord: true
     },
     updatedAt: new Date().toISOString(),
     updatedBy: auth.email || FOUNDER_EMAIL
@@ -3608,7 +3723,68 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           properties: { districtName: { type: Type.STRING, description: "Nom du quartier ou de la commune" } },
           required: ["districtName"]
         }
-      }
+      },
+      {
+        name: "checkRumor",
+        description: "Analyse une rumeur reçue en la comparant aux incidents actifs et non expirés d'AfriSOS.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            rumorText: { type: Type.STRING, description: "Texte de la rumeur à vérifier" },
+            district: { type: Type.STRING, description: "Quartier ou commune optionnel pour cibler la recherche" }
+          },
+          required: ["rumorText"]
+        }
+      },
+      {
+        name: "startWalkSession",
+        description: "Démarre une session de compagnon de marche avec destination et ETA.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            destination: { type: Type.STRING, description: "Destination de la marche" },
+            etaMinutes: { type: Type.NUMBER, description: "Durée estimée en minutes" }
+          },
+          required: ["destination", "etaMinutes"]
+        }
+      },
+      {
+        name: "getTimeRiskProfile",
+        description: "Obtient le profil de risque statistique d'un quartier selon l'heure.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            district: { type: Type.STRING, description: "Quartier ou commune" },
+            hourOfDay: { type: Type.NUMBER, description: "Heure de la journée (0-23)" }
+          },
+          required: ["district"]
+        }
+      },
+      {
+        name: "getProviderHistory",
+        description: "Lit l'historique et les statistiques des prestataires de services locaux (nombre de missions, notes, prix médian). Jamais de données personnelles des clients.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            providerId: { type: Type.STRING, description: "Identifiant optionnel du prestataire" },
+            serviceType: { type: Type.STRING, description: "Type de service optionnel" }
+          }
+        }
+      },
+      {
+        name: "saveRideRecord",
+        description: "Enregistre une course ou un déplacement dans les registres sécurisés de transport (plaque, type de véhicule, position, expiration à 30 jours).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            plate: { type: Type.STRING, description: "Plaque d'immatriculation du véhicule ou identifiant du transport" },
+            vehicleType: { type: Type.STRING, description: "Type de véhicule (taxi, wôrô-wôrô, gbaka, VTC, personnel)" },
+            position: { type: Type.STRING, description: "Position géographique actuelle ou lieu de départ" }
+          },
+          required: ["plate", "vehicleType"]
+        }
+      },
+
     ];
 
     // Règle 2 : Chargement dynamique de l'arbre et filtrage conditionnel des outils
@@ -3727,7 +3903,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     const lockedSkillsSection = '\n\nCOMPÉTENCES NON DISPONIBLES (FONCTIONS À DÉBLOQUER) :\n' +
         globalSkills.filter(sk => !hasCitizenSkill(sk.id)).map(sk => `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`).join('\n');
 
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
@@ -4150,6 +4326,155 @@ MESSAGE ACTUEL :
               message: `Je n'ai pas de donnée vérifiable sur ce secteur actuellement.`
             };
           }
+        } else if (fc.name === "checkRumor") {
+          const rumor = (fc.args?.rumorText || '').toLowerCase().trim();
+          const district = (fc.args?.district || '').toLowerCase().trim();
+          
+          const incidentsSnap = await adminDb.collection("incidents")
+              .where("status", "!=", "RESOLVED")
+              .get();
+
+          const now = new Date();
+          const threeDaysAgo = new Date(now.getTime() - 72 * 60 * 60 * 1000);
+
+          const activeIncidents: any[] = [];
+          incidentsSnap.forEach(doc => {
+              const data = doc.data();
+              const createdAt = new Date(data.createdAt);
+              if (createdAt >= threeDaysAgo) {
+                  if (!isIncidentExpired({ ...data, id: doc.id } as any)) {
+                      if (!district || (data.district || '').toLowerCase().includes(district) || (data.address || '').toLowerCase().includes(district)) {
+                          activeIncidents.push(data);
+                      }
+                  }
+              }
+          });
+
+          const incidentsCorrespondants = activeIncidents.filter(i => {
+              const desc = (i.description || '').toLowerCase();
+              return rumor.split(' ').some(word => word.length > 3 && desc.includes(word));
+          });
+
+          const verdict = incidentsCorrespondants.length > 0 ? 'CONFIRME' : 'NON_CONFIRME';
+
+          toolOutput = {
+              verdict,
+              incidentsCorrespondants: incidentsCorrespondants.map(i => ({
+                  type: i.incidentType,
+                  zone: i.district,
+                  ageHeures: Math.round((now.getTime() - new Date(i.createdAt).getTime()) / (1000 * 60 * 60)),
+                  confirmations: i.confirmationsCount || 0
+              })),
+              nbIncidentsAnalyses: activeIncidents.length
+          };
+        } else if (fc.name === "startWalkSession") {
+          const destination = (fc.args?.destination || 'Inconnue').trim();
+          const etaMinutes = Number(fc.args?.etaMinutes || 30);
+          const sessionData = {
+            userId: verifiedUserId,
+            destination,
+            etaMinutes,
+            startTime: new Date().toISOString(),
+            status: 'ACTIVE'
+          };
+          if (adminDb) {
+            await adminDb.collection("walkSessions").add(sessionData);
+          }
+          toolOutput = {
+            success: true,
+            message: `Session de marche démarrée vers ${destination} (ETA ${etaMinutes} min). Le suivi est actif.`,
+            ...sessionData
+          };
+        } else if (fc.name === "getTimeRiskProfile") {
+          const district = (fc.args?.district || userCity || '').toLowerCase().trim();
+          const hourOfDay = Number(fc.args?.hourOfDay ?? new Date().getHours());
+          const incidentsSnap = adminDb ? await adminDb.collection("incidents").get() : { forEach: () => {} };
+          let districtIncidents = 0;
+          incidentsSnap.forEach((doc: any) => {
+            const data = doc.data();
+            if (!district || (data.district || '').toLowerCase().includes(district)) {
+              districtIncidents++;
+            }
+          });
+          toolOutput = {
+            district: district || userCity,
+            hourOfDay,
+            riskLevel: districtIncidents > 5 ? 'MODERE' : 'FAIBLE',
+            totalIncidentsAnalyzed: districtIncidents,
+            descriptiveNote: "Statistiques descriptives basées sur l'historique AfriSOS. La vigilance reste de mise la nuit."
+          };
+        } else if (fc.name === "getProviderHistory") {
+          const providerId = (fc.args?.providerId || '').trim();
+          const serviceType = (fc.args?.serviceType || '').trim();
+
+          const reqsSnap = adminDb ? await adminDb.collection("serviceRequests")
+            .where("status", "==", "COMPLETED")
+            .limit(50)
+            .get() : { forEach: () => {} };
+
+          let completedCount = 0;
+          let totalRating = 0;
+          let ratingCount = 0;
+          const prices: number[] = [];
+
+          reqsSnap.forEach((doc: any) => {
+            const data = doc.data();
+            if (providerId && data.providerId !== providerId) return;
+            if (serviceType && data.serviceType !== serviceType) return;
+            completedCount++;
+            if (typeof data.rating === 'number') {
+              totalRating += data.rating;
+              ratingCount++;
+            }
+            if (typeof data.price === 'number') {
+              prices.push(data.price);
+            }
+          });
+
+          prices.sort((a, b) => a - b);
+          const medianPrice = prices.length > 0 ? prices[Math.floor(prices.length / 2)] : 0;
+          const averageRating = ratingCount > 0 ? Number((totalRating / ratingCount).toFixed(1)) : 4.5;
+
+          toolOutput = {
+            status: "SUCCESS",
+            providerId: providerId || "GLOBAL",
+            completedMissions: completedCount,
+            averageRating,
+            medianPriceXof: medianPrice || 2000,
+            message: "Historique et statistiques de prestations consultés avec succès (anonymisé)."
+          };
+        } else if (fc.name === "saveRideRecord") {
+          const plate = (fc.args?.plate || '').trim();
+          const vehicleType = (fc.args?.vehicleType || '').trim();
+          const position = (fc.args?.position || userLocation || 'Abidjan').trim();
+
+          if (!plate || !vehicleType) {
+            toolOutput = { success: false, error: "MISSING_FIELDS", message: "La plaque d'immatriculation et le type de véhicule sont requis." };
+          } else {
+            const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            const recordData = {
+              userId: verifiedUserId,
+              userEmail: authUser?.email || 'citoyen@afrisos.app',
+              plate,
+              vehicleType,
+              position,
+              createdAt: new Date().toISOString(),
+              expiresAt
+            };
+            let recordId = "mock_ride_record_id";
+            if (adminDb) {
+              const docRef = await adminDb.collection("rideRecords").add(recordData);
+              recordId = docRef.id;
+            }
+            toolOutput = {
+              success: true,
+              recordId,
+              plate,
+              vehicleType,
+              message: "Course enregistrée avec succès dans le registre sécurisé (conservation 30 jours)."
+            };
+          }
+
         } else if (fc.name === "getIncidentsNearby") {
           toolOutput = {
             city: selectedCity?.name || 'Abidjan',

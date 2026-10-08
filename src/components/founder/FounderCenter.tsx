@@ -409,10 +409,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           viewKey="founder-engine" 
           isActive={activeTab === 'engine' && raphaelSubTab === 'engine'} 
           padding={false} 
-          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8"
+          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
         >
-          {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) */}
-          <div className="mb-6 p-1.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/40 shadow-xs flex items-center gap-2">
+          {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
+          <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
             <button
               type="button"
               onClick={() => setRaphaelSubTab('engine')}
@@ -447,10 +447,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           viewKey="founder-engine-dev" 
           isActive={activeTab === 'engine' && raphaelSubTab === 'dev'} 
           padding={false} 
-          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8"
+          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
         >
-          {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) */}
-          <div className="mb-6 p-1.5 rounded-2xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/40 shadow-xs flex items-center gap-2">
+          {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
+          <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
             <button
               type="button"
               onClick={() => setRaphaelSubTab('engine')}

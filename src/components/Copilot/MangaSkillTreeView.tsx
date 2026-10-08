@@ -269,7 +269,11 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
 
         if (count > 1) {
           const offsetIndex = idx - (count - 1) / 2;
-          finalAngleDeg = baseAngleDeg + offsetIndex * 15;
+          // Décalage centré autour de l'angle de la branche, offset de ±7.5° par nœud, limité à ±30°
+          const rawOffset = offsetIndex * 7.5;
+          const clampedOffset = Math.max(-30, Math.min(30, rawOffset));
+          finalAngleDeg = baseAngleDeg + clampedOffset;
+          // Étagement radial léger si trop de nœuds pour éviter la superposition
           finalRadius = baseRadius + Math.abs(offsetIndex) * 12;
         }
 
