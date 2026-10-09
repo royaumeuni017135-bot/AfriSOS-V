@@ -3,6 +3,7 @@ import { Server, Database, Terminal, RefreshCw, ShieldCheck, CheckCircle2, Play,
 import { runFamilyPlansTests, TestResult } from '../../utils/familyPlansTests';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationsDiagnostic } from './NotificationsDiagnostic';
 
 interface AuditLog {
   id: string;
@@ -335,6 +336,9 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
           </div>
         )}
       </div>
+
+      {/* Écran Diagnostic des Notifications & Compteurs Fondateur */}
+      <NotificationsDiagnostic />
 
     </div>
   );

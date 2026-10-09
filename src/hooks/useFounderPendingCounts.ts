@@ -6,14 +6,29 @@ import { FOUNDER_EMAIL } from '../services/SentinelService';
 import { Incident } from '../types';
 import { isIncidentExpired } from '../services/IncidentExpirationService';
 
+export interface PendingDocInfo {
+  id: string;
+  status: string;
+  createdAt?: string;
+  userIdTail?: string;
+  reason: string;
+}
+
 export interface FounderPendingCounts {
   finance: number;         // Demandes de recharge PENDING
+  financeDocs: PendingDocInfo[];
   sentinels: number;       // Candidatures Sentinelles PENDING
+  sentinelsDocs: PendingDocInfo[];
   moderation: number;      // Publications signalées FLAGGED
+  moderationDocs: PendingDocInfo[];
   emergency: number;       // Incidents critiques ou élevés non résolus et non expirés
+  emergencyDocs: PendingDocInfo[];
   services: number;        // Demandes de dépannage / services non assignées
+  servicesDocs: PendingDocInfo[];
   feedback: number;        // Feedbacks / bugs citoyens PENDING, NOUVEAU, NOUVELLE
+  feedbackDocs: PendingDocInfo[];
   business: number;        // Abonnements manuels Bêta PENDING
+  businessDocs: PendingDocInfo[];
   total: number;           // Total consolidé strict égal à la somme des 7 sources
 }
 
@@ -42,12 +57,19 @@ export function useFounderPendingCounts(): {
 
   const [counts, setCounts] = useState<FounderPendingCounts>({
     finance: 0,
+    financeDocs: [],
     sentinels: 0,
+    sentinelsDocs: [],
     moderation: 0,
+    moderationDocs: [],
     emergency: 0,
+    emergencyDocs: [],
     services: 0,
+    servicesDocs: [],
     feedback: 0,
+    feedbackDocs: [],
     business: 0,
+    businessDocs: [],
     total: 0
   });
 
@@ -55,12 +77,19 @@ export function useFounderPendingCounts(): {
     if (!isFounderUser || !db) {
       setCounts({
         finance: 0,
+        financeDocs: [],
         sentinels: 0,
+        sentinelsDocs: [],
         moderation: 0,
+        moderationDocs: [],
         emergency: 0,
+        emergencyDocs: [],
         services: 0,
+        servicesDocs: [],
         feedback: 0,
+        feedbackDocs: [],
         business: 0,
+        businessDocs: [],
         total: 0
       });
       return;
@@ -68,10 +97,14 @@ export function useFounderPendingCounts(): {
 
     const unsubs: Array<() => void> = [];
 
-    // Helper strict : garantit que le total consolidé est TOUJOURS rigoureusement la somme des 7 sources
-    const updateCategory = (key: keyof Omit<FounderPendingCounts, 'total'>, val: number) => {
+    const updateCategory = (
+      keyCount: keyof Omit<FounderPendingCounts, 'total'>,
+      keyDocs: keyof FounderPendingCounts,
+      count: number,
+      docs: PendingDocInfo[]
+    ) => {
       setCounts(prev => {
-        const next = { ...prev, [key]: val };
+        const next = { ...prev, [keyCount]: count, [keyDocs]: docs };
         const total = (
           next.finance +
           next.sentinels +
@@ -85,11 +118,29 @@ export function useFounderPendingCounts(): {
       });
     };
 
+    const mapDocs = (snap: any, reason: string): PendingDocInfo[] => {
+      return snap.docs.map((d: any) => {
+        const data = d.data();
+        const uid = data.userId || data.uid || data.user_id || '';
+        const userIdTail = uid.length >= 3 ? uid.slice(-3) : (uid || 'N/A');
+        const createdAt = data.createdAt || data.created_at || data.timestamp || 'N/A';
+        const status = data.status || 'PENDING';
+        return {
+          id: d.id,
+          status,
+          createdAt: typeof createdAt === 'string' ? createdAt : JSON.stringify(createdAt),
+          userIdTail,
+          reason
+        };
+      });
+    };
+
     // 1. Recharges en attente (Finance)
     try {
       const qFinance = query(collection(db, 'creditTopups'), where('status', '==', 'PENDING'));
       unsubs.push(onSnapshot(qFinance, (snap) => {
-        updateCategory('finance', snap.size);
+        const docs = mapDocs(snap, 'creditTopups where status == PENDING');
+        updateCategory('finance', 'financeDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Finance listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Finance query error:', e);
@@ -99,7 +150,8 @@ export function useFounderPendingCounts(): {
     try {
       const qSentinels = query(collection(db, 'sentinelApplications'), where('status', '==', 'PENDING'));
       unsubs.push(onSnapshot(qSentinels, (snap) => {
-        updateCategory('sentinels', snap.size);
+        const docs = mapDocs(snap, 'sentinelApplications where status == PENDING');
+        updateCategory('sentinels', 'sentinelsDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Sentinels listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Sentinels query error:', e);
@@ -109,7 +161,8 @@ export function useFounderPendingCounts(): {
     try {
       const qMod = query(collection(db, 'publications'), where('status', '==', 'FLAGGED'));
       unsubs.push(onSnapshot(qMod, (snap) => {
-        updateCategory('moderation', snap.size);
+        const docs = mapDocs(snap, 'publications where status == FLAGGED');
+        updateCategory('moderation', 'moderationDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Moderation listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Moderation query error:', e);
@@ -119,12 +172,25 @@ export function useFounderPendingCounts(): {
     try {
       const qEmerg = query(collection(db, 'incidents'), where('severity', 'in', ['critique', 'eleve']));
       unsubs.push(onSnapshot(qEmerg, (snap) => {
-        const unresolvedAndActive = snap.docs.filter(d => {
+        const unresolvedDocs = snap.docs.filter(d => {
           const inc = { id: d.id, ...d.data() } as Incident;
           if (inc.status === 'RESOLVED') return false;
           return !isIncidentExpired(inc);
-        }).length;
-        updateCategory('emergency', unresolvedAndActive);
+        });
+        const docs: PendingDocInfo[] = unresolvedDocs.map(d => {
+          const data = d.data();
+          const uid = data.userId || data.uid || data.user_id || '';
+          const userIdTail = uid.length >= 3 ? uid.slice(-3) : (uid || 'N/A');
+          const createdAt = data.createdAt || data.created_at || data.timestamp || 'N/A';
+          return {
+            id: d.id,
+            status: data.status || 'PENDING',
+            createdAt: typeof createdAt === 'string' ? createdAt : JSON.stringify(createdAt),
+            userIdTail,
+            reason: 'incidents where severity in [critique, eleve], status != RESOLVED, not expired'
+          };
+        });
+        updateCategory('emergency', 'emergencyDocs', docs.length, docs);
       }, (err) => console.warn('[PendingCounts] Incidents listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Incidents query error:', e);
@@ -134,7 +200,8 @@ export function useFounderPendingCounts(): {
     try {
       const qServices = query(collection(db, 'serviceRequests'), where('status', 'in', ['SEARCHING', 'SENT']));
       unsubs.push(onSnapshot(qServices, (snap) => {
-        updateCategory('services', snap.size);
+        const docs = mapDocs(snap, 'serviceRequests where status in [SEARCHING, SENT]');
+        updateCategory('services', 'servicesDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Services listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Services query error:', e);
@@ -147,7 +214,8 @@ export function useFounderPendingCounts(): {
         where('status', 'in', ['NOUVEAU', 'NOUVELLE', 'PENDING'])
       );
       unsubs.push(onSnapshot(qFeedback, (snap) => {
-        updateCategory('feedback', snap.size);
+        const docs = mapDocs(snap, 'afrisos_feedbacks where status in [NOUVEAU, NOUVELLE, PENDING]');
+        updateCategory('feedback', 'feedbackDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Feedback listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Feedback query error:', e);
@@ -157,7 +225,8 @@ export function useFounderPendingCounts(): {
     try {
       const qSub = query(collection(db, 'subscriptionRequests'), where('status', '==', 'PENDING'));
       unsubs.push(onSnapshot(qSub, (snap) => {
-        updateCategory('business', snap.size);
+        const docs = mapDocs(snap, 'subscriptionRequests where status == PENDING');
+        updateCategory('business', 'businessDocs', snap.size, docs);
       }, (err) => console.warn('[PendingCounts] Business listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Business query error:', e);
