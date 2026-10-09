@@ -778,6 +778,62 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["requestId", "userId", "serviceId", "category", "status", "estimatedPrice", "createdAt"]
+    },
+    "vendorProfile": {
+      "title": "VendorProfile",
+      "description": "Trusted market merchant and service provider profile verified by founder",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "district": { "type": "string" },
+        "verifiedBadge": { "type": "boolean" },
+        "rating": { "type": "number" },
+        "ratingCount": { "type": "number" },
+        "status": { "type": "string" }
+      },
+      "required": ["name", "category", "verifiedBadge", "rating", "ratingCount", "status"]
+    },
+    "proofRecord": {
+      "title": "ProofRecord",
+      "description": "Timestamped cryptographic proof record sealed by AfriSOS in private storage",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fileKey": { "type": "string" },
+        "sha256": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "position": { "type": "string" },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "sha256", "timestamp"]
+    },
+    "schoolTrip": {
+      "title": "SchoolTrip",
+      "description": "Secure school transit escort record for family circle member",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "circleId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "expectedArrival": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "expiresAt": { "type": "string" }
+      },
+      "required": ["userId", "memberId", "expectedArrival", "status", "expiresAt"]
+    },
+    "smsSession": {
+      "title": "SmsSession",
+      "description": "SMS and USSD gateway session record with hashed phone number",
+      "type": "object",
+      "properties": {
+        "hashedPhone": { "type": "string" },
+        "lastActivity": { "type": "string" },
+        "expiresAt": { "type": "string" }
+      },
+      "required": ["hashedPhone", "lastActivity", "expiresAt"]
     }
   },
   "firestore": {
@@ -852,6 +908,22 @@
     "/serviceRequests/{requestId}": {
       "schema": "#/entities/serviceRequest",
       "description": "Citizen service requests created via server Admin SDK and managed in real-time"
+    },
+    "/vendorProfiles/{vendorId}": {
+      "schema": "#/entities/vendorProfile",
+      "description": "Trusted market merchant and service provider directory"
+    },
+    "/proofRecords/{proofId}": {
+      "schema": "#/entities/proofRecord",
+      "description": "Private cryptographic proof records sealed by AfriSOS"
+    },
+    "/schoolTrips/{tripId}": {
+      "schema": "#/entities/schoolTrip",
+      "description": "Secure school transit escort records for family circle members"
+    },
+    "/smsSessions/{sessionId}": {
+      "schema": "#/entities/smsSession",
+      "description": "SMS and USSD gateway session directory"
     }
   }
 }

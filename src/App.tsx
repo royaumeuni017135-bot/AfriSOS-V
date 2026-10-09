@@ -40,6 +40,7 @@ import { UpdatesView } from './components/Views/UpdatesView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BugReportView } from './components/Views/BugReportView';
 import { SuggestionView } from './components/Views/SuggestionView';
+import { ScamReportView } from './components/Views/ScamReportView';
 import { FounderStandalonePage } from './components/founder/FounderStandalonePage';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal } from './components/SOSModal';
@@ -194,7 +195,7 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -209,7 +210,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -234,6 +235,19 @@ function MainAppContent() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  // Visibilité Scam Hunter : actif pour le fondateur ou si compétence débloquée dans l'arbre
+  const [isScamHunterActive, setIsScamHunterActive] = useState<boolean>(false);
+  useEffect(() => {
+    import('./services/RaphaelProgressService').then(({ RaphaelProgressService }) => {
+      RaphaelProgressService.getSkillTree().then(tree => {
+        const scamSkill = tree.find(s => s.id === 'scam_hunter');
+        setIsScamHunterActive(Boolean(scamSkill?.enabled || isSuperFounder));
+      }).catch(() => {
+        setIsScamHunterActive(Boolean(isSuperFounder));
+      });
+    });
+  }, [isSuperFounder]);
 
   // Éjection immédiate et sans délai si les privilèges fondateurs sont révoqués
   useEffect(() => {
@@ -1202,6 +1216,13 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Chasseur d'arnaques (ScamReportView) */}
+        {secondaryView === 'scam-report' && (
+          <ViewScrollContainer viewKey="sec_scam_report" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+            <ScamReportView onBack={navigateBack} />
+          </ViewScrollContainer>
+        )}
+
         {/* Secondary View: Explore */}
         {secondaryView === 'explore' && (
           <ViewScrollContainer viewKey="sec_explore" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
@@ -1790,6 +1811,8 @@ function MainAppContent() {
         }}
         onOpenFounderDashboard={isSuperFounder ? openFounderDashboardFromDrawer : undefined}
         isSuperFounder={isSuperFounder}
+        onOpenScamReport={() => openViewFromDrawer('scam-report')}
+        isScamHunterActive={isScamHunterActive}
       />
 
     </div>

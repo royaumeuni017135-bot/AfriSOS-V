@@ -480,8 +480,19 @@ service cloud.firestore {
     }
 
     // Raphaël Personal Progress & Evolution System (Fondation)
+    // Sécurisation stricte : users/{uid}/raphaelProgress/state ne peut PAS être modifié par le client
+    // sur les champs skills, xp, level, unlockedFeatures (écriture serveur Admin SDK uniquement)
     match /users/{userId}/raphaelProgress/{documentId} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+      allow create: if isFounder() || (
+        isAuthenticated() && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny(['skills', 'xp', 'level', 'unlockedFeatures'])
+      );
+      allow update: if isFounder() || (
+        isAuthenticated() && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['skills', 'xp', 'level', 'unlockedFeatures'])
+      );
+      allow delete: if isFounder();
     }
 
     // Raphaël Global Features Catalog (Founder Control)
@@ -567,6 +578,42 @@ service cloud.firestore {
     }
 
     match /partnerDues/{dueId} {
+      allow read, write: if isFounder();
+    }
+
+    match /scamReports/{reportId} {
+      allow read: if isFounder();
+      allow create: if false;
+      allow update, delete: if isFounder();
+    }
+
+    match /outageReports/{reportId} {
+      allow read: if isFounder();
+      allow create: if false;
+      allow update, delete: if isFounder();
+    }
+
+    match /referenceData/{docId} {
+      allow read: if false;
+      allow write: if isFounder();
+    }
+
+    match /vendorProfiles/{vendorId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    match /proofRecords/{proofId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if isFounder();
+    }
+
+    match /schoolTrips/{tripId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if isFounder();
+    }
+
+    match /smsSessions/{sessionId} {
       allow read, write: if isFounder();
     }
   }

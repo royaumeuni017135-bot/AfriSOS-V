@@ -33,24 +33,9 @@ import {
   DollarSign,
   Handshake
 } from 'lucide-react';
-import { RaphaelSkillNode, RaphaelEvolutionStage } from '../../types/raphaelProgress';
+import { RaphaelSkillNode, RaphaelEvolutionStage, PHYSICAL_SAFETY_SKILL_IDS } from '../../types/raphaelProgress';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { auth } from '../../config/firebase';
-
-// Liste des IDs officiels touchant à la sécurité physique et aux secours
-const PHYSICAL_SAFETY_SKILL_IDS = new Set([
-  'spatial_intelligence',
-  'risk_anticipation',
-  'predictive_rerouting',
-  'sentinel_coordination',
-  'armor_shield',
-  'priority_broadcasting',
-  'crisis_communication',
-  'night_guard',
-  'sentinel_call',
-  'phone_voice_sos',
-  'family_watch'
-]);
 
 const BRANCHES = [
   { id: 'mobility', label: 'Mobilité & Itinéraires', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10 border-amber-500/30' },

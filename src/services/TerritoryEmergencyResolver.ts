@@ -188,7 +188,7 @@ export class TerritoryEmergencyResolver {
       territoryName,
       officialCenterName,
       primaryNumber,
-      secondaryNumbers: category === 'POLICE' ? ['111'] : undefined,
+      secondaryNumbers: category === 'POLICE' ? ['110'] : undefined,
       scopeLevel: 'NATIONAL_FALLBACK',
       verificationStatus: 'VERIFIED_OFFICIAL',
       officialSource: 'Ministère de la Santé et de l\'Intérieur de Côte d\'Ivoire',

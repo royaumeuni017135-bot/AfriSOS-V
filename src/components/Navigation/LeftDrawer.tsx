@@ -21,7 +21,8 @@ import {
   Wallet,
   Newspaper,
   LogOut,
-  Map as MapIcon
+  Map as MapIcon,
+  ShieldAlert
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
@@ -79,6 +80,8 @@ interface LeftDrawerProps {
   onOpenPwaDiagnostic?: () => void;
   onOpenFounderDashboard?: () => void;
   isSuperFounder?: boolean;
+  onOpenScamReport?: () => void;
+  isScamHunterActive?: boolean;
 }
 
 export const LeftDrawer: React.FC<LeftDrawerProps> = ({
@@ -106,7 +109,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenSupportChat,
   onOpenPwaDiagnostic,
   onOpenFounderDashboard,
-  isSuperFounder
+  isSuperFounder,
+  onOpenScamReport,
+  isScamHunterActive
 }) => {
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
@@ -550,6 +555,37 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Annonces & informations officielles
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Chasseur d'arnaques (Scam Hunter) - Bêta */}
+                {isScamHunterActive && onOpenScamReport && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenScamReport();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
+                        <ShieldAlert className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
+                            Chasseur d'arnaques
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                            BÊTA
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Signaler un numéro, lien ou abus
                         </span>
                       </div>
                     </div>

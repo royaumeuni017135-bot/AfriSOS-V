@@ -4,6 +4,7 @@ import { Incident, CitizenPublication } from '../../types';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
+import { ScamValidationQueue } from './ScamValidationQueue';
 
 interface ModerationCenterProps {
   incidents: Incident[];
@@ -18,7 +19,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   onArchiveIncident,
   triggerQuickAction
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels'>('suspects');
+  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels' | 'scams'>('suspects');
   const [hiddenPubs, setHiddenPubs] = useState<CitizenPublication[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -105,7 +106,8 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
               { id: 'suspects', label: `Suspects (${suspectIncidents.length})` },
               { id: 'reported', label: 'Contenus Signalés' },
               { id: 'hidden', label: `Publications Masquées (${hiddenPubs.length})` },
-              { id: 'sentinels', label: 'Sentinelles à Risque' }
+              { id: 'sentinels', label: 'Sentinelles à Risque' },
+              { id: 'scams', label: 'File Arnaques (Scam)' }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -351,6 +353,10 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
             Toutes les sentinelles opérationnelles maintiennent un score d'intégrité supérieur à 85%. Aucune sanction requise.
           </p>
         </div>
+      )}
+
+      {activeSubTab === 'scams' && (
+        <ScamValidationQueue triggerQuickAction={triggerQuickAction} />
       )}
 
     </div>

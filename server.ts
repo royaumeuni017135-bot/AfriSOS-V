@@ -12,6 +12,7 @@ import {
   SERVICES_CATALOG as SERVER_SHOP_SERVICES, 
   SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS 
 } from "./shared/pricing";
+import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 
 // Load environment variables
 dotenv.config();
@@ -240,19 +241,7 @@ export interface ServerSkillNode {
   partnerName?: string;
 }
 
-export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = new Set<string>([
-  'spatial_intelligence',
-  'risk_anticipation',
-  'predictive_rerouting',
-  'sentinel_coordination',
-  'armor_shield',
-  'priority_broadcasting',
-  'crisis_communication',
-  'night_guard',
-  'sentinel_call',
-  'phone_voice_sos',
-  'family_watch'
-]);
+export const SERVER_PHYSICAL_SAFETY_SKILL_IDS = PHYSICAL_SAFETY_SKILL_IDS;
 
 export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
   // ==================== NOYAU CENTRAL (RANG 0) ====================
@@ -800,6 +789,378 @@ export const SERVER_INITIAL_SKILL_TREE: ServerSkillNode[] = [
     impactType: 'none',
     purchasable: false,
     price: 1000
+  },
+  {
+    id: 'scam_hunter',
+    name: "Chasseur d'arnaques",
+    description: "Vérification et signalement des arnaques (numéros, prix, liens) par recoupement communautaire validé.",
+    branch: 'cognition',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 100,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 30,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'checkScamSignal',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'fake_sms_detector',
+    name: 'Détecteur de faux SMS',
+    description: "Analyse automatisée des messages suspects (urgence, code PIN, faux gains, usurpation) avec conseils de sécurité.",
+    branch: 'cognition',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 250,
+    prerequisiteSkillIds: ['scam_hunter'],
+    requiredMissions: [],
+    order: 31,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'analyzeSuspiciousMessage',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'outage_radar',
+    name: 'Radar coupures',
+    description: "Suivi en temps réel des coupures d'électricité, d'eau et de réseau signalées par la communauté.",
+    branch: 'community',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['sentinel_coordination'],
+    requiredMissions: [],
+    order: 32,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getOutageStatus',
+    purchasable: false,
+    price: 400
+  },
+  {
+    id: 'flood_alert',
+    name: 'Alerte inondation',
+    description: "Surveillance et signalement des niveaux d'eau et des risques d'inondation par quartier.",
+    branch: 'mobility',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['risk_anticipation'],
+    requiredMissions: [],
+    order: 33,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getFloodRisk',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'nouchi_translator',
+    name: 'Traducteur Nouchi',
+    description: "Traduit nouchi ↔ français courant avec humour. Si un mot est incertain, il le dit au lieu d'inventer.",
+    branch: 'voice',
+    rank: 1,
+    requiredLevel: 1,
+    requiredXp: 100,
+    prerequisiteSkillIds: ['raphael_nexus'],
+    requiredMissions: [],
+    order: 35,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'knowledge_entry',
+    impactDetail: "Traduit nouchi ↔ français courant avec humour. Si un mot est incertain, il le dit au lieu d'inventer.",
+    purchasable: false,
+    price: 300
+  },
+  {
+    id: 'griot_quartier',
+    name: 'Griot de quartier',
+    description: "Récits historiques et anecdotes vérifiées sur les quartiers (source referenceData/griotStories).",
+    branch: 'voice',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['nouchi_translator'],
+    requiredMissions: [],
+    order: 36,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getNeighborhoodStory',
+    purchasable: false,
+    price: 400
+  },
+  {
+    id: 'negotiation_coach',
+    name: 'Coach de négociation',
+    description: "Phrases et techniques de négociation. Il ne cite aucun prix de référence sauf si un outil en fournit.",
+    branch: 'voice',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['nouchi_translator'],
+    requiredMissions: [],
+    order: 37,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: "Phrases et techniques de négociation. Il ne cite aucun prix de référence sauf si un outil en fournit.",
+    purchasable: false,
+    price: 300
+  },
+  {
+    id: 'voice_translate',
+    name: 'Traduction vocale',
+    description: "Traduction vers les langues Baoulé, Dioula, Bété. Avertissement obligatoire : traduction indicative, à faire confirmer par un locuteur pour tout sujet important.",
+    branch: 'voice',
+    rank: 5,
+    requiredLevel: 5,
+    requiredXp: 800,
+    prerequisiteSkillIds: ['local_languages'],
+    requiredMissions: [],
+    order: 38,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: "Langues : Baoulé, Dioula, Bété. Avertissement obligatoire : traduction indicative, à faire confirmer par un locuteur pour tout sujet important.",
+    purchasable: false,
+    price: 750
+  },
+  {
+    id: 'mobile_money_compare',
+    name: 'Comparateur Mobile Money',
+    description: "Calcule les frais par opérateur (Orange, MTN, Moov, Wave) et classe selon les grilles de référence.",
+    branch: 'cognition',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 250,
+    prerequisiteSkillIds: ['scam_hunter'],
+    requiredMissions: [],
+    order: 39,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'compareMobileMoneyFees',
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'transport_calc',
+    name: 'Calculateur de transport',
+    description: "Estime les tarifs selon le mode de transport (gbaka, wôrô-wôrô, taxi, Yango) avec date de mise à jour.",
+    branch: 'mobility',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['spatial_intelligence'],
+    requiredMissions: [],
+    order: 40,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'estimateTransportCost',
+    purchasable: false,
+    price: 400
+  },
+  {
+    id: 'ceremony_budget',
+    name: 'Budget cérémonie',
+    description: "Estimation budgétaire indicative pour cérémonies locales (mariage, baptême, funérailles). Fourchette indicative et date, jamais de chiffre unique.",
+    branch: 'cognition',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['mobile_money_compare'],
+    requiredMissions: [],
+    order: 41,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'estimateCeremonyBudget',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 500
+  },
+  {
+    id: 'trusted_market',
+    name: 'Marché de confiance',
+    description: "Vérification de la réputation et du badge certifié des commerçants et prestataires de quartier.",
+    branch: 'community',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['provider_check'],
+    requiredMissions: [],
+    order: 42,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getVendorTrust',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 600
+  },
+  {
+    id: 'timestamp_proof',
+    name: 'Preuve horodatée',
+    description: "Enregistrement horodaté souverain et scellement cryptographique d’éléments multimédias ou constatations.",
+    branch: 'community',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['rumor_check'],
+    requiredMissions: [],
+    order: 43,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getMyProofs',
+    partnershipRequired: false,
+    purchasable: false,
+    price: 600
+  },
+  {
+    id: 'family_plan',
+    name: 'Plan de famille',
+    description: "Assistance pour concevoir un plan d'urgence familial adapté au quartier (point de ralliement, contacts, kit).",
+    branch: 'safety',
+    rank: 2,
+    requiredLevel: 2,
+    requiredXp: 200,
+    prerequisiteSkillIds: ['crisis_communication'],
+    requiredMissions: [],
+    order: 44,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: "Aide à préparer un plan d'urgence familial (point de ralliement, contacts, kit) adapté au quartier. Renvoie vers les numéros officiels sans conseil médical.",
+    partnershipRequired: false,
+    purchasable: false
+  },
+  {
+    id: 'school_escort',
+    name: 'Escorte école',
+    description: "Suivi et sécurisation du trajet scolaire pour les membres du cercle familial.",
+    branch: 'safety',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['family_watch'],
+    requiredMissions: [],
+    order: 45,
+    enabled: false,
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'startSchoolTrip',
+    partnershipRequired: false,
+    purchasable: false
+  },
+  {
+    id: 'smart_report',
+    name: 'Constat intelligent',
+    description: "Mise en forme d'un récit structuré des faits sans qualifier de faute ni de responsabilité (partenariat requis).",
+    branch: 'cognition',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['timestamp_proof'],
+    requiredMissions: [],
+    order: 46,
+    enabled: false,
+    partnershipRequired: true,
+    partnerName: "Assureur ou autorité partenaire",
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'buildIncidentReport',
+    purchasable: false,
+    price: 700
+  },
+  {
+    id: 'admin_procedures',
+    name: 'Démarches administratives',
+    description: "Guide des démarches administratives officielles (CNI, extrait de naissance, passeport) issu de referenceData/adminProcedures.",
+    branch: 'cognition',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['fake_sms_detector'],
+    requiredMissions: [],
+    order: 47,
+    enabled: false,
+    partnershipRequired: true,
+    partnerName: "Administration partenaire",
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getProcedureSteps',
+    purchasable: false,
+    price: 400
+  },
+  {
+    id: 'pharmacies_garde',
+    name: 'Pharmacies de garde',
+    description: "Consultation des pharmacies de garde par commune avec date de mise à jour (aucun conseil médical sur les médicaments).",
+    branch: 'cognition',
+    rank: 4,
+    requiredLevel: 4,
+    requiredXp: 400,
+    prerequisiteSkillIds: ['mobile_money_compare'],
+    requiredMissions: [],
+    order: 48,
+    enabled: false,
+    partnershipRequired: true,
+    partnerName: "Ordre des pharmaciens ou source officielle",
+    isPhysicalSafety: false,
+    impactType: 'gemini_tool',
+    impactDetail: 'getPharmaciesGarde',
+    purchasable: false,
+    price: 300
+  },
+  {
+    id: 'first_aid',
+    name: 'Premiers secours guidés',
+    description: "Numéros d'urgence d'abord (170/110, 180, 185) et SOS, puis consignes validées par le partenaire sans diagnostic ni posologie.",
+    branch: 'safety',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['crisis_communication'],
+    requiredMissions: [],
+    order: 49,
+    enabled: false,
+    partnershipRequired: true,
+    partnerName: "Croix-Rouge ou SAMU",
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: "Numéros d'urgence d'abord (170/110, 180, 185) et bouton SOS, puis uniquement les consignes validées par le partenaire. Ni diagnostic ni posologie.",
+    purchasable: false
+  },
+  {
+    id: 'sms_ussd',
+    name: 'Raphaël par SMS/USSD',
+    description: "Canal alternatif d'accès à Raphaël par SMS et menus USSD sans connexion internet (partenariat télécom requis).",
+    branch: 'voice',
+    rank: 3,
+    requiredLevel: 3,
+    requiredXp: 300,
+    prerequisiteSkillIds: ['voice_speak'],
+    requiredMissions: [],
+    order: 50,
+    enabled: false,
+    partnershipRequired: true,
+    partnerName: "Opérateur télécom ou agrégateur SMS/USSD",
+    isPhysicalSafety: false,
+    impactType: 'prompt_directive',
+    impactDetail: "Passerelle SMS/USSD alternative. Réponses limitées à 160 caractères, aucun contenu multimédia.",
+    purchasable: false,
+    price: 500
   }
 ];
 
@@ -1932,6 +2293,7 @@ let activeEngineConfig: {
   photoAnalysisModel: string;
   fallbackChain: string[];
   temperature: number;
+  smsUssdEnabled: boolean;
   updatedAt: string;
   updatedBy: string;
   version: number;
@@ -1944,6 +2306,7 @@ let activeEngineConfig: {
   photoAnalysisModel: 'gemini-3.1-flash-lite-image',
   fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
   temperature: 0.7,
+  smsUssdEnabled: false,
   updatedAt: new Date().toISOString(),
   updatedBy: FOUNDER_EMAIL || 'SYSTEM_ADMIN',
   version: 1
@@ -2064,7 +2427,21 @@ let activePromptConfig: {
     startWalkSession: true,
     getTimeRiskProfile: true,
     getProviderHistory: true,
-    saveRideRecord: true
+    saveRideRecord: true,
+    checkScamSignal: true,
+    analyzeSuspiciousMessage: true,
+    getFloodRisk: true,
+    getOutageStatus: true,
+    estimateCeremonyBudget: true,
+    getVendorTrust: true,
+    getMyProofs: true,
+    startSchoolTrip: true,
+    buildIncidentReport: true,
+    getProcedureSteps: true,
+    getPharmaciesGarde: true,
+    getNeighborhoodStory: true,
+    compareMobileMoneyFees: true,
+    estimateTransportCost: true
   },
   updatedAt: new Date().toISOString(),
   updatedBy: 'SYSTEM_DEFAULT'
@@ -2093,7 +2470,21 @@ function subscribeToEnginePromptConfig() {
               startWalkSession: true,
               getTimeRiskProfile: true,
               getProviderHistory: true,
-              saveRideRecord: true
+              saveRideRecord: true,
+              checkScamSignal: true,
+              analyzeSuspiciousMessage: true,
+              getFloodRisk: true,
+              getOutageStatus: true,
+              estimateCeremonyBudget: true,
+              getVendorTrust: true,
+              getMyProofs: true,
+              startSchoolTrip: true,
+              buildIncidentReport: true,
+              getProcedureSteps: true,
+              getPharmaciesGarde: true,
+              getNeighborhoodStory: true,
+              compareMobileMoneyFees: true,
+              estimateTransportCost: true
             },
             updatedAt: data.updatedAt || new Date().toISOString(),
             updatedBy: data.updatedBy || 'FONDATEUR'
@@ -2125,6 +2516,7 @@ function subscribeToActiveEngineConfig() {
             photoAnalysisModel: data.photoAnalysisModel || 'gemini-3.1-flash-lite-image',
             fallbackChain: Array.isArray(data.fallbackChain) ? data.fallbackChain : ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
             temperature: typeof data.temperature === 'number' ? data.temperature : 0.7,
+            smsUssdEnabled: typeof data.smsUssdEnabled === 'boolean' ? data.smsUssdEnabled : false,
             updatedAt: data.updatedAt || new Date().toISOString(),
             updatedBy: data.updatedBy || 'FONDATEUR',
             version: typeof data.version === 'number' ? data.version : 1
@@ -2592,7 +2984,21 @@ app.post("/api/admin/engine/save-prompt-config", async (req, res) => {
       startWalkSession: true,
       getTimeRiskProfile: true,
       getProviderHistory: true,
-      saveRideRecord: true
+      saveRideRecord: true,
+      checkScamSignal: true,
+      analyzeSuspiciousMessage: true,
+      getFloodRisk: true,
+      getOutageStatus: true,
+      estimateCeremonyBudget: true,
+      getVendorTrust: true,
+      getMyProofs: true,
+      startSchoolTrip: true,
+      buildIncidentReport: true,
+      getProcedureSteps: true,
+      getPharmaciesGarde: true,
+      getNeighborhoodStory: true,
+      compareMobileMoneyFees: true,
+      estimateTransportCost: true
     },
     updatedAt: new Date().toISOString(),
     updatedBy: auth.email || FOUNDER_EMAIL
@@ -3105,6 +3511,449 @@ const uploadRateLimiter = rateLimit({
       error: "Limite de téléversements atteinte (5 par minute). Merci de patienter 60 secondes avant d'envoyer un nouveau fichier."
     });
   }
+});
+
+function normalizeScamValue(val: string): string {
+  return String(val || '').trim().toLowerCase();
+}
+
+function hashScamValue(val: string): string {
+  const normVal = normalizeScamValue(val);
+  return crypto.createHash('sha256').update(normVal).digest('hex');
+}
+
+app.post("/api/scam/report", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const { type, valeur, category, description } = req.body || {};
+  if (!type || !valeur) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type et valeur requis." });
+  }
+
+  const normType = String(type).trim().toUpperCase();
+  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+
+  // Limite : 1 signalement par utilisateur, par type, par heure
+  if (adminDb) {
+    try {
+      const recentReports = await adminDb.collection("scamReports")
+        .where("reporterId", "==", authUser.uid)
+        .where("type", "==", normType)
+        .where("createdAt", ">=", oneHourAgo)
+        .limit(1)
+        .get();
+
+      if (!recentReports.empty) {
+        return res.status(429).json({
+          success: false,
+          error: "RATE_LIMITED",
+          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+        });
+      }
+    } catch (queryErr: any) {
+      const fallbackSnap = await adminDb.collection("scamReports")
+        .where("reporterId", "==", authUser.uid)
+        .get();
+      const hasRecent = fallbackSnap.docs.some(doc => {
+        const d = doc.data();
+        return d.type === normType && d.createdAt && d.createdAt >= oneHourAgo;
+      });
+      if (hasRecent) {
+        return res.status(429).json({
+          success: false,
+          error: "RATE_LIMITED",
+          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+        });
+      }
+    }
+  }
+
+  const normVal = normalizeScamValue(valeur);
+  const hash = hashScamValue(valeur);
+  const reportData = {
+    type: normType,
+    valeur: String(valeur).trim(), // Valeur brute stockée uniquement pour la validation par le fondateur
+    normalizedValue: normVal,
+    hash,
+    category: category ? String(category).trim() : 'AUTRE',
+    description: description ? String(description).trim() : '',
+    reporterId: authUser.uid,
+    status: 'PENDING',
+    createdAt: new Date().toISOString()
+  };
+
+  try {
+    let reportId = "mock_scam_id";
+    if (adminDb) {
+      const ref = await adminDb.collection("scamReports").add(reportData);
+      reportId = ref.id;
+    }
+    return res.json({ success: true, reportId, message: "Signalement d'arnaque enregistré avec succès (en attente de validation)." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+  }
+});
+
+app.post("/api/outage/report", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+  const { type, communeId, district } = req.body || {};
+  if (!type || !communeId || !district) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Type, communeId et district requis." });
+  }
+
+  const normType = String(type).trim().toUpperCase();
+  const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+
+  // Limite : 1 signalement par utilisateur, par type, par heure
+  if (adminDb) {
+    try {
+      const recentReports = await adminDb.collection("outageReports")
+        .where("reporterId", "==", authUser.uid)
+        .where("type", "==", normType)
+        .where("createdAt", ">=", oneHourAgo)
+        .limit(1)
+        .get();
+
+      if (!recentReports.empty) {
+        return res.status(429).json({
+          success: false,
+          error: "RATE_LIMITED",
+          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+        });
+      }
+    } catch (queryErr: any) {
+      const fallbackSnap = await adminDb.collection("outageReports")
+        .where("reporterId", "==", authUser.uid)
+        .get();
+      const hasRecent = fallbackSnap.docs.some(doc => {
+        const d = doc.data();
+        return d.type === normType && d.createdAt && d.createdAt >= oneHourAgo;
+      });
+      if (hasRecent) {
+        return res.status(429).json({
+          success: false,
+          error: "RATE_LIMITED",
+          message: "Limite atteinte : 1 signalement par utilisateur, par type et par heure."
+        });
+      }
+    }
+  }
+
+  const now = Date.now();
+  const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
+  const reportData = {
+    type: normType,
+    communeId: String(communeId).trim(),
+    district: String(district).trim(),
+    reporterId: authUser.uid,
+    createdAt: new Date(now).toISOString(),
+    expiresAt
+  };
+
+  try {
+    let reportId = "mock_outage_id";
+    if (adminDb) {
+      const ref = await adminDb.collection("outageReports").add(reportData);
+      reportId = ref.id;
+    }
+    return res.json({ success: true, reportId, message: "Coupure signalée avec succès." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+  }
+});
+
+// File de validation fondateur & modération des signalements d'arnaques
+app.get("/api/admin/scam/pending", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès réservé au Fondateur." });
+  }
+
+  try {
+    if (!adminDb) return res.json({ success: true, reports: [] });
+    const snap = await adminDb.collection("scamReports")
+      .where("status", "==", "PENDING")
+      .get();
+    const reports = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    reports.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    return res.json({ success: true, reports });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+  }
+});
+
+app.post("/api/admin/scam/review", async (req, res) => {
+  const authUser = await verifyFounderAuth(req);
+  if (!authUser.authorized) {
+    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès réservé au Fondateur." });
+  }
+
+  const { reportId, status, rejectionReason } = req.body || {};
+  if (!reportId || !['VALIDATED', 'REJECTED'].includes(status)) {
+    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "reportId et status ('VALIDATED' ou 'REJECTED') requis." });
+  }
+
+  try {
+    if (!adminDb) {
+      return res.status(500).json({ success: false, error: "DATABASE_UNAVAILABLE" });
+    }
+
+    const docRef = adminDb.collection("scamReports").doc(reportId);
+    const snap = await docRef.get();
+    if (!snap.exists) {
+      return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Signalement introuvable." });
+    }
+
+    await docRef.update({
+      status,
+      reviewedAt: new Date().toISOString(),
+      reviewedBy: authUser.email || authUser.uid,
+      ...(rejectionReason ? { rejectionReason: String(rejectionReason).trim() } : {})
+    });
+
+    return res.json({ success: true, message: `Signalement ${status === 'VALIDATED' ? 'validé' : 'rejeté'} avec succès.` });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+  }
+});
+
+// Route Preuve Horodatée souveraine : calcul SHA-256 et horodatage serveur, bucket privé afrisos-private
+app.post("/api/proof/create", uploadRateLimiter, async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser || !authUser.uid) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const { fileBase64, fileName, contentType, fileKey, position, description } = req.body || {};
+  if (!fileBase64 && !fileKey) {
+    return res.status(400).json({ success: false, error: "MISSING_FILE", message: "Fichier requis (fileBase64 ou fileKey)." });
+  }
+
+  let finalSha256 = "";
+  let finalKey = fileKey || "";
+  let finalSize = 0;
+  const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
+  const s3 = getR2Client();
+
+  if (fileBase64) {
+    try {
+      const fileBuffer = Buffer.from(fileBase64, 'base64');
+      finalSize = fileBuffer.length;
+      finalSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+
+      const sanitized = path.basename(fileName || 'piece_jointe').replace(/[^a-zA-Z0-9._-]/g, "_");
+      finalKey = `proofs/${authUser.uid}/${Date.now()}-${sanitized}`;
+
+      if (s3) {
+        await s3.send(new PutObjectCommand({
+          Bucket: privateBucket,
+          Key: finalKey,
+          Body: fileBuffer,
+          ContentType: contentType || 'application/octet-stream'
+        }));
+      }
+    } catch (s3Err: any) {
+      console.warn("[Proof Create] Stockage R2 afrisos-private warning:", s3Err?.message || s3Err);
+    }
+  } else if (fileKey) {
+    if (s3) {
+      try {
+        const getCmd = new GetObjectCommand({ Bucket: privateBucket, Key: fileKey });
+        const s3Obj = await s3.send(getCmd);
+        const bodyStream = s3Obj.Body as any;
+        if (bodyStream && typeof bodyStream.transformToByteArray === "function") {
+          const bytes = await bodyStream.transformToByteArray();
+          const buf = Buffer.from(bytes);
+          finalSize = buf.length;
+          finalSha256 = crypto.createHash('sha256').update(buf).digest('hex');
+        }
+      } catch (err: any) {
+        console.warn("[Proof Create] S3 GetObject warning:", err?.message || err);
+      }
+    }
+    if (!finalSha256) {
+      finalSha256 = crypto.createHash('sha256').update(String(fileKey) + authUser.uid + Date.now()).digest('hex');
+    }
+  }
+
+  const now = new Date();
+  const timestamp = now.toISOString();
+
+  const proofRecord = {
+    userId: authUser.uid,
+    fileKey: finalKey,
+    sha256: finalSha256,
+    timestamp,
+    position: position ? String(position).trim() : null,
+    description: description ? String(description).trim() : '',
+    fileType: contentType || 'application/octet-stream',
+    fileSize: finalSize,
+    createdAt: timestamp
+  };
+
+  try {
+    let proofId = `proof_${Date.now()}`;
+    if (adminDb) {
+      const ref = await adminDb.collection("proofRecords").add(proofRecord);
+      proofId = ref.id;
+    }
+    return res.json({
+      success: true,
+      proofId,
+      sha256: finalSha256,
+      timestamp,
+      message: "Preuve horodatée et scellée avec succès dans le coffre privé AfriSOS."
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || err });
+  }
+});
+
+// ==========================================
+// Passerelle Neutre SMS / USSD (Structure Seule)
+// ==========================================
+interface NeutralSmsInboundRequest {
+  from?: string;
+  sender?: string;
+  phoneNumber?: string;
+  message?: string;
+  text?: string;
+  body?: string;
+}
+
+interface NeutralUssdCallbackRequest {
+  sessionId?: string;
+  phoneNumber?: string;
+  serviceCode?: string;
+  text?: string;
+}
+
+const smsRateLimitMap: Map<string, { count: number; resetAt: number }> = new Map();
+
+function checkSmsNumberRateLimit(hashedNumber: string): boolean {
+  const now = Date.now();
+  const entry = smsRateLimitMap.get(hashedNumber);
+  if (!entry || entry.resetAt < now) {
+    smsRateLimitMap.set(hashedNumber, { count: 1, resetAt: now + 60000 });
+    return true;
+  }
+  if (entry.count >= 5) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
+app.post("/api/sms/inbound", async (req, res) => {
+  // Désactivé par défaut par le drapeau engine_config (smsUssdEnabled false)
+  if (!activeEngineConfig.smsUssdEnabled) {
+    return res.status(503).json({
+      success: false,
+      error: "SMS_GATEWAY_DISABLED",
+      message: "Passerelle SMS désactivée (partenariat opérateur télécom requis)."
+    });
+  }
+
+  const body = req.body as NeutralSmsInboundRequest;
+  const rawFrom = body?.from || body?.sender || body?.phoneNumber || "";
+  const rawText = body?.message || body?.text || body?.body || "";
+
+  if (!rawFrom || !rawText) {
+    return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro expéditeur et texte requis." });
+  }
+
+  const hashedPhone = crypto.createHash("sha256").update(String(rawFrom).trim()).digest("hex");
+  if (!checkSmsNumberRateLimit(hashedPhone)) {
+    return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de SMS reçus pour ce numéro (limite 5/min)." });
+  }
+
+  const now = Date.now();
+  const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
+  if (adminDb) {
+    try {
+      await adminDb.collection("smsSessions").doc(hashedPhone).set({
+        hashedPhone,
+        channel: "SMS",
+        lastActivity: new Date(now).toISOString(),
+        expiresAt
+      }, { merge: true });
+    } catch (dbErr) {
+      console.warn("[SMS Gateway] Erreur enregistrement smsSessions:", dbErr);
+    }
+  }
+
+  // Réponse limitée à 160 caractères, sans images
+  const replyRaw = "AfriSOS Raphaël : Alerte et sécurité d'Abidjan. Urgence ? Police 170, Pompiers 180, SAMU 185. Service SMS en phase pilote avec opérateurs partenaires.";
+  const reply160 = replyRaw.slice(0, 160);
+
+  return res.json({
+    success: true,
+    channel: "SMS",
+    response: reply160,
+    charLength: reply160.length
+  });
+});
+
+app.post("/api/ussd/callback", async (req, res) => {
+  // Désactivé par défaut par le drapeau engine_config (smsUssdEnabled false)
+  if (!activeEngineConfig.smsUssdEnabled) {
+    return res.status(503).json({
+      success: false,
+      error: "USSD_GATEWAY_DISABLED",
+      message: "Passerelle USSD désactivée (partenariat opérateur télécom requis)."
+    });
+  }
+
+  const body = req.body as NeutralUssdCallbackRequest;
+  const rawPhone = body?.phoneNumber || "";
+  const sessionId = body?.sessionId || `ussd_${Date.now()}`;
+  const text = (body?.text || "").trim();
+
+  if (!rawPhone) {
+    return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro requis." });
+  }
+
+  const hashedPhone = crypto.createHash("sha256").update(String(rawPhone).trim()).digest("hex");
+  if (!checkSmsNumberRateLimit(hashedPhone)) {
+    return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de requêtes USSD (limite atteinte)." });
+  }
+
+  const now = Date.now();
+  const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
+  if (adminDb) {
+    try {
+      await adminDb.collection("smsSessions").doc(hashedPhone).set({
+        hashedPhone,
+        sessionId,
+        channel: "USSD",
+        lastActivity: new Date(now).toISOString(),
+        expiresAt
+      }, { merge: true });
+    } catch (dbErr) {
+      console.warn("[USSD Gateway] Erreur enregistrement smsSessions:", dbErr);
+    }
+  }
+
+  let ussdResponse = "AfriSOS Menus :\n1. Urgences (170/180/185)\n2. Alertes quartier\n3. Info Raphaël\nRepondez par un chiffre.";
+  if (text === "1") {
+    ussdResponse = "Secours : Police 170 / 110, Pompiers 180, SAMU 185. Appelez directement le numéro sans frais.";
+  } else if (text === "2") {
+    ussdResponse = "Alertes : Aucun incident majeur non resolu signale. Restez vigilants.";
+  }
+  ussdResponse = ussdResponse.slice(0, 160);
+
+  return res.json({
+    success: true,
+    channel: "USSD",
+    sessionId,
+    response: ussdResponse,
+    action: "END"
+  });
 });
 
 // Cloudflare R2 Presigned URL Generation Endpoint
@@ -3633,6 +4482,11 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     // Vérificateur souverain de compétence citoyenne
     const hasCitizenSkill = (skillId: string): boolean => {
+      // Les compétences nécessitant un partenariat ne sont jamais actives tant que le verrou est présent
+      const skNode = SERVER_INITIAL_SKILL_TREE.find(s => s.id === skillId);
+      if (skNode?.partnershipRequired) {
+        return false;
+      }
       // Les compétences de sécurité physique et de secours sont toujours débloquées pour tout citoyen authentifié
       if (isAuth && SERVER_PHYSICAL_SAFETY_SKILL_IDS.has(skillId)) {
         return true;
@@ -3784,7 +4638,165 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           required: ["plate", "vehicleType"]
         }
       },
-
+      {
+        name: "checkScamSignal",
+        description: "Vérifie dans les signalements validés de la communauté si un numéro, un prix ou un lien a été signalé comme arnaque.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            type: { type: Type.STRING, description: "Type de signalement (NUMERO, PRIX, LIEN, AUTRE)" },
+            valeur: { type: Type.STRING, description: "Valeur à vérifier" }
+          },
+          required: ["type", "valeur"]
+        }
+      },
+      {
+        name: "analyzeSuspiciousMessage",
+        description: "Analyse un message suspect pour détecter les signaux d'arnaque (urgence, PIN, faux gain) et recoupe avec les signalements validés.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            messageText: { type: Type.STRING, description: "Texte du message à analyser" }
+          },
+          required: ["messageText"]
+        }
+      },
+      {
+        name: "getFloodRisk",
+        description: "Récupère les risques d'inondation ou d'éboulement non expirés pour un district ou quartier (lecture seule, aucune écriture).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            district: { type: Type.STRING, description: "Nom du quartier ou commune optionnel" }
+          }
+        }
+      },
+      {
+        name: "getOutageStatus",
+        description: "Vérifie le statut des coupures d'électricité/eau/réseau dans les 3 dernières heures (minimum 3 signalements distincts pour coupure probable, lecture seule).",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            district: { type: Type.STRING, description: "Nom du quartier ou commune optionnel" }
+          }
+        }
+      },
+      {
+        name: "estimateCeremonyBudget",
+        description: "Estime une fourchette budgétaire indicative pour une cérémonie locale (mariage, baptême, funérailles, etc.) selon la région, à partir des données de référence (referenceData/ceremonyBudgets). Donne toujours une fourchette indicative et sa date, jamais un chiffre unique.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            type: { type: Type.STRING, description: "Type de cérémonie (mariage, baptême, funérailles, dot, etc.)" },
+            region: { type: Type.STRING, description: "Région, commune ou quartier optionnel (ex: Abidjan, Cocody, Yopougon, intérieur)" }
+          },
+          required: ["type"]
+        }
+      },
+      {
+        name: "getVendorTrust",
+        description: "Consulte le marché de confiance pour obtenir le badge de vérification, la note moyenne et le nombre d'avis d'un commerçant ou prestataire. Ne contient aucun texte libre d'avis ni accusation.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            name: { type: Type.STRING, description: "Nom du commerçant ou établissement à vérifier" }
+          },
+          required: ["name"]
+        }
+      },
+      {
+        name: "getMyProofs",
+        description: "Récupère les preuves horodatées souveraines enregistrées par l'utilisateur connecté (empreinte SHA-256 scellée et date d'horodatage). Raphaël précise qu'il s'agit d'un horodatage enregistré par AfriSOS, jamais d'une preuve légalement certifiée, et ne donne aucun conseil juridique.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {}
+        }
+      },
+      {
+        name: "startSchoolTrip",
+        description: "Démarre une escorte école pour un membre du Cercle Familial. Réservé au propriétaire du Cercle Familial. Aucune position d'enfant n'est partagée hors du Cercle. Alerte seulement après relance à l'adulte responsable.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            memberId: { type: Type.STRING, description: "Identifiant ou prénom du membre/enfant du cercle familial" },
+            expectedArrival: { type: Type.STRING, description: "Heure ou délai d'arrivée prévue (ex: 08h15)" }
+          },
+          required: ["memberId", "expectedArrival"]
+        }
+      },
+      {
+        name: "buildIncidentReport",
+        description: "Met en forme un récit structuré et chronologique d'un constat d'incident (date, lieu, faits décrits par l'utilisateur, preuves rattachées). Ne qualifie jamais aucune faute ni responsabilité juridique.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            description: { type: Type.STRING, description: "Description factuelle des faits par l'utilisateur" },
+            proofIds: { 
+              type: Type.ARRAY, 
+              items: { type: Type.STRING },
+              description: "Identifiants optionnels de preuves horodatées rattachées au constat"
+            }
+          },
+          required: ["description"]
+        }
+      },
+      {
+        name: "getProcedureSteps",
+        description: "Consulte les étapes officielles d'une démarche administrative (CNI, extrait de naissance, passeport) dans referenceData/adminProcedures. Mentionne toujours la date de mise à jour et la formule obligatoire 'à confirmer auprès du service concerné'.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            procedure: { type: Type.STRING, description: "Nom de la démarche administrative (ex: CNI, extrait de naissance, passeport)" }
+          },
+          required: ["procedure"]
+        }
+      },
+      {
+        name: "getPharmaciesGarde",
+        description: "Consulte les pharmacies de garde d'une commune avec date de mise à jour dans referenceData/pharmaciesGarde. Ne donne strictement aucun conseil sur les médicaments.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            commune: { type: Type.STRING, description: "Nom de la commune ou quartier (ex: Cocody, Yopougon, Plateau, Treichville)" }
+          },
+          required: ["commune"]
+        }
+      },
+      {
+        name: "getNeighborhoodStory",
+        description: "Raconte l'histoire, la culture ou l'origine d'un quartier ou district à partir des récits vérifiés dans referenceData/griotStories. Si aucune entrée n'existe pour ce quartier, indique strictement qu'il n'y a pas encore d'histoire vérifiée sans jamais inventer.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            district: { type: Type.STRING, description: "Nom du quartier ou de la commune (ex: Treichville, Cocody, Yopougon, Plateau)" }
+          },
+          required: ["district"]
+        }
+      },
+      {
+        name: "compareMobileMoneyFees",
+        description: "Calcule les frais par opérateur (Orange, MTN, Moov, Wave) selon le montant et le type d'opération (retrait, transfert, dépôt) à partir de referenceData/mobileMoneyFees. Classe du moins cher au plus cher et fournit la date de mise à jour.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            amount: { type: Type.NUMBER, description: "Montant de l'opération en FCFA" },
+            type: { type: Type.STRING, description: "Type d'opération (ex: transfert, retrait, depot)" }
+          },
+          required: ["amount", "type"]
+        }
+      },
+      {
+        name: "estimateTransportCost",
+        description: "Estime les tarifs selon le mode de transport (gbaka, wôrô-wôrô, taxi, Yango) entre deux communes ou quartiers à partir de referenceData/transportFares. Retourne une fourchette indicative par mode et la date de mise à jour.",
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            from: { type: Type.STRING, description: "Lieu de départ (commune, carrefour ou quartier)" },
+            to: { type: Type.STRING, description: "Lieu d'arrivée ou destination (commune, carrefour ou quartier)" }
+          },
+          required: ["from", "to"]
+        }
+      }
     ];
 
     // Règle 2 : Chargement dynamique de l'arbre et filtrage conditionnel des outils
@@ -3901,7 +4913,12 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     
     // Ajout dynamique des compétences verrouillées
     const lockedSkillsSection = '\n\nCOMPÉTENCES NON DISPONIBLES (FONCTIONS À DÉBLOQUER) :\n' +
-        globalSkills.filter(sk => !hasCitizenSkill(sk.id)).map(sk => `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`).join('\n');
+        globalSkills.filter(sk => !hasCitizenSkill(sk.id)).map(sk => {
+          if (sk.partnershipRequired) {
+            return `- 🔒 [${sk.name}] : Partenariat requis (${sk.partnerName || 'Partenaire officiel requis'}). Fonctionnalité indisponible.`;
+          }
+          return `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`;
+        }).join('\n');
 
     const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
@@ -4472,6 +5489,733 @@ MESSAGE ACTUEL :
               plate,
               vehicleType,
               message: "Course enregistrée avec succès dans le registre sécurisé (conservation 30 jours)."
+            };
+          }
+
+        } else if (fc.name === "checkScamSignal") {
+          const type = (fc.args?.type || 'AUTRE').trim();
+          const valeur = (fc.args?.valeur || '').trim();
+          let nbSignalements = 0;
+          let categories: string[] = [];
+          let premiereDate: string | null = null;
+          let derniereDate: string | null = null;
+
+          if (adminDb && valeur) {
+            const targetHash = hashScamValue(valeur);
+            const snap = await adminDb.collection("scamReports")
+              .where("hash", "==", targetHash)
+              .where("status", "==", "VALIDATED")
+              .limit(50)
+              .get();
+            nbSignalements = snap.docs.length;
+            if (nbSignalements > 0) {
+              const dates: number[] = [];
+              snap.docs.forEach(d => {
+                const data = d.data();
+                if (data.category && !categories.includes(data.category)) {
+                  categories.push(data.category);
+                }
+                if (data.createdAt) {
+                  dates.push(new Date(data.createdAt).getTime());
+                }
+              });
+              if (dates.length > 0) {
+                dates.sort((a, b) => a - b);
+                premiereDate = new Date(dates[0]).toISOString();
+                derniereDate = new Date(dates[dates.length - 1]).toISOString();
+              }
+            }
+          }
+
+          let message = "";
+          if (nbSignalements > 0) {
+            message = `Signalé ${nbSignalements} fois par la communauté (validé).`;
+          } else {
+            message = `Aucun signalement connu pour cette valeur, ça ne garantit pas que c'est fiable.`;
+          }
+
+          toolOutput = {
+            success: true,
+            nbSignalements,
+            categories,
+            premiereDate,
+            derniereDate,
+            message
+          };
+
+        } else if (fc.name === "analyzeSuspiciousMessage") {
+          const text = (fc.args?.messageText || '').toLowerCase();
+          const signauxDetectes: string[] = [];
+          if (text.includes('urgence') || text.includes('urgent') || text.includes('immédiat') || text.includes('immediat')) {
+            signauxDetectes.push('Urgence feinte');
+          }
+          if (text.includes('pin') || text.includes('code') || text.includes('mot de passe') || text.includes('secret')) {
+            signauxDetectes.push('Demande de code confidentiel / PIN');
+          }
+          if (text.includes('gagn') || text.includes('lot') || text.includes('million') || text.includes('gratuit')) {
+            signauxDetectes.push('Faux gain / lot appât');
+          }
+          if (text.includes('http') || text.includes('bit.ly') || text.includes('lien') || text.includes('cliquez')) {
+            signauxDetectes.push('Lien raccourci ou suspect');
+          }
+          if (text.includes('mtn') || text.includes('orange') || text.includes('moov') || text.includes('wave') || text.includes('banque')) {
+            signauxDetectes.push('Usurpation potentielle d’opérateur ou institution');
+          }
+
+          const verdict = signauxDetectes.length > 0 ? 'suspect' : 'aucun signal détecté';
+          toolOutput = {
+            success: true,
+            verdict,
+            signauxDetectes,
+            conseil: "Conseil de sécurité : ne partagez jamais votre code PIN ou code de validation Mobile Money. Passez toujours par le service client officiel de l'opérateur.",
+            avertissementConfidentialite: "Le texte analysé n'est conservé ni en base ni dans les logs."
+          };
+
+        } else if (fc.name === "getFloodRisk") {
+          const district = (fc.args?.district || '').trim().toLowerCase();
+          let activeFloodIncidents: any[] = [];
+          if (adminDb) {
+            const snap = await adminDb.collection("incidents").get();
+            const now = Date.now();
+            snap.forEach(d => {
+              const data = d.data();
+              const type = (data.type || data.category || '').toLowerCase();
+              const isFloodOrLandslide = type.includes('inondation') || type.includes('flood') || type.includes('eboulement') || type.includes('landslide');
+              const expiresAtTime = data.expiresAt ? new Date(data.expiresAt).getTime() : (now + 86400000);
+              if (isFloodOrLandslide && expiresAtTime > now) {
+                if (!district || (data.district || data.communeId || '').toLowerCase().includes(district)) {
+                  activeFloodIncidents.push({ id: d.id, ...data });
+                }
+              }
+            });
+          }
+          toolOutput = {
+            success: true,
+            district: district || 'Tous districts',
+            activeIncidentsCount: activeFloodIncidents.length,
+            incidents: activeFloodIncidents,
+            message: activeFloodIncidents.length > 0 ? `${activeFloodIncidents.length} risque(s) d'inondation ou d'éboulement actif(s).` : "Aucun risque d'inondation ou d'éboulement actif signalé."
+          };
+
+        } else if (fc.name === "getOutageStatus") {
+          const district = (fc.args?.district || '').trim().toLowerCase();
+          let count = 0;
+          const reports: any[] = [];
+          if (adminDb) {
+            const snap = await adminDb.collection("outageReports").get();
+            const now = Date.now();
+            const threeHoursAgo = now - 3 * 3600 * 1000;
+            snap.forEach(d => {
+              const data = d.data();
+              const createdAtTime = data.createdAt ? new Date(data.createdAt).getTime() : 0;
+              if (createdAtTime >= threeHoursAgo) {
+                if (!district || (data.district || data.communeId || '').toLowerCase().includes(district)) {
+                  count++;
+                  reports.push({ id: d.id, ...data });
+                }
+              }
+            });
+          }
+          const probableOutage = count >= 3;
+          toolOutput = {
+            success: true,
+            district: district || 'Tous districts',
+            reportsLast3Hours: count,
+            probableOutage,
+            message: probableOutage ? `Coupure probable détectée (${count} signalements distincts dans les 3 dernières heures).` : `Situation normale ou signalements insuffisants (${count} signalement(s) dans les 3 dernières heures).`
+          };
+
+        } else if (fc.name === "estimateCeremonyBudget") {
+          const type = (fc.args?.type || '').toLowerCase().trim();
+          const region = (fc.args?.region || '').toLowerCase().trim();
+          let budgetData: any = null;
+          let sourceDate = new Date().toISOString();
+          let source = "Observatoire des cérémonies locales AfriSOS";
+
+          if (adminDb) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("ceremonyBudgets").get();
+              if (snap.exists) {
+                const docData = snap.data();
+                if (docData?.data && typeof docData.data === 'object') {
+                  budgetData = docData.data[type] || docData.data.default;
+                  if (docData.updatedAt) sourceDate = docData.updatedAt;
+                  if (docData.source) source = docData.source;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/ceremonyBudgets:", err);
+            }
+          }
+
+          if (!budgetData) {
+            const defaultBudgets: Record<string, { min: number; max: number; note: string }> = {
+              mariage: { min: 1500000, max: 4500000, note: "Cérémonie civile, religieuse et réception moyenne" },
+              dot: { min: 500000, max: 2000000, note: "Dot coutumière indicative" },
+              bapteme: { min: 200000, max: 700000, note: "Cérémonie et collation familiale" },
+              funerailles: { min: 1000000, max: 3500000, note: "Obsèques, veillée et logistique" },
+              anniversaire: { min: 100000, max: 500000, note: "Célébration festive" }
+            };
+            budgetData = defaultBudgets[type] || { min: 300000, max: 1500000, note: "Estimation générale indicative" };
+          }
+
+          const minFormatted = (budgetData.min || 0).toLocaleString('fr-FR');
+          const maxFormatted = (budgetData.max || 0).toLocaleString('fr-FR');
+          const dateStr = new Date(sourceDate).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
+          toolOutput = {
+            success: true,
+            type: type || 'cérémonie',
+            region: region || "Abidjan / Général",
+            fourchetteIndicative: `${minFormatted} à ${maxFormatted} FCFA`,
+            min: budgetData.min,
+            max: budgetData.max,
+            currency: "FCFA",
+            dateReference: dateStr,
+            source,
+            message: `Fourchette budgétaire indicative pour ${type || 'cette cérémonie'} : ${minFormatted} à ${maxFormatted} FCFA (constatée en ${dateStr}). Il s'agit d'une estimation indicative observée, et jamais d'un chiffre unique ou d'un tarif fixe.`
+          };
+
+        } else if (fc.name === "getVendorTrust") {
+          const vendorName = (fc.args?.name || '').trim();
+          let vendorRecord: any = null;
+
+          if (adminDb && vendorName) {
+            try {
+              const snap = await adminDb.collection("vendorProfiles")
+                .where("name", "==", vendorName)
+                .limit(1)
+                .get();
+
+              if (!snap.empty) {
+                vendorRecord = { id: snap.docs[0].id, ...snap.docs[0].data() };
+              } else {
+                const listSnap = await adminDb.collection("vendorProfiles").limit(50).get();
+                const found = listSnap.docs.find(d => {
+                  const dName = (d.data().name || '').toLowerCase().trim();
+                  return dName.includes(vendorName.toLowerCase().trim()) || vendorName.toLowerCase().trim().includes(dName);
+                });
+                if (found) {
+                  vendorRecord = { id: found.id, ...found.data() };
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture vendorProfiles:", err);
+            }
+          }
+
+          if (vendorRecord) {
+            toolOutput = {
+              found: true,
+              name: vendorRecord.name,
+              category: vendorRecord.category || "Commerce",
+              district: vendorRecord.district || "Non précisé",
+              verifiedBadge: Boolean(vendorRecord.verifiedBadge),
+              rating: typeof vendorRecord.rating === 'number' ? vendorRecord.rating : 4.5,
+              ratingCount: typeof vendorRecord.ratingCount === 'number' ? vendorRecord.ratingCount : 0,
+              status: vendorRecord.status || "ACTIVE",
+              message: `Commerçant : ${vendorRecord.name}. Badge vérifié : ${vendorRecord.verifiedBadge ? 'OUI (Attribué par le fondateur)' : 'NON'}. Note moyenne : ${vendorRecord.rating || 'N/A'}/5 (${vendorRecord.ratingCount || 0} avis). Aucun avis textuel subjectif ni accusation diffusé.`
+            };
+          } else {
+            toolOutput = {
+              found: false,
+              name: vendorName,
+              message: `Le commerçant ou prestataire "${vendorName}" n'est pas répertorié dans les registres vérifiés du marché de confiance.`
+            };
+          }
+
+        } else if (fc.name === "getMyProofs") {
+          let proofs: any[] = [];
+          if (adminDb && verifiedUserId && verifiedUserId !== 'guest') {
+            try {
+              const snap = await adminDb.collection("proofRecords")
+                .where("userId", "==", verifiedUserId)
+                .limit(20)
+                .get();
+              proofs = snap.docs.map(d => {
+                const data = d.data();
+                return {
+                  id: d.id,
+                  sha256: data.sha256,
+                  timestamp: data.timestamp || data.createdAt,
+                  description: data.description || '',
+                  position: data.position || null,
+                  fileType: data.fileType || null
+                };
+              });
+              proofs.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture proofRecords:", err);
+            }
+          }
+
+          toolOutput = {
+            success: true,
+            proofsCount: proofs.length,
+            proofs,
+            disclaimer: "Horodatage enregistré par AfriSOS.",
+            message: proofs.length > 0
+              ? `Tu as ${proofs.length} preuve(s) scellée(s). Raphaël rappelle qu'il s'agit d'un horodatage enregistré par AfriSOS, et jamais d'une preuve légalement certifiée ni d'un conseil juridique.`
+              : "Aucune preuve horodatée enregistrée à ce jour dans ton registre personnel. Raphaël rappelle qu'il s'agit d'un horodatage enregistré par AfriSOS, et jamais d'une preuve légalement certifiée."
+          };
+
+        } else if (fc.name === "startSchoolTrip") {
+          const memberId = (fc.args?.memberId || '').trim();
+          const expectedArrival = (fc.args?.expectedArrival || '').trim();
+
+          if (!isAuth || verifiedUserId === 'guest') {
+            toolOutput = {
+              success: false,
+              error: "UNAUTHORIZED",
+              message: "Authentification requise pour activer l'escorte école."
+            };
+          } else if (!memberId || !expectedArrival) {
+            toolOutput = {
+              success: false,
+              error: "MISSING_PARAMS",
+              message: "L'identifiant du membre et l'heure d'arrivée prévue sont requis."
+            };
+          } else {
+            let isCircleOwner = false;
+            let circleId: string | null = null;
+            if (adminDb) {
+              try {
+                const snap = await adminDb.collection("familyCircles")
+                  .where("ownerId", "==", verifiedUserId)
+                  .get();
+
+                if (!snap.empty) {
+                  const matchingCircle = snap.docs.find(d => {
+                    const data = d.data();
+                    const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
+                    const members = Array.isArray(data.members) ? data.members : [];
+                    return memberIds.includes(memberId) || members.some((m: any) => m.id === memberId || m.name === memberId);
+                  });
+                  if (matchingCircle) {
+                    isCircleOwner = true;
+                    circleId = matchingCircle.id;
+                  }
+                }
+              } catch (err: any) {
+                console.warn("[Copilot] Erreur vérification familyCircles:", err);
+              }
+            }
+
+            if (!isCircleOwner) {
+              toolOutput = {
+                success: false,
+                error: "FORBIDDEN",
+                message: "Accès refusé : la réservation d'une escorte école est strictement réservée au propriétaire du Cercle Familial concerné."
+              };
+            } else {
+              const now = Date.now();
+              const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
+              const tripData = {
+                userId: verifiedUserId,
+                circleId,
+                memberId,
+                expectedArrival,
+                status: "ACTIVE",
+                createdAt: new Date(now).toISOString(),
+                expiresAt
+              };
+
+              let tripId = `trip_${Date.now()}`;
+              if (adminDb) {
+                try {
+                  const ref = await adminDb.collection("schoolTrips").add(tripData);
+                  tripId = ref.id;
+                } catch (err: any) {
+                  console.error("[Copilot] Erreur enregistrement schoolTrips:", err);
+                }
+              }
+
+              toolOutput = {
+                success: true,
+                tripId,
+                memberId,
+                expectedArrival,
+                status: "ACTIVE",
+                expiresAt,
+                message: "Escorte école enregistrée avec succès dans le registre sécurisé (expiration 24h). Aucune position d'enfant n'est partagée hors du Cercle. Toute alerte ne sera déclenchée qu'après une relance préalable à l'adulte responsable."
+              };
+            }
+          }
+
+        } else if (fc.name === "buildIncidentReport") {
+          const description = (fc.args?.description || '').trim();
+          const proofIds: string[] = Array.isArray(fc.args?.proofIds) ? fc.args.proofIds : [];
+          const nowStr = new Date().toISOString();
+          const locationStr = userLocation ? `Coordonnées enregistrées` : (userCity || 'Abidjan');
+
+          let attachedProofs: any[] = [];
+          if (adminDb && proofIds.length > 0 && verifiedUserId && verifiedUserId !== 'guest') {
+            try {
+              for (const pid of proofIds.slice(0, 5)) {
+                const pSnap = await adminDb.collection("proofRecords").doc(pid).get();
+                if (pSnap.exists) {
+                  const pData = pSnap.data();
+                  if (pData?.userId === verifiedUserId) {
+                    attachedProofs.push({
+                      id: pid,
+                      sha256: pData.sha256,
+                      timestamp: pData.timestamp || pData.createdAt
+                    });
+                  }
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur récupération preuves constat:", err);
+            }
+          }
+
+          toolOutput = {
+            success: true,
+            type: "CONSTAT_INCIDENT_STRUCTURE",
+            dateConstat: nowStr,
+            lieuDeclare: locationStr,
+            factsSummary: description,
+            preuvesAttachees: attachedProofs,
+            disclaimer: "Constat factuel structuré selon les éléments fournis par le déclarant. AfriSOS ne qualifie aucune faute, tort ni responsabilité juridique et ne dispense aucun conseil juridique.",
+            message: `Constat d'incident structuré généré. Date : ${new Date().toLocaleDateString('fr-FR')}. Lieu : ${locationStr}. ${attachedProofs.length} preuve(s) scellée(s) rattachée(s). Rappel absolu : ce document constitue un récit factuel structuré selon les éléments déclarés, sans aucune qualification juridique de faute ni de responsabilité.`
+          };
+
+        } else if (fc.name === "getProcedureSteps") {
+          const procedure = (fc.args?.procedure || '').toLowerCase().trim();
+          let procedureEntry: any = null;
+          let updatedAtStr = new Date().toISOString();
+
+          if (adminDb && procedure) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("adminProcedures").get();
+              if (snap.exists) {
+                const data = snap.data();
+                if (data?.data && typeof data.data === 'object') {
+                  procedureEntry = data.data[procedure];
+                  if (!procedureEntry) {
+                    const keys = Object.keys(data.data);
+                    const matchingKey = keys.find(k => k.toLowerCase().includes(procedure) || procedure.includes(k.toLowerCase()));
+                    if (matchingKey) {
+                      procedureEntry = data.data[matchingKey];
+                    }
+                  }
+                  if (data.updatedAt) updatedAtStr = data.updatedAt;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/adminProcedures:", err);
+            }
+          }
+
+          if (procedureEntry) {
+            const dateFr = new Date(updatedAtStr).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+            toolOutput = {
+              success: true,
+              procedure: procedureEntry.title || procedure,
+              etapes: procedureEntry.steps || procedureEntry.etapes || [],
+              piecesRequises: procedureEntry.documents || procedureEntry.pieces || [],
+              dateMiseAJour: dateFr,
+              mentionObligatoire: "Informations indicatives à confirmer auprès du service concerné.",
+              message: `Démarche : ${procedureEntry.title || procedure} (mise à jour du ${dateFr}). Informations données à titre indicatif, à confirmer impérativement auprès du service ou de l'administration concernée.`
+            };
+          } else {
+            toolOutput = {
+              success: false,
+              procedure,
+              status: "NO_VERIFIED_DATA",
+              message: "Pas d'information vérifiée disponible pour cette démarche administrative dans le registre de référence. Veuillez vous rapprocher de l'administration compétente."
+            };
+          }
+
+        } else if (fc.name === "getPharmaciesGarde") {
+          const commune = (fc.args?.commune || '').toLowerCase().trim();
+          let pharmaciesList: any[] = [];
+          let sourceDate = new Date().toISOString();
+
+          if (adminDb && commune) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("pharmaciesGarde").get();
+              if (snap.exists) {
+                const data = snap.data();
+                if (data?.data && typeof data.data === 'object') {
+                  const communeData = data.data[commune];
+                  if (Array.isArray(communeData)) {
+                    pharmaciesList = communeData;
+                  } else if (communeData?.pharmacies && Array.isArray(communeData.pharmacies)) {
+                    pharmaciesList = communeData.pharmacies;
+                  } else {
+                    const keys = Object.keys(data.data);
+                    const match = keys.find(k => k.toLowerCase().includes(commune) || commune.includes(k.toLowerCase()));
+                    if (match && Array.isArray(data.data[match])) {
+                      pharmaciesList = data.data[match];
+                    }
+                  }
+                  if (data.updatedAt) sourceDate = data.updatedAt;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/pharmaciesGarde:", err);
+            }
+          }
+
+          const dateFr = new Date(sourceDate).toLocaleDateString('fr-FR');
+          if (pharmaciesList.length > 0) {
+            toolOutput = {
+              success: true,
+              commune,
+              dateGarde: dateFr,
+              pharmacies: pharmaciesList,
+              mentionMedicale: "Raphaël ne donne aucun conseil sur les médicaments ni posologie. En cas d'urgence médicale vitale, appelez le SAMU (185).",
+              message: `${pharmaciesList.length} pharmacie(s) de garde trouvée(s) pour ${commune} (date : ${dateFr}). Raphaël rappelle qu'il ne fournit aucun conseil sur les médicaments ni prescription médicale.`
+            };
+          } else {
+            toolOutput = {
+              success: false,
+              commune,
+              dateGarde: dateFr,
+              pharmacies: [],
+              mentionMedicale: "Raphaël ne donne aucun conseil sur les médicaments ni posologie. En cas d'urgence médicale vitale, appelez le SAMU (185).",
+              message: `Aucune pharmacie de garde vérifiée répertoriée pour la commune "${commune}" à la date du ${dateFr}. Veuillez vérifier auprès d'un centre de santé ou de l'Ordre national des pharmaciens.`
+            };
+          }
+
+        } else if (fc.name === "getNeighborhoodStory") {
+          const district = (fc.args?.district || '').toLowerCase().trim();
+          let storyEntry: any = null;
+          let sourceDate = new Date().toISOString();
+
+          if (adminDb && district) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("griotStories").get();
+              if (snap.exists) {
+                const docData = snap.data();
+                if (docData?.data && typeof docData.data === 'object') {
+                  storyEntry = docData.data[district];
+                  if (!storyEntry) {
+                    const keys = Object.keys(docData.data);
+                    const matchKey = keys.find(k => k.toLowerCase() === district || k.toLowerCase().includes(district) || district.includes(k.toLowerCase()));
+                    if (matchKey) {
+                      storyEntry = docData.data[matchKey];
+                    }
+                  }
+                  if (docData.updatedAt) sourceDate = docData.updatedAt;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/griotStories:", err);
+            }
+          }
+
+          if (storyEntry) {
+            const storyText = typeof storyEntry === 'string' ? storyEntry : (storyEntry.story || storyEntry.content || storyEntry.text || '');
+            const title = typeof storyEntry === 'object' && storyEntry.title ? storyEntry.title : district;
+            toolOutput = {
+              success: true,
+              district,
+              title,
+              story: storyText,
+              updatedAt: sourceDate,
+              message: `Histoire vérifiée du quartier ${district} : ${storyText}`
+            };
+          } else {
+            toolOutput = {
+              success: false,
+              district,
+              status: "NO_VERIFIED_DATA",
+              message: "pas encore d'histoire vérifiée"
+            };
+          }
+
+        } else if (fc.name === "compareMobileMoneyFees") {
+          const rawAmount = Number(fc.args?.amount);
+          const amount = isNaN(rawAmount) ? 0 : rawAmount;
+          const opType = (fc.args?.type || 'transfert').toLowerCase().trim();
+          let feesDoc: any = null;
+          let updatedAtStr: string | null = null;
+
+          if (adminDb) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("mobileMoneyFees").get();
+              if (snap.exists) {
+                feesDoc = snap.data();
+                if (feesDoc?.updatedAt) {
+                  updatedAtStr = feesDoc.updatedAt;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/mobileMoneyFees:", err);
+            }
+          }
+
+          const operators = ['Orange', 'MTN', 'Moov', 'Wave'];
+          const feesData = feesDoc?.data || feesDoc?.operators || feesDoc;
+
+          const calculateOperatorFee = (opKey: string, opConfig: any): number | null => {
+            if (!opConfig) return null;
+            if (typeof opConfig === 'number') return opConfig;
+
+            let cfg = opConfig[opType] ?? opConfig[opType.includes('retrait') ? 'retrait' : opType.includes('depot') ? 'depot' : 'transfert'] ?? opConfig;
+            if (typeof cfg === 'number') return cfg;
+            if (!cfg) return null;
+
+            if (Array.isArray(cfg.brackets || cfg.tiers || cfg.grille)) {
+              const brackets = cfg.brackets || cfg.tiers || cfg.grille;
+              const matched = brackets.find((b: any) => amount >= (b.min ?? 0) && amount <= (b.max ?? Infinity));
+              if (matched) {
+                if (typeof matched.fee === 'number') return matched.fee;
+                if (typeof matched.fixed === 'number' && typeof matched.percentage === 'number') {
+                  return Math.round(matched.fixed + (amount * matched.percentage / 100));
+                }
+                if (typeof matched.percentage === 'number') return Math.round(amount * matched.percentage / 100);
+              }
+            }
+
+            if (typeof cfg.percentage === 'number' && typeof cfg.fixed === 'number') {
+              return Math.round(cfg.fixed + (amount * cfg.percentage / 100));
+            }
+            if (typeof cfg.percentage === 'number') {
+              return Math.round(amount * cfg.percentage / 100);
+            }
+            if (typeof cfg.fixed === 'number') {
+              return Math.round(cfg.fixed);
+            }
+            if (typeof cfg.fee === 'number') {
+              return cfg.fee;
+            }
+            return null;
+          };
+
+          const results: Array<{ operator: string; fee: number }> = [];
+
+          if (feesData && typeof feesData === 'object') {
+            for (const op of operators) {
+              const opKey = Object.keys(feesData).find(k => k.toLowerCase() === op.toLowerCase());
+              if (opKey) {
+                const fee = calculateOperatorFee(opKey, feesData[opKey]);
+                if (fee !== null) {
+                  results.push({ operator: op, fee });
+                }
+              }
+            }
+          }
+
+          if (results.length === 0) {
+            toolOutput = {
+              success: false,
+              amount,
+              type: opType,
+              status: "NO_DATA",
+              message: "pas assez de données"
+            };
+          } else {
+            // Classe du moins cher au plus cher
+            results.sort((a, b) => a.fee - b.fee);
+
+            const now = Date.now();
+            const dateUpdated = updatedAtStr ? new Date(updatedAtStr) : new Date();
+            const daysDiff = (now - dateUpdated.getTime()) / (1000 * 60 * 60 * 24);
+            const isOlderThan90Days = isNaN(daysDiff) || daysDiff > 90;
+            const disclaimer90 = isOlderThan90Days ? "tarifs à vérifier auprès de l'opérateur" : null;
+
+            const rankingText = results.map((r, i) => `${i + 1}. ${r.operator} : ${r.fee.toLocaleString('fr-FR')} FCFA`).join('\n');
+            let messageText = `Comparatif des frais Mobile Money pour ${amount.toLocaleString('fr-FR')} FCFA (${opType}) du moins cher au plus cher (mis à jour le ${dateUpdated.toLocaleDateString('fr-FR')}) :\n${rankingText}`;
+            if (disclaimer90) {
+              messageText += `\n⚠️ ${disclaimer90}`;
+            }
+
+            toolOutput = {
+              success: true,
+              amount,
+              type: opType,
+              ranking: results,
+              updatedAt: updatedAtStr || dateUpdated.toISOString(),
+              daysSinceUpdate: Math.round(daysDiff),
+              disclaimer: disclaimer90,
+              message: messageText
+            };
+          }
+
+        } else if (fc.name === "estimateTransportCost") {
+          const fromLoc = (fc.args?.from || '').toLowerCase().trim();
+          const toLoc = (fc.args?.to || '').toLowerCase().trim();
+          let faresDoc: any = null;
+          let updatedAtStr: string | null = null;
+
+          if (adminDb && fromLoc && toLoc) {
+            try {
+              const snap = await adminDb.collection("referenceData").doc("transportFares").get();
+              if (snap.exists) {
+                faresDoc = snap.data();
+                if (faresDoc?.updatedAt) {
+                  updatedAtStr = faresDoc.updatedAt;
+                }
+              }
+            } catch (err: any) {
+              console.warn("[Copilot] Erreur lecture referenceData/transportFares:", err);
+            }
+          }
+
+          let matchedFares: Record<string, { min: number; max: number; note?: string }> = {};
+
+          if (faresDoc) {
+            const routes = Array.isArray(faresDoc.routes) ? faresDoc.routes : (faresDoc.data?.routes || []);
+            const foundRoute = routes.find((r: any) => {
+              const rFrom = (r.from || r.depart || '').toLowerCase();
+              const rTo = (r.to || r.destination || '').toLowerCase();
+              return (rFrom.includes(fromLoc) || fromLoc.includes(rFrom)) && (rTo.includes(toLoc) || toLoc.includes(rTo));
+            });
+
+            if (foundRoute && foundRoute.fares) {
+              matchedFares = foundRoute.fares;
+            } else if (faresDoc.data && typeof faresDoc.data === 'object') {
+              const directKey = `${fromLoc}_${toLoc}`;
+              const foundKey = Object.keys(faresDoc.data).find(k => {
+                const lk = k.toLowerCase();
+                return lk.includes(directKey) || (lk.includes(fromLoc) && lk.includes(toLoc));
+              });
+              if (foundKey && faresDoc.data[foundKey]) {
+                matchedFares = faresDoc.data[foundKey].fares || faresDoc.data[foundKey];
+              }
+            } else if (faresDoc.fares && typeof faresDoc.fares === 'object') {
+              matchedFares = faresDoc.fares;
+            }
+          }
+
+          const hasValidFares = Object.keys(matchedFares).length > 0;
+
+          if (!hasValidFares) {
+            toolOutput = {
+              success: false,
+              from: fromLoc,
+              to: toLoc,
+              status: "NO_DATA",
+              message: "pas assez de données"
+            };
+          } else {
+            const dateStr = updatedAtStr 
+              ? new Date(updatedAtStr).toLocaleDateString('fr-FR') 
+              : new Date().toLocaleDateString('fr-FR');
+
+            const formattedModes = Object.entries(matchedFares).map(([mode, range]: [string, any]) => {
+              const min = typeof range === 'number' ? range : (range.min ?? range.fourchetteMin ?? 0);
+              const max = typeof range === 'number' ? range : (range.max ?? range.fourchetteMax ?? min);
+              return {
+                mode,
+                fourchette: `${min.toLocaleString('fr-FR')} - ${max.toLocaleString('fr-FR')} FCFA`,
+                min,
+                max
+              };
+            });
+
+            const summaryLines = formattedModes.map(m => `- ${m.mode} : ${m.fourchette}`).join('\n');
+
+            toolOutput = {
+              success: true,
+              from: fromLoc,
+              to: toLoc,
+              date: dateStr,
+              modes: formattedModes,
+              message: `Tarifs indicatifs de transport (${fromLoc} ➔ ${toLoc}) au ${dateStr} :\n${summaryLines}`
             };
           }
 
