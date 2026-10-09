@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Zap, ArrowLeft, Cpu, Sparkles } from 'lucide-react';
+import { Zap, ArrowLeft, Cpu, Sparkles, Smartphone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Incident } from '../../types';
 import { isIncidentExpired } from '../../services/IncidentExpirationService';
@@ -43,6 +43,7 @@ import { FeedbackCenter } from './FeedbackCenter';
 import { RaphaelLogsCenter } from './RaphaelLogsCenter';
 import { RaphaelEngineCenter } from './RaphaelEngineCenter';
 import { RaphaelDevCenter } from './RaphaelDevCenter';
+import { RaphaelUssdSimulator } from './RaphaelUssdSimulator';
 import { FounderServicesCenter } from './FounderServicesCenter';
 import { FounderSecurityModal } from './FounderSecurityModal';
 import { GodsEyeCenter } from './GodsEyeCenter';
@@ -71,7 +72,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
-  const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev'>('engine');
+  const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev' | 'ussd'>('engine');
   const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
 
   useEffect(() => {
@@ -437,6 +438,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
               <Sparkles className="w-4 h-4" />
               <span>2. Développement</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setRaphaelSubTab('ussd')}
+              className={`flex-1 min-h-[44px] sm:min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                raphaelSubTab === 'ussd'
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>3. Simulateur USSD</span>
+            </button>
           </div>
 
           <RaphaelEngineCenter />
@@ -475,9 +488,71 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
               <Sparkles className="w-4 h-4" />
               <span>2. Développement</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setRaphaelSubTab('ussd')}
+              className={`flex-1 min-h-[44px] sm:min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                raphaelSubTab === 'ussd'
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>3. Simulateur USSD</span>
+            </button>
           </div>
 
           <RaphaelDevCenter />
+        </ViewScrollContainer>
+
+        {/* SOUS-MODULE RAPHAËL AI : ONGLET 3 (SIMULATEUR USSD) */}
+        <ViewScrollContainer 
+          viewKey="founder-engine-ussd" 
+          isActive={activeTab === 'engine' && raphaelSubTab === 'ussd'} 
+          padding={false} 
+          className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8 relative"
+        >
+          {/* Sous-onglets Raphaël AI (Android-first min-h-[44px] / min-h-[48px]) - Sticky top for permanent visibility */}
+          <div className="sticky top-2 z-30 mb-6 p-1.5 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-xl border-2 border-[#D4AF37]/50 shadow-xl flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRaphaelSubTab('engine')}
+              className={`flex-1 min-h-[44px] sm:min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                raphaelSubTab === 'engine'
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Cpu className="w-4 h-4" />
+              <span>1. Moteur</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRaphaelSubTab('dev')}
+              className={`flex-1 min-h-[44px] sm:min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                raphaelSubTab === 'dev'
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>2. Développement</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRaphaelSubTab('ussd')}
+              className={`flex-1 min-h-[44px] sm:min-h-[48px] rounded-xl font-mono text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                raphaelSubTab === 'ussd'
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-amber-500 text-black shadow-md'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              <span>3. Simulateur USSD</span>
+            </button>
+          </div>
+
+          <RaphaelUssdSimulator />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-services" isActive={activeTab === 'services'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">

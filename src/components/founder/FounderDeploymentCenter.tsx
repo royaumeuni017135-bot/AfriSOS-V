@@ -1433,6 +1433,56 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                         </div>
                       </div>
                     </button>
+
+                    {/* SÉLECTEUR RAPIDE 4 ÉTATS POUR RAPHAËL SKILLS (Exigence Fondateur) */}
+                    {mod.id === 'raphael_skills' && (
+                      <div className="px-4 pb-3.5 pt-2 border-t border-[#E5E0D5] dark:border-gray-800/80 flex flex-wrap items-center justify-between gap-2 bg-[#FAF7F0]/60 dark:bg-black/30">
+                        <span className="text-[10px] font-mono font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Sélecteur 4 états Fondateur :</span>
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {(['ACTIVE', 'COMING_SOON', 'MAINTENANCE', 'HIDDEN'] as const).map((targetMode) => {
+                            const currentMode = mod.mode || mod.status;
+                            const isSelected = currentMode === targetMode;
+                            return (
+                              <button
+                                key={targetMode}
+                                type="button"
+                                onClick={async (e) => {
+                                  e.stopPropagation();
+                                  setSavingId(mod.id);
+                                  await updateModule('raphael_skills', {
+                                    mode: targetMode,
+                                    status: targetMode,
+                                    isCitizenVisible: targetMode !== 'HIDDEN',
+                                    updatedAt: new Date().toISOString()
+                                  });
+                                  setSavingId(null);
+                                  showToast(`Statut Raphaël Skills mis à jour : ${targetMode}`, 'success');
+                                }}
+                                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? targetMode === 'ACTIVE'
+                                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/60 ring-1 ring-emerald-500 shadow-xs'
+                                      : targetMode === 'COMING_SOON'
+                                      ? 'bg-sky-500/20 text-sky-400 border-sky-500/60 ring-1 ring-sky-500 shadow-xs'
+                                      : targetMode === 'MAINTENANCE'
+                                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/60 ring-1 ring-amber-500 shadow-xs'
+                                      : 'bg-rose-500/20 text-rose-400 border-rose-500/60 ring-1 ring-rose-500 shadow-xs'
+                                    : 'bg-white dark:bg-white/5 text-gray-400 hover:text-white border-[#E5E0D5] dark:border-gray-800'
+                                }`}
+                              >
+                                {targetMode === 'ACTIVE' && '🟢 ACTIF'}
+                                {targetMode === 'COMING_SOON' && '🔵 BIENTÔT'}
+                                {targetMode === 'MAINTENANCE' && '🟡 MAINTENANCE'}
+                                {targetMode === 'HIDDEN' && '🙈 MASQUÉ'}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1861,10 +1911,50 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                 {/* Status Selector */}
                 <div className="space-y-2">
                   <label className="text-xs font-mono font-black uppercase text-[#57524D] dark:text-gray-400 block">
-                    Statut Opérationnel du Module :
+                    {activeModalModule.id === 'raphael_skills' ? "Sélecteur Fondateur Raphaël Skills (4 états) :" : "Statut Opérationnel du Module :"}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {MODULE_STATUS_OPTIONS.map((opt) => {
+                    {(activeModalModule.id === 'raphael_skills'
+                      ? [
+                          {
+                            status: 'ACTIVE' as ModuleStatus,
+                            label: 'Actif (ACTIVE)',
+                            desc: 'Comportement actuel complet : arbre et boutique ouverts à tous les citoyens.',
+                            icon: CheckCircle2,
+                            color: 'text-emerald-400',
+                            bg: 'bg-emerald-500/10',
+                            border: 'border-emerald-500/30'
+                          },
+                          {
+                            status: 'COMING_SOON' as ModuleStatus,
+                            label: 'Bientôt disponible (COMING_SOON)',
+                            desc: 'L\'onglet reste visible mais affiche l\'écran « Bientôt disponible » sans l\'arbre ni la boutique.',
+                            icon: Sparkles,
+                            color: 'text-sky-400',
+                            bg: 'bg-sky-500/10',
+                            border: 'border-sky-500/30'
+                          },
+                          {
+                            status: 'MAINTENANCE' as ModuleStatus,
+                            label: 'En maintenance (MAINTENANCE)',
+                            desc: 'L\'onglet affiche l\'écran « En maintenance, revenez bientôt » sans l\'arbre ni la boutique.',
+                            icon: Wrench,
+                            color: 'text-amber-400',
+                            bg: 'bg-amber-500/10',
+                            border: 'border-amber-500/30'
+                          },
+                          {
+                            status: 'HIDDEN' as ModuleStatus,
+                            label: 'Masqué (HIDDEN)',
+                            desc: 'L\'onglet n\'apparaît plus du tout dans l\'application pour les citoyens.',
+                            icon: EyeOff,
+                            color: 'text-rose-400',
+                            bg: 'bg-rose-500/10',
+                            border: 'border-rose-500/30'
+                          }
+                        ]
+                      : MODULE_STATUS_OPTIONS
+                    ).map((opt) => {
                       const isSelected = draft.status === opt.status;
                       const Icon = opt.icon;
                       return (
@@ -1874,7 +1964,12 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
                           onClick={() => {
                             setModuleDrafts(prev => ({
                               ...prev,
-                              [activeModalModule.id]: { ...draft, status: opt.status, isCitizenVisible: opt.status === 'ACTIVE' || opt.status === 'COMING_SOON' || opt.status === 'MAINTENANCE' }
+                              [activeModalModule.id]: {
+                                ...draft,
+                                status: opt.status,
+                                mode: opt.status as any,
+                                isCitizenVisible: opt.status !== 'HIDDEN' && (opt.status === 'ACTIVE' || opt.status === 'COMING_SOON' || opt.status === 'MAINTENANCE')
+                              }
                             }));
                           }}
                           className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${

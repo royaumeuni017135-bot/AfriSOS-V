@@ -27,6 +27,7 @@ import {
   Settings,
   Paperclip,
   ShoppingBag,
+  Wrench,
   X
 } from 'lucide-react';
 import { 
@@ -42,10 +43,11 @@ import { RaphaelProgress, RaphaelSkillNode } from '../../types/raphaelProgress';
 import { CopilotService } from '../../services/CopilotService';
 import { LocationService, PositionResult } from '../../services/LocationService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
+import { PublicationService } from '../../services/PublicationService';
 import { calculateGeneralRisk } from '../../services/IntelligenceService';
 import { isMockIncident } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
@@ -142,7 +144,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   onOpenSecondaryView,
   initialQuery
 }) => {
-  const { user, raphaelConfig } = useAuth();
+  const { user, firebaseUser, raphaelConfig } = useAuth();
+  const { getModule, isSuperFounder } = useModuleRegistry();
+  const raphaelSkillsMod = getModule('raphael_skills');
+  const skillsMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' =
+    (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
+
+  const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const isFounderUser = isSuperFounder || PublicationService.isFounder(userEmail, user) || user?.role === 'FOUNDER' || (user as any)?.isFounder === true;
 
   // Sub-feature hooks
   const chatSub = useSubFeature('copilot_chat');
@@ -151,21 +160,33 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const tripSub = useSubFeature('copilot_trip');
   const intelSub = useSubFeature('copilot_intel');
 
+  const [isShopModalOpen, setIsShopModalOpen] = useState<boolean>(false);
+
+  // Visibilité de l'onglet Compétences & Évolution
+  // Le Fondateur voit TOUJOURS l'onglet. Les citoyens ne le voient que si mode !== 'HIDDEN' et skillsSub.visible.
+  const isSkillsTabVisible = isFounderUser || (skillsMode !== 'HIDDEN' && skillsSub.visible);
+
   const [activeSubTab, setActiveSubTab] = useState<'chat' | 'progression'>('chat');
 
   // Sync active sub-tab based on sub-feature visibility
   useEffect(() => {
-    if (!chatSub.visible && activeSubTab === 'chat' && skillsSub.visible) {
+    if (!chatSub.visible && activeSubTab === 'chat' && isSkillsTabVisible) {
       setActiveSubTab('progression');
-    } else if (!skillsSub.visible && activeSubTab === 'progression' && chatSub.visible) {
+    } else if (!isSkillsTabVisible && activeSubTab === 'progression' && chatSub.visible) {
       setActiveSubTab('chat');
     }
-  }, [chatSub.visible, skillsSub.visible, activeSubTab]);
+  }, [chatSub.visible, isSkillsTabVisible, activeSubTab]);
+
+  // Si citoyen et mode non ACTIVE, interdire l'ouverture de la boutique
+  useEffect(() => {
+    if (!isFounderUser && skillsMode !== 'ACTIVE' && isShopModalOpen) {
+      setIsShopModalOpen(false);
+    }
+  }, [isFounderUser, skillsMode, isShopModalOpen]);
 
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
-  const [isShopModalOpen, setIsShopModalOpen] = useState<boolean>(false);
 
   const hasSkill = (id: string) => {
     if (!progress) return true; // Default to accessible while loading to prevent UI flickering
@@ -1290,7 +1311,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       />
 
       {/* 2. SUB-TABS NAVIGATION COMPACT (CHAT VS PROGRESSION) */}
-      {(chatSub.visible || skillsSub.visible) && (
+      {(chatSub.visible || isSkillsTabVisible) && (
         <div className="shrink-0 bg-[#0E0E0E] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-3 py-1 flex items-center gap-2">
           {chatSub.visible && (
             <button
@@ -1305,7 +1326,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               <span className={activeSubTab === 'chat' ? 'text-[#D4AF37] light:text-[#171513]' : 'text-gray-400 light:text-[#44403C]'}>Dialogue Interactif</span>
             </button>
           )}
-          {skillsSub.visible && (
+          {isSkillsTabVisible && (
             <button
               onClick={() => {
                 setActiveSubTab('progression');
@@ -1324,7 +1345,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         </div>
       )}
 
-      {!chatSub.visible && !skillsSub.visible ? (
+      {!chatSub.visible && !isSkillsTabVisible ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
           <Lock className="w-12 h-12 text-[#D4AF37] opacity-60" />
           <h2 className="text-base font-bold text-[#171513] dark:text-white">Service Raphaël AI indisponible</h2>
@@ -1335,14 +1356,86 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       ) : activeSubTab === 'progression' ? (
         /* ==================== TAB 2: PROGRESSION & SKILL TREE ==================== */
         <div className="flex-1 flex flex-col overflow-hidden animate-in fade-in duration-200 bg-[#0E0E0E] light:bg-[#FAF8F5]">
-          {isLoadingProgress || !progress ? (
+          {!isFounderUser && skillsMode === 'COMING_SOON' ? (
+            /* ÉCRAN CITOYEN : BIENTÔT DISPONIBLE (sans l'arbre ni la boutique) */
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-5 max-w-md mx-auto animate-in fade-in duration-300">
+              <div className="w-16 h-16 rounded-3xl bg-[#D4AF37]/15 border-2 border-[#D4AF37]/50 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shadow-xl">
+                <Sparkles className="w-8 h-8 animate-pulse" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-mono font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] px-3 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 inline-block">
+                  Bientôt disponible
+                </span>
+                <h2 className="text-xl font-black font-serif text-[#171513] dark:text-white">
+                  Compétences & Évolution
+                </h2>
+              </div>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
+                L'arbre des compétences de Raphaël et la boutique d'évolution préparent leur arrivée. Vous pourrez très bientôt débloquer de nouvelles aptitudes cognitives, accomplir des missions territoriales et faire progresser votre assistant souverain.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('chat')}
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] to-amber-500 hover:from-amber-400 hover:to-yellow-500 text-black font-mono font-black text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+              >
+                <Bot className="w-4 h-4" />
+                <span>Retourner au Dialogue Interactif</span>
+              </button>
+            </div>
+          ) : !isFounderUser && skillsMode === 'MAINTENANCE' ? (
+            /* ÉCRAN CITOYEN : EN MAINTENANCE, REVENIEZ BIENTÔT (sans l'arbre ni la boutique) */
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-5 max-w-md mx-auto animate-in fade-in duration-300">
+              <div className="w-16 h-16 rounded-3xl bg-amber-500/15 border-2 border-amber-500/50 flex items-center justify-center text-amber-500 shadow-xl">
+                <Wrench className="w-8 h-8 animate-bounce" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-mono font-black uppercase tracking-wider text-amber-500 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 inline-block">
+                  En maintenance
+                </span>
+                <h2 className="text-xl font-black font-serif text-[#171513] dark:text-white">
+                  En maintenance, revenez bientôt
+                </h2>
+              </div>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
+                L'arbre de compétences de Raphaël et les fonctionnalités d'évolution font actuellement l'objet d'une mise à niveau technique. Merci de votre patience, les services seront rétablis sous peu.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveSubTab('chat')}
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-black/10 dark:bg-white/10 hover:bg-black/15 dark:hover:bg-white/15 border border-black/15 dark:border-white/20 text-[#171513] dark:text-white font-mono font-black text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+              >
+                <Bot className="w-4 h-4" />
+                <span>Retourner au Dialogue Interactif</span>
+              </button>
+            </div>
+          ) : isLoadingProgress || !progress ? (
             <div className="flex-1 flex flex-col items-center justify-center py-12 gap-3">
               <RefreshCw className="w-8 h-8 text-[#D4AF37] animate-spin" />
               <p className="text-xs text-gray-400 light:text-[#6B6661]">Analyse du graphe de compétences de Raphaël...</p>
             </div>
           ) : (
-            <div className={`flex-1 flex flex-col overflow-hidden ${!skillsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!skillsSub.active && (
+            <div className={`flex-1 flex flex-col overflow-hidden ${!skillsSub.active && !isFounderUser ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+              {/* PASTILLE APERÇU FONDATEUR (Toujours visible pour le fondateur) */}
+              {isFounderUser && (
+                <div className="shrink-0 bg-gradient-to-r from-amber-500/20 via-[#0A0A0A] to-[#0A0A0A] light:from-amber-500/20 light:via-white light:to-white border-b border-[#D4AF37]/40 px-4 py-2 flex items-center justify-between gap-3 select-text shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase bg-[#D4AF37] text-black shadow-xs">
+                      aperçu fondateur
+                    </span>
+                    <span className="text-xs font-mono font-bold text-[#D4AF37] light:text-[#8C7322]">
+                      {skillsMode === 'ACTIVE' && 'Mode citoyen actuel : ACTIF 🟢 (arbre & boutique ouverts)'}
+                      {skillsMode === 'COMING_SOON' && 'Mode citoyen actuel : BIENTÔT DISPONIBLE 🔵 (arbre & boutique masqués aux citoyens)'}
+                      {skillsMode === 'MAINTENANCE' && 'Mode citoyen actuel : EN MAINTENANCE 🟡 (écran de maintenance pour les citoyens)'}
+                      {skillsMode === 'HIDDEN' && 'Mode citoyen actuel : MASQUÉ 🙈 (onglet invisible pour les citoyens)'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-gray-400 light:text-gray-500 font-mono hidden sm:inline">
+                    Accès souverain Fondateur
+                  </span>
+                </div>
+              )}
+
+              {!skillsSub.active && !isFounderUser && (
                 <div className="p-4 bg-amber-500/10 light:bg-amber-50 border-b border-amber-500/30 light:border-amber-300 text-amber-400 light:text-amber-800 text-xs flex items-center gap-2.5 pointer-events-auto select-text">
                   <Lock className="w-4 h-4 shrink-0" />
                   <span>L'arbre de compétences et l'évolution de Raphaël sont temporairement suspendus.</span>

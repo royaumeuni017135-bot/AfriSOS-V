@@ -3,8 +3,10 @@ export type ModuleStatus =
   | 'INACTIVE' 
   | 'COMING_SOON' 
   | 'MAINTENANCE' 
-  | 'HIDDEN'
+  | 'HIDDEN' 
   | 'ERROR';
+
+export type RaphaelSkillsMode = 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN';
 
 export type ModuleCategory = 
   | 'core'           // Cœur & Navigation fondamentale
@@ -31,6 +33,7 @@ export interface SystemModuleConfig {
   description: string;
   category: ModuleCategory;
   status: ModuleStatus;
+  mode?: RaphaelSkillsMode;
   route: string;
   componentName: string;
   

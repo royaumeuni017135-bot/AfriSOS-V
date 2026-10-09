@@ -159,6 +159,89 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editSmsNotif, setEditSmsNotif] = useState(true);
   const [myPubsCount, setMyPubsCount] = useState<number>(0);
 
+  // Phone Link USSD state
+  const [smsUssdEnabled, setSmsUssdEnabled] = useState(false);
+  const isFounder = user.email === 'royaumeuni017135@gmail.com';
+  const [linkPhone, setLinkPhone] = useState('');
+  const [linkOtp, setLinkOtp] = useState('');
+  const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/admin/engine/config')
+      .then(res => res.json())
+      .then(d => {
+        if (d && d.success && d.config) {
+          setSmsUssdEnabled(Boolean(d.config.smsUssdEnabled));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLinkRequest = async () => {
+    if (!firebaseUser) {
+      setLinkMessage("Veuillez vous connecter pour lier un numéro.");
+      return;
+    }
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/phone/link/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: linkPhone })
+      });
+      const data = await res.json();
+      setLinkMessage(data.message || data.error);
+      if (data.testOtp) {
+        setLinkMessage(`[Test Founder] Code OTP: ${data.testOtp}`);
+      }
+    } catch (e: any) {
+      setLinkMessage(e.message);
+    }
+  };
+
+  const handleLinkVerify = async () => {
+    if (!firebaseUser) {
+      setLinkMessage("Veuillez vous connecter.");
+      return;
+    }
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/phone/link/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ phone: linkPhone, code: linkOtp })
+      });
+      const data = await res.json();
+      setLinkMessage(data.message || data.error);
+      if (data.success) {
+        setLinkedInfo({ linked: true, phoneLast3: data.phoneLast3 });
+      }
+    } catch (e: any) {
+      setLinkMessage(e.message);
+    }
+  };
+
+  const handleLinkUnlink = async () => {
+    if (!firebaseUser) return;
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/phone/link/unlink', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
+      });
+      const data = await res.json();
+      setLinkMessage(data.message || data.error);
+      if (data.success) {
+        setLinkedInfo({ linked: false });
+        setLinkPhone('');
+        setLinkOtp('');
+      }
+    } catch (e: any) {
+      setLinkMessage(e.message);
+    }
+  };
+
   // Synchronisation du nombre de publications de l'utilisateur
   useEffect(() => {
     const updateCount = () => {
@@ -1192,6 +1275,78 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
+          )}
+
+          {/* Minimal Phone Link Block */}
+          {(smsUssdEnabled || isFounder) && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
+                  <Phone className="w-4 h-4 text-[#D4AF37]" />
+                  <span>Liaison Téléphone / USSD</span>
+                </span>
+                {linkedInfo?.linked ? (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 font-bold">
+                    lié ••• {linkedInfo.phoneLast3 || '123'}
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-gray-500/10 text-gray-400 font-bold">
+                    Non lié
+                  </span>
+                )}
+              </div>
+
+              {linkedInfo?.linked ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                    Votre compte est lié au numéro se terminant par <strong className="text-emerald-500">••• {linkedInfo.phoneLast3 || '123'}</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleLinkUnlink}
+                    className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                  >
+                    Délier le numéro
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  <input
+                    type="text"
+                    placeholder="Numéro (ex: 0701020304)"
+                    value={linkPhone}
+                    onChange={(e) => setLinkPhone(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleLinkRequest}
+                    className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs transition-all min-h-[44px] cursor-pointer"
+                  >
+                    Demander le code de liaison
+                  </button>
+
+                  <input
+                    type="text"
+                    placeholder="Code OTP (6 chiffres)"
+                    value={linkOtp}
+                    onChange={(e) => setLinkOtp(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleLinkVerify}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                  >
+                    Vérifier & Lier
+                  </button>
+                </div>
+              )}
+
+              {linkMessage && (
+                <p className="text-[11px] text-amber-500 font-mono mt-1">{linkMessage}</p>
+              )}
+            </div>
           )}
 
         </div>

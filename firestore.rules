@@ -616,5 +616,20 @@ service cloud.firestore {
     match /smsSessions/{sessionId} {
       allow read, write: if isFounder();
     }
+
+    // USSD Sessions (Serveur Admin SDK uniquement, aucun accès direct client)
+    match /ussdSessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // Phone Links - Liaison sécurisée compte / hash téléphone (Admin SDK uniquement)
+    match /phoneLinks/{phoneHash} {
+      allow read, write: if false;
+    }
+
+    // OTP Challenges - Défis de liaison téléphonique chiffrés (Admin SDK uniquement)
+    match /otpChallenges/{challengeId} {
+      allow read, write: if false;
+    }
   }
 }

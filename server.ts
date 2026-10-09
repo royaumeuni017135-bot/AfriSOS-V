@@ -13,6 +13,13 @@ import {
   SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS 
 } from "./shared/pricing";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
+import { 
+  handleUssd, 
+  checkUssdRateLimit, 
+  hashPhoneNumber, 
+  getPhoneLast3, 
+  hashOtp 
+} from "./server/ussd/menuEngine";
 
 // Load environment variables
 dotenv.config();
@@ -87,6 +94,41 @@ if (!adminDb) {
     console.log(`[Firebase Admin] Initialisation automatique de secours active.`);
   }
 }
+
+// ============================================================================
+// MODE SOUVERAIN DE L'ARBRE RAPHAËL (systemModules/raphael_skills)
+// Lecture en temps réel par écouteur Firestore sans redéploiement
+// ============================================================================
+export type ServerRaphaelSkillsMode = 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN';
+let currentRaphaelSkillsMode: ServerRaphaelSkillsMode = 'COMING_SOON';
+
+function setupRaphaelSkillsModeListener() {
+  if (!adminDb) return;
+  try {
+    const docRef = adminDb.collection("systemModules").doc("raphael_skills");
+    docRef.onSnapshot(
+      (snap) => {
+        if (snap.exists) {
+          const data = snap.data();
+          const mode = data?.mode || data?.status;
+          if (mode === 'ACTIVE' || mode === 'COMING_SOON' || mode === 'MAINTENANCE' || mode === 'HIDDEN') {
+            currentRaphaelSkillsMode = mode;
+            console.log(`[Raphael Skills Mode] Écouteur Firestore temps réel : mode = ${currentRaphaelSkillsMode}`);
+          }
+        } else {
+          currentRaphaelSkillsMode = 'COMING_SOON';
+        }
+      },
+      (err) => {
+        console.warn("[Raphael Skills Mode] Erreur écouteur Firestore (fallback COMING_SOON):", err?.message || err);
+      }
+    );
+  } catch (err) {
+    console.warn("[Raphael Skills Mode] Erreur configuration écouteur:", err);
+  }
+}
+
+setupRaphaelSkillsModeListener();
 
 const app = express();
 app.set("trust proxy", 1);
@@ -1258,6 +1300,11 @@ app.post("/api/wallet/spend", async (req, res) => {
         price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
         description = `Abonnement ${planKey} (${billingPeriod})`;
       } else if (type === "RAPHAEL_SKILL") {
+        // Interrupteur souverain : tant que le mode n'est pas ACTIVE, refus neutre
+        if (currentRaphaelSkillsMode !== "ACTIVE") {
+          throw new Error("Cette fonctionnalité n'est pas disponible pour le moment.");
+        }
+
         if (!itemId || typeof itemId !== "string") {
           throw new Error("Identifiant de la compétence manquant.");
         }
@@ -3836,17 +3883,7 @@ interface NeutralUssdCallbackRequest {
 const smsRateLimitMap: Map<string, { count: number; resetAt: number }> = new Map();
 
 function checkSmsNumberRateLimit(hashedNumber: string): boolean {
-  const now = Date.now();
-  const entry = smsRateLimitMap.get(hashedNumber);
-  if (!entry || entry.resetAt < now) {
-    smsRateLimitMap.set(hashedNumber, { count: 1, resetAt: now + 60000 });
-    return true;
-  }
-  if (entry.count >= 5) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
+  return checkUssdRateLimit(hashedNumber, 10);
 }
 
 app.post("/api/sms/inbound", async (req, res) => {
@@ -3867,9 +3904,9 @@ app.post("/api/sms/inbound", async (req, res) => {
     return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro expéditeur et texte requis." });
   }
 
-  const hashedPhone = crypto.createHash("sha256").update(String(rawFrom).trim()).digest("hex");
+  const hashedPhone = hashPhoneNumber(String(rawFrom));
   if (!checkSmsNumberRateLimit(hashedPhone)) {
-    return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de SMS reçus pour ce numéro (limite 5/min)." });
+    return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de SMS reçus pour ce numéro (limite atteinte)." });
   }
 
   const now = Date.now();
@@ -3888,7 +3925,7 @@ app.post("/api/sms/inbound", async (req, res) => {
   }
 
   // Réponse limitée à 160 caractères, sans images
-  const replyRaw = "AfriSOS Raphaël : Alerte et sécurité d'Abidjan. Urgence ? Police 170, Pompiers 180, SAMU 185. Service SMS en phase pilote avec opérateurs partenaires.";
+  const replyRaw = "AfriSOS Raphaël : Alerte et sécurité d'Abidjan. Urgence ? Police 170 / 110, Pompiers 180, SAMU 185. Service SMS en phase pilote avec opérateurs partenaires.";
   const reply160 = replyRaw.slice(0, 160);
 
   return res.json({
@@ -3909,6 +3946,26 @@ app.post("/api/ussd/callback", async (req, res) => {
     });
   }
 
+  if (!process.env.USSD_SHARED_SECRET) {
+    return res.status(503).json({
+      success: false,
+      error: "USSD_SHARED_SECRET_MISSING",
+      message: "Secret partagé USSD non configuré sur le serveur."
+    });
+  }
+
+  const clientSecret = req.headers["x-ussd-secret"] as string;
+  if (!clientSecret) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "En-tête x-ussd-secret manquant." });
+  }
+
+  const secretBuffer = Buffer.from(process.env.USSD_SHARED_SECRET);
+  const clientBuffer = Buffer.from(clientSecret);
+
+  if (secretBuffer.length !== clientBuffer.length || !crypto.timingSafeEqual(secretBuffer, clientBuffer)) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Secret USSD invalide." });
+  }
+
   const body = req.body as NeutralUssdCallbackRequest;
   const rawPhone = body?.phoneNumber || "";
   const sessionId = body?.sessionId || `ussd_${Date.now()}`;
@@ -3918,42 +3975,481 @@ app.post("/api/ussd/callback", async (req, res) => {
     return res.status(400).json({ success: false, error: "PARAM_MISSING", message: "Numéro requis." });
   }
 
-  const hashedPhone = crypto.createHash("sha256").update(String(rawPhone).trim()).digest("hex");
-  if (!checkSmsNumberRateLimit(hashedPhone)) {
-    return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Trop de requêtes USSD (limite atteinte)." });
-  }
-
-  const now = Date.now();
-  const expiresAt = new Date(now + 24 * 3600 * 1000).toISOString();
-  if (adminDb) {
-    try {
-      await adminDb.collection("smsSessions").doc(hashedPhone).set({
-        hashedPhone,
-        sessionId,
-        channel: "USSD",
-        lastActivity: new Date(now).toISOString(),
-        expiresAt
-      }, { merge: true });
-    } catch (dbErr) {
-      console.warn("[USSD Gateway] Erreur enregistrement smsSessions:", dbErr);
-    }
-  }
-
-  let ussdResponse = "AfriSOS Menus :\n1. Urgences (170/180/185)\n2. Alertes quartier\n3. Info Raphaël\nRepondez par un chiffre.";
-  if (text === "1") {
-    ussdResponse = "Secours : Police 170 / 110, Pompiers 180, SAMU 185. Appelez directement le numéro sans frais.";
-  } else if (text === "2") {
-    ussdResponse = "Alertes : Aucun incident majeur non resolu signale. Restez vigilants.";
-  }
-  ussdResponse = ussdResponse.slice(0, 160);
+  const result = await handleUssd({
+    sessionId,
+    phone: rawPhone,
+    input: text,
+    dryRun: false,
+    db: adminDb || undefined
+  });
 
   return res.json({
     success: true,
     channel: "USSD",
     sessionId,
-    response: ussdResponse,
-    action: "END"
+    response: result.text,
+    action: result.endSession ? "END" : "CON"
   });
+});
+
+// ==========================================
+// Simulateur USSD & Liaison OTP (Espace Fondateur)
+// ==========================================
+
+// Simulation USSD interactive (dryRun = true forcé)
+app.post("/api/founder/ussd/simulate", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès réservé au Fondateur." });
+    return;
+  }
+
+  const { sessionId, phoneNumber, input } = req.body;
+  const phone = (phoneNumber || "+2250700000000").trim();
+  const effectiveSessionId = sessionId || `sim_${Date.now()}`;
+  const isDryRun = true; // Forcé côté serveur, ignore totalement le champ du client
+
+  try {
+    const result = await handleUssd({
+      sessionId: effectiveSessionId,
+      phone,
+      input: input || "",
+      dryRun: isDryRun,
+      db: adminDb || undefined
+    });
+
+    return res.json({
+      success: true,
+      sessionId: effectiveSessionId,
+      response: result.text,
+      endSession: result.endSession,
+      dryRun: true,
+      phoneLast3: getPhoneLast3(phone)
+    });
+  } catch (err: any) {
+    console.error("[Founder USSD Simulate] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SIMULATION_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Liaisons citoyennes (utilisateurs authentifiés via token Firebase)
+app.post("/api/phone/link/request", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const { phone } = req.body;
+  if (!phone) {
+    return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
+  }
+
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    // 1. Limite 3 demandes par heure et par utilisateur (429)
+    const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+    const challengesSnap = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("createdAt", ">=", oneHourAgo)
+      .get();
+    if (challengesSnap.size >= 3) {
+      return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de liaison (maximum 3 par heure)." });
+    }
+
+    // 2. Un numéro = un compte : refuser si déjà lié à un autre compte
+    const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    if (existingLinkSnap.exists) {
+      const linkData = existingLinkSnap.data();
+      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      }
+    }
+
+    // 3. Créer un otpChallenge (6 chiffres, haché, 5 min)
+    const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpHash = hashOtp(testOtp);
+    const now = Date.now();
+    const expiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+
+    await adminDb.collection("otpChallenges").doc(phoneHash).set({
+      phoneHash,
+      userId: authUser.uid,
+      otpHash,
+      attempts: 0,
+      expiresAt,
+      status: "PENDING",
+      createdAt: new Date(now).toISOString()
+    });
+
+    // 4. Aucun SMS envoyé : le code n'est renvoyé que si le numéro est dans engine_config.otpTestNumbers ET que l'appelant est fondateur ; sinon « envoi SMS indisponible pour le moment ».
+    const isFounder = authUser.email === 'royaumeuni017135@gmail.com' || (await verifyFounderAuth(req)).authorized;
+    const isTestNumber = activeEngineConfig.otpTestNumbers && activeEngineConfig.otpTestNumbers.includes(normalizedPhone);
+
+    if (isFounder && isTestNumber) {
+      return res.json({
+        success: true,
+        phoneHash,
+        phoneLast3,
+        testOtp,
+        expiresAt,
+        message: "Code OTP généré (mode test fondateur)."
+      });
+    } else {
+      return res.json({
+        success: true,
+        phoneHash,
+        phoneLast3,
+        message: "envoi SMS indisponible pour le moment"
+      });
+    }
+  } catch (err: any) {
+    console.error("[Phone Link Request] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+app.post("/api/phone/link/verify", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  const { phone, code } = req.body;
+  if (!phone || !code) {
+    return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code OTP requis." });
+  }
+
+  const normalizedPhone = normalizePhoneNumber(String(phone));
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+  const cleanOtp = String(code).trim();
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    // Un numéro = un compte
+    const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    if (existingLinkSnap.exists) {
+      const linkData = existingLinkSnap.data();
+      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== authUser.uid) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      }
+    }
+
+    const challengeRef = adminDb.collection("otpChallenges").doc(phoneHash);
+    const challengeSnap = await challengeRef.get();
+    if (!challengeSnap.exists) {
+      return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
+    }
+
+    const challenge = challengeSnap.data() as any;
+    const now = Date.now();
+    const isExpired = new Date(challenge.expiresAt).getTime() < now;
+
+    if (isExpired || challenge.status !== "PENDING") {
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Ce code OTP a expiré." });
+    }
+
+    // 5 tentatives max puis défi invalidé
+    if (challenge.attempts >= 5) {
+      await challengeRef.update({ status: "INVALIDATED" });
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Nombre maximal de tentatives dépassé. Défi invalidé." });
+    }
+
+    const computedOtpHash = hashOtp(cleanOtp);
+    if (computedOtpHash !== challenge.otpHash) {
+      const newAttempts = (challenge.attempts || 0) + 1;
+      await challengeRef.update({ attempts: newAttempts });
+      if (newAttempts >= 5) {
+        await challengeRef.update({ status: "INVALIDATED" });
+      }
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code OTP incorrect." });
+    }
+
+    await challengeRef.update({ status: "VERIFIED" });
+    await adminDb.collection("phoneLinks").doc(phoneHash).set({
+      phoneHash,
+      userId: authUser.uid,
+      phoneLast3,
+      linkedAt: new Date(now).toISOString(),
+      status: "ACTIVE"
+    });
+
+    return res.json({
+      success: true,
+      phoneHash,
+      phoneLast3,
+      userId: authUser.uid,
+      message: `Numéro (...${phoneLast3}) lié avec succès au compte !`
+    });
+  } catch (err: any) {
+    console.error("[Phone Link Verify] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+app.post("/api/phone/link/unlink", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    const linksSnap = await adminDb.collection("phoneLinks").where("userId", "==", authUser.uid).get();
+    const batch = adminDb.batch();
+    linksSnap.forEach(doc => {
+      batch.delete(doc.ref);
+    });
+    await batch.commit();
+
+    return res.json({ success: true, message: "Liaisons de téléphone supprimées avec succès." });
+  } catch (err: any) {
+    console.error("[Phone Link Unlink] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Génération d'un défi OTP de test pour lier un numéro de test
+app.post("/api/founder/ussd/test-link-otp", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès réservé au Fondateur." });
+    return;
+  }
+
+  const { phoneNumber, userId } = req.body;
+  if (!phoneNumber) {
+    return res.status(400).json({ success: false, error: "PHONE_REQUIRED", message: "Numéro de téléphone requis." });
+  }
+
+  const phone = String(phoneNumber).trim();
+  const normalizedPhone = normalizePhoneNumber(phone);
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+  const targetUserId = userId || auth.uid || "founder_test_user";
+
+  if (adminDb) {
+    try {
+      // Limite horaire (3 par heure)
+      const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+      const challengesSnap = await adminDb.collection("otpChallenges")
+        .where("userId", "==", targetUserId)
+        .where("createdAt", ">=", oneHourAgo)
+        .get();
+      if (challengesSnap.size >= 3) {
+        return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes (max 3/heure)." });
+      }
+
+      // Un numéro = un compte
+      const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+      if (existingLinkSnap.exists) {
+        const linkData = existingLinkSnap.data();
+        if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUserId) {
+          return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Code OTP de test à 6 chiffres
+  const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otpHash = hashOtp(testOtp);
+  const now = Date.now();
+  const expiresAt = new Date(now + 5 * 60 * 1000).toISOString(); // 5 minutes
+
+  if (adminDb) {
+    try {
+      await adminDb.collection("otpChallenges").doc(phoneHash).set({
+        phoneHash,
+        userId: targetUserId,
+        otpHash,
+        attempts: 0,
+        expiresAt,
+        status: "PENDING",
+        createdAt: new Date(now).toISOString()
+      });
+    } catch (dbErr) {
+      console.warn("[USSD OTP Challenge] Erreur écriture:", dbErr);
+    }
+  }
+
+  return res.json({
+    success: true,
+    phoneHash,
+    phoneLast3,
+    testOtp,
+    expiresAt,
+    targetUserId,
+    message: "Code OTP de test généré (valide 5 min). Aucun SMS réel émis."
+  });
+});
+
+// Vérification du défi OTP pour lier le compte
+app.post("/api/founder/ussd/verify-link-otp", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès réservé au Fondateur." });
+    return;
+  }
+
+  const { phoneNumber, otp, userId } = req.body;
+  if (!phoneNumber || !otp) {
+    return res.status(400).json({ success: false, error: "PARAMS_MISSING", message: "Numéro et code OTP requis." });
+  }
+
+  const phone = String(phoneNumber).trim();
+  const normalizedPhone = normalizePhoneNumber(phone);
+  const phoneHash = hashPhoneNumber(normalizedPhone);
+  const phoneLast3 = getPhoneLast3(normalizedPhone);
+  const cleanOtp = String(otp).trim();
+  const targetUid = userId || auth.uid;
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    // Un numéro = un compte
+    const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    if (existingLinkSnap.exists) {
+      const linkData = existingLinkSnap.data();
+      if (linkData?.status === "ACTIVE" && linkData?.userId && linkData.userId !== targetUid) {
+        return res.status(400).json({ success: false, error: "PHONE_ALREADY_LINKED", message: "Ce numéro est déjà lié à un autre compte." });
+      }
+    }
+
+    const challengeRef = adminDb.collection("otpChallenges").doc(phoneHash);
+    const challengeSnap = await challengeRef.get();
+
+    if (!challengeSnap.exists) {
+      return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
+    }
+
+    const challenge = challengeSnap.data() as any;
+    const now = Date.now();
+    const isExpired = new Date(challenge.expiresAt).getTime() < now;
+
+    if (isExpired || challenge.status !== "PENDING") {
+      return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Ce code OTP a expiré." });
+    }
+
+    if (challenge.attempts >= 5) {
+      await challengeRef.update({ status: "INVALIDATED" });
+      return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Nombre maximal de tentatives dépassé." });
+    }
+
+    const computedOtpHash = hashOtp(cleanOtp);
+    if (computedOtpHash !== challenge.otpHash) {
+      const newAttempts = (challenge.attempts || 0) + 1;
+      await challengeRef.update({ attempts: newAttempts });
+      if (newAttempts >= 5) {
+        await challengeRef.update({ status: "INVALIDATED" });
+      }
+      return res.status(400).json({ success: false, error: "INVALID_OTP", message: "Code OTP incorrect." });
+    }
+
+    // Succès de la liaison
+    await challengeRef.update({ status: "VERIFIED" });
+
+    await adminDb.collection("phoneLinks").doc(phoneHash).set({
+      phoneHash,
+      userId: targetUid,
+      phoneLast3,
+      linkedAt: new Date(now).toISOString(),
+      status: "ACTIVE"
+    });
+
+    return res.json({
+      success: true,
+      phoneHash,
+      phoneLast3,
+      userId: targetUid,
+      message: `Numéro (...${phoneLast3}) lié avec succès au compte !`
+    });
+  } catch (err: any) {
+    console.error("[Founder USSD Verify OTP] Erreur:", err);
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Consultation de l'état de liaison d'un numéro
+app.get("/api/founder/ussd/link-status", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès réservé au Fondateur." });
+    return;
+  }
+
+  const phone = String(req.query.phoneNumber || "").trim();
+  if (!phone) {
+    return res.status(400).json({ success: false, error: "PHONE_REQUIRED" });
+  }
+
+  const phoneHash = hashPhoneNumber(phone);
+  const phoneLast3 = getPhoneLast3(phone);
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    const linkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
+    if (!linkSnap.exists) {
+      return res.json({ success: true, linked: false, phoneLast3, phoneHash });
+    }
+
+    const data = linkSnap.data() as any;
+    return res.json({
+      success: true,
+      linked: data?.status === "ACTIVE",
+      userId: data?.userId,
+      phoneLast3: data?.phoneLast3 || phoneLast3,
+      linkedAt: data?.linkedAt,
+      phoneHash
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
+});
+
+// Révocation de liaison (Espace Fondateur)
+app.post("/api/founder/ussd/unlink-phone", async (req, res) => {
+  const auth = await verifyFounderAuth(req);
+  if (!auth.authorized) {
+    res.status(403).json({ error: auth.error || "403 Forbidden: Accès réservé au Fondateur." });
+    return;
+  }
+
+  const phone = String(req.body.phoneNumber || "").trim();
+  if (!phone) {
+    return res.status(400).json({ success: false, error: "PHONE_REQUIRED" });
+  }
+
+  const phoneHash = hashPhoneNumber(phone);
+
+  if (!adminDb) {
+    return res.status(500).json({ success: false, error: "DB_UNAVAILABLE" });
+  }
+
+  try {
+    await adminDb.collection("phoneLinks").doc(phoneHash).delete();
+    return res.json({ success: true, message: "Liaison supprimée avec succès." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: err?.message || String(err) });
+  }
 });
 
 // Cloudflare R2 Presigned URL Generation Endpoint
@@ -6454,6 +6950,13 @@ app.post("/api/raphael/action", async (req, res) => {
       return;
     }
 
+    if (action === "unlock_skill" || action === "unlock") {
+      if (currentRaphaelSkillsMode !== "ACTIVE") {
+        res.status(403).json({ error: "Cette fonctionnalité n'est pas disponible pour le moment." });
+        return;
+      }
+    }
+
     const userId = authUser.uid;
     let useInMemoryFallback = !adminDb;
 
@@ -6609,66 +7112,71 @@ app.post("/api/raphael/action", async (req, res) => {
       }
     }
 
-    // Auto unlock skills corresponding to the new state / prerequisites
-    globalSkills.forEach(node => {
-      if (node.enabled !== false && node.partnershipRequired !== true) {
-        const meetsLevel = progress.level >= (node.requiredLevel || 1);
-        const meetsXp = progress.xp >= (node.requiredXp || 0);
-        const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
-          ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
-          : true;
-        const hasMissions = Array.isArray(node.requiredMissions)
-          ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
-          : true;
-
-        if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
-          progress.skills[node.id] = true;
-        }
-      }
-    });
-
-    // Server-side Feature unlock scan
-    // Fetch global features catalog directly from Firestore
-    try {
-      const featuresColl = adminDb.collection("raphaelFeatures");
-      const featuresSnap = await featuresColl.get();
-      const globalFeatures: any[] = [];
-      featuresSnap.forEach(f => {
-        globalFeatures.push({ id: f.id, ...f.data() });
-      });
-
-      globalFeatures.forEach(feat => {
-        if (feat.enabled !== false && feat.deploymentStatus !== 'DISABLED' && feat.deploymentStatus !== 'COMING_SOON') {
-          const meetsLevel = progress.level >= (feat.requiredLevel || 1);
-          const meetsXp = progress.xp >= (feat.requiredXp || 0);
-          
-          const stageRank = (stage: string): number => {
-            if (stage === 'RAPHAEL_SOUVERAIN') return 4;
-            if (stage === 'RAPHAEL_GRAND_SAGE') return 3;
-            if (stage === 'RAPHAEL_SAGE') return 2;
-            return 1;
-          };
-
-          const meetsEvolution = stageRank(progress.evolution) >= stageRank(feat.evolutionRequired || 'RAPHAEL_INITIE');
-          
-          const meetsSkills = Array.isArray(feat.requiredSkills) 
-            ? feat.requiredSkills.every((skId: string) => progress.skills[skId] === true)
+    // 5. SERVEUR : tant que mode n'est pas 'ACTIVE', refuse tout déblocage de compétence ou feature.
+    if (currentRaphaelSkillsMode === 'ACTIVE') {
+      // Auto unlock skills corresponding to the new state / prerequisites
+      globalSkills.forEach(node => {
+        if (node.enabled !== false && node.partnershipRequired !== true) {
+          const meetsLevel = progress.level >= (node.requiredLevel || 1);
+          const meetsXp = progress.xp >= (node.requiredXp || 0);
+          const hasPrereqs = Array.isArray(node.prerequisiteSkillIds)
+            ? node.prerequisiteSkillIds.every((prereqId: string) => progress.skills[prereqId] === true)
+            : true;
+          const hasMissions = Array.isArray(node.requiredMissions)
+            ? node.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
             : true;
 
-          const meetsMissions = Array.isArray(feat.requiredMissions)
-            ? feat.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
-            : true;
-
-          if (meetsLevel && meetsXp && meetsEvolution && meetsSkills && meetsMissions) {
-            if (!progress.unlockedFeatures.includes(feat.id)) {
-              progress.unlockedFeatures.push(feat.id);
-            }
+          if (meetsLevel && meetsXp && hasPrereqs && hasMissions) {
+            progress.skills[node.id] = true;
           }
         }
       });
-    } catch (e: any) {
-      const errMsg = e?.message || e?.toString() || "Firestore unavailable";
-      console.log(`[Raphael Action API] Feature sweep fallback active. Detail: ${errMsg.split('\n')[0]}`);
+
+      // Server-side Feature unlock scan
+      // Fetch global features catalog directly from Firestore
+      try {
+        const featuresColl = adminDb.collection("raphaelFeatures");
+        const featuresSnap = await featuresColl.get();
+        const globalFeatures: any[] = [];
+        featuresSnap.forEach(f => {
+          globalFeatures.push({ id: f.id, ...f.data() });
+        });
+
+        globalFeatures.forEach(feat => {
+          if (feat.enabled !== false && feat.deploymentStatus !== 'DISABLED' && feat.deploymentStatus !== 'COMING_SOON') {
+            const meetsLevel = progress.level >= (feat.requiredLevel || 1);
+            const meetsXp = progress.xp >= (feat.requiredXp || 0);
+            
+            const stageRank = (stage: string): number => {
+              if (stage === 'RAPHAEL_SOUVERAIN') return 4;
+              if (stage === 'RAPHAEL_GRAND_SAGE') return 3;
+              if (stage === 'RAPHAEL_SAGE') return 2;
+              return 1;
+            };
+
+            const meetsEvolution = stageRank(progress.evolution) >= stageRank(feat.evolutionRequired || 'RAPHAEL_INITIE');
+            
+            const meetsSkills = Array.isArray(feat.requiredSkills) 
+              ? feat.requiredSkills.every((skId: string) => progress.skills[skId] === true)
+              : true;
+
+            const meetsMissions = Array.isArray(feat.requiredMissions)
+              ? feat.requiredMissions.every((mId: string) => progress.missionsCompleted.includes(mId))
+              : true;
+
+            if (meetsLevel && meetsXp && meetsEvolution && meetsSkills && meetsMissions) {
+              if (!progress.unlockedFeatures.includes(feat.id)) {
+                progress.unlockedFeatures.push(feat.id);
+              }
+            }
+          }
+        });
+      } catch (e: any) {
+        const errMsg = e?.message || e?.toString() || "Firestore unavailable";
+        console.log(`[Raphael Action API] Feature sweep fallback active. Detail: ${errMsg.split('\n')[0]}`);
+      }
+    } else {
+      console.log(`[Raphael Action API] Mode '${currentRaphaelSkillsMode}' actif : tout déblocage automatique de compétence est suspendu.`);
     }
 
     progress.updatedAt = new Date().toISOString();

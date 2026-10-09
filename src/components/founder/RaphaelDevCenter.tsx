@@ -36,6 +36,7 @@ import {
 import { RaphaelSkillNode, RaphaelEvolutionStage, PHYSICAL_SAFETY_SKILL_IDS } from '../../types/raphaelProgress';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { auth } from '../../config/firebase';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 const BRANCHES = [
   { id: 'mobility', label: 'Mobilité & Itinéraires', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10 border-amber-500/30' },
@@ -55,6 +56,33 @@ const GEMINI_TOOLS = [
 
 export const RaphaelDevCenter: React.FC = () => {
   const currentUserEmail = auth.currentUser?.email || '';
+
+  // Interrupteur fondateur souverain pour l'onglet citoyen et boutique (systemModules/raphael_skills)
+  const { getModule, updateModule } = useModuleRegistry();
+  const raphaelSkillsModule = getModule('raphael_skills');
+  const currentSkillsMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN' =
+    (raphaelSkillsModule?.mode as any) || (raphaelSkillsModule?.status as any) || 'COMING_SOON';
+  const [isUpdatingSkillsMode, setIsUpdatingSkillsMode] = useState<boolean>(false);
+
+  const handleUpdateSkillsMode = async (targetMode: 'ACTIVE' | 'COMING_SOON' | 'MAINTENANCE' | 'HIDDEN') => {
+    try {
+      setIsUpdatingSkillsMode(true);
+      const ok = await updateModule('raphael_skills', {
+        mode: targetMode,
+        status: targetMode,
+        isCitizenVisible: targetMode !== 'HIDDEN',
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUserEmail || 'FOUNDER'
+      });
+      if (ok) {
+        showToast('success', `Interrupteur citoyen mis à jour en temps réel : ${targetMode}`);
+      }
+    } catch (err: any) {
+      showToast('error', `Erreur de mise à jour : ${err?.message || err}`);
+    } finally {
+      setIsUpdatingSkillsMode(false);
+    }
+  };
 
   const [skills, setSkills] = useState<RaphaelSkillNode[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -388,6 +416,85 @@ export const RaphaelDevCenter: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* 0. BANDEAU INTERRUPTEUR CITOYEN RAPHAËL (4 ÉTATS SOUVERAINS) */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#0B0F19] border-2 border-[#D4AF37] shadow-xl space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="p-3 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37] shrink-0">
+              <Sparkles className="w-6 h-6 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-black uppercase text-[#8A6A12] dark:text-[#D4AF37] tracking-wider px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/30">
+                  Interrupteur Fondateur · Onglet Citoyen & Boutique
+                </span>
+                <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-gray-500 dark:text-gray-400">
+                  systemModules / raphael_skills
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-black text-[#171513] dark:text-white mt-0.5">
+                Statut de déploiement « Compétences & Évolution »
+              </h2>
+            </div>
+          </div>
+
+          {/* SÉLECTEUR À 4 ÉTATS */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {(['ACTIVE', 'COMING_SOON', 'MAINTENANCE', 'HIDDEN'] as const).map((modeKey) => {
+              const isSelected = currentSkillsMode === modeKey;
+              return (
+                <button
+                  key={modeKey}
+                  type="button"
+                  disabled={isUpdatingSkillsMode}
+                  onClick={() => handleUpdateSkillsMode(modeKey)}
+                  className={`min-h-[42px] px-3.5 sm:px-4 py-2 rounded-2xl text-xs font-mono font-extrabold border transition-all flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 ${
+                    isSelected
+                      ? modeKey === 'ACTIVE'
+                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/60 ring-2 ring-emerald-500/50 shadow-md'
+                        : modeKey === 'COMING_SOON'
+                        ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border-sky-500/60 ring-2 ring-sky-500/50 shadow-md'
+                        : modeKey === 'MAINTENANCE'
+                        ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-500/60 ring-2 ring-amber-500/50 shadow-md'
+                        : 'bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-500/60 ring-2 ring-rose-500/50 shadow-md'
+                      : 'bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white border-black/10 dark:border-white/10'
+                  }`}
+                >
+                  {modeKey === 'ACTIVE' && <span>🟢 ACTIF</span>}
+                  {modeKey === 'COMING_SOON' && <span>🔵 BIENTÔT DISPONIBLE</span>}
+                  {modeKey === 'MAINTENANCE' && <span>🟡 EN MAINTENANCE</span>}
+                  {modeKey === 'HIDDEN' && <span>🙈 MASQUÉ</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* TEXTE INDIQUANT L'ÉTAT ACTUEL CÔTÉ CITOYENS */}
+        <div className="p-3.5 rounded-2xl bg-black/5 dark:bg-black/40 border border-[#D4AF37]/30 flex items-start gap-3 text-xs">
+          <Info className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <span className="font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] text-[11px] block uppercase">
+              État actuel côté citoyens (synchrone avec le Centre de déploiement) :
+            </span>
+            <p className="text-[#3B3731] dark:text-gray-200 text-xs leading-relaxed">
+              {currentSkillsMode === 'ACTIVE' && (
+                <span>🟢 <strong>ACTIF :</strong> L'onglet citoyen « Compétences & Évolution » et la Boutique de déblocage sont pleinement opérationnels et accessibles pour tous les citoyens.</span>
+              )}
+              {currentSkillsMode === 'COMING_SOON' && (
+                <span>🔵 <strong>BIENTÔT DISPONIBLE :</strong> L'onglet reste visible dans le menu de Raphaël, mais affiche pour les citoyens un écran « Bientôt disponible » sans l'arbre stellaire ni la boutique. Les déblocages serveur sont suspendus.</span>
+              )}
+              {currentSkillsMode === 'MAINTENANCE' && (
+                <span>🟡 <strong>EN MAINTENANCE :</strong> L'onglet présente aux citoyens un écran « En maintenance, revenez bientôt ». L'arbre et la boutique sont inaccessibles, les déblocages suspendus.</span>
+              )}
+              {currentSkillsMode === 'HIDDEN' && (
+                <span>🙈 <strong>MASQUÉ :</strong> L'onglet « Compétences & Évolution » n'apparaît plus du tout dans l'interface des citoyens. Seul le Fondateur y a accès avec une pastille « aperçu fondateur ».</span>
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
 
       {/* 1. EN-TÊTE SOUVERAIN DE DÉVELOPPEMENT */}
       <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-xl relative overflow-hidden space-y-4">

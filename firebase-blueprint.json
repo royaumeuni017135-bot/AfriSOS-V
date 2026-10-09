@@ -834,6 +834,47 @@
         "expiresAt": { "type": "string" }
       },
       "required": ["hashedPhone", "lastActivity", "expiresAt"]
+    },
+    "ussdSession": {
+      "title": "UssdSession",
+      "description": "USSD session state record with hashed phone number (Admin SDK only)",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "phoneHash": { "type": "string" },
+        "state": { "type": "string" },
+        "dryRun": { "type": "boolean" },
+        "lastActivity": { "type": "string" },
+        "expiresAt": { "type": "string" }
+      },
+      "required": ["sessionId", "phoneHash", "state", "lastActivity", "expiresAt"]
+    },
+    "phoneLink": {
+      "title": "PhoneLink",
+      "description": "Secure link between citizen user account and SHA-256 hashed phone number",
+      "type": "object",
+      "properties": {
+        "phoneHash": { "type": "string" },
+        "userId": { "type": "string" },
+        "phoneLast3": { "type": "string" },
+        "linkedAt": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["phoneHash", "userId", "phoneLast3", "linkedAt", "status"]
+    },
+    "otpChallenge": {
+      "title": "OtpChallenge",
+      "description": "USSD / SMS phone verification OTP challenge (Admin SDK only)",
+      "type": "object",
+      "properties": {
+        "phoneHash": { "type": "string" },
+        "userId": { "type": "string" },
+        "otpHash": { "type": "string" },
+        "attempts": { "type": "number" },
+        "expiresAt": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["phoneHash", "userId", "otpHash", "attempts", "expiresAt", "status"]
     }
   },
   "firestore": {
@@ -924,6 +965,18 @@
     "/smsSessions/{sessionId}": {
       "schema": "#/entities/smsSession",
       "description": "SMS and USSD gateway session directory"
+    },
+    "/ussdSessions/{sessionId}": {
+      "schema": "#/entities/ussdSession",
+      "description": "USSD session records (Admin SDK only)"
+    },
+    "/phoneLinks/{phoneHash}": {
+      "schema": "#/entities/phoneLink",
+      "description": "Account phone links directory (Admin SDK only)"
+    },
+    "/otpChallenges/{challengeId}": {
+      "schema": "#/entities/otpChallenge",
+      "description": "OTP challenges directory for USSD / phone link (Admin SDK only)"
     }
   }
 }
