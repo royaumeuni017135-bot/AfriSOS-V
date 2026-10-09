@@ -4053,17 +4053,31 @@ app.post("/api/phone/link/request", async (req, res) => {
   }
 
   try {
-    // 1. Limite 3 demandes par heure et par utilisateur (429)
-    const oneHourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+    const now = Date.now();
+    const oneHourAgo = new Date(now - 3600 * 1000).toISOString();
+    const sixtySecondsAgo = new Date(now - 60 * 1000).toISOString();
+
     const challengesSnap = await adminDb.collection("otpChallenges")
       .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
       .where("createdAt", ">=", oneHourAgo)
       .get();
+
+    // Si un défi PENDING créé il y a moins de 60 secondes existe pour ce couple, répondre 429
+    const recentPending = challengesSnap.docs.some(doc => {
+      const data = doc.data();
+      return data.status === "PENDING" && data.createdAt >= sixtySecondsAgo;
+    });
+    if (recentPending) {
+      return res.status(429).json({ success: false, error: "COOLDOWN_ACTIVE", message: "Veuillez patienter 60 secondes avant de demander un nouveau code." });
+    }
+
+    // Compte la limite 3/heure sur ces documents (tous statuts)
     if (challengesSnap.size >= 3) {
       return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de demandes de liaison (maximum 3 par heure)." });
     }
 
-    // 2. Un numéro = un compte : refuser si déjà lié à un autre compte
+    // Un numéro = un compte : refuser si déjà lié à un autre compte
     const existingLinkSnap = await adminDb.collection("phoneLinks").doc(phoneHash).get();
     if (existingLinkSnap.exists) {
       const linkData = existingLinkSnap.data();
@@ -4072,13 +4086,13 @@ app.post("/api/phone/link/request", async (req, res) => {
       }
     }
 
-    // 3. Créer un otpChallenge (6 chiffres, haché, 5 min)
+    // Créer un otpChallenge (6 chiffres, haché, 5 min) - chaque demande crée un nouveau document
     const testOtp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpHash = hashOtp(testOtp);
-    const now = Date.now();
     const expiresAt = new Date(now + 5 * 60 * 1000).toISOString();
+    const challengeId = `${authUser.uid}_${phoneHash}_${now}`;
 
-    await adminDb.collection("otpChallenges").doc(phoneHash).set({
+    await adminDb.collection("otpChallenges").doc(challengeId).set({
       phoneHash,
       userId: authUser.uid,
       otpHash,
@@ -4088,8 +4102,8 @@ app.post("/api/phone/link/request", async (req, res) => {
       createdAt: new Date(now).toISOString()
     });
 
-    // 4. Aucun SMS envoyé : le code n'est renvoyé que si le numéro est dans engine_config.otpTestNumbers ET que l'appelant est fondateur ; sinon « envoi SMS indisponible pour le moment ».
-    const isFounder = authUser.email === 'royaumeuni017135@gmail.com' || (await verifyFounderAuth(req)).authorized;
+    const founderAuth = await verifyFounderAuth(req);
+    const isFounder = founderAuth.authorized;
     const isTestNumber = activeEngineConfig.otpTestNumbers && activeEngineConfig.otpTestNumbers.includes(normalizedPhone);
 
     if (isFounder && isTestNumber) {
@@ -4145,29 +4159,44 @@ app.post("/api/phone/link/verify", async (req, res) => {
       }
     }
 
-    const challengeRef = adminDb.collection("otpChallenges").doc(phoneHash);
-    const challengeSnap = await challengeRef.get();
-    if (!challengeSnap.exists) {
+    // Cherche le dernier défi PENDING de CET utilisateur pour ce numéro
+    const challengesSnap = await adminDb.collection("otpChallenges")
+      .where("userId", "==", authUser.uid)
+      .where("phoneHash", "==", phoneHash)
+      .where("status", "==", "PENDING")
+      .orderBy("createdAt", "desc")
+      .limit(1)
+      .get();
+
+    if (challengesSnap.empty) {
       return res.status(404).json({ success: false, error: "NO_PENDING_CHALLENGE", message: "Aucun défi OTP en cours pour ce numéro." });
     }
 
-    const challenge = challengeSnap.data() as any;
+    const challengeDoc = challengesSnap.docs[0];
+    const challenge = challengeDoc.data() as any;
+    const challengeRef = challengeDoc.ref;
+
     const now = Date.now();
     const isExpired = new Date(challenge.expiresAt).getTime() < now;
 
-    if (isExpired || challenge.status !== "PENDING") {
+    if (isExpired) {
+      await challengeRef.update({ status: "EXPIRED" });
       return res.status(400).json({ success: false, error: "OTP_EXPIRED", message: "Ce code OTP a expiré." });
     }
 
-    // 5 tentatives max puis défi invalidé
-    if (challenge.attempts >= 5) {
+    const currentAttempts = challenge.attempts || 0;
+    if (currentAttempts >= 5) {
       await challengeRef.update({ status: "INVALIDATED" });
       return res.status(429).json({ success: false, error: "TOO_MANY_ATTEMPTS", message: "Nombre maximal de tentatives dépassé. Défi invalidé." });
     }
 
+    const newAttempts = currentAttempts + 1;
     const computedOtpHash = hashOtp(cleanOtp);
-    if (computedOtpHash !== challenge.otpHash) {
-      const newAttempts = (challenge.attempts || 0) + 1;
+    const bufA = Buffer.from(computedOtpHash, 'utf8');
+    const bufB = Buffer.from(challenge.otpHash, 'utf8');
+    const isMatch = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+
+    if (!isMatch) {
       await challengeRef.update({ attempts: newAttempts });
       if (newAttempts >= 5) {
         await challengeRef.update({ status: "INVALIDATED" });

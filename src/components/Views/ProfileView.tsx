@@ -161,7 +161,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Phone Link USSD state
   const [smsUssdEnabled, setSmsUssdEnabled] = useState(false);
-  const isFounder = user.email === 'royaumeuni017135@gmail.com';
+  const isFounder = user.role === 'FOUNDER' || (user as any).isCoFounder === true || (user as any).displayRole === 'COFOUNDER';
   const [linkPhone, setLinkPhone] = useState('');
   const [linkOtp, setLinkOtp] = useState('');
   const [linkedInfo, setLinkedInfo] = useState<{ linked: boolean; phoneLast3?: string } | null>(null);
