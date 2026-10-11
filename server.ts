@@ -1261,11 +1261,60 @@ app.post("/api/wallet/spend", async (req, res) => {
   try {
     const result = await adminDb.runTransaction(async (transaction) => {
       const idempotencyRef = adminDb.collection("idempotencyKeys").doc(idempotencyKey);
+      const moduleRef = adminDb.collection("systemModules").doc("monetization_sentinel_pass");
+      const skillDocRef = (itemId && typeof itemId === "string") ? adminDb.collection("raphaelSkillTree").doc(itemId) : null;
+      const promoRef = (promoCode && typeof promoCode === "string" && promoCode.trim()) ? adminDb.collection("promoCodes").doc(promoCode.trim().toUpperCase()) : null;
+      const accountRef = adminDb.collection("creditAccounts").doc(uid);
+      const circleRef = (targetId && typeof targetId === "string") ? adminDb.collection("familyCircles").doc(targetId) : null;
+      const subRef = adminDb.collection("subscriptions").doc(uid);
+      const progressRef = adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state");
+
+      // 1. ALL READS FIRST
       const idempotencySnap = await transaction.get(idempotencyRef);
       if (idempotencySnap.exists) {
         throw new Error("IDEMPOTENCY_DUPLICATE: Cette transaction a déjà été traitée.");
       }
 
+      let moduleSnap = null;
+      if (type === "SENTINEL_PASS") {
+        moduleSnap = await transaction.get(moduleRef);
+      }
+
+      let skillDocSnap = null;
+      if (type === "RAPHAEL_SKILL") {
+        if (currentRaphaelSkillsMode !== "ACTIVE") {
+          throw new Error("Cette fonctionnalité n'est pas disponible pour le moment.");
+        }
+        if (!itemId || typeof itemId !== "string") {
+          throw new Error("Identifiant de la compétence manquant.");
+        }
+        skillDocSnap = await transaction.get(skillDocRef!);
+      }
+
+      let promoSnap = null;
+      if (promoRef) {
+        promoSnap = await transaction.get(promoRef);
+      }
+
+      const accountSnap = await transaction.get(accountRef);
+
+      let circleSnap = null;
+      if (type === "FAMILY_PLAN") {
+        if (!targetId) throw new Error("ID du cercle familial manquant.");
+        circleSnap = await transaction.get(circleRef!);
+      }
+
+      let subSnap = null;
+      if (type === "PLAN_SUBSCRIPTION") {
+        subSnap = await transaction.get(subRef);
+      }
+
+      let progressSnap = null;
+      if (type === "RAPHAEL_SKILL") {
+        progressSnap = await transaction.get(progressRef);
+      }
+
+      // 2. ALL CALCULATIONS / LOGIC
       let price = 0;
       let description = "";
       let billingPeriod = period || "monthly";
@@ -1283,12 +1332,8 @@ app.post("/api/wallet/spend", async (req, res) => {
         price = serviceInfo.price;
         description = `Achat service : ${serviceInfo.name}`;
       } else if (type === "SENTINEL_PASS") {
-        if (type === "SENTINEL_PASS") {
-          const moduleRef = adminDb.collection("systemModules").doc("monetization_sentinel_pass");
-          const moduleSnap = await transaction.get(moduleRef);
-          if (moduleSnap.exists && moduleSnap.data()?.active === false) {
-            throw new Error("MODULE_DISABLED: Les achats de Pass Sentinelle sont temporairement suspendus.");
-          }
+        if (moduleSnap && moduleSnap.exists && moduleSnap.data()?.active === false) {
+          throw new Error("MODULE_DISABLED: Les achats de Pass Sentinelle sont temporairement suspendus.");
         }
         price = SERVER_SENTINEL_PASS.priceXof;
         durationDays = SERVER_SENTINEL_PASS.durationDays;
@@ -1300,22 +1345,10 @@ app.post("/api/wallet/spend", async (req, res) => {
         price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
         description = `Abonnement ${planKey} (${billingPeriod})`;
       } else if (type === "RAPHAEL_SKILL") {
-        // Interrupteur souverain : tant que le mode n'est pas ACTIVE, refus neutre
-        if (currentRaphaelSkillsMode !== "ACTIVE") {
-          throw new Error("Cette fonctionnalité n'est pas disponible pour le moment.");
-        }
-
-        if (!itemId || typeof itemId !== "string") {
-          throw new Error("Identifiant de la compétence manquant.");
-        }
-
-        // 1. Charger la compétence depuis /raphaelSkillTree ou SERVER_INITIAL_SKILL_TREE
         let skillData: any = null;
-        const skillDocRef = adminDb.collection("raphaelSkillTree").doc(itemId);
-        const skillDocSnap = await transaction.get(skillDocRef);
-        if (skillDocSnap.exists) {
+        if (skillDocSnap && skillDocSnap.exists) {
           skillData = skillDocSnap.data();
-        } else {
+        } else if (itemId) {
           skillData = SERVER_INITIAL_SKILL_TREE.find(s => s.id === itemId);
         }
 
@@ -1323,7 +1356,6 @@ app.post("/api/wallet/spend", async (req, res) => {
           throw new Error("Compétence introuvable dans le référentiel.");
         }
 
-        // 2. VÉRIFICATION STRICTE DE SÉCURITÉ CÔTÉ SERVEUR (NON NÉGOCIABLE)
         const isSafety = Boolean(
           skillData.isPhysicalSafety === true ||
           skillData.branch === 'safety' ||
@@ -1358,24 +1390,19 @@ app.post("/api/wallet/spend", async (req, res) => {
         throw new Error("Type de dépense inconnu.");
       }
 
-      if (promoCode && typeof promoCode === "string" && promoCode.trim()) {
-        const promoRef = adminDb.collection("promoCodes").doc(promoCode.trim().toUpperCase());
-        const promoSnap = await transaction.get(promoRef);
-        if (promoSnap.exists) {
-          const promoData = promoSnap.data() as any;
-          if (promoData.active && (!promoData.maxUses || promoData.usesCount < promoData.maxUses)) {
-            if (promoData.discountPercentage) {
-              price = Math.max(0, price - (price * promoData.discountPercentage) / 100);
-            } else if (promoData.discountXof) {
-              price = Math.max(0, price - promoData.discountXof);
-            }
-            transaction.update(promoRef, { usesCount: (promoData.usesCount || 0) + 1 });
+      let promoDataToUpdate: any = null;
+      if (promoSnap && promoSnap.exists) {
+        const promoData = promoSnap.data() as any;
+        if (promoData.active && (!promoData.maxUses || promoData.usesCount < promoData.maxUses)) {
+          if (promoData.discountPercentage) {
+            price = Math.max(0, price - (price * promoData.discountPercentage) / 100);
+          } else if (promoData.discountXof) {
+            price = Math.max(0, price - promoData.discountXof);
           }
+          promoDataToUpdate = { promoRef, newUsesCount: (promoData.usesCount || 0) + 1 };
         }
       }
 
-      const accountRef = adminDb.collection("creditAccounts").doc(uid);
-      const accountSnap = await transaction.get(accountRef);
       const availableCredits = accountSnap.exists ? (accountSnap.data()?.availableCredits || 0) : 0;
       const heldCredits = accountSnap.exists ? (accountSnap.data()?.heldCredits || 0) : 0;
 
@@ -1385,17 +1412,17 @@ app.post("/api/wallet/spend", async (req, res) => {
 
       const newAvailable = availableCredits - price;
 
-      transaction.set(
-        accountRef,
-        {
-          userId: uid,
-          availableCredits: newAvailable,
-          heldCredits,
-          currency: "XOF",
-          updatedAt: new Date().toISOString()
-        },
-        { merge: true }
-      );
+      if (type === "FAMILY_PLAN") {
+        if (!circleSnap || !circleSnap.exists) throw new Error("Cercle familial introuvable.");
+        const circleData = circleSnap.data();
+        if (circleData?.ownerId !== uid && !(circleData?.memberIds || []).includes(uid)) {
+          throw new Error("Accès refusé : vous n'êtes pas membre de ce cercle familial.");
+        }
+      }
+
+      const now = new Date();
+      const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+      const expiresAt = expiryDate;
 
       const ledgerId = `cld_spend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const ledgerType =
@@ -1418,25 +1445,30 @@ app.post("/api/wallet/spend", async (req, res) => {
         relatedEntityId: targetId || itemId,
         status: "VALIDATED",
         validatedBy: description,
-        createdAt: new Date().toISOString()
+        createdAt: now.toISOString()
       };
+
+      // 3. ALL WRITES AT THE END
+      if (promoDataToUpdate) {
+        transaction.update(promoDataToUpdate.promoRef, { usesCount: promoDataToUpdate.newUsesCount });
+      }
+
+      transaction.set(
+        accountRef,
+        {
+          userId: uid,
+          availableCredits: newAvailable,
+          heldCredits,
+          currency: "XOF",
+          updatedAt: now.toISOString()
+        },
+        { merge: true }
+      );
+
       transaction.set(adminDb.collection("creditLedger").doc(ledgerId), ledgerEntry);
 
-      const now = new Date();
-      const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000).toISOString();
-      const expiresAt = expiryDate;
-
       if (type === "FAMILY_PLAN") {
-        if (!targetId) throw new Error("ID du cercle familial manquant.");
-        const circleRef = adminDb.collection("familyCircles").doc(targetId);
-        const circleSnap = await transaction.get(circleRef);
-        if (!circleSnap.exists) throw new Error("Cercle familial introuvable.");
-        const circleData = circleSnap.data();
-        if (circleData?.ownerId !== uid && !(circleData?.memberIds || []).includes(uid)) {
-          throw new Error("Accès refusé : vous n'êtes pas membre de ce cercle familial.");
-        }
-
-        transaction.update(circleRef, {
+        transaction.update(circleRef!, {
           plan: itemId,
           active: true,
           startDate: now.toISOString(),
@@ -1474,13 +1506,10 @@ app.post("/api/wallet/spend", async (req, res) => {
           passData
         );
       } else if (type === "PLAN_SUBSCRIPTION") {
-        const subRef = adminDb.collection("subscriptions").doc(uid);
-        const subSnap = await transaction.get(subRef);
-
         let startedAt = now.toISOString();
         let currentExpiresAt = now.getTime();
 
-        if (subSnap.exists) {
+        if (subSnap && subSnap.exists) {
           const subData = subSnap.data();
           if (
             subData?.planId === itemId &&
@@ -1508,9 +1537,7 @@ app.post("/api/wallet/spend", async (req, res) => {
         };
         transaction.set(subRef, subscriptionData);
       } else if (type === "RAPHAEL_SKILL") {
-        const progressRef = adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state");
-        const progressSnap = await transaction.get(progressRef);
-        if (progressSnap.exists) {
+        if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {
             [`skills.${itemId}`]: true,
             updatedAt: now.toISOString()
@@ -1532,7 +1559,7 @@ app.post("/api/wallet/spend", async (req, res) => {
       }
 
       transaction.set(idempotencyRef, {
-        usedAt: new Date().toISOString(),
+        usedAt: now.toISOString(),
         userId: uid
       });
 
