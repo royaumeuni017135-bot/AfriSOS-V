@@ -17,8 +17,10 @@ import {
   Tag,
   CheckCheck,
   Archive,
-  ArchiveRestore
+  ArchiveRestore,
+  HelpCircle
 } from 'lucide-react';
+import { FaqAdminManager } from './FaqAdminManager';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
@@ -63,8 +65,8 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 }) => {
   const { markSeen, archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
 
-  // 3 Volets souverains séparés
-  const [mainTab, setMainTab] = useState<'assistance' | 'bugs' | 'suggestions'>('assistance');
+  // 4 Volets souverains séparés (Assistance, Bugs, Idées, FAQ)
+  const [mainTab, setMainTab] = useState<'assistance' | 'bugs' | 'suggestions' | 'faq'>('assistance');
 
   // État Assistance Humaine synchronisé Firestore
   const [conversations, setConversations] = useState<FirestoreSupportConversation[]>([]);
@@ -491,6 +493,17 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
               <Lightbulb className="w-3.5 h-3.5" />
               <span>Idées ({activeSuggestions.length})</span>
             </button>
+            <button
+              onClick={() => setMainTab('faq')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all min-h-[40px] flex items-center gap-1.5 cursor-pointer ${
+                mainTab === 'faq'
+                  ? 'bg-sky-500 text-black shadow-md font-black'
+                  : 'text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Gestion FAQ</span>
+            </button>
           </div>
         </div>
       </div>
@@ -899,6 +912,13 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
             )}
           </div>
         </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 5. VOLET 4 : GESTION DE LA FAQ SOUVERAINE                 */}
+      {/* ========================================================= */}
+      {mainTab === 'faq' && (
+        <FaqAdminManager onNotify={(msg) => triggerQuickAction(msg)} />
       )}
 
     </div>
