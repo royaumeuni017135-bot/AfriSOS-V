@@ -109,6 +109,7 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
     settings.email || 
     settings.phone || 
     settings.whatsapp || 
+    settings.whatsappGroupUrl || 
     settings.supportHours || 
     settings.facebookUrl || 
     settings.tiktokUrl
@@ -260,35 +261,53 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
               </div>
             </div>
 
-            {/* Réseaux sociaux */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
-                  Page Facebook (https://)
-                </label>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-blue-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="url"
-                    value={settings.facebookUrl || ''}
-                    onChange={(e) => setSettings({ ...settings, facebookUrl: e.target.value })}
-                    placeholder="https://facebook.com/..."
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
-                  />
+            {/* Réseaux sociaux & Communauté */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                    Page Facebook (https://)
+                  </label>
+                  <div className="relative">
+                    <Globe className="w-4 h-4 text-blue-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="url"
+                      value={settings.facebookUrl || ''}
+                      onChange={(e) => setSettings({ ...settings, facebookUrl: e.target.value })}
+                      placeholder="https://facebook.com/..."
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                    Compte TikTok (https://)
+                  </label>
+                  <div className="relative">
+                    <Globe className="w-4 h-4 text-pink-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="url"
+                      value={settings.tiktokUrl || ''}
+                      onChange={(e) => setSettings({ ...settings, tiktokUrl: e.target.value })}
+                      placeholder="https://tiktok.com/@..."
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+                    />
+                  </div>
                 </div>
               </div>
 
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
-                  Compte TikTok (https://)
+                  Lien du Groupe WhatsApp Officiel (https://chat.whatsapp.com/...)
                 </label>
                 <div className="relative">
-                  <Globe className="w-4 h-4 text-pink-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <MessageCircle className="w-4 h-4 text-emerald-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="url"
-                    value={settings.tiktokUrl || ''}
-                    onChange={(e) => setSettings({ ...settings, tiktokUrl: e.target.value })}
-                    placeholder="https://tiktok.com/@..."
+                    value={settings.whatsappGroupUrl || ''}
+                    onChange={(e) => setSettings({ ...settings, whatsappGroupUrl: e.target.value })}
+                    placeholder="https://chat.whatsapp.com/..."
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
                   />
                 </div>
@@ -372,9 +391,9 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                   <span className="font-mono">{settings.phone || ''}</span>
                 </div>
 
-                {/* Liens réseaux sociaux */}
-                {(settings.facebookUrl || settings.tiktokUrl) && (
-                  <div className="flex items-center gap-2 pt-1 text-[11px]">
+                {/* Liens réseaux sociaux & Communauté */}
+                {(settings.facebookUrl || settings.tiktokUrl || settings.whatsappGroupUrl) && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
                     {settings.facebookUrl && (
                       <a 
                         href={settings.facebookUrl} 
@@ -393,6 +412,16 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                         className="flex items-center gap-1 text-pink-500 hover:underline"
                       >
                         <ExternalLink className="w-3 h-3" /> TikTok
+                      </a>
+                    )}
+                    {settings.whatsappGroupUrl && (
+                      <a 
+                        href={settings.whatsappGroupUrl} 
+                        target="_blank" 
+                        rel="noreferrer" 
+                        className="flex items-center gap-1 text-emerald-500 hover:underline"
+                      >
+                        <MessageCircle className="w-3 h-3" /> Groupe WhatsApp
                       </a>
                     )}
                   </div>
