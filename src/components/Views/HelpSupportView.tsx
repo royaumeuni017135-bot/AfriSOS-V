@@ -27,7 +27,7 @@ import {
 import { SentinelleUser } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
-import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
+import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
 import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA } from '../../services/faqConfigService';
 
 interface HelpSupportViewProps {
@@ -207,63 +207,84 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
 
       {/* 2. Primary CTA Banner for Human Support Chat */}
       {chatLinkSub.visible && (
-        <div className={`p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3 ${!chatLinkSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-          {!chatLinkSub.active && (
-            <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-              <span>
-                Le chat en direct est temporairement suspendu. {hasAnyContact ? (
-                  <>Contactez le support : {contactSettings?.email && <span>{contactSettings.email}</span>} {contactSettings?.phone && <span className="font-mono">({contactSettings.phone})</span>}</>
-                ) : (
-                  <span>Contact bientôt disponible.</span>
-                )}
-              </span>
-            </div>
-          )}
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-[#D4AF37] text-black font-bold shadow-xs shrink-0">
-                <MessageSquare className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
-                    Conseiller AfriSOS en Direct
-                  </h3>
-                  {(() => {
-                    const badge = getAvailabilityBadge();
-                    return (
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border flex items-center gap-1 ${badge.classes}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
-                        {badge.label}
-                      </span>
-                    );
-                  })()}
-                </div>
-                <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5 leading-snug">
-                  {hasAnyContact ? (
-                    <>
-                      Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec un conseiller officiel
-                      {contactSettings?.email && <> (<strong>{contactSettings.email}</strong>{contactSettings?.phone ? ` • ${contactSettings.phone}` : ''})</>}
-                      {!contactSettings?.email && contactSettings?.phone && <> ({contactSettings.phone})</>}.
-                    </>
-                  ) : (
-                    <>Contact bientôt disponible. Échangez avec un conseiller officiel dès l'ouverture des canaux.</>
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
+        (() => {
+          const isComingSoon = chatLinkSub.status === 'COMING_SOON' || !chatLinkSub.active;
+          const waLink = getWhatsAppLink(contactSettings?.whatsapp, contactSettings?.whatsappMessage);
+          const hasWhatsApp = Boolean(waLink);
 
-          <button
-            onClick={onOpenSupportChat}
-            disabled={!chatLinkSub.active}
-            className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.99] cursor-pointer"
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span>Démarrer une conversation avec un conseiller</span>
-          </button>
-        </div>
+          return (
+            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5F1E6] dark:from-[#1C160B] dark:via-[#0F0D09] dark:to-[#0A0A0A] border border-[#D4AF37]/40 shadow-xs space-y-3">
+              {isComingSoon && (
+                <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>Le chat d'assistance arrive bientôt. En attendant, écrivez-nous sur WhatsApp.</span>
+                </div>
+              )}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-3 rounded-2xl bg-[#D4AF37] text-black font-bold shadow-xs shrink-0">
+                    <MessageSquare className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
+                        Conseiller AfriSOS en Direct
+                      </h3>
+                      {(() => {
+                        const badge = getAvailabilityBadge();
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border flex items-center gap-1 ${badge.classes}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                            {badge.label}
+                          </span>
+                        );
+                      })()}
+                    </div>
+                    <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5 leading-snug">
+                      {isComingSoon ? (
+                        <>Le chat d'assistance arrive bientôt. {contactSettings?.supportHours ? `Horaires : ${contactSettings.supportHours}.` : ''}</>
+                      ) : hasAnyContact ? (
+                        <>
+                          Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec un conseiller officiel
+                          {contactSettings?.email && <> (<strong>{contactSettings.email}</strong>{contactSettings?.phone ? ` • ${contactSettings.phone}` : ''})</>}
+                          {!contactSettings?.email && contactSettings?.phone && <> ({contactSettings.phone})</>}.
+                        </>
+                      ) : (
+                        <>Contact bientôt disponible. Échangez avec un conseiller officiel dès l'ouverture des canaux.</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {!isComingSoon && (
+                <button
+                  onClick={onOpenSupportChat}
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.99] cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Démarrer une conversation avec un conseiller</span>
+                </button>
+              )}
+
+              {hasWhatsApp ? (
+                <a
+                  href={waLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.99] cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Nous écrire sur WhatsApp</span>
+                </a>
+              ) : (
+                <div className="text-center text-[11px] text-gray-400 py-1 font-medium">
+                  Contact bientôt disponible
+                </div>
+              )}
+            </div>
+          );
+        })()
       )}
 
       {/* Guaranteed Support Contact Info (Minimal Access / Real-Time from appSettings/contact) */}

@@ -7,6 +7,7 @@ export interface AppContactSettings {
   email?: string;
   phone?: string;
   whatsapp?: string;
+  whatsappMessage?: string;
   whatsappGroupUrl?: string;
   supportHours?: string;
   availabilityMode?: AvailabilityMode;
@@ -19,12 +20,24 @@ export const DEFAULT_CONTACT_SETTINGS: AppContactSettings = {
   email: '',
   phone: '',
   whatsapp: '',
+  whatsappMessage: '',
   whatsappGroupUrl: '',
   supportHours: '',
   availabilityMode: 'ONLINE',
   facebookUrl: '',
   tiktokUrl: ''
 };
+
+export function getWhatsAppLink(whatsapp?: string, message?: string): string {
+  if (!whatsapp || !whatsapp.trim()) return '';
+  const digits = whatsapp.replace(/\D/g, '');
+  if (!digits) return '';
+  let url = `https://wa.me/${digits}`;
+  if (message && message.trim()) {
+    url += `?text=${encodeURIComponent(message.trim())}`;
+  }
+  return url;
+}
 
 /**
  * Valide les champs de contact selon les règles :

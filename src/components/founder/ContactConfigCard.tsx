@@ -19,7 +19,8 @@ import {
   validateContactSettings, 
   saveContactSettings, 
   subscribeToContactSettings,
-  DEFAULT_CONTACT_SETTINGS 
+  DEFAULT_CONTACT_SETTINGS,
+  getWhatsAppLink
 } from '../../services/contactConfigService';
 
 interface ContactConfigCardProps {
@@ -40,6 +41,7 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           email: data.email || '',
           phone: data.phone || '',
           whatsapp: data.whatsapp || '',
+          whatsappMessage: data.whatsappMessage || '',
           whatsappGroupUrl: data.whatsappGroupUrl || '',
           supportHours: data.supportHours || '',
           availabilityMode: data.availabilityMode || 'ONLINE',
@@ -242,6 +244,36 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Message pré-rempli WhatsApp & Aperçu */}
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                Message pré-rempli WhatsApp (optionnel)
+              </label>
+              <input
+                type="text"
+                value={settings.whatsappMessage || ''}
+                onChange={(e) => setSettings({ ...settings, whatsappMessage: e.target.value })}
+                placeholder="Ex: Bonjour AfriSOS, j'ai besoin d'assistance..."
+                className="w-full px-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+              />
+              {settings.whatsapp && (
+                <div className="mt-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] flex items-center justify-between gap-2">
+                  <span className="text-emerald-400 font-mono truncate">
+                    {getWhatsAppLink(settings.whatsapp, settings.whatsappMessage)}
+                  </span>
+                  <a
+                    href={getWhatsAppLink(settings.whatsapp, settings.whatsappMessage)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] shrink-0 hover:bg-emerald-500 transition-all flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Tester</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Horaires de support */}

@@ -2523,6 +2523,17 @@ let activePromptConfig: {
   updatedBy: 'SYSTEM_DEFAULT'
 };
 
+function getWhatsAppLink(whatsapp?: string, message?: string): string {
+  if (!whatsapp || !whatsapp.trim()) return '';
+  const digits = whatsapp.replace(/\D/g, '');
+  if (!digits) return '';
+  let url = `https://wa.me/${digits}`;
+  if (message && message.trim()) {
+    url += `?text=${encodeURIComponent(message.trim())}`;
+  }
+  return url;
+}
+
 // Cache 60s des paramètres officiels de contact (appSettings/contact)
 let cachedContactSettings: any = null;
 let cachedContactTimestamp: number = 0;
@@ -2546,6 +2557,94 @@ async function getOfficialContactSettings(): Promise<any> {
   }
   return cachedContactSettings;
 }
+
+// Cache 60s des modules système (systemModules)
+let cachedSystemModulesData: Record<string, any> | null = null;
+let cachedSystemModulesTimestamp: number = 0;
+
+async function getOfficialSystemModules(): Promise<Record<string, any>> {
+  const now = Date.now();
+  if (cachedSystemModulesData && (now - cachedSystemModulesTimestamp < 60000)) {
+    return cachedSystemModulesData;
+  }
+  if (!adminDb) return {};
+  try {
+    const snap = await adminDb.collection("systemModules").get();
+    const modules: Record<string, any> = {};
+    snap.forEach(docSnap => {
+      modules[docSnap.id] = docSnap.data();
+    });
+    cachedSystemModulesData = modules;
+    cachedSystemModulesTimestamp = now;
+  } catch (err: any) {
+    console.warn('[SystemModules Cache Warning]:', err?.message || err);
+  }
+  return cachedSystemModulesData || {};
+}
+
+// Cache 60s de la FAQ (appSettings/faq)
+let cachedFaqItemsData: any[] | null = null;
+let cachedFaqTimestamp: number = 0;
+
+async function getOfficialFaq(): Promise<any[]> {
+  const now = Date.now();
+  if (cachedFaqItemsData && (now - cachedFaqTimestamp < 60000)) {
+    return cachedFaqItemsData;
+  }
+  if (!adminDb) return [];
+  try {
+    const snap = await adminDb.collection("appSettings").doc("faq").get();
+    if (snap.exists && snap.data()?.categories) {
+      const cats = snap.data()!.categories;
+      const items: any[] = [];
+      if (Array.isArray(cats)) {
+        cats.forEach((cat: any) => {
+          if (Array.isArray(cat.items)) {
+            cat.items.forEach((item: any) => {
+              items.push({
+                id: item.id,
+                question: item.question,
+                answer: item.answer,
+                keywords: item.keywords || []
+              });
+            });
+          }
+        });
+      }
+      cachedFaqItemsData = items;
+    } else {
+      cachedFaqItemsData = [];
+    }
+    cachedFaqTimestamp = now;
+  } catch (err: any) {
+    console.warn('[FAQ Cache Warning]:', err?.message || err);
+  }
+  return cachedFaqItemsData || [];
+}
+
+function findTopFaqEntries(promptText: string, faqItems: any[], limit = 5): any[] {
+  if (!faqItems || faqItems.length === 0) return [];
+  const queryWords = promptText.toLowerCase().replace(/[^\w\sàâäéèêëîïôöùûüç]/g, '').split(/\s+/).filter(w => w.length > 2);
+  
+  const scored = faqItems.map(item => {
+    let score = 0;
+    const qText = (item.question || '').toLowerCase();
+    const aText = (item.answer || '').toLowerCase();
+    const keywords = (item.keywords || []).map((k: string) => k.toLowerCase());
+
+    queryWords.forEach(word => {
+      if (qText.includes(word)) score += 3;
+      if (keywords.some((kw: string) => kw.includes(word))) score += 4;
+      if (aText.includes(word)) score += 1;
+    });
+
+    return { item, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map(s => s.item);
+}
+
 
 function subscribeToEnginePromptConfig() {
   if (!adminDb) return;
@@ -5762,20 +5861,71 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           return `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`;
         }).join('\n');
 
-    // Lecture souveraine de la configuration officielle de contact (appSettings/contact)
+    // Lecture souveraine et construction du bloc DONNÉES OFFICIELLES AFRISOS (cache 60s)
     const officialContact = await getOfficialContactSettings();
-    let contactSection = '\n\nDONNÉES OFFICIELLES DE CONTACT AFRI-SOS :\n';
-    if (officialContact && (officialContact.email || officialContact.phone || officialContact.whatsapp || officialContact.supportHours)) {
-      if (officialContact.email) contactSection += `- Email du support : ${officialContact.email}\n`;
-      if (officialContact.phone) contactSection += `- Téléphone du support : ${officialContact.phone}\n`;
-      if (officialContact.whatsapp) contactSection += `- WhatsApp du support : ${officialContact.whatsapp}\n`;
-      if (officialContact.supportHours) contactSection += `- Horaires de support : ${officialContact.supportHours}\n`;
-      if (officialContact.availabilityMode) contactSection += `- Statut de disponibilité : ${officialContact.availabilityMode === 'ONLINE' ? 'En ligne' : officialContact.availabilityMode === 'REPLY_WITHIN_24H' ? 'Réponse sous 24h' : 'Hors ligne'}\n`;
+    const systemModulesMap = await getOfficialSystemModules();
+    const allFaqItems = await getOfficialFaq();
+    const topFaq = findTopFaqEntries(prompt, allFaqItems, 5);
+
+    let officialDataBlock = `\n\nDONNÉES OFFICIELLES AFRISOS (SOURCE UNIQUE DE VÉRITÉ - RÈGLE STRICTE) :\n`;
+    
+    // a) Contact & Liens
+    officialDataBlock += `1. CANAUX OFFICIELS DE CONTACT & LIENS :\n`;
+    if (officialContact) {
+      const waLink = getWhatsAppLink(officialContact.whatsapp, officialContact.whatsappMessage);
+      officialDataBlock += `- Email du support : ${officialContact.email || 'Non renseigné'}\n`;
+      officialDataBlock += `- Téléphone du support : ${officialContact.phone || 'Non renseigné'}\n`;
+      officialDataBlock += `- WhatsApp du support : ${officialContact.whatsapp || 'Non renseigné'}\n`;
+      if (waLink) {
+        officialDataBlock += `- Lien WhatsApp direct (wa.me) : ${waLink}\n`;
+      }
+      officialDataBlock += `- Groupe WhatsApp : ${officialContact.whatsappGroupUrl || 'Non renseigné'}\n`;
+      officialDataBlock += `- Page Facebook : ${officialContact.facebookUrl || 'Non renseigné'}\n`;
+      officialDataBlock += `- Chaîne TikTok : ${officialContact.tiktokUrl || 'Non renseigné'}\n`;
+      officialDataBlock += `- Horaires de support : ${officialContact.supportHours || 'Non renseigné'}\n`;
+      officialDataBlock += `- Statut de disponibilité : ${officialContact.availabilityMode === 'ONLINE' ? 'En ligne' : officialContact.availabilityMode === 'REPLY_WITHIN_24H' ? 'Réponse sous 24h (pas de réponse immédiate ni de présence humaine permanente)' : 'Hors ligne'}\n`;
     } else {
-      contactSection += `- Aucun canal externe n'est actuellement diffusé. Si un citoyen demande un contact, dis-lui que les canaux officiels seront bientôt disponibles et invite-le à utiliser la messagerie interne d'Aide & Assistance.\n`;
+      officialDataBlock += `- Aucun contact officiel configuré.\n`;
     }
 
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + contactSection + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    // b) Fonctionnalités & Modules (systemModules)
+    officialDataBlock += `\n2. ÉTAT RÉEL DES FONCTIONNALITÉS & MODULES :\n`;
+    if (Object.keys(systemModulesMap).length > 0) {
+      Object.values(systemModulesMap).forEach((mod: any) => {
+        const statusLabel = mod.status === 'ACTIVE' || mod.status === 'active' ? 'Actif' :
+                            mod.status === 'COMING_SOON' || mod.status === 'coming_soon' ? 'Bientôt disponible' :
+                            mod.status === 'MAINTENANCE' || mod.status === 'maintenance' ? 'En maintenance' :
+                            mod.status === 'HIDDEN' || mod.status === 'hidden' ? 'Masqué' : (mod.status || 'Inconnu');
+        officialDataBlock += `- [${mod.name || mod.id}] : ${statusLabel}\n`;
+      });
+    } else {
+      officialDataBlock += `- Statuts des modules non chargés.\n`;
+    }
+
+    // c) FAQ (Top 5 entrées les plus proches, réponses max 400 caractères)
+    officialDataBlock += `\n3. FAQ OFFICIELLE & GUIDES (TOP 5 PERTINENTS) :\n`;
+    if (topFaq.length > 0) {
+      topFaq.forEach((faq: any) => {
+        let ans = faq.answer || '';
+        if (ans.length > 400) {
+          ans = ans.slice(0, 397) + '...';
+        }
+        officialDataBlock += `- Q: ${faq.question}\n  R: ${ans}\n`;
+      });
+    } else {
+      officialDataBlock += `- Aucune entrée FAQ correspondante trouvée.\n`;
+    }
+
+    officialDataBlock += `\nRÈGLES D'UTILISATION OBLIGATOIRES :\n` +
+      `- Pour tout contact, lien ou fonctionnalité, utilise UNIQUEMENT le bloc ci-dessus.\n` +
+      `- Si un champ est absent ou non renseigné, dis explicitement que l'information n'est pas disponible et oriente vers le chat Support de l'application.\n` +
+      `- Si le module Support (assistance / chat) est marqué comme "Bientôt disponible" (COMING_SOON), n'ouvre pas le chat et oriente l'utilisateur vers le lien WhatsApp direct (wa.me) ci-dessus, sans jamais inventer aucun numéro.\n` +
+      `- Si une fonction est marquée comme "Bientôt disponible" ou "En maintenance", dis-le clairement, et ne la décris jamais comme utilisable.\n` +
+      `- Ne promets jamais d'intervention, de réponse immédiate ni de présence humaine permanente. Respecte strictement le statut de disponibilité.\n` +
+      `- En cas d'urgence, rappelle toujours les numéros d'urgence officiels : 170/110 (Police), 180 (Pompiers), 185 (SAMU).\n` +
+      `- Si la réponse ou l'information demandée ne figure pas dans ce bloc officiel, dis-le clairement et propose le chat Support de l'application.\n`;
+
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + officialDataBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
