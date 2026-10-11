@@ -19,7 +19,10 @@ import {
   MapPin,
   Navigation,
   Wallet,
-  Briefcase
+  Briefcase,
+  Globe,
+  Share2,
+  ExternalLink
 } from 'lucide-react';
 import { SentinelleUser } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
@@ -274,6 +277,60 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           <span className="text-gray-400 font-medium">Contact bientôt disponible</span>
         )}
       </div>
+
+      {/* Official Networks & Community Links (Facebook, TikTok, WhatsApp Group) */}
+      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl) && (
+        <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 shadow-xs space-y-2.5">
+          <p className="text-xs font-black uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
+            <Globe className="w-4 h-4" />
+            <span>Réseaux Officiels & Communauté AfriSOS</span>
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {contactSettings.facebookUrl && (
+              <a
+                href={contactSettings.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <Share2 className="w-4 h-4 text-blue-500 shrink-0" />
+                  <span className="truncate">Facebook Officiel</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
+              </a>
+            )}
+            {contactSettings.tiktokUrl && (
+              <a
+                href={contactSettings.tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <Share2 className="w-4 h-4 text-pink-500 shrink-0" />
+                  <span className="truncate">TikTok AfriSOS</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
+              </a>
+            )}
+            {contactSettings.whatsappGroupUrl && (
+              <a
+                href={contactSettings.whatsappGroupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px] sm:col-span-3"
+              >
+                <div className="flex items-center gap-2 truncate">
+                  <MessageSquare className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="truncate">Rejoindre le Groupe WhatsApp Officiel AfriSOS</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 3. Search Bar */}
       <div className="relative">

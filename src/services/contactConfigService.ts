@@ -7,6 +7,7 @@ export interface AppContactSettings {
   email?: string;
   phone?: string;
   whatsapp?: string;
+  whatsappGroupUrl?: string;
   supportHours?: string;
   availabilityMode?: AvailabilityMode;
   facebookUrl?: string;
@@ -18,6 +19,7 @@ export const DEFAULT_CONTACT_SETTINGS: AppContactSettings = {
   email: '',
   phone: '',
   whatsapp: '',
+  whatsappGroupUrl: '',
   supportHours: '',
   availabilityMode: 'ONLINE',
   facebookUrl: '',
@@ -52,6 +54,12 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
     const cleanWa = data.whatsapp.trim();
     if (!cleanWa.startsWith('+225')) {
       errors.push("Le numéro WhatsApp doit commencer par l'indicatif +225.");
+    }
+  }
+
+  if (data.whatsappGroupUrl && data.whatsappGroupUrl.trim()) {
+    if (!data.whatsappGroupUrl.trim().startsWith('https://')) {
+      errors.push("Le lien du groupe WhatsApp doit impérativement commencer par https://");
     }
   }
 

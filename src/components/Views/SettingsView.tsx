@@ -27,9 +27,14 @@ import {
   Info,
   Eye,
   EyeOff,
-  Database
+  Database,
+  Globe,
+  Share2,
+  ExternalLink,
+  MessageCircle
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
+import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { 
   ThemeMode, 
   getStoredPreferences, 
@@ -224,6 +229,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const canTestPush = Boolean(isSuperFounder || PublicationService.isFounder(userEmail));
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
+  const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToContactSettings((settings) => {
+      setContactSettings(settings);
+    });
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (!db) return;
@@ -1314,6 +1329,85 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
       </div>
+
+      {/* ==========================================
+          RÉSEAUX OFFICIELS & COMMUNAUTÉ AFRI SOS
+          ========================================== */}
+      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl) && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
+          <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
+            <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
+              <Globe className="w-4 h-4" />
+              <span>Réseaux Officiels & Communauté AfriSOS</span>
+            </span>
+            <span className="text-[11px] text-gray-400 light:text-[#57524D] font-mono">
+              Promotion & Liens
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {contactSettings.facebookUrl && (
+              <a
+                href={contactSettings.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Page Facebook Officielle</p>
+                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.facebookUrl}</p>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
+              </a>
+            )}
+
+            {contactSettings.tiktokUrl && (
+              <a
+                href={contactSettings.tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-pink-600/20 text-pink-400 flex items-center justify-center shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Communauté TikTok</p>
+                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.tiktokUrl}</p>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
+              </a>
+            )}
+
+            {contactSettings.whatsappGroupUrl && (
+              <a
+                href={contactSettings.whatsappGroupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Rejoindre le Groupe WhatsApp Officiel</p>
+                    <p className="text-[10px] text-emerald-400 font-mono truncate">{contactSettings.whatsappGroupUrl}</p>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ==========================================
           ⑦ ASSISTANCE ET SUPPORT CITOYEN

@@ -40,6 +40,7 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           email: data.email || '',
           phone: data.phone || '',
           whatsapp: data.whatsapp || '',
+          whatsappGroupUrl: data.whatsappGroupUrl || '',
           supportHours: data.supportHours || '',
           availabilityMode: data.availabilityMode || 'ONLINE',
           facebookUrl: data.facebookUrl || '',
