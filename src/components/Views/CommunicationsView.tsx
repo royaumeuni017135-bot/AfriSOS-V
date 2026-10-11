@@ -14,6 +14,7 @@ import {
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { motion, AnimatePresence } from 'motion/react';
+import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 
 interface CommunicationsViewProps {
   onBack: () => void;
@@ -39,6 +40,14 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
 }) => {
   // Sources réelles - Pour le moment vide conformément aux instructions (pas de fake data)
   const [communications] = useState<CommunicationItem[]>([]);
+  const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+
+  React.useEffect(() => {
+    const unsub = subscribeToContactSettings((data) => {
+      setContactSettings(data);
+    });
+    return () => unsub();
+  }, []);
 
   const categories = [
     { id: 'alert', label: 'Alertes importantes', icon: <ShieldAlert className="w-4 h-4" />, color: 'text-red-500' },
@@ -168,7 +177,12 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
           </div>
           <div className="flex-1">
             <p className="text-[10px] font-bold dark:text-white leading-tight">Besoin d'une aide personnalisée ?</p>
-            <p className="text-[9px] text-[#6B6661] dark:text-gray-400">L'équipe d'assistance est à votre écoute 24h/24.</p>
+            <p className="text-[9px] text-[#6B6661] dark:text-gray-400">
+              {contactSettings?.availabilityMode === 'ONLINE' && "Conseillers d'assistance actuellement en ligne."}
+              {contactSettings?.availabilityMode === 'REPLY_WITHIN_24H' && "Assistance disponible : réponse sous 24 h."}
+              {contactSettings?.availabilityMode === 'OFFLINE' && "Assistance hors ligne : laissez un message dans le support."}
+              {!contactSettings?.availabilityMode && (contactSettings?.supportHours || "Échangez directement avec un conseiller officiel.")}
+            </p>
           </div>
           <button 
             onClick={() => onOpenSupportChat?.()}

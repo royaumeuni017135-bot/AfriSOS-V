@@ -825,7 +825,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           )}
                         </div>
                         <span className="text-[10px] text-[#D4AF37]/80 block truncate">
-                          Chat direct avec l'équipe 24/7
+                          Chat direct avec un conseiller
                         </span>
                       </div>
                     </div>

@@ -2341,6 +2341,7 @@ let activeEngineConfig: {
   fallbackChain: string[];
   temperature: number;
   smsUssdEnabled: boolean;
+  otpTestNumbers?: string[];
   updatedAt: string;
   updatedBy: string;
   version: number;
@@ -2368,6 +2369,7 @@ export const IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS = `
    - Sapeurs-Pompiers (GSPM) : 180
    - Police / Secours d'Urgence : 170 ou 110
    - Bouton SOS AfriSOS : situé au centre de la barre de navigation.
+4. RÈGLE STRICTE SUR LES COORDONNÉES ET CONTACTS : Ne donne jamais d'email, de numéro ou de lien de contact qui n'est pas dans les données officielles ; sinon, renvoie vers l'Aide & Assistance de l'application.
 `;
 
 export const DEFAULT_SYSTEM_INSTRUCTION_BASE = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
@@ -2493,6 +2495,30 @@ let activePromptConfig: {
   updatedAt: new Date().toISOString(),
   updatedBy: 'SYSTEM_DEFAULT'
 };
+
+// Cache 60s des paramètres officiels de contact (appSettings/contact)
+let cachedContactSettings: any = null;
+let cachedContactTimestamp: number = 0;
+
+async function getOfficialContactSettings(): Promise<any> {
+  const now = Date.now();
+  if (cachedContactSettings && (now - cachedContactTimestamp < 60000)) {
+    return cachedContactSettings;
+  }
+  if (!adminDb) return null;
+  try {
+    const snap = await adminDb.collection("appSettings").doc("contact").get();
+    if (snap.exists) {
+      cachedContactSettings = snap.data();
+    } else {
+      cachedContactSettings = null;
+    }
+    cachedContactTimestamp = now;
+  } catch (err: any) {
+    console.warn('[Contact Config Cache Warning]:', err?.message || err);
+  }
+  return cachedContactSettings;
+}
 
 function subscribeToEnginePromptConfig() {
   if (!adminDb) return;
@@ -5709,7 +5735,20 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
           return `- 🔒 [${sk.name}] : Fonctionnalité non encore débloquée.`;
         }).join('\n');
 
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    // Lecture souveraine de la configuration officielle de contact (appSettings/contact)
+    const officialContact = await getOfficialContactSettings();
+    let contactSection = '\n\nDONNÉES OFFICIELLES DE CONTACT AFRI-SOS :\n';
+    if (officialContact && (officialContact.email || officialContact.phone || officialContact.whatsapp || officialContact.supportHours)) {
+      if (officialContact.email) contactSection += `- Email du support : ${officialContact.email}\n`;
+      if (officialContact.phone) contactSection += `- Téléphone du support : ${officialContact.phone}\n`;
+      if (officialContact.whatsapp) contactSection += `- WhatsApp du support : ${officialContact.whatsapp}\n`;
+      if (officialContact.supportHours) contactSection += `- Horaires de support : ${officialContact.supportHours}\n`;
+      if (officialContact.availabilityMode) contactSection += `- Statut de disponibilité : ${officialContact.availabilityMode === 'ONLINE' ? 'En ligne' : officialContact.availabilityMode === 'REPLY_WITHIN_24H' ? 'Réponse sous 24h' : 'Hors ligne'}\n`;
+    } else {
+      contactSection += `- Aucun canal externe n'est actuellement diffusé. Si un citoyen demande un contact, dis-lui que les canaux officiels seront bientôt disponibles et invite-le à utiliser la messagerie interne d'Aide & Assistance.\n`;
+    }
+
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + contactSection + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué

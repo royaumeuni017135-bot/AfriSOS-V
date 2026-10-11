@@ -4,6 +4,7 @@ import { runFamilyPlansTests, TestResult } from '../../utils/familyPlansTests';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { NotificationsDiagnostic } from './NotificationsDiagnostic';
+import { ContactConfigCard } from './ContactConfigCard';
 
 interface AuditLog {
   id: string;
@@ -336,6 +337,9 @@ export const SystemCenter: React.FC<SystemCenterProps> = ({ auditLogs, addAuditL
           </div>
         )}
       </div>
+
+      {/* Module de Gouvernance du Contact & Support Officiel (appSettings/contact) */}
+      <ContactConfigCard onNotify={(msg) => triggerQuickAction(msg)} />
 
       {/* Écran Diagnostic des Notifications & Compteurs Fondateur */}
       <NotificationsDiagnostic />

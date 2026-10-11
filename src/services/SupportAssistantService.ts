@@ -78,8 +78,8 @@ export const SUPPORT_KNOWLEDGE_BASE: FAQItem[] = [
   {
     id: 'faq_support_contact',
     category: 'Assistance',
-    question: 'Quels sont les horaires et délais de réponse du support humain ?',
-    answer: 'L’équipe de supervision AfriSOS veille 24h/24 et 7j/7. En cas de transmission d’une demande au support, le délai moyen de prise en charge est d\'environ 15 minutes.',
+    question: 'Quels sont les horaires et délais de réponse du support ?',
+    answer: 'La prise en charge est assurée directement selon le mode de disponibilité actif (en ligne ou réponse sous 24 h). Les demandes soumises via la messagerie du support sont traitées dès qu\'un conseiller est disponible.',
     keywords: ['horaires', 'délai', 'humain', 'conseiller', 'téléphone', 'joindre', 'contact', 'équipe']
   }
 ];

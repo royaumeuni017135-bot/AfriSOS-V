@@ -641,5 +641,10 @@ service cloud.firestore {
         allow write: if false;
       }
     }
+    // Paramètres généraux de l'application (contact, horaires, support)
+    match /appSettings/{docId} {
+      allow read: if true;
+      allow write: if isFounder();
+    }
   }
 }

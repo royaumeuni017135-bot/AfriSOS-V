@@ -24,6 +24,7 @@ import {
 import { SentinelleUser } from '../../types';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
+import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -57,6 +58,48 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [openItemKey, setOpenItemKey] = useState<string | null>('signalement_sos-0');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+
+  React.useEffect(() => {
+    const unsub = subscribeToContactSettings((data) => {
+      setContactSettings(data);
+    });
+    return () => unsub();
+  }, []);
+
+  const getAvailabilityBadge = () => {
+    const mode = contactSettings?.availabilityMode || 'ONLINE';
+    switch (mode) {
+      case 'ONLINE':
+        return {
+          label: 'En ligne',
+          classes: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+          dot: 'bg-emerald-500 animate-pulse'
+        };
+      case 'REPLY_WITHIN_24H':
+        return {
+          label: 'Réponse sous 24 h',
+          classes: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+          dot: 'bg-amber-500'
+        };
+      case 'OFFLINE':
+      default:
+        return {
+          label: 'Hors ligne',
+          classes: 'bg-stone-500/15 text-stone-500 dark:text-stone-400 border-stone-500/30',
+          dot: 'bg-stone-500'
+        };
+    }
+  };
+
+  const hasAnyContact = Boolean(
+    contactSettings && (
+      contactSettings.email ||
+      contactSettings.phone ||
+      contactSettings.whatsapp ||
+      contactSettings.supportHours
+    )
+  );
 
   const faqCategories: FAQCategory[] = [
     {
@@ -392,8 +435,10 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         },
         {
           question: 'Quels sont les horaires et délais de réponse du support ?',
-          answer: 'Notre équipe de modération et de support veille 24 heures sur 24 et 7 jours sur 7. Le délai moyen de première prise en charge par un conseiller est d’environ 15 minutes.',
-          keywords: ['délai réponse', 'horaires', '24h/24', 'temps attente', 'quand répondent-ils']
+          answer: contactSettings?.supportHours
+            ? `Les plages d’assistance sont les suivantes : ${contactSettings.supportHours}. Le délai de réponse varie selon le mode affiché (en ligne ou réponse sous 24 h).`
+            : 'La prise en charge est assurée selon le mode de disponibilité en vigueur (en ligne ou réponse sous 24 h). Les demandes soumises via la messagerie du support sont traitées dès qu\'un conseiller prend le relais.',
+          keywords: ['délai réponse', 'horaires', 'disponibilité', 'temps attente', 'quand répondent-ils']
         }
       ]
     }
@@ -453,7 +498,13 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           {!chatLinkSub.active && (
             <div className="p-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-              <span>Le chat en direct est temporairement suspendu. Contactez-nous par email (support@afrisos.org) ou au +225 07 00 00 00.</span>
+              <span>
+                Le chat en direct est temporairement suspendu. {hasAnyContact ? (
+                  <>Contactez le support : {contactSettings?.email && <span>{contactSettings.email}</span>} {contactSettings?.phone && <span className="font-mono">({contactSettings.phone})</span>}</>
+                ) : (
+                  <span>Contact bientôt disponible.</span>
+                )}
+              </span>
             </div>
           )}
           <div className="flex items-start justify-between gap-3">
@@ -466,13 +517,26 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                   <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif">
                     Conseiller AfriSOS en Direct
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[9px] font-mono font-bold border border-emerald-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Disponible 24h/24
-                  </span>
+                  {(() => {
+                    const badge = getAvailabilityBadge();
+                    return (
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border flex items-center gap-1 ${badge.classes}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                        {badge.label}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <p className="text-[11px] text-[#57524D] dark:text-gray-300 mt-0.5 leading-snug">
-                  Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec notre équipe d'assistance humaine (support@afrisos.org • +225 07 00 00 00).
+                  {hasAnyContact ? (
+                    <>
+                      Vous ne trouvez pas la réponse à votre situation ? Échangez directement avec un conseiller officiel
+                      {contactSettings?.email && <> (<strong>{contactSettings.email}</strong>{contactSettings?.phone ? ` • ${contactSettings.phone}` : ''})</>}
+                      {!contactSettings?.email && contactSettings?.phone && <> ({contactSettings.phone})</>}.
+                    </>
+                  ) : (
+                    <>Contact bientôt disponible. Échangez avec un conseiller officiel dès l'ouverture des canaux.</>
+                  )}
                 </p>
               </div>
             </div>
@@ -489,10 +553,16 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         </div>
       )}
 
-      {/* Guaranteed Support Contact Info (Minimal Access) */}
+      {/* Guaranteed Support Contact Info (Minimal Access / Real-Time from appSettings/contact) */}
       <div className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 text-[11px] text-gray-400 flex items-center justify-between">
-        <span>Support direct : <strong className="text-[#D4AF37]">support@afrisos.org</strong></span>
-        <span className="font-mono">+225 07 00 00 00</span>
+        {hasAnyContact ? (
+          <>
+            <span>Support direct : <strong className="text-[#D4AF37]">{contactSettings?.email || 'Conseiller disponible'}</strong></span>
+            {contactSettings?.phone && <span className="font-mono">{contactSettings.phone}</span>}
+          </>
+        ) : (
+          <span className="text-gray-400 font-medium">Contact bientôt disponible</span>
+        )}
       </div>
 
       {/* 3. Search Bar */}
