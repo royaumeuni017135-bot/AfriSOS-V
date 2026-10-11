@@ -50,6 +50,8 @@ import { GodsEyeCenter } from './GodsEyeCenter';
 import { TrendsCenter } from './TrendsCenter';
 import { FamilyCenter } from './FamilyCenter';
 import { PublicationService } from '../../services/PublicationService';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { FounderLiveAlerts } from './FounderLiveAlerts';
 
 const SUPER_FOUNDER_EMAIL = FOUNDER_EMAIL;
 
@@ -209,6 +211,30 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     setTimeout(() => setQuickActionMsg(null), 3500);
   };
 
+  const { counts, markSeen, founderUid } = useFounderPendingCounts();
+
+  // Quand le fondateur ouvre un module et que la liste s'affiche, les éléments affichés sont marqués "vus"
+  useEffect(() => {
+    if (!activeTab || !founderUid) return;
+    const categoryMap: Record<string, string> = {
+      finance: 'finance',
+      sentinels: 'sentinels',
+      moderation: 'moderation',
+      emergency: 'emergency',
+      services: 'services',
+      support: 'feedback',
+      feedback: 'feedback',
+      business: 'business'
+    };
+    const cat = categoryMap[activeTab];
+    if (cat && (counts as any)[cat] > 0) {
+      const docIds = (counts as any)[`${cat}Docs`]?.map((d: any) => d.id) || [];
+      if (docIds.length > 0) {
+        markSeen(cat, docIds);
+      }
+    }
+  }, [activeTab, counts, founderUid, markSeen]);
+
   const toggleCityVigilance = (cityId: string) => {
     const current = cityStatus[cityId] || 'normal';
     const nextStatus = current === 'normal' ? 'vigilance' : current === 'vigilance' ? 'crise' : 'normal';
@@ -347,6 +373,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
+
+      {/* Alerte en direct souveraine (toast haut d'écran + carillon) */}
+      <FounderLiveAlerts onNavigateTab={(tab) => setActiveTab(tab)} />
 
       {/* Top Regal Header Bar */}
       <FounderHeader

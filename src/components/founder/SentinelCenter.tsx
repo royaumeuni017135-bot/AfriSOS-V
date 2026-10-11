@@ -23,11 +23,14 @@ import {
   RefreshCw,
   ChevronRight,
   Shield,
-  Briefcase
+  Briefcase,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 import { SentinelApplication, SentinelStatus, SentinelProfile, SentinelRole } from '../../types';
 import { SentinelService, SentinelEligibilityConfig } from '../../services/SentinelService';
 import { auth } from '../../config/firebase';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 
 const IdentityImage: React.FC<{ objectKey: string; alt: string }> = ({ objectKey, alt }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -311,11 +314,19 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
     return matchesSearch && matchesStatus;
   });
 
-  const pendingApps = applications.filter(a => a.status === 'PENDING');
+  const { archiveDoc, unarchiveDoc, notificationState, counts } = useFounderPendingCounts();
+  const [appSubFilter, setAppSubFilter] = useState<'PENDING' | 'ARCHIVED'>('PENDING');
+
+  const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
+  const activePendingApps = applications.filter(a => a.status === 'PENDING' && !isArchived(a.id));
+  const archivedApps = applications.filter(a => isArchived(a.id));
+  const displayedApps = appSubFilter === 'ARCHIVED' ? archivedApps : activePendingApps;
+
+  const pendingApps = activePendingApps;
 
   // Stats calculation
   const totalActive = profiles.filter(p => p.status === 'ACTIVE').length;
-  const totalPending = pendingApps.length;
+  const totalPending = activePendingApps.length;
   const totalPaused = profiles.filter(p => p.status === 'PAUSED').length;
   const totalSuspended = profiles.filter(p => p.status === 'SUSPENDED').length;
   const totalRevoked = profiles.filter(p => p.status === 'REVOKED').length;
@@ -572,14 +583,53 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
       {/* TAB B: APPLICATIONS */}
       {activeTab === 'applications' && (
-        <div className="space-y-3">
-          {pendingApps.length === 0 ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-gray-800 light:border-[#E2DCD2]">
+            <div>
+              <h3 className="text-xs font-mono font-black uppercase text-white light:text-[#1C1A17] flex items-center gap-2">
+                <Shield className="w-4 h-4 text-[#D4AF37]" />
+                <span>Candidatures Sentinelles (status: PENDING)</span>
+              </h3>
+              <p className="text-[10px] text-gray-400 font-mono">
+                Ces candidatures alimentent le badge Sentinelles jusqu'à validation ou archivage.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAppSubFilter('PENDING')}
+                className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                  appSubFilter === 'PENDING'
+                    ? 'bg-[#D4AF37] text-black font-black'
+                    : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                }`}
+              >
+                En attente ({activePendingApps.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppSubFilter('ARCHIVED')}
+                className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                  appSubFilter === 'ARCHIVED'
+                    ? 'bg-[#D4AF37] text-black font-black'
+                    : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                }`}
+              >
+                Archivées ({archivedApps.length})
+              </button>
+            </div>
+          </div>
+
+          {displayedApps.length === 0 ? (
             <div className="p-8 text-center bg-[#0A0D14] light:bg-[#FFFFFF] rounded-3xl border border-gray-800 light:border-[#E2DCD2] text-gray-400 light:text-[#6B645C] space-y-2 shadow-sm">
               <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto opacity-50" />
-              <p className="text-xs font-bold text-white light:text-[#1C1A17]">Toutes les candidatures ont été traitées.</p>
+              <p className="text-xs font-bold text-white light:text-[#1C1A17]">
+                {appSubFilter === 'ARCHIVED' ? 'Aucune candidature archivée.' : 'Toutes les candidatures ont été traitées.'}
+              </p>
             </div>
           ) : (
-            pendingApps.map((app) => (
+            displayedApps.map((app) => (
               <div key={app.id} className="p-4 rounded-3xl bg-[#0A0D14] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E2DCD2] space-y-3 animate-in slide-in-from-bottom duration-200 shadow-sm">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
@@ -592,7 +642,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                     </div>
                   </div>
                   <span className="text-[9px] font-mono text-amber-400 light:text-amber-800 bg-amber-950/60 light:bg-amber-100 px-2 py-0.5 rounded-full border border-amber-800/60 light:border-amber-300">
-                    PENDING (Vérification requise)
+                    {app.status}
                   </span>
                 </div>
 
@@ -680,6 +730,31 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
                   >
                     Refuser
                   </button>
+
+                  {isArchived(app.id) ? (
+                    <button
+                      onClick={async () => {
+                        await unarchiveDoc(app.id);
+                        triggerQuickAction('Candidature restaurée dans les demandes actives.');
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 font-bold text-xs min-h-[44px] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ArchiveRestore className="w-3.5 h-3.5" />
+                      <span>Désarchiver</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={async () => {
+                        await archiveDoc(app.id);
+                        triggerQuickAction('Candidature archivée (retirée du badge sans suppression).');
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#EFEAE1] hover:bg-gray-700 text-gray-300 font-bold text-xs min-h-[44px] flex items-center justify-center gap-1.5 cursor-pointer"
+                      title="Archiver cette candidature"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      <span>Archiver</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ))

@@ -434,24 +434,15 @@ service cloud.firestore {
     }
 
     // ========================================================
-    // SUPPORT & ASSISTANCE CITOYENNE (PHASE 12.5)
+    // SUPPORT CONVERSATIONS & MESSAGES (SERVEUR SOUVERAIN)
     // ========================================================
-    match /support_conversations/{userId} {
-      // Un citoyen ne peut lire et mettre à jour que son propre fil de support
-      // Le Fondateur / Administrateur peut tout lire et tout mettre à jour
-      allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
-      allow create, update: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
-      allow delete: if isFounder();
+    match /supportConversations/{convId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if false;
 
-      match /messages/{messageId} {
-        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
-        allow create: if isFounder() || (
-          isAuthenticated() && 
-          request.auth.uid == userId && 
-          request.resource.data.senderId == request.auth.uid &&
-          request.resource.data.senderRole == 'user'
-        );
-        allow update, delete: if isFounder();
+      match /messages/{msgId} {
+        allow read: if isFounder() || (isAuthenticated() && get(/databases/$(database)/documents/supportConversations/$(convId)).data.userId == request.auth.uid);
+        allow write: if false;
       }
     }
 
@@ -630,6 +621,25 @@ service cloud.firestore {
     // OTP Challenges - Défis de liaison téléphonique chiffrés (Admin SDK uniquement)
     match /otpChallenges/{challengeId} {
       allow read, write: if false;
+    }
+
+    // État des notifications et accusés de lecture/archivage du Fondateur
+    match /founderNotificationState/{founderUid} {
+      allow read, write: if isFounder();
+    }
+
+    // Support Conversations & Messages (Lecture propriétaire ou fondateur, écriture client interdite)
+    match /supportConversations/{conversationId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+
+      match /messages/{messageId} {
+        allow read: if isFounder() || (
+          isAuthenticated() &&
+          get(/databases/$(database)/documents/supportConversations/$(conversationId)).data.userId == request.auth.uid
+        );
+        allow write: if false;
+      }
     }
   }
 }

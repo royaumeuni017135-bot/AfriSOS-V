@@ -4,8 +4,9 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
-  Save, CheckCircle
+  Save, CheckCircle, Archive, ArchiveRestore
 } from 'lucide-react';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -96,6 +97,18 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [isLoading, setIsLoading] = useState(true);
   
   const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics'>('deposits');
+  const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
+  const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
+
+  const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
+  const activeDeposits = deposits.filter(d => !isArchived(d.id));
+  const archivedDeposits = deposits.filter(d => isArchived(d.id));
+
+  const displayedDeposits = depositFilter === 'ARCHIVED'
+    ? archivedDeposits
+    : depositFilter === 'ALL'
+    ? activeDeposits
+    : activeDeposits.filter(d => d.status === depositFilter);
 
   // Config editing state
   const [minAmountInput, setMinAmountInput] = useState<number>(500);
@@ -484,13 +497,35 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       {/* SUB-TAB: DEPOSITS */}
       {activeSubTab === 'deposits' && (
         <div className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">Demandes de Recharge Wallet</h3>
-            <span className="text-[10px] font-mono text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-bold">Vérification manuelle souveraine</span>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">Demandes de Recharge Wallet</h3>
+              <p className="text-[10px] font-mono text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-bold">Vérification manuelle souveraine</p>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(['PENDING', 'VALIDATED', 'REJECTED', 'ARCHIVED', 'ALL'] as const).map(flt => (
+                <button
+                  key={flt}
+                  type="button"
+                  onClick={() => setDepositFilter(flt)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                    depositFilter === flt
+                      ? 'bg-[var(--afrisos-gold)] text-black font-black'
+                      : 'bg-black/5 dark:bg-white/5 text-gray-500 hover:text-black dark:hover:text-white'
+                  }`}
+                >
+                  {flt === 'PENDING' ? `En attente (${activeDeposits.filter(d => d.status === 'PENDING').length})` :
+                   flt === 'VALIDATED' ? 'Validées' :
+                   flt === 'REJECTED' ? 'Refusées' :
+                   flt === 'ARCHIVED' ? `Archivées (${archivedDeposits.length})` : 'Toutes'}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-3.5">
-            {deposits.map((dep) => {
+            {displayedDeposits.map((dep) => {
               const securityAlerts = getSecurityRiskAlerts(dep);
               const currentEditAmount = customAmounts[dep.id] !== undefined ? customAmounts[dep.id] : dep.amount;
 
@@ -625,7 +660,50 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                         >
                           <XCircle className="w-4 h-4" /> Refuser
                         </button>
+
+                        {isArchived(dep.id) ? (
+                          <button
+                            onClick={async () => {
+                              await unarchiveDoc(dep.id);
+                              onAddAuditLog(`Recharge ${dep.id} restaurée.`, 'security');
+                            }}
+                            className="px-3 py-3 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 font-bold text-xs flex items-center justify-center gap-1.5 transition-all min-h-[44px] cursor-pointer"
+                          >
+                            <ArchiveRestore className="w-4 h-4" /> Désarchiver
+                          </button>
+                        ) : (
+                          <button
+                            onClick={async () => {
+                              await archiveDoc(dep.id);
+                              onAddAuditLog(`Recharge ${dep.id} archivée.`, 'security');
+                            }}
+                            className="px-3 py-3 rounded-xl bg-gray-500/15 text-gray-700 dark:text-gray-300 border border-gray-500/30 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-gray-500/25 transition-all min-h-[44px] cursor-pointer"
+                            title="Archiver cette demande (retire du badge et de la liste)"
+                          >
+                            <Archive className="w-4 h-4" /> Archiver
+                          </button>
+                        )}
                       </div>
+                    </div>
+                  )}
+
+                  {dep.status !== 'PENDING' && (
+                    <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
+                      {isArchived(dep.id) ? (
+                        <button
+                          onClick={() => unarchiveDoc(dep.id)}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <ArchiveRestore className="w-3.5 h-3.5" /> Désarchiver
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => archiveDoc(dep.id)}
+                          className="px-3 py-1.5 rounded-xl bg-gray-500/10 text-gray-400 hover:text-white font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <Archive className="w-3.5 h-3.5" /> Archiver
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

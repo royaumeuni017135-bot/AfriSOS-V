@@ -4481,6 +4481,270 @@ app.post("/api/founder/ussd/unlink-phone", async (req, res) => {
   }
 });
 
+// =========================================================================
+// SUPPORT & ASSISTANCE CITOYENNE SOUVERAINE (Admin SDK Server Routes)
+// =========================================================================
+
+interface SupportUserRateLimit {
+  minuteCount: number;
+  minuteStart: number;
+  dayCount: number;
+  dayStart: number;
+}
+const supportRateLimits = new Map<string, SupportUserRateLimit>();
+
+// POST /api/support/message : Envoi de message citoyen vers l'équipe Support
+app.post("/api/support/message", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({ error: "Authentification requise." });
+    }
+
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) {
+      return res.status(400).json({ error: "Le message ne peut pas être vide." });
+    }
+    if (text.length > 1000) {
+      return res.status(400).json({ error: "Le message ne doit pas dépasser 1000 caractères." });
+    }
+
+    // Rate limiting: 10 messages / minute et 60 messages / jour par utilisateur
+    const now = Date.now();
+    let limitData = supportRateLimits.get(authUser.uid);
+    if (!limitData) {
+      limitData = { minuteCount: 0, minuteStart: now, dayCount: 0, dayStart: now };
+      supportRateLimits.set(authUser.uid, limitData);
+    }
+    if (now - limitData.minuteStart > 60_000) {
+      limitData.minuteCount = 0;
+      limitData.minuteStart = now;
+    }
+    if (now - limitData.dayStart > 86_400_000) {
+      limitData.dayCount = 0;
+      limitData.dayStart = now;
+    }
+
+    if (limitData.minuteCount >= 10) {
+      return res.status(429).json({ error: "Limite de messages atteinte (10 par minute max). Veuillez patienter." });
+    }
+    if (limitData.dayCount >= 60) {
+      return res.status(429).json({ error: "Limite quotidienne atteinte (60 messages par jour max)." });
+    }
+
+    limitData.minuteCount++;
+    limitData.dayCount++;
+
+    if (!adminDb) {
+      return res.status(503).json({ error: "Service base de données indisponible." });
+    }
+
+    // Recherche d'une conversation ouverte (non CLOSED)
+    const userConvsSnap = await adminDb.collection("supportConversations")
+      .where("userId", "==", authUser.uid)
+      .get();
+
+    const openDoc = userConvsSnap.docs.find(d => {
+      const st = d.data().status;
+      return st === "AWAITING_FOUNDER" || st === "ANSWERED";
+    });
+
+    const nowIso = new Date().toISOString();
+    const userDisplayName = (typeof req.body?.userDisplayName === "string" && req.body.userDisplayName.trim())
+      ? req.body.userDisplayName.trim()
+      : (authUser.email ? authUser.email.split("@")[0] : "Citoyen");
+
+    let convRef: FirebaseFirestore.DocumentReference;
+    let convId: string;
+
+    const preview = text.substring(0, 80);
+
+    if (openDoc) {
+      convRef = openDoc.ref;
+      convId = openDoc.id;
+      await convRef.update({
+        status: "AWAITING_FOUNDER",
+        updatedAt: nowIso,
+        lastMessagePreview: preview,
+        unreadByFounder: FieldValue.increment(1),
+        userDisplayName: userDisplayName || openDoc.data().userDisplayName || "Citoyen"
+      });
+    } else {
+      const newDocRef = adminDb.collection("supportConversations").doc();
+      convRef = newDocRef;
+      convId = newDocRef.id;
+      await convRef.set({
+        userId: authUser.uid,
+        userDisplayName,
+        status: "AWAITING_FOUNDER",
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        lastMessagePreview: preview,
+        unreadByFounder: 1,
+        unreadByUser: 0
+      });
+    }
+
+    // Ajout du message dans la sous-collection (rôle imposé par le serveur)
+    const msgRef = convRef.collection("messages").doc();
+    await msgRef.set({
+      senderRole: "USER",
+      text,
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return res.json({
+      success: true,
+      conversationId: convId,
+      messageId: msgRef.id
+    });
+  } catch (err: any) {
+    console.error("[Support Route Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur lors de l'envoi du message." });
+  }
+});
+
+// POST /api/admin/support/reply : Réponse d'assistance par le Fondateur
+app.post("/api/admin/support/reply", async (req, res) => {
+  try {
+    const auth = await verifyFounderAuth(req);
+    if (!auth.authorized) {
+      return res.status(403).json({ error: auth.error || "403 Forbidden : Accès réservé au Fondateur." });
+    }
+
+    const { conversationId } = req.body || {};
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+
+    if (!conversationId || !text) {
+      return res.status(400).json({ error: "conversationId et texte requis." });
+    }
+    if (text.length > 1000) {
+      return res.status(400).json({ error: "La réponse ne doit pas dépasser 1000 caractères." });
+    }
+
+    if (!adminDb) {
+      return res.status(503).json({ error: "Service base de données indisponible." });
+    }
+
+    const convRef = adminDb.collection("supportConversations").doc(conversationId);
+    const convSnap = await convRef.get();
+    if (!convSnap.exists) {
+      return res.status(404).json({ error: "Conversation introuvable." });
+    }
+
+    const nowIso = new Date().toISOString();
+    const msgRef = convRef.collection("messages").doc();
+    await msgRef.set({
+      senderRole: "FOUNDER",
+      text,
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    await convRef.update({
+      status: "ANSWERED",
+      updatedAt: nowIso,
+      lastMessagePreview: text.substring(0, 80),
+      unreadByFounder: 0,
+      unreadByUser: FieldValue.increment(1)
+    });
+
+    return res.json({
+      success: true,
+      conversationId,
+      messageId: msgRef.id
+    });
+  } catch (err: any) {
+    console.error("[Support Reply Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur lors de la réponse au ticket." });
+  }
+});
+
+// POST /api/admin/support/close : Clôture souveraine d'une conversation par le Fondateur
+app.post("/api/admin/support/close", async (req, res) => {
+  try {
+    const auth = await verifyFounderAuth(req);
+    if (!auth.authorized) {
+      return res.status(403).json({ error: auth.error || "403 Forbidden : Accès réservé au Fondateur." });
+    }
+
+    const { conversationId } = req.body || {};
+    if (!conversationId) {
+      return res.status(400).json({ error: "conversationId requis." });
+    }
+
+    if (!adminDb) {
+      return res.status(503).json({ error: "Service base de données indisponible." });
+    }
+
+    const convRef = adminDb.collection("supportConversations").doc(conversationId);
+    const convSnap = await convRef.get();
+    if (!convSnap.exists) {
+      return res.status(404).json({ error: "Conversation introuvable." });
+    }
+
+    await convRef.update({
+      status: "CLOSED",
+      updatedAt: new Date().toISOString()
+    });
+
+    return res.json({
+      success: true,
+      conversationId,
+      status: "CLOSED"
+    });
+  } catch (err: any) {
+    console.error("[Support Close Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur lors de la clôture de la conversation." });
+  }
+});
+
+// POST /api/support/read : Accusé de lecture de conversation
+app.post("/api/support/read", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({ error: "Authentification requise." });
+    }
+
+    const { conversationId } = req.body || {};
+    if (!conversationId) {
+      return res.status(400).json({ error: "conversationId requis." });
+    }
+
+    if (!adminDb) {
+      return res.status(503).json({ error: "Service base de données indisponible." });
+    }
+
+    const convRef = adminDb.collection("supportConversations").doc(conversationId);
+    const convSnap = await convRef.get();
+    if (!convSnap.exists) {
+      return res.status(404).json({ error: "Conversation introuvable." });
+    }
+
+    const convData = convSnap.data() as any;
+    const founderCheck = await verifyFounderAuth(req);
+
+    if (convData.userId === authUser.uid) {
+      await convRef.update({
+        unreadByUser: 0,
+        updatedAt: new Date().toISOString()
+      });
+      return res.json({ success: true, conversationId, cleared: "unreadByUser" });
+    } else if (founderCheck.authorized) {
+      await convRef.update({
+        unreadByFounder: 0,
+        updatedAt: new Date().toISOString()
+      });
+      return res.json({ success: true, conversationId, cleared: "unreadByFounder" });
+    } else {
+      return res.status(403).json({ error: "403 Forbidden : Cette conversation ne vous appartient pas." });
+    }
+  } catch (err: any) {
+    console.error("[Support Read Error]:", err?.message || err);
+    return res.status(500).json({ error: "Erreur serveur lors de la mise à jour de lecture." });
+  }
+});
+
 // Cloudflare R2 Presigned URL Generation Endpoint
 app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");

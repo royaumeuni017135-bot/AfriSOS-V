@@ -33,12 +33,15 @@ import {
   Sliders,
   DollarSign,
   Percent,
-  ListOrdered
+  ListOrdered,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 import { ServiceModel, ServiceRequest, ServiceRequestStatus, ServiceCatalogStatus, Partner } from '../../types';
 import { ServiceCatalogService } from '../../services/ServiceCatalogService';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { PartnerService } from '../../services/PartnerService';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 
 interface FounderServicesCenterProps {
   currentUserEmail?: string;
@@ -207,11 +210,16 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
     return nameMatch && statusMatch;
   });
 
-  // Filtered Requests
-  const filteredRequests = requests.filter((r) => {
-    if (requestFilter === 'ALL') return true;
-    return r.status === requestFilter;
-  });
+  const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
+  const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
+  const activeRequests = requests.filter(r => !isArchived(r.requestId));
+  const archivedRequests = requests.filter(r => isArchived(r.requestId));
+
+  const filteredRequests = requestFilter === 'ARCHIVED'
+    ? archivedRequests
+    : requestFilter === 'ALL'
+    ? activeRequests
+    : activeRequests.filter((r) => r.status === requestFilter);
 
   // Helper to count active real partners per category
   const getPartnersForCategory = (category: string) => {
@@ -476,7 +484,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
           {/* Status Filter Tabs */}
           <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center gap-2 overflow-x-auto pb-2">
             <span className="text-[11px] text-[#B8B3A5] font-bold shrink-0 mr-1">Statut Demande :</span>
-            {(['ALL', 'SEARCHING', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map((st) => (
+            {(['ALL', 'SEARCHING', 'ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'ARCHIVED'] as const).map((st) => (
               <button
                 key={st}
                 onClick={() => setRequestFilter(st)}
@@ -486,7 +494,7 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
                     : 'bg-[#000000] light:bg-[#EDE7DA] text-[#B8B3A5] light:text-[#756F66] border border-[#181818] light:border-[#D8D0C2] hover:text-[#F5F1E6]'
                 }`}
               >
-                {st === 'ALL' ? 'Toutes' : st}
+                {st === 'ALL' ? 'Toutes' : st === 'ARCHIVED' ? `Archivées (${archivedRequests.length})` : st}
               </button>
             ))}
           </div>
@@ -638,6 +646,31 @@ export const FounderServicesCenter: React.FC<FounderServicesCenterProps> = ({
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>Annuler</span>
+                          </button>
+                        )}
+
+                        {isArchived(req.requestId) ? (
+                          <button
+                            onClick={async () => {
+                              await unarchiveDoc(req.requestId);
+                              triggerQuickAction?.(`Demande #${req.requestId} restaurée.`);
+                            }}
+                            className="px-2 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-400 font-extrabold text-[11px] flex items-center gap-1 active:scale-95 cursor-pointer"
+                          >
+                            <ArchiveRestore className="w-3.5 h-3.5" />
+                            <span>Désarchiver</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={async () => {
+                              await archiveDoc(req.requestId);
+                              triggerQuickAction?.(`Demande #${req.requestId} archivée (retirée du badge).`);
+                            }}
+                            className="px-2 py-1.5 rounded-lg bg-gray-800 text-gray-300 hover:text-white font-extrabold text-[11px] flex items-center gap-1 active:scale-95 cursor-pointer"
+                            title="Archiver cette demande (retire du badge sans suppression)"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            <span>Archiver</span>
                           </button>
                         )}
                       </div>

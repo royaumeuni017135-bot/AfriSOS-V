@@ -120,9 +120,9 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
     },
     {
       id: 'feedback',
-      label: 'Retours utilisateurs',
+      label: 'Support & Retours citoyens',
       count: counts.feedback,
-      tab: 'feedback' as FounderTab,
+      tab: 'support' as FounderTab,
       icon: MessageSquare,
       color: 'text-purple-500'
     },

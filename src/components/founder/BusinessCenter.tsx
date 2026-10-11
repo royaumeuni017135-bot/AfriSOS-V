@@ -15,7 +15,9 @@ import {
   FileText,
   AlertCircle,
   RefreshCw,
-  Info
+  Info,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 import { FamilyService } from '../../services/FamilyService';
 import {
@@ -29,6 +31,7 @@ import {
 import { SubscriptionService } from '../../services/SubscriptionService';
 import { SubscriptionRequest, UserSubscription } from '../../types';
 import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 
 interface BusinessCenterProps {
   triggerQuickAction: (msg: string) => void;
@@ -204,8 +207,15 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
     paymentMethods.moov_money
   ].filter(Boolean);
 
-  const pendingRequests = subscriptionRequests.filter((r) => r.status === 'PENDING');
-  const historyRequests = subscriptionRequests.filter((r) => r.status !== 'PENDING');
+  const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
+  const [subReqFilter, setSubReqFilter] = useState<'PENDING' | 'ARCHIVED'>('PENDING');
+
+  const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
+  const activePendingRequests = subscriptionRequests.filter((r) => r.status === 'PENDING' && !isArchived(r.id));
+  const archivedRequests = subscriptionRequests.filter((r) => isArchived(r.id));
+  const displayedRequests = subReqFilter === 'ARCHIVED' ? archivedRequests : activePendingRequests;
+  const pendingRequests = activePendingRequests;
+  const historyRequests = subscriptionRequests.filter((r) => r.status !== 'PENDING' && !isArchived(r.id));
 
   // Duplicate transactionRef detection
   const refCountMap = new Map<string, number>();
@@ -304,20 +314,48 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
               Vérifiez la réception effective du paiement Mobile Money avant d'activer le forfait.
             </p>
           </div>
-          <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full border border-amber-500/30">
-            Temps Réel Firestore
-          </span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSubReqFilter('PENDING')}
+                className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                  subReqFilter === 'PENDING'
+                    ? 'bg-[#D4AF37] text-black font-black'
+                    : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                }`}
+              >
+                En attente ({activePendingRequests.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubReqFilter('ARCHIVED')}
+                className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                  subReqFilter === 'ARCHIVED'
+                    ? 'bg-[#D4AF37] text-black font-black'
+                    : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                }`}
+              >
+                Archivées ({archivedRequests.length})
+              </button>
+            </div>
+            <span className="text-[10px] font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-500/15 px-3 py-1 rounded-full border border-amber-500/30">
+              Temps Réel Firestore
+            </span>
+          </div>
         </div>
 
-        {pendingRequests.length === 0 ? (
+        {displayedRequests.length === 0 ? (
           <div className="p-8 text-center bg-[#FAF7F0] dark:bg-black/40 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 space-y-1">
             <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto opacity-80" />
-            <p className="text-xs font-bold text-[#171513] dark:text-white">Aucune demande d'abonnement en attente</p>
+            <p className="text-xs font-bold text-[#171513] dark:text-white">
+              {subReqFilter === 'ARCHIVED' ? 'Aucune demande archivée.' : 'Aucune demande d\'abonnement en attente'}
+            </p>
             <p className="text-[11px] text-gray-500">Toutes les soumissions de paiement citoyennes ont été vérifiées.</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {pendingRequests.map((req) => {
+            {displayedRequests.map((req) => {
               const normRef = (req.transactionRef || '').trim().toUpperCase();
               const isDuplicateRef = (refCountMap.get(normRef) || 0) > 1;
 
@@ -394,6 +432,30 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                     >
                       <Ban className="w-4 h-4" /> <span>Refuser</span>
                     </button>
+                    {isArchived(req.id) ? (
+                      <button
+                        onClick={async () => {
+                          await unarchiveDoc(req.id);
+                          triggerQuickAction('Demande restaurée dans la liste active.');
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <ArchiveRestore className="w-3.5 h-3.5" />
+                        <span>Désarchiver</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={async () => {
+                          await archiveDoc(req.id);
+                          triggerQuickAction('Demande archivée (retirée du badge sans suppression).');
+                        }}
+                        className="py-2.5 px-3 rounded-xl bg-gray-800 light:bg-[#EFEAE1] hover:bg-gray-700 text-gray-300 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        title="Archiver cette demande"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archiver</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               );

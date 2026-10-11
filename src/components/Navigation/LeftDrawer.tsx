@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   User, 
@@ -24,6 +24,8 @@ import {
   Map as MapIcon,
   ShieldAlert
 } from 'lucide-react';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -115,8 +117,37 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 }) => {
 
   const { isModuleVisible, getModuleStatus } = useModuleRegistry();
-  const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal } = useAuth();
+  const { isGuest, isAuthenticated, signOutUser, triggerAuthRequiredModal, user: authUser, firebaseUser } = useAuth();
   const { totalPendingCount, formatBadge } = useFounderPendingCounts();
+  const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+
+  useEffect(() => {
+    const uid = firebaseUser?.uid || authUser?.id || user?.id;
+    if (!uid || !db) {
+      setSupportUnreadCount(0);
+      return;
+    }
+
+    try {
+      const q = query(
+        collection(db, 'supportConversations'),
+        where('userId', '==', uid)
+      );
+      const unsub = onSnapshot(q, (snap) => {
+        let count = 0;
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          if (data.status !== 'CLOSED' && (data.unreadByUser || 0) > 0) {
+            count += Number(data.unreadByUser) || 0;
+          }
+        });
+        setSupportUnreadCount(count);
+      }, (err) => console.warn('[LeftDrawer] Support unread notice:', err.message));
+      return () => unsub();
+    } catch (e) {
+      console.warn('[LeftDrawer] Support unread query error:', e);
+    }
+  }, [firebaseUser?.uid, user?.id]);
 
   const showMap = isModuleVisible('map', 'drawer');
   const showFamily = isModuleVisible('family', 'drawer');
@@ -784,6 +815,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                           <span className="text-xs font-black text-[#D4AF37] block">
                             Messagerie Assistance
                           </span>
+                          {supportUnreadCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-600 text-white animate-pulse">
+                              {supportUnreadCount}
+                            </span>
+                          )}
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('support_chat')} />
                           )}

@@ -203,6 +203,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     id: 'support', 
     label: '💬 Support 24/7', 
     icon: MessageSquare, 
+    badgeKey: 'feedback',
     desc: 'Assistance citoyens',
     category: 'support',
     categoryLabel: 'Notifications / Support',

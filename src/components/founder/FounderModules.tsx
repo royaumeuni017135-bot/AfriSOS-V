@@ -26,12 +26,12 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   const { counts } = useFounderPendingCounts();
 
   const getBadgeCount = (key?: string): number => {
-    if (key === 'critical') return counts.emergency || criticalIncidentsCount;
-    if (key === 'moderation') return counts.moderation || pendingModerationCount;
-    if (key === 'sentinels') return counts.sentinels || pendingSentinelsCount;
+    if (key === 'critical' || key === 'emergency') return counts.emergency;
+    if (key === 'moderation') return counts.moderation;
+    if (key === 'sentinels') return counts.sentinels;
     if (key === 'finance') return counts.finance;
     if (key === 'services') return counts.services;
-    if (key === 'feedback') return counts.feedback;
+    if (key === 'feedback' || key === 'support') return counts.feedback;
     if (key === 'business') return counts.business;
     return 0;
   };

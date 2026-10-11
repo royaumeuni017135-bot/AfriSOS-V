@@ -1,10 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldAlert, AlertTriangle, UserX, CheckCircle, Trash2, Eye, Flag, ShieldCheck, Search, RefreshCw, EyeOff, MapPin, Calendar, Clock } from 'lucide-react';
+import { 
+  ShieldAlert, 
+  AlertTriangle, 
+  UserX, 
+  CheckCircle, 
+  Trash2, 
+  Eye, 
+  Flag, 
+  ShieldCheck, 
+  Search, 
+  RefreshCw, 
+  EyeOff, 
+  MapPin, 
+  Calendar, 
+  Clock,
+  Archive,
+  ArchiveRestore
+} from 'lucide-react';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../../config/firebase';
 import { Incident, CitizenPublication } from '../../types';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { ScamValidationQueue } from './ScamValidationQueue';
+import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 
 interface ModerationCenterProps {
   incidents: Incident[];
@@ -19,11 +39,15 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
   onArchiveIncident,
   triggerQuickAction
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels' | 'scams'>('suspects');
+  const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
+  const [activeSubTab, setActiveSubTab] = useState<'suspects' | 'reported' | 'hidden' | 'sentinels' | 'scams'>('reported');
   const [hiddenPubs, setHiddenPubs] = useState<CitizenPublication[]>([]);
+  const [flaggedPubs, setFlaggedPubs] = useState<CitizenPublication[]>([]);
+  const [reportedFilter, setReportedFilter] = useState<'ALL' | 'ACTIVE' | 'ARCHIVED'>('ACTIVE');
   const [searchQuery, setSearchQuery] = useState('');
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  // Charger et écouter les publications masquées
+  // Charger et écouter les publications masquées (cache local)
   const loadHiddenPublications = () => {
     const all = PublicationRepository.getAll();
     const hidden = all.filter(p => p.status === 'HIDDEN');
@@ -36,6 +60,28 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
       loadHiddenPublications();
     });
     return () => unsubscribe();
+  }, []);
+
+  // Écoute en temps réel des publications signalées dans Firestore (/publications où status == 'FLAGGED')
+  useEffect(() => {
+    if (!db) return;
+    try {
+      const q = query(collection(db, 'publications'), where('status', '==', 'FLAGGED'));
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const list: CitizenPublication[] = snap.docs.map(d => ({
+            id: d.id,
+            ...d.data()
+          } as CitizenPublication));
+          setFlaggedPubs(list);
+        },
+        (err) => console.warn('[ModerationCenter] Listener publications FLAGGED:', err)
+      );
+      return () => unsub();
+    } catch (e) {
+      console.warn('[ModerationCenter] Query attach error:', e);
+    }
   }, []);
 
   // Action Démasquer
@@ -58,8 +104,44 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
     }
   };
 
+  // Action Archiver Fondateur (retire du badge et de la liste active)
+  const handleArchivePub = async (pubId: string) => {
+    setActionLoadingId(pubId);
+    try {
+      await archiveDoc(pubId);
+      triggerQuickAction(`Publication #${pubId} archivée du flux de modération.`);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleUnarchivePub = async (pubId: string) => {
+    setActionLoadingId(pubId);
+    try {
+      await unarchiveDoc(pubId);
+      triggerQuickAction(`Publication #${pubId} restaurée dans les contenus à modérer.`);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
+
   // Filter suspect incidents
-  const suspectIncidents = incidents.filter(i => i.contestationsCount > 0 || (i.confirmationsCount === 0 && i.severity === 'critique'));
+  const suspectIncidents = incidents.filter(i => 
+    !isArchived(i.id) && 
+    (i.contestationsCount > 0 || (i.confirmationsCount === 0 && i.severity === 'critique'))
+  );
+
+  // Filtrage des signalements FLAGGED
+  const activeFlaggedPubs = flaggedPubs.filter(p => !isArchived(p.id));
+  const archivedFlaggedPubs = flaggedPubs.filter(p => isArchived(p.id));
+
+  const displayedFlaggedPubs = reportedFilter === 'ARCHIVED'
+    ? archivedFlaggedPubs
+    : reportedFilter === 'ACTIVE'
+    ? activeFlaggedPubs
+    : flaggedPubs;
 
   // Publications masquées filtrées par recherche
   const filteredHiddenPubs = hiddenPubs.filter(p => {
@@ -85,26 +167,26 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold uppercase bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
-                  PÔLE 2 · SÉCURITÉ & MODÉRATION
+                  PÔLE 2 · SÉCURITÉ & SALUBRITÉ
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  RÉSEAU SAIN
+                  TEMPS RÉEL FIRESTORE
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-black font-serif text-[#171513] dark:text-white tracking-wide mt-1">
                 Centre de Modération & Salubrité
               </h1>
               <p className="text-xs text-[#57524D] dark:text-gray-400">
-                Traitement des incidents contestés, gestion des publications masquées et maintien de l'intégrité de l'information.
+                Traitement des incidents contestés, gestion des publications signalées et maintien de l'intégrité de l'information.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 bg-[#FAF7F0] dark:bg-black/60 p-1.5 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 shrink-0">
             {[
-              { id: 'suspects', label: `Suspects (${suspectIncidents.length})` },
-              { id: 'reported', label: 'Contenus Signalés' },
+              { id: 'reported', label: `Contenus Signalés (${activeFlaggedPubs.length})` },
+              { id: 'suspects', label: `Incidents Suspects (${suspectIncidents.length})` },
               { id: 'hidden', label: `Publications Masquées (${hiddenPubs.length})` },
               { id: 'sentinels', label: 'Sentinelles à Risque' },
               { id: 'scams', label: 'File Arnaques (Scam)' }
@@ -128,7 +210,170 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
         <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
       </div>
 
-      {/* 2. CONTENU DU BLOC ACTIF */}
+      {/* 2. CONTENU DU BLOC ACTIF : CONTENUS SIGNALÉS FLAGGED */}
+      {activeSubTab === 'reported' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between pb-2 border-b border-[#E5E0D5] dark:border-gray-800">
+            <div>
+              <h3 className="text-xs font-mono font-black uppercase text-[#171513] dark:text-white flex items-center gap-2">
+                <Flag className="w-4 h-4 text-red-500" />
+                <span>Publications Signalées par les Citoyens (status: FLAGGED)</span>
+              </h3>
+              <p className="text-[10px] text-gray-500 font-mono">
+                Ces éléments alimentent le compteur de modération jusqu'à examen ou archivage.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {(['ACTIVE', 'ARCHIVED', 'ALL'] as const).map(flt => (
+                <button
+                  key={flt}
+                  onClick={() => setReportedFilter(flt)}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all ${
+                    reportedFilter === flt
+                      ? 'bg-[#D4AF37] text-black font-black'
+                      : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {flt === 'ACTIVE' ? `En attente (${activeFlaggedPubs.length})` : flt === 'ARCHIVED' ? `Archivés (${archivedFlaggedPubs.length})` : 'Tous'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {displayedFlaggedPubs.length === 0 ? (
+            <div className="p-10 text-center bg-white dark:bg-[#0A0D14] rounded-3xl border-2 border-[#D4AF37]/40 text-[#57524D] dark:text-gray-400 space-y-3 shadow-sm">
+              <CheckCircle className="w-10 h-10 text-emerald-500 mx-auto opacity-80" />
+              <h3 className="text-sm font-black font-serif text-[#171513] dark:text-white">
+                {reportedFilter === 'ARCHIVED' ? "Aucun contenu archivé" : "Aucun contenu litigieux en attente"}
+              </h3>
+              <p className="text-xs text-[#57524D] dark:text-gray-400 max-w-md mx-auto">
+                {reportedFilter === 'ARCHIVED' 
+                  ? "Toutes les publications traitées ou archivées apparaîtront ici."
+                  : "Toutes les publications de la communauté respectent la charte ou ont déjà été traitées."
+                }
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {displayedFlaggedPubs.map(pub => {
+                const archived = isArchived(pub.id);
+                return (
+                  <div 
+                    key={pub.id}
+                    className="p-5 rounded-3xl bg-white dark:bg-[#0E1322] border-2 border-red-500/40 shadow-sm space-y-3.5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {pub.authorAvatar ? (
+                            <img 
+                              src={pub.authorAvatar} 
+                              alt={getPublicAuthorName(pub)}
+                              className="w-8 h-8 rounded-full object-cover border border-amber-500/30 shrink-0" 
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-amber-500/20 text-[#D4AF37] text-xs font-black flex items-center justify-center border border-amber-500/30 shrink-0">
+                              {getPublicAuthorName(pub).charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-gray-900 dark:text-white truncate">
+                              {getPublicAuthorName(pub)}
+                            </p>
+                            <p className="text-[10px] text-gray-500 font-mono truncate">
+                              📍 {pub.location?.city || pub.location?.district || 'Abidjan'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-700 dark:text-red-400 text-[10px] font-mono font-black uppercase border border-red-500/30 flex items-center gap-1">
+                          <Flag className="w-3 h-3 text-red-500" />
+                          SIGNALÉ (FLAGGED)
+                        </span>
+                      </div>
+
+                      {pub.mediaUrl && (
+                        <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black/60 border border-gray-800">
+                          {pub.mediaType === 'VIDEO' ? (
+                            <video src={pub.mediaUrl} className="w-full h-full object-cover" muted preload="metadata" />
+                          ) : (
+                            <img src={pub.mediaUrl} alt={pub.title || 'Média'} className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                      )}
+
+                      <div>
+                        {pub.title && (
+                          <h4 className="text-xs font-black text-gray-900 dark:text-white mb-1">
+                            {pub.title}
+                          </h4>
+                        )}
+                        <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed line-clamp-3">
+                          {pub.caption || "Aucune description fournie."}
+                        </p>
+                      </div>
+
+                      <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-[11px] font-mono text-red-900 dark:text-red-300 space-y-1">
+                        <div className="flex items-center justify-between font-bold">
+                          <span>Signalements enregistrés :</span>
+                          <span className="font-black text-red-600 dark:text-red-400">{pub.reportCount || pub.reportedBy?.length || 1}</span>
+                        </div>
+                        <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
+                          ID: {pub.id} · Créé le : {pub.createdAt ? new Date(pub.createdAt).toLocaleDateString('fr-FR') : 'Inconnu'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Actions Fondateur */}
+                    <div className="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
+                      {archived ? (
+                        <button
+                          onClick={() => handleUnarchivePub(pub.id)}
+                          disabled={actionLoadingId === pub.id}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px]"
+                        >
+                          <ArchiveRestore className="w-4 h-4" />
+                          <span>Désarchiver</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleArchivePub(pub.id)}
+                          disabled={actionLoadingId === pub.id}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-amber-500 text-black font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px]"
+                          title="Archiver ce signalement (le retire du badge sans supprimer la publication citoyenne)"
+                        >
+                          <Archive className="w-4 h-4 text-black shrink-0" />
+                          <span>Archiver</span>
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => handleUnhide(pub.id)}
+                        className="py-2.5 px-3 rounded-xl bg-blue-500/15 text-blue-600 hover:bg-blue-500/25 font-bold text-xs transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[42px]"
+                        title="Rétablir comme publication normale"
+                      >
+                        <Eye className="w-4 h-4" />
+                        <span className="hidden sm:inline">Démasquer</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleDeletePermanent(pub.id)}
+                        className="py-2.5 px-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-600 border border-red-500/30 font-bold text-xs transition-all flex items-center justify-center gap-1 cursor-pointer min-h-[42px]"
+                        title="Supprimer définitivement"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3. ONGLET INCIDENTS SUSPECTS */}
       {activeSubTab === 'suspects' && (
         <div className="space-y-4">
           {suspectIncidents.length === 0 ? (
@@ -171,13 +416,14 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                     </button>
 
                     <button
-                      onClick={() => {
+                      onClick={async () => {
+                        await archiveDoc(inc.id);
                         onArchiveIncident(inc.id);
                         triggerQuickAction(`Incident #${inc.id} archivé.`);
                       }}
                       className="flex-1 py-2.5 px-3 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-400 hover:bg-rose-500/25 font-black border border-rose-500/30 transition-all text-center flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer active:scale-95"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Archive className="w-4 h-4" />
                       <span>Archiver</span>
                     </button>
                   </div>
@@ -188,20 +434,9 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
         </div>
       )}
 
-      {activeSubTab === 'reported' && (
-        <div className="p-10 text-center bg-white dark:bg-[#0A0D14] rounded-3xl border-2 border-[#D4AF37]/40 text-[#57524D] dark:text-gray-400 space-y-3 shadow-sm">
-          <Flag className="w-10 h-10 text-[#8A6A12] dark:text-[#D4AF37] mx-auto opacity-70" />
-          <h3 className="text-sm font-black font-serif text-[#171513] dark:text-white">Aucun contenu litigieux signalé</h3>
-          <p className="text-xs text-[#57524D] dark:text-gray-400 max-w-md mx-auto">
-            La communauté citoyenne n'a soumis aucun signalement de commentaire ou média abusif.
-          </p>
-        </div>
-      )}
-
-      {/* 3. ONGLET PUBLICATIONS MASQUÉES */}
+      {/* 4. ONGLET PUBLICATIONS MASQUÉES */}
       {activeSubTab === 'hidden' && (
         <div className="space-y-4">
-          {/* Barre de recherche */}
           <div className="flex items-center gap-3 bg-white dark:bg-[#0A0D14] p-3 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
             <Search className="w-4 h-4 text-gray-400 shrink-0" />
             <input
@@ -209,7 +444,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Rechercher une publication masquée (titre, auteur, ville, mots-clés)…"
-              className="w-full bg-transparent text-xs text-gray-900 dark:text-white placeholder-gray-500 outline-none font-sans"
+              className="w-full bg-transparent text-xs text-gray-900 dark:text-white placeholder-gray-500 outline-hidden font-sans"
             />
             {searchQuery && (
               <button
@@ -242,7 +477,6 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                   className="p-5 rounded-3xl bg-white dark:bg-[#0E1322] border-2 border-[#D4AF37]/30 shadow-sm space-y-3.5 flex flex-col justify-between"
                 >
                   <div className="space-y-3">
-                    {/* En-tête : Auteur & Statut */}
                     <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 pb-2.5">
                       <div className="flex items-center gap-2 min-w-0">
                         {pub.authorAvatar ? (
@@ -272,30 +506,16 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                       </span>
                     </div>
 
-                    {/* Média miniature si présent */}
                     {pub.mediaUrl && (
                       <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black/60 border border-gray-800">
                         {pub.mediaType === 'VIDEO' ? (
-                          <video 
-                            src={pub.mediaUrl} 
-                            className="w-full h-full object-cover" 
-                            muted 
-                            preload="metadata"
-                          />
+                          <video src={pub.mediaUrl} className="w-full h-full object-cover" muted preload="metadata" />
                         ) : (
-                          <img 
-                            src={pub.mediaUrl} 
-                            alt={pub.title || 'Média'} 
-                            className="w-full h-full object-cover" 
-                          />
+                          <img src={pub.mediaUrl} alt={pub.title || 'Média'} className="w-full h-full object-cover" />
                         )}
-                        <div className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-xs text-[9px] font-mono text-white font-bold uppercase">
-                          {pub.mediaType || 'PHOTO'}
-                        </div>
                       </div>
                     )}
 
-                    {/* Titre & Description */}
                     <div>
                       {pub.title && (
                         <h4 className="text-xs font-black text-gray-900 dark:text-white mb-1">
@@ -306,20 +526,8 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                         {pub.caption || "Aucune description fournie."}
                       </p>
                     </div>
-
-                    {/* Motif de masquage / Signalements */}
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-mono text-amber-900 dark:text-amber-300 space-y-1">
-                      <div className="flex items-center justify-between font-bold">
-                        <span>Signalements reçus :</span>
-                        <span className="font-black text-red-600 dark:text-red-400">{pub.reportCount || pub.reportedBy?.length || 0}</span>
-                      </div>
-                      <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate">
-                        ID: {pub.id} · Créé le : {pub.createdAt ? new Date(pub.createdAt).toLocaleDateString('fr-FR') : 'Inconnu'}
-                      </p>
-                    </div>
                   </div>
 
-                  {/* Actions Fondateur : Démasquer & Supprimer */}
                   <div className="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
                     <button
                       onClick={() => handleUnhide(pub.id)}
@@ -327,7 +535,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
                       title="Rétablir cette publication dans le fil communautaire public"
                     >
                       <Eye className="w-4 h-4 text-black shrink-0" />
-                      <span>Démasquer la publication</span>
+                      <span>Démasquer</span>
                     </button>
 
                     <button
@@ -345,6 +553,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
         </div>
       )}
 
+      {/* 5. ONGLET SENTINELLES À RISQUE */}
       {activeSubTab === 'sentinels' && (
         <div className="p-10 text-center bg-white dark:bg-[#0A0D14] rounded-3xl border-2 border-[#D4AF37]/40 text-[#57524D] dark:text-gray-400 space-y-3 shadow-sm">
           <UserX className="w-10 h-10 text-emerald-500 mx-auto opacity-80" />
@@ -355,6 +564,7 @@ export const ModerationCenter: React.FC<ModerationCenterProps> = ({
         </div>
       )}
 
+      {/* 6. ONGLET SCAMS */}
       {activeSubTab === 'scams' && (
         <ScamValidationQueue triggerQuickAction={triggerQuickAction} />
       )}
