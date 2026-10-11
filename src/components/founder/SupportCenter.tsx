@@ -61,7 +61,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   currentUser,
   triggerQuickAction
 }) => {
-  const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
+  const { markSeen, archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
 
   // 3 Volets souverains séparés
   const [mainTab, setMainTab] = useState<'assistance' | 'bugs' | 'suggestions'>('assistance');
@@ -202,9 +202,13 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
   const selectedConv = conversations.find(c => c.id === selectedConvId);
 
-  // Marquer conversation comme lue côté serveur avec le token Firebase
+  // Marquer conversation comme lue côté serveur avec le token Firebase et mettre à jour le badge
   const markConversationAsRead = async (convId: string) => {
     try {
+      if (convId) {
+        markSeen('feedback', [convId]);
+      }
+
       const token = await auth?.currentUser?.getIdToken();
       if (!token) return;
 
@@ -274,6 +278,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
 
   const handleSelectConv = (convId: string) => {
     setSelectedConvId(convId);
+    markSeen('feedback', [convId]);
   };
 
   // Répondre : POST /api/admin/support/reply { conversationId, text }

@@ -9,6 +9,7 @@ import { Bell, Volume2, VolumeX, X, ArrowRight, Wallet, MessageSquare, Wrench } 
 interface ToastAlert {
   id: string;
   title: string;
+  subtitle?: string;
   type: string;
   category: 'finance' | 'feedback' | 'services';
   tab: FounderTab;
@@ -79,14 +80,17 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
 
   // Mémorise les IDs existants pour NE PAS alerter au chargement initial
   const knownIdsRef = useRef<Set<string>>(new Set());
+  const knownSupportIdsRef = useRef<Set<string>>(new Set());
   const initialLoadDoneRef = useRef<{
     finance: boolean;
     feedback: boolean;
     services: boolean;
+    support: boolean;
   }>({
     finance: false,
     feedback: false,
-    services: false
+    services: false,
+    support: false
   });
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -213,6 +217,48 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
       console.warn('[FounderLiveAlerts] Services listener error:', e);
     }
 
+    // 4. Écoute temps réel des messages support citoyens (supportConversations)
+    try {
+      const qSupport = query(
+        collection(db, 'supportConversations'),
+        where('status', '==', 'AWAITING_FOUNDER')
+      );
+      unsubs.push(
+        onSnapshot(qSupport, (snap) => {
+          if (!initialLoadDoneRef.current.support) {
+            snap.docs.forEach(d => knownSupportIdsRef.current.add(d.id));
+            initialLoadDoneRef.current.support = true;
+            return;
+          }
+
+          snap.docChanges().forEach((change) => {
+            if (change.type === 'removed') {
+              // La conversation n'est plus en attente (répondue ou clôturée par le fondateur)
+              knownSupportIdsRef.current.delete(change.doc.id);
+              return;
+            }
+
+            if ((change.type === 'added' || change.type === 'modified') && !knownSupportIdsRef.current.has(change.doc.id)) {
+              knownSupportIdsRef.current.add(change.doc.id);
+              const data = change.doc.data();
+              const citizenName = (data.userDisplayName || data.userName || data.userEmail || 'Un citoyen').trim();
+              triggerAlert({
+                id: change.doc.id,
+                title: 'Nouveau message support',
+                subtitle: `${citizenName} a écrit`,
+                type: 'Support',
+                category: 'feedback',
+                tab: 'support',
+                timestamp: Date.now()
+              });
+            }
+          });
+        }, (err) => console.warn('[FounderLiveAlerts] Support listener notice:', err.message))
+      );
+    } catch (e) {
+      console.warn('[FounderLiveAlerts] Support listener error:', e);
+    }
+
     return () => {
       unsubs.forEach(u => u());
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -274,6 +320,11 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
             <p className="text-xs font-bold font-sans text-white truncate max-w-[230px] sm:max-w-[280px]">
               {activeToast.title}
             </p>
+            {activeToast.subtitle && (
+              <p className="text-[11px] font-medium text-gray-300 truncate max-w-[230px] sm:max-w-[280px]">
+                {activeToast.subtitle}
+              </p>
+            )}
           </div>
         </div>
 

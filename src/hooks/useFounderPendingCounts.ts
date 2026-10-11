@@ -231,18 +231,41 @@ export function useFounderPendingCounts(): {
       console.warn('[PendingCounts] Services query error:', e);
     }
 
-    // 6. Feedbacks citoyens en attente (Statuts : NOUVEAU, NOUVELLE, PENDING)
+    // 6. Feedbacks citoyens et messages support en attente (Catégorie feedback unifiée)
+    let feedbackDocsList: PendingDocInfo[] = [];
+    let supportDocsList: PendingDocInfo[] = [];
+
+    const syncFeedbackRawDocs = () => {
+      setRawDocs(prev => ({
+        ...prev,
+        feedback: [...feedbackDocsList, ...supportDocsList]
+      }));
+    };
+
     try {
       const qFeedback = query(
         collection(db, 'afrisos_feedbacks'), 
         where('status', 'in', ['NOUVEAU', 'NOUVELLE', 'PENDING'])
       );
       unsubs.push(onSnapshot(qFeedback, (snap) => {
-        const docs = mapDocs(snap, 'afrisos_feedbacks where status in [NOUVEAU, NOUVELLE, PENDING]');
-        setRawDocs(prev => ({ ...prev, feedback: docs }));
+        feedbackDocsList = mapDocs(snap, 'afrisos_feedbacks where status in [NOUVEAU, NOUVELLE, PENDING]');
+        syncFeedbackRawDocs();
       }, (err) => console.warn('[PendingCounts] Feedback listener notice:', err.message)));
     } catch (e) {
       console.warn('[PendingCounts] Feedback query error:', e);
+    }
+
+    try {
+      const qSupport = query(
+        collection(db, 'supportConversations'),
+        where('status', '==', 'AWAITING_FOUNDER')
+      );
+      unsubs.push(onSnapshot(qSupport, (snap) => {
+        supportDocsList = mapDocs(snap, 'supportConversations AWAITING_FOUNDER');
+        syncFeedbackRawDocs();
+      }, (err) => console.warn('[PendingCounts] SupportConversations listener notice:', err.message)));
+    } catch (e) {
+      console.warn('[PendingCounts] SupportConversations query error:', e);
     }
 
     // 7. Abonnements Bêta en attente (Business)
