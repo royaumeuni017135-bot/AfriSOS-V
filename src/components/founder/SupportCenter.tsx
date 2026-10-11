@@ -19,15 +19,9 @@ import {
   Archive,
   ArchiveRestore
 } from 'lucide-react';
-import { collection, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
-import { db } from '../../config/firebase';
+import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db, auth } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
-import { 
-  SupportService, 
-  SupportConversation, 
-  SupportMessage,
-  SupportTicketStatus 
-} from '../../services/SupportService';
 import { 
   UserFeedbackRepository, 
   UserFeedbackItem, 
@@ -35,6 +29,28 @@ import {
   SuggestionStatus 
 } from '../../repositories/UserFeedbackRepository';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+
+export type SupportStatus = 'AWAITING_FOUNDER' | 'ANSWERED' | 'CLOSED';
+
+export interface FirestoreSupportMessage {
+  id: string;
+  senderRole: 'USER' | 'FOUNDER';
+  text: string;
+  createdAt: string;
+}
+
+export interface FirestoreSupportConversation {
+  id: string;
+  userId: string;
+  userDisplayName: string;
+  userEmail?: string;
+  status: SupportStatus;
+  createdAt: string;
+  updatedAt: string;
+  lastMessagePreview?: string;
+  unreadByFounder?: number;
+  unreadByUser?: number;
+}
 
 interface SupportCenterProps {
   currentUser: SentinelleUser;
@@ -50,13 +66,15 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   // 3 Volets souverains séparés
   const [mainTab, setMainTab] = useState<'assistance' | 'bugs' | 'suggestions'>('assistance');
 
-  // État Assistance Humaine
-  const [conversations, setConversations] = useState<SupportConversation[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [activeMessages, setActiveMessages] = useState<SupportMessage[]>([]);
+  // État Assistance Humaine synchronisé Firestore
+  const [conversations, setConversations] = useState<FirestoreSupportConversation[]>([]);
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [activeMessages, setActiveMessages] = useState<FirestoreSupportMessage[]>([]);
   const [replyText, setReplyText] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | SupportTicketStatus>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | SupportStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
 
   // État Bugs & Suggestions synchronisés Firestore
   const [bugs, setBugs] = useState<UserFeedbackItem[]>([]);
@@ -65,29 +83,66 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   const [suggestionFilter, setSuggestionFilter] = useState<string>('ALL');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const refreshLocalData = () => {
-    // 1. Charger conversations Support
-    const allConvs = SupportService.getAllConversations();
-    setConversations(allConvs);
-
-    if (selectedUserId) {
-      const msgs = SupportService.getMessages(selectedUserId);
-      setActiveMessages(msgs);
-      SupportService.markReadBySupport(selectedUserId);
-    } else if (allConvs.length > 0) {
-      setSelectedUserId(allConvs[0].userId);
-      setActiveMessages(SupportService.getMessages(allConvs[0].userId));
-      SupportService.markReadBySupport(allConvs[0].userId);
-    }
-  };
-
+  // 1. Écoute temps réel de supportConversations (AWAITING_FOUNDER en premier, puis updatedAt décroissant)
   useEffect(() => {
-    refreshLocalData();
-    const interval = setInterval(() => {
-      refreshLocalData();
-    }, 4000);
-    return () => clearInterval(interval);
-  }, [selectedUserId]);
+    if (!db) return;
+
+    try {
+      const qConv = collection(db, 'supportConversations');
+      const unsubscribe = onSnapshot(
+        qConv,
+        (snap) => {
+          const list: FirestoreSupportConversation[] = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              userId: data.userId || '',
+              userDisplayName: data.userDisplayName || data.userName || 'Citoyen',
+              userEmail: data.userEmail || '',
+              status: (data.status as SupportStatus) || 'AWAITING_FOUNDER',
+              createdAt: typeof data.createdAt?.toDate === 'function'
+                ? data.createdAt.toDate().toISOString()
+                : (typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString()),
+              updatedAt: typeof data.updatedAt?.toDate === 'function'
+                ? data.updatedAt.toDate().toISOString()
+                : (typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString()),
+              lastMessagePreview: data.lastMessagePreview || '',
+              unreadByFounder: data.unreadByFounder || 0,
+              unreadByUser: data.unreadByUser || 0
+            };
+          });
+
+          // AWAITING_FOUNDER en premier, puis par updatedAt décroissant
+          list.sort((a, b) => {
+            const aWait = a.status === 'AWAITING_FOUNDER' ? 1 : 0;
+            const bWait = b.status === 'AWAITING_FOUNDER' ? 1 : 0;
+            if (aWait !== bWait) {
+              return bWait - aWait;
+            }
+            const timeA = new Date(a.updatedAt || a.createdAt).getTime() || 0;
+            const timeB = new Date(b.updatedAt || b.createdAt).getTime() || 0;
+            return timeB - timeA;
+          });
+
+          setConversations(list);
+
+          setSelectedConvId((prev) => {
+            if (prev && list.some(c => c.id === prev)) {
+              return prev;
+            }
+            return list.length > 0 ? list[0].id : null;
+          });
+        },
+        (err) => {
+          console.warn('[SupportCenter] Firestore supportConversations error:', err);
+        }
+      );
+
+      return () => unsubscribe();
+    } catch (e) {
+      console.warn('[SupportCenter] supportConversations attach error:', e);
+    }
+  }, []);
 
   // Écoute en temps réel de Firestore (/afrisos_feedbacks)
   useEffect(() => {
@@ -131,11 +186,6 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
           setBugs(bugList);
           setSuggestions(sugList);
 
-          // Si assistance n'a aucune conversation mais qu'il y a des retours, basculer vers bugs
-          if (SupportService.getAllConversations().length === 0 && (bugList.length > 0 || sugList.length > 0)) {
-            if (bugList.length > 0) setMainTab('bugs');
-            else if (sugList.length > 0) setMainTab('suggestions');
-          }
         },
         (err) => {
           console.warn('[SupportCenter] Firestore feedbacks error:', err);
@@ -150,33 +200,157 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
     }
   }, []);
 
-  const selectedConv = conversations.find(c => c.userId === selectedUserId);
+  const selectedConv = conversations.find(c => c.id === selectedConvId);
 
-  const handleSelectUser = (userId: string) => {
-    setSelectedUserId(userId);
-    setActiveMessages(SupportService.getMessages(userId));
-    SupportService.markReadBySupport(userId);
-  };
-
-  const handleSendReply = () => {
-    if (!replyText.trim() || !selectedUserId) return;
-
+  // Marquer conversation comme lue côté serveur avec le token Firebase
+  const markConversationAsRead = async (convId: string) => {
     try {
-      SupportService.sendMessageFromSupport(currentUser, selectedUserId, replyText);
-      setActiveMessages(SupportService.getMessages(selectedUserId));
-      setReplyText('');
-      refreshLocalData();
-      triggerQuickAction('Réponse d\'assistance envoyée avec succès.');
-    } catch (err: any) {
-      alert(err.message || 'Erreur lors de l\'envoi');
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) return;
+
+      await fetch('/api/support/read', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ conversationId: convId })
+      });
+    } catch (e) {
+      console.warn('[SupportCenter] markConversationAsRead notice:', e);
     }
   };
 
-  const handleUpdateStatus = (newStatus: SupportTicketStatus) => {
-    if (!selectedUserId) return;
-    SupportService.updateConversationStatus(selectedUserId, newStatus);
-    refreshLocalData();
-    triggerQuickAction(`Ticket passé à l'état : ${newStatus}`);
+  // 2. Écoute temps réel de la sous-collection messages pour le fil sélectionné
+  useEffect(() => {
+    if (!db || !selectedConvId) {
+      setActiveMessages([]);
+      return;
+    }
+
+    markConversationAsRead(selectedConvId);
+
+    try {
+      const qMsgs = query(
+        collection(db, 'supportConversations', selectedConvId, 'messages'),
+        orderBy('createdAt', 'asc')
+      );
+
+      const unsubscribe = onSnapshot(
+        qMsgs,
+        (snap) => {
+          const msgs: FirestoreSupportMessage[] = snap.docs.map((d) => {
+            const data = d.data();
+            let createdIso = new Date().toISOString();
+            if (typeof data.createdAt?.toDate === 'function') {
+              createdIso = data.createdAt.toDate().toISOString();
+            } else if (typeof data.createdAt === 'string') {
+              createdIso = data.createdAt;
+            } else if (typeof data.createdAt?.seconds === 'number') {
+              createdIso = new Date(data.createdAt.seconds * 1000).toISOString();
+            }
+
+            return {
+              id: d.id,
+              senderRole: data.senderRole || 'USER',
+              text: data.text || (data as any).content || '',
+              createdAt: createdIso
+            };
+          });
+
+          msgs.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+          setActiveMessages(msgs);
+        },
+        (err) => {
+          console.warn('[SupportCenter] Firestore messages error:', err);
+        }
+      );
+
+      return () => unsubscribe();
+    } catch (e) {
+      console.warn('[SupportCenter] Messages attach error:', e);
+    }
+  }, [selectedConvId]);
+
+  const handleSelectConv = (convId: string) => {
+    setSelectedConvId(convId);
+  };
+
+  // Répondre : POST /api/admin/support/reply { conversationId, text }
+  const handleSendReply = async () => {
+    const text = replyText.trim();
+    if (!text || !selectedConvId || isSending) return;
+
+    setIsSending(true);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) {
+        alert('Votre session a expiré. Veuillez vous reconnecter.');
+        setIsSending(false);
+        return;
+      }
+
+      const res = await fetch('/api/admin/support/reply', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          conversationId: selectedConvId,
+          text
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erreur lors de l\'envoi de la réponse');
+      }
+
+      setReplyText('');
+      triggerQuickAction('Réponse d\'assistance envoyée avec succès.');
+    } catch (err: any) {
+      alert(err.message || 'Erreur lors de l\'envoi de la réponse');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // Bouton Clore : POST /api/admin/support/close { conversationId }
+  const handleCloseConversation = async () => {
+    if (!selectedConvId || isClosing) return;
+
+    setIsClosing(true);
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) {
+        alert('Votre session a expiré. Veuillez vous reconnecter.');
+        setIsClosing(false);
+        return;
+      }
+
+      const res = await fetch('/api/admin/support/close', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          conversationId: selectedConvId
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erreur lors de la clôture de la conversation');
+      }
+
+      triggerQuickAction('Conversation d\'assistance clôturée avec succès.');
+    } catch (err: any) {
+      alert(err.message || 'Erreur lors de la clôture de la conversation');
+    } finally {
+      setIsClosing(false);
+    }
   };
 
   const handleUpdateBugStatus = async (id: string, newStatus: BugStatus) => {
@@ -216,9 +390,10 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
-        conv.userName.toLowerCase().includes(q) ||
+        conv.userDisplayName.toLowerCase().includes(q) ||
+        conv.userId.toLowerCase().includes(q) ||
         (conv.userEmail && conv.userEmail.toLowerCase().includes(q)) ||
-        conv.lastMessage.toLowerCase().includes(q)
+        (conv.lastMessagePreview && conv.lastMessagePreview.toLowerCase().includes(q))
       );
     }
     return true;
@@ -238,16 +413,14 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
     ? archivedSuggestions
     : activeSuggestions.filter(s => suggestionFilter === 'ALL' || s.status === suggestionFilter);
 
-  const getStatusBadge = (status: SupportTicketStatus) => {
+  const getStatusBadge = (status: SupportStatus) => {
     switch (status) {
-      case 'NOUVEAU':
-        return { label: 'NOUVEAU', cls: 'bg-amber-500/20 text-amber-500 border-amber-500/40' };
-      case 'EN_COURS':
-        return { label: 'EN COURS', cls: 'bg-blue-500/20 text-blue-500 border-blue-500/40' };
-      case 'EN_ATTENTE_UTILISATEUR':
-        return { label: 'RÉPONSE ENVOYÉE', cls: 'bg-purple-500/20 text-purple-500 border-purple-500/40' };
-      case 'RESOLU':
-        return { label: 'RÉSOLU', cls: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40' };
+      case 'AWAITING_FOUNDER':
+        return { label: 'EN ATTENTE', cls: 'bg-amber-500/20 text-amber-500 border-amber-500/40' };
+      case 'ANSWERED':
+        return { label: 'RÉPONDU', cls: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40' };
+      case 'CLOSED':
+        return { label: 'CLOS', cls: 'bg-gray-500/20 text-gray-400 border-gray-500/40' };
       default:
         return { label: status, cls: 'bg-gray-500/20 text-gray-400 border-gray-500/40' };
     }
@@ -338,17 +511,22 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
               </div>
 
               <div className="flex items-center gap-1 overflow-x-auto pb-1 text-[10px] font-mono">
-                {(['all', 'NOUVEAU', 'EN_COURS', 'RESOLU'] as const).map(st => (
+                {[
+                  { id: 'all', label: 'TOUS' },
+                  { id: 'AWAITING_FOUNDER', label: 'EN ATTENTE' },
+                  { id: 'ANSWERED', label: 'RÉPONDUS' },
+                  { id: 'CLOSED', label: 'CLOSES' }
+                ].map(st => (
                   <button
-                    key={st}
-                    onClick={() => setStatusFilter(st)}
+                    key={st.id}
+                    onClick={() => setStatusFilter(st.id as any)}
                     className={`px-2 py-1 rounded-lg transition-all shrink-0 cursor-pointer ${
-                      statusFilter === st
+                      statusFilter === st.id
                         ? 'bg-[#D4AF37] text-black font-extrabold'
                         : 'bg-[#FAF7F0] dark:bg-white/5 text-[#6B6661] dark:text-gray-400 hover:text-black dark:hover:text-white'
                     }`}
                   >
-                    {st === 'all' ? 'TOUS' : st}
+                    {st.label}
                   </button>
                 ))}
               </div>
@@ -361,13 +539,14 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 </div>
               ) : (
                 filteredConversations.map(conv => {
-                  const isSelected = conv.userId === selectedUserId;
+                  const isSelected = conv.id === selectedConvId;
                   const st = getStatusBadge(conv.status);
+                  const unread = conv.unreadByFounder || 0;
 
                   return (
                     <button
-                      key={conv.userId}
-                      onClick={() => handleSelectUser(conv.userId)}
+                      key={conv.id}
+                      onClick={() => handleSelectConv(conv.id)}
                       className={`w-full text-left p-3.5 transition-all flex items-start gap-3 cursor-pointer ${
                         isSelected 
                           ? 'bg-[#D4AF37]/15 dark:bg-[#D4AF37]/10 border-l-4 border-[#D4AF37]' 
@@ -375,19 +554,24 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                       }`}
                     >
                       <div className="w-9 h-9 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center font-bold text-xs text-[#8A6A12] dark:text-[#D4AF37] shrink-0 mt-0.5">
-                        {conv.userName ? conv.userName.charAt(0).toUpperCase() : 'C'}
+                        {conv.userDisplayName ? conv.userDisplayName.charAt(0).toUpperCase() : 'C'}
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-bold text-xs truncate text-[#171513] dark:text-white">
-                            {conv.userName}
+                            {conv.userDisplayName}
                           </span>
-                          <span className={`px-1.5 py-0.2 rounded text-[8px] font-mono border ${st.cls}`}>
-                            {st.label}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {unread > 0 && (
+                              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" title={`${unread} non lu(s)`} />
+                            )}
+                            <span className={`px-1.5 py-0.2 rounded text-[8px] font-mono border ${st.cls}`}>
+                              {st.label}
+                            </span>
+                          </div>
                         </div>
                         <p className="text-[11px] text-[#6B6661] dark:text-gray-400 truncate mt-0.5 font-sans">
-                          {conv.lastMessage || 'Aucun message'}
+                          {conv.lastMessagePreview || 'Aucun message'}
                         </p>
                       </div>
                     </button>
@@ -404,25 +588,35 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 <div className="p-3.5 border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between gap-3 bg-[#FAF7F0] dark:bg-white/5">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center font-bold text-xs text-[#8A6A12] dark:text-[#D4AF37]">
-                      {selectedConv.userName.charAt(0).toUpperCase()}
+                      {selectedConv.userDisplayName ? selectedConv.userDisplayName.charAt(0).toUpperCase() : 'C'}
                     </div>
                     <div className="min-w-0">
-                      <h3 className="font-bold text-xs text-[#171513] dark:text-white truncate">{selectedConv.userName}</h3>
-                      <p className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono">UID: {selectedConv.userId}</p>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-xs text-[#171513] dark:text-white truncate">{selectedConv.userDisplayName}</h3>
+                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-mono border ${getStatusBadge(selectedConv.status).cls}`}>
+                          {getStatusBadge(selectedConv.status).label}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-[#6B6661] dark:text-gray-400 font-mono truncate">UID: {selectedConv.userId}</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <select
-                      value={selectedConv.status}
-                      onChange={(e) => handleUpdateStatus(e.target.value as SupportTicketStatus)}
-                      className="px-2.5 py-1 rounded-xl bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-xs font-mono font-bold text-[#171513] dark:text-white"
-                    >
-                      <option value="NOUVEAU">NOUVEAU</option>
-                      <option value="EN_COURS">EN COURS</option>
-                      <option value="EN_ATTENTE_UTILISATEUR">RÉPONSE ENVOYÉE</option>
-                      <option value="RESOLU">RÉSOLU</option>
-                    </select>
+                    {selectedConv.status !== 'CLOSED' ? (
+                      <button
+                        onClick={handleCloseConversation}
+                        disabled={isClosing}
+                        className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-600 dark:text-rose-400 font-mono text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                        title="Clôturer cette conversation de support"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{isClosing ? 'Clôture...' : 'Clore'}</span>
+                      </button>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-xl bg-gray-500/10 border border-gray-500/30 text-gray-400 font-mono text-[11px] font-medium">
+                        Clôturée
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -433,7 +627,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                     </div>
                   ) : (
                     activeMessages.map(m => {
-                      const isSupport = m.senderRole === 'support';
+                      const isSupport = m.senderRole === 'FOUNDER' || (m.senderRole as any) === 'support';
                       return (
                         <div key={m.id} className={`flex ${isSupport ? 'justify-end' : 'justify-start'}`}>
                           <div className={`max-w-[75%] p-3 rounded-2xl text-xs space-y-1 ${
@@ -441,9 +635,9 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                               ? 'bg-[#D4AF37] text-black rounded-tr-none font-medium' 
                               : 'bg-[#FAF7F0] dark:bg-white/10 text-[#171513] dark:text-white rounded-tl-none'
                           }`}>
-                            <p className="leading-relaxed">{m.content}</p>
+                            <p className="leading-relaxed">{m.text}</p>
                             <span className="text-[9px] font-mono opacity-70 block text-right">
-                              {new Date(m.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                              {new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           </div>
                         </div>
@@ -457,16 +651,18 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSendReply()}
-                    placeholder="Saisissez la réponse officielle du support..."
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white outline-hidden"
+                    onKeyDown={(e) => e.key === 'Enter' && !isSending && handleSendReply()}
+                    placeholder="Saisissez la réponse officielle du Fondateur..."
+                    disabled={isSending}
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-black border border-[#E5E0D5] dark:border-gray-700 text-xs text-[#171513] dark:text-white outline-hidden disabled:opacity-50"
                   />
                   <button
                     onClick={handleSendReply}
-                    className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                    disabled={isSending || !replyText.trim()}
+                    className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#b5952f] text-black font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Envoyer</span>
+                    <span>{isSending ? 'Envoi...' : 'Envoyer'}</span>
                   </button>
                 </div>
               </>
@@ -474,7 +670,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
               <div className="flex-1 flex flex-col items-center justify-center text-center text-[#6B6661] dark:text-gray-400 space-y-2">
                 <MessageSquare className="w-8 h-8 text-[#D4AF37] opacity-50" />
                 <p className="text-xs font-bold text-[#171513] dark:text-white">Sélectionnez une demande citoyenne</p>
-                <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Cliquez sur un utilisateur à gauche pour afficher la conversation.</p>
+                <p className="text-[11px] text-[#6B6661] dark:text-gray-400">Cliquez sur une conversation à gauche pour afficher les échanges.</p>
               </div>
             )}
           </div>

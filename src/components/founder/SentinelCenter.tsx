@@ -107,7 +107,7 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
   grantFounderBadgeToSentinel,
   triggerQuickAction
 }) => {
-  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'activity' | 'audit' | 'config'>('roster');
+  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'activity' | 'audit' | 'config'>('applications');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   
