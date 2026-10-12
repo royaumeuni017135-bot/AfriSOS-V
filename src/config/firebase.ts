@@ -9,7 +9,14 @@ import {
   browserSessionPersistence, 
   inMemoryPersistence 
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, Firestore, memoryLocalCache } from 'firebase/firestore';
+import { 
+  getFirestore, 
+  initializeFirestore, 
+  Firestore, 
+  memoryLocalCache, 
+  persistentLocalCache, 
+  persistentMultipleTabManager 
+} from 'firebase/firestore';
 
 // 1. Configuration web Firebase publique de secours (valeurs client officielles du projet AfriSOS)
 const PUBLIC_FIREBASE_FALLBACK = {
@@ -105,14 +112,24 @@ try {
     }
   }
 
-  // Initialize Firestore with memory cache and auto-detect long-polling for WebViews and iframes
+  // Initialize Firestore with persistent disk cache (IndexedDB) and multi-tab synchronization (V2.0 Offline)
   try {
     db = initializeFirestore(app, {
-      localCache: memoryLocalCache(),
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      }),
       experimentalAutoDetectLongPolling: true
     });
-  } catch {
-    db = getFirestore(app);
+  } catch (errCache) {
+    console.warn('[Firebase] Persistent disk cache unavailable, falling back to memoryLocalCache:', errCache);
+    try {
+      db = initializeFirestore(app, {
+        localCache: memoryLocalCache(),
+        experimentalAutoDetectLongPolling: true
+      });
+    } catch {
+      db = getFirestore(app);
+    }
   }
 } catch (err) {
   console.warn('[Firebase] Initialization warning:', err);

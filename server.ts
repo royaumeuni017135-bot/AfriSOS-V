@@ -20,6 +20,7 @@ import {
   getPhoneLast3, 
   hashOtp 
 } from "./server/ussd/menuEngine";
+import { evaluateProactiveAlerts } from "./server/workers/proactiveAlertWorker";
 
 // Load environment variables
 dotenv.config();
@@ -4072,10 +4073,37 @@ cron.schedule("*/30 * * * *", () => {
   runIncidentExpirationCron();
 });
 
+// Planification automatique du Worker d'Alertes Proactives de Raphaël (toutes les 15 minutes)
+cron.schedule("*/15 * * * *", () => {
+  evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
+    console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
+  });
+});
+
 // Exécution au démarrage du serveur après 5 secondes
 setTimeout(() => {
   runIncidentExpirationCron();
 }, 5000);
+
+// Déclenchement initial du worker d'alertes proactives après 15 secondes
+setTimeout(() => {
+  evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
+}, 15000);
+
+// Route d'administration pour déclencher manuellement l'évaluation proactive
+app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser?.uid) {
+      res.status(401).json({ error: "Non authentifié" });
+      return;
+    }
+    const result = await evaluateProactiveAlerts(adminDb, vapidKeys);
+    res.json({ success: true, ...result });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Erreur interne" });
+  }
+});
 
 // Rate Limiters pour la sécurité
 const copilotRateLimiter = rateLimit({

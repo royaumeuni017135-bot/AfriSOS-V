@@ -3,7 +3,7 @@ import { AndroidBackButton } from './AndroidBackButton';
 
 export interface PageHeaderProps {
   title: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
   onBack?: () => void;
   backLabel?: string;
@@ -40,9 +40,9 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
               </h1>
             </div>
             {subtitle && (
-              <p className="text-[10px] sm:text-xs text-[var(--text-secondary)] font-mono tracking-wide mt-0.5 truncate">
+              <div className="text-[10px] sm:text-xs text-[var(--text-secondary)] font-mono tracking-wide mt-0.5">
                 {subtitle}
-              </p>
+              </div>
             )}
           </div>
         </div>
