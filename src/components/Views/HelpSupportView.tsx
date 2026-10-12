@@ -30,6 +30,7 @@ import { SentinelleUser } from '../../types';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
+import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA } from '../../services/faqConfigService';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -106,9 +107,20 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     return () => unsub();
   }, []);
 
-  // Écoute temps réel de faqEntries (actives uniquement)
+  // Écoute temps réel de faqEntries (actives uniquement) + repli sur appSettings/faq
   const [faqEntries, setFaqEntries] = useState<FaqEntryDoc[]>([]);
+  const [appSettingsCategories, setAppSettingsCategories] = useState<FAQCategoryData[]>(INITIAL_FAQ_DATA);
   const [loadingFaq, setLoadingFaq] = useState(true);
+
+  // Synchronisation en temps réel avec appSettings/faq (géré par le Fondateur)
+  useEffect(() => {
+    const unsub = subscribeToFaqSettings((cats) => {
+      if (Array.isArray(cats) && cats.length > 0) {
+        setAppSettingsCategories(cats);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     if (!isFirestore(db)) {
@@ -216,19 +228,40 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
 
   // Filtrage citoyen : actives + non masquées par leur module lié (systemModules.status === 'ACTIVE')
   const activeAndVisibleEntries = useMemo(() => {
-    return faqEntries.filter((entry) => {
-      if (!entry.active) return false;
-      if (entry.moduleKey && entry.moduleKey.trim()) {
-        const key = entry.moduleKey.trim();
-        const mod = getModule(key) || modules[key];
-        // Si le module n'est pas ACTIVE dans systemModules, la question est masquée aux citoyens
-        if (mod && mod.status !== 'ACTIVE') {
-          return false;
+    // Si la collection faqEntries contient des articles, on l'utilise en priorité
+    if (faqEntries.length > 0) {
+      return faqEntries.filter((entry) => {
+        if (!entry.active) return false;
+        if (entry.moduleKey && entry.moduleKey.trim()) {
+          const key = entry.moduleKey.trim();
+          const mod = getModule(key) || modules[key];
+          // Si le module n'est pas ACTIVE dans systemModules, la question est masquée aux citoyens
+          if (mod && mod.status !== 'ACTIVE') {
+            return false;
+          }
         }
-      }
-      return true;
+        return true;
+      });
+    }
+
+    // Sinon, repli transparent et immédiat sur appSettings/faq et INITIAL_FAQ_DATA (garantit que la FAQ n'est jamais vide)
+    const fallbackEntries: FaqEntryDoc[] = [];
+    appSettingsCategories.forEach((cat, catIdx) => {
+      (cat.items || []).forEach((item, itemIdx) => {
+        fallbackEntries.push({
+          id: item.id || `faq_${cat.id}_${itemIdx}`,
+          categoryId: cat.id || 'assistance',
+          question: item.question,
+          answer: item.answer,
+          active: true,
+          order: catIdx * 100 + itemIdx,
+          keywords: item.keywords || []
+        });
+      });
     });
-  }, [faqEntries, modules, getModule]);
+
+    return fallbackEntries;
+  }, [faqEntries, appSettingsCategories, modules, getModule]);
 
   // Construction des catégories groupées, triées et avec catégories vides cachées
   const faqCategories: FAQCategory[] = useMemo(() => {
