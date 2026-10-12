@@ -269,6 +269,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       return 1;
     }
   });
+  const [voicePitch, setVoicePitch] = useState<number>(() => {
+    try {
+      return parseFloat(localStorage.getItem('afrisos_copilot_voice_pitch') || '1');
+    } catch {
+      return 1;
+    }
+  });
   const [attachedImage, setAttachedImage] = useState<{ base64: string; mimeType: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -405,6 +412,26 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     return segments.filter(s => s.text.trim().length > 0);
   };
 
+  // Helper pour nettoyer le texte avant lecture vocale fluide et naturelle
+  const cleanTextForSpeech = (rawText: string): string => {
+    if (!rawText) return '';
+    return rawText
+      .replace(/AfriSOS/gi, 'Afri SOS')
+      // 1. Nettoyage ciblé du Markdown (astérisques, dièses, tildes, underscores, liens, puces)
+      .replace(/(\*\*|\*|_|~~|`)/g, '')
+      .replace(/#+\s*/g, '')
+      .replace(/^[•\-\*]\s+/gm, '')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      // 2. Suppression complète des emojis unicode
+      .replace(/[\u{1F300}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{1F600}-\u{1F64F}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}]/gu, '')
+      // 3. Normalisation des virgules, points-virgules, sauts de ligne et espaces
+      .replace(/[,;:]+/g, ', ')
+      .replace(/[\r\n]+/g, '. ')
+      .replace(/\.\s*\./g, '.')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
   useEffect(() => {
     if (!isSpeechSynthesisSupported) return;
 
@@ -426,7 +453,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         }
       }
       
-      setVoices(Array.from(dedupMap.values()));
+      const sortedVoices = Array.from(dedupMap.values());
+      setVoices(sortedVoices);
+
+      // Si aucune voix n'a encore été sélectionnée par l'utilisateur, pré-sélectionner la meilleure voix naturelle francophone disponible
+      if (!selectedVoiceName && sortedVoices.length > 0) {
+        const bestDefault = sortedVoices.find(v => 
+          v.name.includes('Natural') || 
+          v.name.includes('Google') || 
+          v.name.includes('Neural') || 
+          v.name.includes('Thomas') || 
+          v.name.includes('Amelie') || 
+          v.name.includes('Henri')
+        ) || sortedVoices[0];
+        if (bestDefault) {
+          setSelectedVoiceName(bestDefault.name);
+        }
+      }
     };
 
     updateVoices();
@@ -438,16 +481,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         window.speechSynthesis.onvoiceschanged = null;
       }
     };
-  }, [isSpeechSynthesisSupported]);
+  }, [isSpeechSynthesisSupported, selectedVoiceName]);
 
   const testVoice = (voiceName: string) => {
     if (!isSpeechSynthesisSupported) return;
     try {
       window.speechSynthesis.cancel();
-      const testUtterance = new SpeechSynthesisUtterance("Test de la voix de Raphaël, votre assistant Afri SOS.");
+      const testText = cleanTextForSpeech("Bonjour, je suis Raphaël AI, votre assistant d'intelligence territoriale.");
+      const testUtterance = new SpeechSynthesisUtterance(testText);
       testUtterance.lang = 'fr-FR';
-      testUtterance.rate = 0.94;
-      testUtterance.pitch = 0.98;
+      testUtterance.rate = Math.max(0.5, Math.min(2.0, playbackSpeed || 1.0));
+      testUtterance.pitch = Math.max(0.5, Math.min(1.5, voicePitch || 1.0));
 
       const allVoices = window.speechSynthesis.getVoices();
       const voice = allVoices.find(v => v.name === voiceName);
@@ -474,19 +518,6 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       }
       return next;
     });
-  };
-
-  // Helper pour nettoyer le texte avant lecture vocale fluide
-  const cleanTextForSpeech = (rawText: string): string => {
-    return rawText
-      .replace(/AfriSOS/gi, 'Afri SOS')
-      .replace(/(\*\*|\*|_|~~)/g, '')
-      .replace(/#+\s*/g, '')
-      .replace(/^[•\-\*]\s+/gm, '')
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[🗺️🚨📞➕🛡️⭐📢🤖🌤️🌧️🚦📍💡📊🌟🧙‍♂️👑💎✅⚠️ℹ️🔄]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
   };
 
   const stopSpeaking = () => {
@@ -517,22 +548,19 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     const segment = queue[index];
     try {
-      const utterance = new SpeechSynthesisUtterance(segment.text);
-      utterance.lang = 'fr-FR';
-
-      // Variation légère et humaine (±0.03 débit & pitch)
-      const randomRateOffset = (Math.random() * 0.06) - 0.03;
-      const randomPitchOffset = (Math.random() * 0.06) - 0.03;
-
-      let baseRate = 0.94;
-      if (segment.hasEmphasis) {
-        baseRate -= 0.05; // Ralentissement sur l'emphase
+      const cleaned = cleanTextForSpeech(segment.text);
+      if (!cleaned) {
+        currentQueueIndexRef.current++;
+        playNextSegment(messageId);
+        return;
       }
 
-      // Vitesse globale dictée par le Fondateur ou l'utilisateur (via localStorage)
-      const currentBaseSpeed = playbackSpeed;
-      utterance.rate = Math.max(0.5, Math.min(2.0, currentBaseSpeed + randomRateOffset));
-      utterance.pitch = Math.max(0.7, Math.min(1.2, 0.98 + randomPitchOffset));
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = 'fr-FR';
+
+      // Application exacte des paramètres de vitesse (rate) et de tonalité (pitch) stockés dans la configuration locale
+      utterance.rate = Math.max(0.5, Math.min(2.0, playbackSpeed || 1.0));
+      utterance.pitch = Math.max(0.5, Math.min(1.5, voicePitch || 1.0));
 
       const voices = window.speechSynthesis.getVoices();
       let chosenVoice: SpeechSynthesisVoice | undefined = undefined;
@@ -569,9 +597,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.onend = () => {
         if (isSpeakingCancelledRef.current) return;
         currentQueueIndexRef.current++;
+        // Pause courte de 100ms entre phrases pour une dictée fluide et naturelle sans silences artificiels de 1,5s
         speechTimeoutRef.current = setTimeout(() => {
           playNextSegment(messageId);
-        }, segment.delay);
+        }, 100);
       };
 
       utterance.onerror = (err) => {
@@ -1267,38 +1296,42 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         title="Raphaël AI"
         subtitle={
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="truncate">Intelligence Territoriale • {selectedCity.name}</span>
+            <span className="text-[10px] sm:text-xs font-mono tracking-wide text-gray-300 light:text-[#6B6661] truncate">
+              Intelligence Territoriale • {selectedCity.name}
+            </span>
             {isSkillsTabVisible ? (
-              <div className="inline-flex items-center gap-1.5 mt-0.5 text-[10px]">
+              <div className="inline-flex items-center gap-1 mt-0.5 text-[9px] font-mono">
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('chat')}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded transition-all cursor-pointer font-bold ${
                     activeSubTab === 'chat'
-                      ? 'bg-[#D4AF37]/25 text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs'
+                      ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs'
                       : 'text-gray-400 hover:text-white'
                   }`}
+                  title="Afficher la conversation avec Raphaël"
                 >
                   💬 Dialogue
                 </button>
-                <span className="opacity-30">|</span>
+                <span className="text-gray-500 opacity-40">/</span>
                 <button
                   type="button"
                   onClick={() => {
                     setActiveSubTab('progression');
                     fetchProgress();
                   }}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded transition-all cursor-pointer font-bold ${
                     activeSubTab === 'progression'
-                      ? 'bg-[#D4AF37]/25 text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs'
+                      ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs'
                       : 'text-gray-400 hover:text-white'
                   }`}
+                  title="Afficher l'arbre de compétences et l'évolution de Raphaël"
                 >
                   ✨ Compétences
                 </button>
               </div>
             ) : (
-              <span className="text-[9px] text-[#D4AF37]/75 font-sans font-medium">💬 Dialogue actif</span>
+              <span className="text-[9px] text-[#D4AF37]/70 font-mono">💬 Dialogue actif</span>
             )}
           </div>
         }
@@ -1580,34 +1613,65 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 </div>
 
                 {raphaelConfig.playbackSpeedControlEnabled && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
-                        Vitesse de lecture :
-                      </label>
-                      <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{playbackSpeed.toFixed(1)}x</span>
+                  <>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                          Vitesse de lecture (Rate) :
+                        </label>
+                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{playbackSpeed.toFixed(1)}x</span>
+                      </div>
+                      <input 
+                        type="range"
+                        min="0.5"
+                        max="2.0"
+                        step="0.1"
+                        value={playbackSpeed}
+                        onChange={(e) => {
+                          const speed = parseFloat(e.target.value);
+                          setPlaybackSpeed(speed);
+                          try {
+                            localStorage.setItem('afrisos_copilot_playback_speed', speed.toString());
+                          } catch {}
+                        }}
+                        className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[8px] text-gray-500 font-mono">
+                        <span>Lent (0.5x)</span>
+                        <span>Normal (1.0x)</span>
+                        <span>Rapide (2.0x)</span>
+                      </div>
                     </div>
-                    <input 
-                      type="range"
-                      min="0.5"
-                      max="2.0"
-                      step="0.1"
-                      value={playbackSpeed}
-                      onChange={(e) => {
-                        const speed = parseFloat(e.target.value);
-                        setPlaybackSpeed(speed);
-                        try {
-                          localStorage.setItem('afrisos_copilot_playback_speed', speed.toString());
-                        } catch {}
-                      }}
-                      className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
-                    />
-                    <div className="flex justify-between text-[8px] text-gray-500 font-mono">
-                      <span>Lent</span>
-                      <span>Normal</span>
-                      <span>Rapide</span>
+
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-semibold text-gray-300 light:text-gray-700 block">
+                          Tonalité de la voix (Pitch) :
+                        </label>
+                        <span className="text-[10px] font-mono font-bold text-[#D4AF37]">{voicePitch.toFixed(1)}</span>
+                      </div>
+                      <input 
+                        type="range"
+                        min="0.5"
+                        max="1.5"
+                        step="0.1"
+                        value={voicePitch}
+                        onChange={(e) => {
+                          const p = parseFloat(e.target.value);
+                          setVoicePitch(p);
+                          try {
+                            localStorage.setItem('afrisos_copilot_voice_pitch', p.toString());
+                          } catch {}
+                        }}
+                        className="w-full accent-[#D4AF37] h-1.5 bg-gray-700 rounded-lg cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[8px] text-gray-500 font-mono">
+                        <span>Grave (0.5)</span>
+                        <span>Naturel (1.0)</span>
+                        <span>Aigu (1.5)</span>
+                      </div>
                     </div>
-                  </div>
+                  </>
                 )}
 
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-800 light:border-gray-200">

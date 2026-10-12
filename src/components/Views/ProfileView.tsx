@@ -85,12 +85,129 @@ interface ProfileViewProps {
   onEditModeHandled?: () => void;
 }
 
+export interface PresetAvatarItem {
+  id: string;
+  url: string;
+  name: string;
+  category: '3d' | 'real';
+  badge?: string;
+}
+
+export const AVATARS_3D: PresetAvatarItem[] = [
+  {
+    id: '3d-kofi',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Kofi&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Kofi 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-amina',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Amina&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Amina 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-bakary',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Bakary&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Bakary 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-fatou',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Fatou&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Fatou 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-yao',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Yao&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Yao 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-aya',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Aya&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Aya 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-sekou',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Sekou&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Sékou 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-mariam',
+    url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Mariam&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf',
+    name: 'Mariam 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-alpha-bot',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=AlphaSentinel&backgroundColor=111827,0f172a,1e1b4b',
+    name: 'Sentinelle Alpha',
+    category: '3d',
+    badge: 'Cyber'
+  },
+  {
+    id: '3d-raphael-bot',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=RaphaelGuardian&backgroundColor=111827,0f172a,1e1b4b',
+    name: 'Garde Raphaël',
+    category: '3d',
+    badge: 'Cyber'
+  },
+  {
+    id: '3d-shield-bot',
+    url: 'https://api.dicebear.com/7.x/bottts/svg?seed=ShieldProtector&backgroundColor=111827,0f172a,1e1b4b',
+    name: 'Bouclier V1',
+    category: '3d',
+    badge: 'Cyber'
+  },
+  {
+    id: '3d-lorelei-ibrahim',
+    url: 'https://api.dicebear.com/7.x/lorelei/svg?seed=Ibrahim&backgroundColor=ffd5dc,ffdfbf,d1d4f9',
+    name: 'Ibrahim 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-lorelei-salimata',
+    url: 'https://api.dicebear.com/7.x/lorelei/svg?seed=Salimata&backgroundColor=ffd5dc,ffdfbf,d1d4f9',
+    name: 'Salimata 3D',
+    category: '3d',
+    badge: '3D'
+  },
+  {
+    id: '3d-persona-mamadou',
+    url: 'https://api.dicebear.com/7.x/personas/svg?seed=Mamadou&backgroundColor=ffd5dc,ffdfbf,d1d4f9',
+    name: 'Mamadou 3D',
+    category: '3d',
+    badge: '3D'
+  }
+];
+
+export const AVATARS_REAL: PresetAvatarItem[] = [
+  { id: 'real-1', url: 'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200', name: 'Homme Africain', category: 'real' },
+  { id: 'real-2', url: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=200', name: 'Femme Africaine', category: 'real' },
+  { id: 'real-3', url: 'https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?w=200', name: 'Sentinelle Terrain', category: 'real' },
+  { id: 'real-4', url: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=200', name: 'Citoyenne Engagée', category: 'real' },
+  { id: 'real-5', url: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200', name: 'Cadre & Pro', category: 'real' },
+  { id: 'real-6', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200', name: 'Sentinelle Officielle', category: 'real' },
+  { id: 'real-7', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200', name: 'Opérateur Radar', category: 'real' },
+  { id: 'real-8', url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200', name: 'Experte Sécurité', category: 'real' }
+];
+
 const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1522529599102-193c0d76b5b6?w=200', // Homme africain
-  'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=200', // Femme africaine
-  'https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?w=200', // Sentinelle africain
-  'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=200', // Citoyenne africaine
-  'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200', // Professionnel africain
+  ...AVATARS_3D.map(a => a.url),
+  ...AVATARS_REAL.map(a => a.url)
 ];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({ 
@@ -154,6 +271,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editDistrict, setEditDistrict] = useState(user.district || 'Cocody');
   const [editCity, setEditCity] = useState(user.city || 'Abidjan');
   const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
+  const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
@@ -601,11 +719,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   src={editAvatar} 
                   alt="Avatar sélectionné" 
                   className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AF37] shadow-md bg-gray-200 dark:bg-gray-800"
+                  referrerPolicy="no-referrer"
                 />
+                {editAvatar?.includes('dicebear') && (
+                  <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black text-[8px] font-black tracking-wider shadow">
+                    3D
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 p-1.5 bg-[#D4AF37] text-black rounded-full shadow hover:scale-110 active:scale-95 transition-all"
+                  className="absolute bottom-0 right-0 p-1.5 bg-[#D4AF37] text-black rounded-full shadow hover:scale-110 active:scale-95 transition-all cursor-pointer"
                   title="Changer la photo depuis le téléphone"
                 >
                   <Camera className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -631,31 +755,109 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span>Choisir une photo depuis le téléphone</span>
               </button>
 
-              <div className="w-full pt-1">
-                <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-400 block mb-2 text-center">
-                  Ou choisir un avatar officiel suggéré
-                </span>
-                <div className="flex items-center justify-center gap-2.5 overflow-x-auto no-scrollbar py-1">
-                  {PRESET_AVATARS.map((url, i) => (
+              <div className="w-full pt-1 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Avatars Officiels</span>
+                  </span>
+
+                  {/* Switcher 3D vs Photos */}
+                  <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
                     <button
-                      key={i}
                       type="button"
-                      onClick={() => setEditAvatar(url)}
-                      className={`relative w-11 h-11 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] ${
-                        editAvatar === url 
-                          ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
-                          : 'border-transparent opacity-60 hover:opacity-100'
+                      onClick={() => setAvatarTab('3d')}
+                      className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                        avatarTab === '3d'
+                          ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                       }`}
                     >
-                      <img src={url} alt={`Option ${i + 1}`} className="w-full h-full object-cover" />
-                      {editAvatar === url && (
-                        <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        </span>
-                      )}
+                      <span>✨ Avatars 3D</span>
+                      <span className="text-[8px] px-1 py-0.2 rounded-full bg-black/20 text-black font-black">Nouveau</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() => setAvatarTab('real')}
+                      className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 cursor-pointer ${
+                        avatarTab === 'real'
+                          ? 'bg-[#D4AF37] text-black font-black shadow-xs'
+                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <span>📸 Photos</span>
+                    </button>
+                  </div>
                 </div>
+
+                {avatarTab === '3d' ? (
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-52 overflow-y-auto no-scrollbar p-1">
+                      {AVATARS_3D.map((item) => {
+                        const isSelected = editAvatar === item.url;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setEditAvatar(item.url)}
+                            className={`group relative flex flex-col items-center gap-1 p-1.5 rounded-2xl border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#D4AF37]/20 border-[#D4AF37] ring-2 ring-[#D4AF37]/50 scale-105 shadow-md'
+                                : 'bg-gray-100 dark:bg-black/40 border-gray-200 dark:border-gray-800/80 hover:border-[#D4AF37]/50 hover:bg-[#D4AF37]/5'
+                            }`}
+                            title={item.name}
+                          >
+                            <div className="relative w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-[#1E1807] to-black border border-[#D4AF37]/40">
+                              <img 
+                                src={item.url} 
+                                alt={item.name} 
+                                className="w-full h-full object-cover" 
+                                referrerPolicy="no-referrer"
+                              />
+                              {isSelected && (
+                                <span className="absolute inset-0 bg-[#D4AF37]/30 flex items-center justify-center">
+                                  <Check className="w-4 h-4 text-[#D4AF37] stroke-[3]" />
+                                </span>
+                              )}
+                              <span className="absolute bottom-0 right-0 px-1 py-0.2 rounded-full bg-[#D4AF37] text-black text-[7px] font-black leading-tight shadow">
+                                3D
+                              </span>
+                            </div>
+                            <span className="text-[9px] font-bold text-gray-700 dark:text-gray-300 truncate w-full text-center">
+                              {item.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
+                    {AVATARS_REAL.map((item) => {
+                      const isSelected = editAvatar === item.url;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setEditAvatar(item.url)}
+                          className={`relative w-12 h-12 rounded-full overflow-hidden border-2 transition-all min-h-[44px] min-w-[44px] shrink-0 cursor-pointer ${
+                            isSelected 
+                              ? 'border-[#D4AF37] scale-110 shadow-md ring-2 ring-[#D4AF37]/30' 
+                              : 'border-transparent opacity-60 hover:opacity-100'
+                          }`}
+                          title={item.name}
+                        >
+                          <img src={item.url} alt={item.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                          {isSelected && (
+                            <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                              <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1439,57 +1641,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
             </button>
-          )}
-
-          {/* Level Progression */}
-          {progressionSub.visible && (
-            <div className={`p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 space-y-4 shadow-sm ${!progressionSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!progressionSub.active && (
-                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>La progression des niveaux est temporairement suspendue.</span>
-                </div>
-              )}
-            <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-[#D4AF37]" />
-              <h3 className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                Niveaux de Sentinelle
-              </h3>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              {[
-                { name: 'Nouveau', desc: '0 XP - Première ouverture' },
-                { name: 'Observateur', desc: '100 XP - Vigilance active' },
-                { name: 'Éclaireur', desc: '300 XP - Confirmateur régulier' },
-                { name: 'Sentinelle', desc: '700 XP - Protecteur de quartier' },
-                { name: 'Protecteur', desc: '1500 XP - Leader d\'alerte' },
-                { name: 'Ambassadeur', desc: '3000 XP - Coordination régionale' },
-                { name: 'Héros AfriSOS', desc: '5000 XP - Distinction républicaine' }
-              ].map((lvl, idx) => {
-                const isCurrent = user.level === lvl.name;
-                return (
-                  <div 
-                    key={idx}
-                    className={`p-2.5 rounded-xl flex items-center justify-between border transition-all ${
-                      isCurrent 
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-gray-900 dark:text-[#D4AF37] font-black'
-                        : 'bg-gray-50 dark:bg-black/25 border-gray-200 dark:border-gray-800/60 text-gray-500 dark:text-gray-400'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-sm">{isCurrent ? '⭐' : '🔒'}</span>
-                      <div>
-                        <span className="block text-xs font-black">{lvl.name}</span>
-                        <span className="text-[10px] opacity-80 leading-tight block mt-0.5">{lvl.desc}</span>
-                      </div>
-                    </div>
-                    {isCurrent && <span className="text-[8px] bg-[#D4AF37] text-black font-black px-2 py-0.5 rounded shadow">ACTUEL</span>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
           )}
 
 

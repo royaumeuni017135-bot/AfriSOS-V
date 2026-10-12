@@ -2147,6 +2147,54 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           )}
 
+          {/* Niveaux de Sentinelle (Transféré depuis le Profil Citoyen) */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-[#0D0D0D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-[#D4AF37]" />
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">
+                  Niveaux de Sentinelle
+                </h3>
+              </div>
+              <span className="text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
+                Rang : {currentRankInfo.rank}
+              </span>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              {[
+                { name: 'Nouveau', desc: '0 XP - Première ouverture' },
+                { name: 'Observateur', desc: '100 XP - Vigilance active' },
+                { name: 'Éclaireur', desc: '300 XP - Confirmateur régulier' },
+                { name: 'Sentinelle', desc: '700 XP - Protecteur de quartier' },
+                { name: 'Protecteur', desc: '1500 XP - Leader d\'alerte' },
+                { name: 'Ambassadeur', desc: '3000 XP - Coordination régionale' },
+                { name: 'Héros AfriSOS', desc: '5000 XP - Distinction républicaine' }
+              ].map((lvl, idx) => {
+                const isCurrent = user?.level === lvl.name || currentRankInfo.rank.toLowerCase().includes(lvl.name.toLowerCase());
+                return (
+                  <div 
+                    key={idx}
+                    className={`p-2.5 rounded-2xl flex items-center justify-between border transition-all ${
+                      isCurrent 
+                        ? 'bg-[#D4AF37]/15 light:bg-[#F3E6BA] border-[#D4AF37] text-gray-900 dark:text-[#D4AF37] font-black ring-1 ring-[#D4AF37]/30'
+                        : 'bg-gray-900/60 light:bg-[#F7F4EC] border-gray-800/80 light:border-[#E5E0D5] text-gray-400 light:text-[#7A746E]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-sm">{isCurrent ? '⭐' : '🔒'}</span>
+                      <div>
+                        <span className="block text-xs font-black text-gray-200 light:text-[#171513]">{lvl.name}</span>
+                        <span className="text-[10px] opacity-80 leading-tight block mt-0.5">{lvl.desc}</span>
+                      </div>
+                    </div>
+                    {isCurrent && <span className="text-[8px] bg-[#D4AF37] text-black font-black px-2 py-0.5 rounded shadow">ACTUEL</span>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
         </div>
       )}
 
