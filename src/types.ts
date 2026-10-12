@@ -234,6 +234,10 @@ export interface SOSAlertData {
 }
 
 export interface SentinelleUser {
+  privacyVersion?: number;
+  termsVersion?: number;
+  acceptedAt?: string;
+
   id: string;
   name: string;
   firstName?: string;
@@ -515,7 +519,10 @@ export interface SubscriptionRequest {
   amountXof: number;
   paymentMethod: SubscriptionPaymentMethod;
   payerPhone: string;
+  payerName?: string;
   transactionRef: string;
+  transferTimestamp?: string;
+  proofMediaUrl?: string;
   status: SubscriptionRequestStatus;
   createdAt: string;
   reviewedAt?: string;

@@ -35,6 +35,7 @@ import { ShareLocationService } from '../services/ShareLocationService';
 import { TerritoryEmergencyResolver, ResolvedEmergencyResult } from '../services/TerritoryEmergencyResolver';
 import { NotificationService } from '../services/NotificationService';
 import { useSubFeature } from '../context/ModuleRegistryContext';
+import { useAuth } from '../context/AuthContext';
 
 interface SOSModalProps {
   isOpen: boolean;
@@ -233,7 +234,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       });
 
       setActiveSOS(created);
-      const isGuest = !auth?.currentUser || UserRepository.get() === null;
+      const isGuest = useAuth().isGuest;
       if (isGuest) {
         setNoticeMessage("⚠️ Mode Invité : Alerte SOS sauvegardée localement. Veuillez vous connecter pour alerter la communauté, ou appeler directement un numéro ci-dessous.");
       } else {

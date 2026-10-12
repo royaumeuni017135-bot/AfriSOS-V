@@ -69,6 +69,7 @@ export interface SettingsViewProps {
   onOpenProfileEdit?: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
+  onOpenLegalTexts?: () => void;
   deferredPrompt?: any;
   onInstallPwa?: () => void;
   isSuperFounder?: boolean;
@@ -218,6 +219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenProfileEdit,
   onOpenHelp,
   onOpenSupportChat,
+  onOpenLegalTexts,
   deferredPrompt,
   onInstallPwa,
   isSuperFounder = false,
@@ -1412,7 +1414,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* ==========================================
           ⑦ ASSISTANCE ET SUPPORT CITOYEN
           ========================================== */}
-      {(onOpenHelp || onOpenSupportChat) && (
+      
+            {onOpenLegalTexts && (
+              <button
+                type="button"
+                onClick={onOpenLegalTexts}
+                className="w-full p-3.5 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 active:scale-[0.99] transition-all flex items-center justify-between text-left min-h-[48px] cursor-pointer"
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Politique de Confidentialité & Conditions</p>
+                  <p className="text-[11px] text-gray-400 light:text-[#57524D]">Textes légaux et réglementaires officiels d'AfriSOS</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D] shrink-0" />
+              </button>
+            )}
+
+{(onOpenHelp || onOpenSupportChat) && (
         <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
           <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
             <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">

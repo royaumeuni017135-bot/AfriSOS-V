@@ -28,7 +28,8 @@ export type FounderTab =
   | 'trends'
   | 'services'
   | 'family'
-  | 'faq-questions';
+  | 'faq-questions'
+  | 'legal-texts';
 
 export interface AuditLog {
   id: string;

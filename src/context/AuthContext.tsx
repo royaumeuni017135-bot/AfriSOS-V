@@ -112,6 +112,7 @@ export interface AuthContextType {
   updateUserProfile: (updatedData: Partial<SentinelleUser>) => Promise<void>;
   updateSystemConfig: (updatedData: Partial<SystemConfig>) => Promise<void>;
   updateRaphaelConfig: (updatedData: Partial<RaphaelConfig>) => Promise<void>;
+  refreshUserProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -392,26 +393,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 uData?.displayRole === 'ADMIN'
               );
 
+              const currentSaved = UserRepository.get() || memberProfile;
+              const mergedProfile: SentinelleUser = {
+                ...memberProfile,
+                ...currentSaved,
+                name: uData?.displayName || currentSaved.name || memberProfile.name,
+                pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
+                publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
+                bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
+                avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
+                city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
+                district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
+                level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
+                points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
+                trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
+                totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
+                sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
+                sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || '',
+                privacyVersion: typeof uData?.privacyVersion === 'number' ? uData.privacyVersion : currentSaved.privacyVersion,
+                termsVersion: typeof uData?.termsVersion === 'number' ? uData.termsVersion : currentSaved.termsVersion,
+                acceptedAt: uData?.acceptedAt || currentSaved.acceptedAt
+              };
+
               if (isSupreme) {
                 PublicationService.registerCofounderEmail(fUser.email);
-                const currentSaved = UserRepository.get() || memberProfile;
-                const mergedProfile: SentinelleUser = {
-                  ...memberProfile,
-                  ...currentSaved,
-                  name: uData?.displayName || currentSaved.name || memberProfile.name,
-                  pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
-                  publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
-                  bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
-                  avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
-                  city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
-                  district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
-                  level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
-                  points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
-                  trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
-                  totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
-                  sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
-                  sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || ''
-                };
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
                   role: 'FOUNDER',
@@ -425,24 +430,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setUser(updatedProfile);
               } else if (isCofounder) {
                 PublicationService.registerCofounderEmail(fUser.email);
-                const currentSaved = UserRepository.get() || memberProfile;
-                const mergedProfile: SentinelleUser = {
-                  ...memberProfile,
-                  ...currentSaved,
-                  name: uData?.displayName || currentSaved.name || memberProfile.name,
-                  pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
-                  publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
-                  bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
-                  avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
-                  city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
-                  district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
-                  level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
-                  points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
-                  trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
-                  totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
-                  sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
-                  sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || ''
-                };
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
                   role: 'FOUNDER',
@@ -456,24 +443,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setUser(updatedProfile);
               } else if (isAdmin) {
                 PublicationService.removeCofounderEmail(fUser.email);
-                const currentSaved = UserRepository.get() || memberProfile;
-                const mergedProfile: SentinelleUser = {
-                  ...memberProfile,
-                  ...currentSaved,
-                  name: uData?.displayName || currentSaved.name || memberProfile.name,
-                  pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
-                  publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
-                  bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
-                  avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
-                  city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
-                  district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
-                  level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
-                  points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
-                  trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
-                  totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
-                  sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
-                  sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || ''
-                };
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
                   role: 'ADMIN',
@@ -487,24 +456,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               } else {
                 // Statut citoyen standard (ou après révocation immédiate par le Fondateur)
                 PublicationService.removeCofounderEmail(fUser.email);
-                const currentSaved = UserRepository.get() || memberProfile;
-                const mergedProfile: SentinelleUser = {
-                  ...memberProfile,
-                  ...currentSaved,
-                  name: uData?.displayName || currentSaved.name || memberProfile.name,
-                  pseudo: uData?.pseudo || currentSaved.pseudo || memberProfile.pseudo,
-                  publicPseudo: uData?.publicPseudo || currentSaved.publicPseudo || memberProfile.publicPseudo,
-                  bio: uData?.bio !== undefined ? uData.bio : (currentSaved.bio || memberProfile.bio || ''),
-                  avatar: uData?.photoURL || currentSaved.avatar || memberProfile.avatar,
-                  city: uData?.city || currentSaved.city || memberProfile.city || 'Abidjan',
-                  district: uData?.district || currentSaved.district || memberProfile.district || 'Cocody',
-                  level: uData?.level || currentSaved.level || memberProfile.level || 'Nouveau',
-                  points: typeof uData?.points === 'number' ? uData.points : (currentSaved.points || 0),
-                  trustScore: typeof uData?.trustScore === 'number' ? uData.trustScore : (currentSaved.trustScore || 10),
-                  totalReports: typeof uData?.contributions === 'number' ? uData.contributions : (currentSaved.totalReports || 0),
-                  sentinelStatus: uData?.sentinelStatus || currentSaved.sentinelStatus || 'NONE',
-                  sentinelRankTitle: uData?.sentinelRankTitle || currentSaved.sentinelRankTitle || ''
-                };
                 const updatedProfile: SentinelleUser = {
                   ...mergedProfile,
                   role: (uData?.role || 'USER') as any,
@@ -862,6 +813,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshUserProfile = async () => {
+    if (!firebaseUser || !isFirestore(db)) return;
+    try {
+      const userRef = doc(db, 'users', firebaseUser.uid);
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        const uData = snap.data();
+        setUser((prev) => {
+          const updated: SentinelleUser = {
+            ...prev,
+            privacyVersion: typeof uData.privacyVersion === 'number' ? uData.privacyVersion : prev.privacyVersion,
+            termsVersion: typeof uData.termsVersion === 'number' ? uData.termsVersion : prev.termsVersion,
+            acceptedAt: uData.acceptedAt || prev.acceptedAt
+          };
+          UserRepository.save(updated);
+          return updated;
+        });
+      }
+    } catch (e) {
+      console.warn('[AuthContext] refreshUserProfile error:', e);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -891,7 +865,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthError,
         updateUserProfile,
         updateSystemConfig,
-        updateRaphaelConfig
+        updateRaphaelConfig,
+        refreshUserProfile
       }}
     >
       {children}

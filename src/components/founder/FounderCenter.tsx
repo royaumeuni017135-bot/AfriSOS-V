@@ -50,6 +50,7 @@ import { GodsEyeCenter } from './GodsEyeCenter';
 import { TrendsCenter } from './TrendsCenter';
 import { FamilyCenter } from './FamilyCenter';
 import { FaqQuestionsManager } from './FaqQuestionsManager';
+import { LegalTextsManager } from './LegalTextsManager';
 import { PublicationService } from '../../services/PublicationService';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { FounderLiveAlerts } from './FounderLiveAlerts';
@@ -766,6 +767,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-faq-questions" isActive={activeTab === 'faq-questions'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
           <FaqQuestionsManager onNotify={(msg) => triggerQuickAction(msg)} />
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-legal-texts" isActive={activeTab === 'legal-texts'} padding={false} className="max-w-7xl mx-auto p-3 sm:p-6 pb-24 md:pb-8">
+          <LegalTextsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
 
       </div>

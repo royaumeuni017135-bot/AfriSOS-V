@@ -8,6 +8,7 @@ export type R2Folder =
   | 'publications/videos'
   | 'identity/sentinel-applications'
   | 'wallet/proofs'
+  | 'subscriptions/proofs'
   | 'announcements/images'
   | 'announcements/videos';
 

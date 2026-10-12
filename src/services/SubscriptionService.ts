@@ -34,7 +34,7 @@
  *    }
  */
 
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 import {
   collection,
   doc,
@@ -61,81 +61,74 @@ import { AuditLogRepository } from '../repositories/AuditLogRepository';
 
 export interface CreateSubscriptionRequestParams {
   userId: string;
-  userEmail: string;
+  userEmail?: string;
   planId: SubscriptionPlanId;
   billingPeriod: BillingPeriod;
-  amountXof: number;
+  amountXof?: number;
   paymentMethod: SubscriptionPaymentMethod;
   payerPhone: string;
+  payerName?: string;
   transactionRef: string;
+  transferTimestamp: string;
+  proofMediaUrl: string;
 }
 
 export class SubscriptionService {
   /**
-   * Crée une nouvelle demande d'abonnement PENDING pour l'utilisateur.
-   * Empêche les doublons si une demande PENDING existe déjà pour le même plan.
+   * Crée une nouvelle demande d'abonnement PENDING via l'API serveur sécurisée /api/subscriptions/request.
+   * Le montant est calculé exclusivement côté serveur.
    */
   static async createSubscriptionRequest(
     params: CreateSubscriptionRequestParams
-  ): Promise<{ success: boolean; requestId?: string; error?: string }> {
-    if (!db) {
-      return {
-        success: false,
-        error: "Erreur de connexion : la base de données n'est pas disponible."
-      };
-    }
-
+  ): Promise<{ success: boolean; requestId?: string; error?: string; message?: string }> {
     try {
-      // 1. Vérification côté client qu'aucune demande PENDING n'est en cours pour ce plan
-      const colRef = collection(db, 'subscriptionRequests');
-      const q = query(
-        colRef,
-        where('userId', '==', params.userId),
-        where('planId', '==', params.planId),
-        where('status', '==', 'PENDING')
-      );
-      const pendingSnap = await getDocs(q);
-
-      if (!pendingSnap.empty) {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) {
         return {
           success: false,
-          error: `Une demande d'abonnement pour le plan "${params.planId}" est déjà en cours de vérification par le Fondateur.`
+          error: "Session expirée. Veuillez vous reconnecter."
         };
       }
 
-      // 2. Création de la demande
-      const reqRef = doc(colRef);
-      const nowIso = new Date().toISOString();
+      const res = await fetch('/api/subscriptions/request', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          planId: params.planId,
+          billingPeriod: params.billingPeriod,
+          paymentMethod: params.paymentMethod,
+          payerPhone: params.payerPhone,
+          payerName: params.payerName || '',
+          transactionRef: params.transactionRef,
+          transferTimestamp: params.transferTimestamp,
+          proofMediaUrl: params.proofMediaUrl
+        })
+      });
 
-      const newRequest: SubscriptionRequest = {
-        id: reqRef.id,
-        userId: params.userId,
-        userEmail: params.userEmail,
-        planId: params.planId,
-        billingPeriod: params.billingPeriod,
-        amountXof: params.amountXof,
-        paymentMethod: params.paymentMethod,
-        payerPhone: params.payerPhone,
-        transactionRef: params.transactionRef,
-        status: 'PENDING',
-        createdAt: nowIso
-      };
-
-      await setDoc(reqRef, newRequest);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          error: data.error || data.message || "Échec de l'enregistrement de la demande d'abonnement."
+        };
+      }
 
       return {
         success: true,
-        requestId: reqRef.id
+        requestId: data.requestId,
+        message: data.message || "Demande reçue, en attente de validation"
       };
     } catch (err: any) {
       console.error('[SubscriptionService] Erreur création demande:', err);
       return {
         success: false,
-        error: err?.message || "Erreur lors de la création de la demande d'abonnement."
+        error: err?.message || "Erreur réseau lors de l'envoi de la demande d'abonnement."
       };
     }
   }
-
   /**
    * Récupère toutes les demandes d'un utilisateur
    */

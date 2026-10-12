@@ -46,13 +46,13 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId && (
         isFounder() ||
-        !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder'])
+        !request.resource.data.keys().hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'privacyVersion', 'termsVersion', 'acceptedAt'])
       );
       allow update: if isAuthenticated() && (
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder'])
+              .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'privacyVersion', 'termsVersion', 'acceptedAt'])
         )
       );
     }
@@ -335,18 +335,7 @@ service cloud.firestore {
     // Demandes d'abonnement manuel Bêta
     match /subscriptionRequests/{requestId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() &&
-                    request.resource.data.userId == request.auth.uid &&
-                    request.resource.data.status == 'PENDING' &&
-                    (request.resource.data.planId == 'PREMIUM_CHAUFFEUR' || 
-                     request.resource.data.planId == 'PRO' || 
-                     request.resource.data.planId == 'ENTERPRISE') &&
-                    request.resource.data.amountXof is number &&
-                    request.resource.data.amountXof > 0 &&
-                    request.resource.data.transactionRef is string &&
-                    request.resource.data.transactionRef.size() >= 3 &&
-                    request.resource.data.transactionRef.size() <= 64 &&
-                    (isFounder() || isModuleActive('monetization_plans'));
+      allow create: if false;
       allow update: if isFounder();
       allow delete: if false;
     }
@@ -645,6 +634,18 @@ service cloud.firestore {
     match /appSettings/{docId} {
       allow read: if true;
       allow write: if isFounder();
+    // Documents légaux (Confidentialité et Conditions) et sous-collections de versions
+    match /legalDocuments/{docId} {
+      allow read: if resource.data.published == true || isFounder();
+      allow create, update: if isFounder();
+      allow delete: if false;
+      match /versions/{versionId} {
+        allow read: if isFounder();
+        allow create: if isFounder();
+        allow update, delete: if false;
+      }
+    }
+      }
     }
   }
 }

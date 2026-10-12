@@ -29,6 +29,8 @@ import { ServicesView } from './components/Views/ServicesView';
 import { TripProtectionView } from './components/Views/TripProtectionView';
 import { FamilyDashboardView } from './components/Views/FamilyDashboardView';
 import { SettingsView } from './components/Views/SettingsView';
+import { LegalTextView } from './components/Views/LegalTextView';
+import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { HelpSupportView } from './components/Views/HelpSupportView';
 import { SupportChatView } from './components/Views/SupportChatView';
 import { PublicationsView } from './components/Views/PublicationsView';
@@ -105,7 +107,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 function MainAppContent() {
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig } = useAuth();
+  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible } = useModuleRegistry();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
@@ -195,7 +197,7 @@ function MainAppContent() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal'>('none');
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
@@ -210,7 +212,7 @@ function MainAppContent() {
   // Navigation stack to keep track of previous views (Android Back Navigation)
   interface NavState {
     activeTab: MainTab;
-    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report';
+    secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal';
     fromDrawer?: boolean;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
@@ -1038,7 +1040,7 @@ function MainAppContent() {
       )}
 
       {/* Onboarding Screen (Welcome + Choice: Google vs Guest) */}
-      <OnboardingScreen />
+      <OnboardingScreen onOpenLegalTexts={() => changeView('legal')} />
 
       {/* Auth Required Modal Popup */}
       <AuthRequiredModal />
@@ -1394,6 +1396,13 @@ function MainAppContent() {
           </ViewScrollContainer>
         )}
 
+        {/* Secondary View: Textes Légaux */}
+        {secondaryView === 'legal' && (
+          <ViewScrollContainer viewKey="sec_legal" isActive={true} scrollable={true} padding={false} className="animate-in fade-in">
+            <LegalTextView onBack={navigateBack} />
+          </ViewScrollContainer>
+        )}
+
         {/* Secondary View: Aide & Assistance */}
         {secondaryView === 'help' && (
           <ViewScrollContainer viewKey="sec_help" isActive={true} scrollable={true} padding={true} className="animate-in fade-in">
@@ -1402,6 +1411,7 @@ function MainAppContent() {
                 user={user}
                 onBack={navigateBack}
                 onOpenSupportChat={() => changeView('support-chat')}
+                onOpenLegalTexts={() => changeView('legal')}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -1815,6 +1825,15 @@ function MainAppContent() {
         isScamHunterActive={isScamHunterActive}
       />
 
+      {/* Existing User Legal Consent Notice (Non-blocking) */}
+      <LegalConsentBanner
+        isGuest={isGuest}
+        user={user}
+        firebaseUser={firebaseUser}
+        onOpenLegal={() => changeView('legal')}
+        showToast={showToast}
+        refreshUserProfile={refreshUserProfile}
+      />
     </div>
   );
 }
@@ -1832,3 +1851,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+

@@ -35,6 +35,7 @@ interface HelpSupportViewProps {
   onBack: () => void;
   user: SentinelleUser;
   onOpenSupportChat: () => void;
+  onOpenLegalTexts?: () => void;
 }
 
 export interface FAQItem {
@@ -84,7 +85,8 @@ const CATEGORY_INFO_MAP: Record<string, { title: string; description: string; de
 export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   onBack,
   user,
-  onOpenSupportChat
+  onOpenSupportChat,
+  onOpenLegalTexts
 }) => {
   const faqSub = useSubFeature('support_faq');
   const ticketSub = useSubFeature('support_ticket');
@@ -650,6 +652,19 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
         </>
       )}
 
+    
+      {/* Footer link to Legal Texts */}
+      {onOpenLegalTexts && (
+        <div className="pt-4 pb-2 text-center">
+          <button
+            type="button"
+            onClick={onOpenLegalTexts}
+            className="text-xs font-bold text-[#D4AF37] hover:underline cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <span>📜 Consulter la Politique de Confidentialité & les Conditions d'Utilisation</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

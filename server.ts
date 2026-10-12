@@ -1974,6 +1974,230 @@ app.post("/api/wallet/topup-request", async (req, res) => {
   }
 });
 
+// Route officielle de soumission d'une demande d'abonnement Business manuel
+app.post("/api/subscriptions/request", async (req, res) => {
+  const authUser = await authenticateFirebaseRequest(req);
+  if (!authUser) {
+    return res.status(401).json({
+      success: false,
+      error: "Non autorisé: Authentification requise."
+    });
+  }
+
+  const {
+    planId,
+    billingPeriod,
+    paymentMethod,
+    payerPhone,
+    payerName,
+    transactionRef,
+    transferTimestamp,
+    proofMediaUrl
+  } = req.body || {};
+
+  if (
+    !planId ||
+    !billingPeriod ||
+    !paymentMethod ||
+    !payerPhone ||
+    !transactionRef ||
+    !transferTimestamp ||
+    !proofMediaUrl
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "Tous les champs sont requis (forfait, période, mode de paiement, téléphone émetteur, référence de transaction, date/heure et capture du reçu)."
+    });
+  }
+
+  // Périmètre : forfaits Business uniquement (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE)
+  const ALLOWED_BUSINESS_PLANS = ["PREMIUM_CHAUFFEUR", "PRO", "ENTERPRISE"] as const;
+  if (!ALLOWED_BUSINESS_PLANS.includes(planId)) {
+    return res.status(400).json({
+      success: false,
+      error: "Plan d'abonnement invalide. Seuls les forfaits Business (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE) sont autorisés."
+    });
+  }
+
+  if (billingPeriod !== "monthly" && billingPeriod !== "yearly") {
+    return res.status(400).json({
+      success: false,
+      error: "Période de facturation invalide (mensuel ou annuel uniquement)."
+    });
+  }
+
+  // IGNORE tout montant venant du client et calcule amountXof elle-même dans shared/pricing.ts
+  const planConfig = SERVER_BUSINESS_PLANS[planId as keyof typeof SERVER_BUSINESS_PLANS];
+  if (!planConfig) {
+    return res.status(400).json({
+      success: false,
+      error: "Configuration du forfait introuvable."
+    });
+  }
+  const amountXof = billingPeriod === "yearly" ? planConfig.priceYearlyXof : planConfig.priceMonthlyXof;
+  if (!amountXof || amountXof <= 0) {
+    return res.status(400).json({
+      success: false,
+      error: "Tarif du forfait non configuré ou nul."
+    });
+  }
+
+  // Normalisation du mode de paiement
+  const rawMethod = String(paymentMethod).trim().toLowerCase();
+  const normalizedMethod =
+    rawMethod === "orange" ? "orange_money" :
+    rawMethod === "mtn" ? "mtn_momo" :
+    rawMethod === "moov" ? "moov_money" : rawMethod;
+  const VALID_PAYMENT_METHODS = new Set(["wave", "orange_money", "mtn_momo", "moov_money"]);
+  if (!VALID_PAYMENT_METHODS.has(normalizedMethod)) {
+    return res.status(400).json({
+      success: false,
+      error: "Mode de paiement invalide (Wave, Orange Money, MTN MoMo, Moov Money autorisés)."
+    });
+  }
+
+  // Validation stricte du préfixe de la clé R2 (subscriptions/proofs/<uid>/)
+  const cleanProofKey = String(proofMediaUrl || '').trim();
+  const isLegacyUrl = cleanProofKey.startsWith("http://") || cleanProofKey.startsWith("https://") || cleanProofKey.startsWith("data:");
+  const expectedPrefix = `subscriptions/proofs/${authUser.uid}/`;
+  if (!isLegacyUrl && !cleanProofKey.startsWith(expectedPrefix)) {
+    return res.status(400).json({
+      success: false,
+      error: "Clé de reçu invalide ou non autorisée. La preuve de transfert doit vous appartenir."
+    });
+  }
+
+  // Validation temporelle du transfert (non future et pas plus de 72 h)
+  const transferDate = new Date(transferTimestamp);
+  if (isNaN(transferDate.getTime())) {
+    return res.status(400).json({
+      success: false,
+      error: "Date et heure du transfert invalides."
+    });
+  }
+  const now = Date.now();
+  const transferTime = transferDate.getTime();
+  if (transferTime > now + 5 * 60 * 1000) {
+    return res.status(400).json({
+      success: false,
+      error: "La date et l'heure du transfert ne peuvent pas être dans le futur."
+    });
+  }
+  const maxPastAge = 72 * 60 * 60 * 1000;
+  if (now - transferTime > maxPastAge) {
+    return res.status(400).json({
+      success: false,
+      error: "La date du transfert ne peut pas dater de plus de 72 heures."
+    });
+  }
+
+  // Normalisation de la référence opérateur
+  const normalizedRef = String(transactionRef).trim().toUpperCase().replace(/\s+/g, "");
+  if (!normalizedRef || normalizedRef.length < 3 || normalizedRef.length > 64) {
+    return res.status(400).json({
+      success: false,
+      error: "Référence de transaction invalide (3 à 64 caractères requis)."
+    });
+  }
+
+  if (!adminDb) {
+    return res.status(503).json({ success: false, error: "Base de données non disponible." });
+  }
+
+  try {
+    const requestId = `sub_req_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const result = await adminDb.runTransaction(async (transaction) => {
+      // 1. Unicité de la référence dans subscriptionRequests
+      const existingSubRefQuery = adminDb.collection("subscriptionRequests")
+        .where("transactionRef", "==", normalizedRef);
+      const existingSubRefSnap = await transaction.get(existingSubRefQuery);
+      if (!existingSubRefSnap.empty) {
+        throw new Error("Cette référence de transaction a déjà été utilisée pour une demande d'abonnement.");
+      }
+
+      // 2. Unicité de la référence dans creditTopups
+      const existingTopupRefQuery = adminDb.collection("creditTopups")
+        .where("operatorReference", "==", normalizedRef);
+      const existingTopupRefSnap = await transaction.get(existingTopupRefQuery);
+      if (!existingTopupRefSnap.empty) {
+        throw new Error("Cette référence de transaction a déjà été utilisée pour une recharge.");
+      }
+
+      // 3. Maximum 3 demandes PENDING par utilisateur
+      const userPendingQuery = adminDb.collection("subscriptionRequests")
+        .where("userId", "==", authUser.uid)
+        .where("status", "==", "PENDING");
+      const userPendingSnap = await transaction.get(userPendingQuery);
+      if (userPendingSnap.size >= 3) {
+        throw new Error("Vous avez déjà 3 demandes d'abonnement en attente de validation. Veuillez patienter avant d'en soumettre une nouvelle.");
+      }
+
+      // 4. Une seule demande PENDING par plan pour cet utilisateur
+      let hasPendingForPlan = false;
+      userPendingSnap.forEach((docSnap) => {
+        if (docSnap.data()?.planId === planId) {
+          hasPendingForPlan = true;
+        }
+      });
+      if (hasPendingForPlan) {
+        throw new Error(`Une demande d'abonnement pour le forfait "${planConfig.name}" est déjà en cours de vérification.`);
+      }
+
+      // 5. Écriture atomique dans subscriptionRequests
+      const newRequestDoc = {
+        id: requestId,
+        userId: authUser.uid,
+        userEmail: authUser.email || "",
+        planId,
+        billingPeriod,
+        amountXof,
+        paymentMethod: normalizedMethod,
+        payerPhone: String(payerPhone).trim(),
+        payerName: String(payerName || authUser.email || "Citoyen AfriSOS").trim(),
+        transactionRef: normalizedRef,
+        transferTimestamp: transferDate.toISOString(),
+        proofMediaUrl: cleanProofKey,
+        status: "PENDING",
+        createdAt: new Date().toISOString()
+      };
+      transaction.set(adminDb.collection("subscriptionRequests").doc(requestId), newRequestDoc);
+
+      return { success: true, requestId };
+    });
+
+    // Notification broadcast pour l'équipe / fondateur
+    if (result && result.success && result.requestId) {
+      try {
+        const notifId = `notif_sub_${result.requestId}`;
+        await adminDb.collection("notifications").doc(notifId).set({
+          id: notifId,
+          title: "Nouvelle demande d'abonnement",
+          message: `${planConfig.name} (${billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel'}) - ${amountXof.toLocaleString("fr-FR")} FCFA via ${normalizedMethod.toUpperCase()} (${normalizedRef})`,
+          type: "SUBSCRIPTION_REQUEST",
+          requestId: result.requestId,
+          userId: "FOUNDER_BROADCAST",
+          read: false,
+          createdAt: new Date().toISOString()
+        });
+      } catch (notifErr) {
+        console.warn("[Subscription Request Notification Warning]:", notifErr);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      requestId: result.requestId,
+      message: "Demande reçue, en attente de validation"
+    });
+  } catch (err: any) {
+    console.error("[Subscription Request Error]:", err);
+    return res.status(400).json({
+      success: false,
+      error: err.message || "Erreur lors de l'enregistrement de la demande d'abonnement."
+    });
+  }
+});
+
 app.post("/api/admin/wallet/validate-topup", async (req, res) => {
   const authUser = await verifyFounderAuth(req);
   if (!authUser.authorized) {
@@ -3318,6 +3542,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "publications/videos",
   "identity/sentinel-applications",
   "wallet/proofs",
+  "subscriptions/proofs",
   "announcements/images",
   "announcements/videos",
 ]);
@@ -4893,6 +5118,51 @@ app.post("/api/support/read", async (req, res) => {
   }
 });
 
+
+
+// Enregistrement du consentement légal (Confidentialité et Conditions)
+app.post("/api/consent", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser) {
+      return res.status(401).json({ error: "Non autorisé" });
+    }
+    const uid = authUser.uid;
+
+    if (!adminDb) {
+      return res.status(500).json({ error: "Base de données non initialisée" });
+    }
+
+    const privacySnap = await adminDb.collection("legalDocuments").doc("privacy").get();
+    const termsSnap = await adminDb.collection("legalDocuments").doc("terms").get();
+
+    if (!privacySnap.exists || !termsSnap.exists || privacySnap.data()?.published !== true || termsSnap.data()?.published !== true) {
+      return res.status(409).json({ error: "Textes légaux non publiés" });
+    }
+
+    const privacyVersion = privacySnap.data()?.version;
+    const termsVersion = termsSnap.data()?.version;
+    const acceptedAt = new Date().toISOString();
+
+    await adminDb.collection("users").doc(uid).set({
+      privacyVersion,
+      termsVersion,
+      acceptedAt,
+      updatedAt: acceptedAt
+    }, { merge: true });
+
+    return res.json({
+      success: true,
+      privacyVersion,
+      termsVersion,
+      acceptedAt
+    });
+  } catch (err: any) {
+    console.error("[POST /api/consent Error]:", err);
+    return res.status(500).json({ error: err.message || "Erreur interne" });
+  }
+});
+
 // Cloudflare R2 Presigned URL Generation Endpoint
 app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
   console.log("[DEBUG] /api/storage/presigned-url called");
@@ -4942,10 +5212,10 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
 
-    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs";
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs";
 
     // Validation stricte de la taille maximale et du type MIME
-    if (folder === "wallet/proofs") {
+    if (folder === "wallet/proofs" || folder === "subscriptions/proofs") {
       const ALLOWED_WALLET_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
       if (!ALLOWED_WALLET_MIMES.has(cleanContentType)) {
         return res.status(400).json({
