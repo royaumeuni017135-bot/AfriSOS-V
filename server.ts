@@ -31,6 +31,8 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { RaphaelMemory } from "./src/types/raphaelMemory";
+export type { RaphaelMemory };
 function getServerVersion(): string {
   try {
     const versionFile = path.join(process.cwd(), "public", "version.json");
@@ -2889,6 +2891,165 @@ function findTopFaqEntries(promptText: string, faqItems: any[], limit = 5): any[
   return scored.slice(0, limit).map(s => s.item);
 }
 
+// ============================================================================
+// SYSTÈME DE MÉMOIRE À LONG TERME DE RAPHAËL (AfriSOS V2.0)
+// Stockage : users/{uid}/raphaelMemory/profile
+// ============================================================================
+
+export async function getRaphaelMemory(uid: string): Promise<RaphaelMemory | null> {
+  if (!uid || uid === "guest" || !adminDb) return null;
+  try {
+    const memSnap = await adminDb.collection("users").doc(uid).collection("raphaelMemory").doc("profile").get();
+    if (memSnap.exists) {
+      return (memSnap.data() as RaphaelMemory) || null;
+    }
+  } catch (err: any) {
+    console.warn(`[Raphaël Memory] Erreur lors de la lecture de la mémoire pour ${uid}:`, err?.message || err);
+  }
+  return null;
+}
+
+export function formatRaphaelMemoryPromptBlock(memory: RaphaelMemory | null, userName: string): string {
+  if (!memory) return '';
+  const facts: string[] = [];
+  if (memory.homeZone) facts.push(`- Quartier de résidence : ${memory.homeZone}`);
+  if (memory.workZone) facts.push(`- Lieu de travail ou d'études : ${memory.workZone}`);
+  if (memory.commuteHabits && memory.commuteHabits.length > 0) {
+    facts.push(`- Moyens de transport habituels : ${memory.commuteHabits.join(', ')}`);
+  }
+  if (memory.frequentRoutes && memory.frequentRoutes.length > 0) {
+    facts.push(`- Trajets fréquents : ${memory.frequentRoutes.join(', ')}`);
+  }
+  if (memory.habits && memory.habits.length > 0) {
+    facts.push(`- Habitudes & routine : ${memory.habits.join(' ; ')}`);
+  }
+  if (memory.preferences && memory.preferences.length > 0) {
+    facts.push(`- Préférences : ${memory.preferences.join(' ; ')}`);
+  }
+  if (memory.importantFacts && memory.importantFacts.length > 0) {
+    facts.push(`- Faits importants retenus : ${memory.importantFacts.join(' ; ')}`);
+  }
+  if (facts.length === 0) return '';
+
+  return `\n\n# CE QUE TU SAIS DE CET AMI (${userName.toUpperCase()}) :\n` +
+    `Tu as une mémoire vivante et fidèle de cet ami. N'étale pas tout d'un coup de manière artificielle, mais prends en compte ces données naturellement pour lui parler comme un vrai pote d'Abidjan qui le connaît bien :\n` +
+    facts.join('\n') + '\n';
+}
+
+export async function extractAndUpdateRaphaelMemory(
+  uid: string,
+  userMessage: string,
+  assistantReply: string,
+  existingMemory: RaphaelMemory | null,
+  aiClient: any
+): Promise<void> {
+  if (!uid || uid === "guest" || !adminDb || !aiClient) return;
+
+  const trimmed = (userMessage || '').trim();
+  if (trimmed.length < 8) return;
+  const lowerMsg = trimmed.toLowerCase();
+  if (/^(salut|bonjour|bonsoir|yo|merci|ok|d'accord|ouais|oui|non|bye|au revoir|stp|svp|cool|super)[\s!.]*$/i.test(lowerMsg)) {
+    return;
+  }
+
+  try {
+    const memoryDocRef = adminDb.collection("users").doc(uid).collection("raphaelMemory").doc("profile");
+
+    const extractionPrompt = `Tu es l'extracteur de mémoire autobiographique de Raphaël (AfriSOS V2.0).
+Ta mission est d'analyser cet échange récent entre l'utilisateur et Raphaël pour identifier s'il contient de NOUVELLES informations durables et personnelles sur l'utilisateur (quartier d'habitation, travail/études, moyens de transport habituels, trajets, habitudes, préférences, faits importants).
+
+MÉMOIRE ACTUELLE EXISTANTE :
+${JSON.stringify(existingMemory || {}, null, 2)}
+
+MESSAGE DU CITOYEN :
+"${userMessage}"
+
+RÉPONSE DE RAPHAËL :
+"${assistantReply.slice(0, 300)}"
+
+RÈGLES D'EXTRACTION STRICTES :
+1. Si le message ne contient AUCUNE révélation personnelle durable (simple question générale, salut, trajet ponctuel sans habitude exprimée, rumeur), réponds STRICTEMENT :
+{"hasNewInfo": false}
+
+2. S'il contient des faits durables (ex: "j'habite à Yopougon Siporex", "je prends le gbaka", "je bosse au Plateau", "j'ai peur des chiens", "ma fille étudie à Cocody", "appelle-moi Moussa"), extrais les champs concernés :
+- homeZone: string (quartier/commune de résidence)
+- workZone: string (lieu de travail ou études)
+- commuteHabits: array de string (modes de transport réguliers : gbaka, wôrô-wôrô, bus, taxi, yango, marche, etc.)
+- frequentRoutes: array de string (axes ou trajets réguliers)
+- habits: array de string (habitudes durables)
+- preferences: array de string (préférences ou goûts)
+- importantFacts: array de string (faits personnels ou familiaux importants)
+- nickname: string (prénom ou surnom d'usage si spécifié)
+
+Format de sortie JSON obligatoire :
+{
+  "hasNewInfo": true,
+  "memory": {
+    "homeZone": "...",
+    "workZone": "...",
+    "commuteHabits": ["..."],
+    "frequentRoutes": ["..."],
+    "habits": ["..."],
+    "preferences": ["..."],
+    "importantFacts": ["..."]
+  }
+}`;
+
+    const extractRes = await aiClient.models.generateContent({
+      model: "gemini-3.8-flash",
+      contents: extractionPrompt,
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+        thinkingConfig: {
+          thinkingLevel: ThinkingLevel.LOW
+        }
+      }
+    });
+
+    const rawJson = extractRes?.text?.trim();
+    if (!rawJson) return;
+
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      return;
+    }
+
+    if (!parsed || !parsed.hasNewInfo || !parsed.memory) {
+      return;
+    }
+
+    const newMem = parsed.memory;
+    const mergedMemory: RaphaelMemory = {
+      userId: uid,
+      homeZone: (typeof newMem.homeZone === 'string' && newMem.homeZone.trim()) ? newMem.homeZone.trim() : (existingMemory?.homeZone || ""),
+      workZone: (typeof newMem.workZone === 'string' && newMem.workZone.trim()) ? newMem.workZone.trim() : (existingMemory?.workZone || ""),
+      commuteHabits: Array.from(new Set([...(existingMemory?.commuteHabits || []), ...(Array.isArray(newMem.commuteHabits) ? newMem.commuteHabits : [])])).filter(Boolean),
+      frequentRoutes: Array.from(new Set([...(existingMemory?.frequentRoutes || []), ...(Array.isArray(newMem.frequentRoutes) ? newMem.frequentRoutes : [])])).filter(Boolean),
+      habits: Array.from(new Set([...(existingMemory?.habits || []), ...(Array.isArray(newMem.habits) ? newMem.habits : [])])).filter(Boolean),
+      preferences: Array.from(new Set([...(existingMemory?.preferences || []), ...(Array.isArray(newMem.preferences) ? newMem.preferences : [])])).filter(Boolean),
+      importantFacts: Array.from(new Set([...(existingMemory?.importantFacts || []), ...(Array.isArray(newMem.importantFacts) ? newMem.importantFacts : [])])).filter(Boolean),
+      nickname: (typeof newMem.nickname === 'string' && newMem.nickname.trim()) ? newMem.nickname.trim() : (existingMemory?.nickname || ""),
+      lastUpdated: new Date().toISOString(),
+      extractedCount: (existingMemory?.extractedCount || 0) + 1
+    };
+
+    // Nettoyage des clés vides
+    Object.keys(mergedMemory).forEach((k) => {
+      const val = (mergedMemory as any)[k];
+      if (val === "" || (Array.isArray(val) && val.length === 0)) {
+        delete (mergedMemory as any)[k];
+      }
+    });
+
+    await memoryDocRef.set(mergedMemory, { merge: true });
+    console.log(`[Raphaël Memory] Mémoire mise à jour avec succès pour ${uid}`);
+  } catch (err: any) {
+    console.warn(`[Raphaël Memory Warning] Erreur d'extraction mémoire pour ${uid}:`, err?.message || err);
+  }
+}
 
 function subscribeToEnginePromptConfig() {
   if (!adminDb) return;
@@ -5711,6 +5872,16 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }
     }
 
+    // Lecture souveraine de la mémoire à long terme (RaphaelMemory) de l'utilisateur (V2.0)
+    let userMemory: RaphaelMemory | null = null;
+    if (isAuth && adminDb && verifiedUserId !== 'guest') {
+      try {
+        userMemory = await getRaphaelMemory(verifiedUserId);
+      } catch (err: any) {
+        console.warn(`[Raphaël Memory] Impossible de lire raphaelMemory pour ${verifiedUserId}:`, err?.message || err);
+      }
+    }
+
     // Vérificateur souverain de compétence citoyenne
     const hasCitizenSkill = (skillId: string): boolean => {
       // Les compétences nécessitant un partenariat ne sont jamais actives tant que le verrou est présent
@@ -6216,7 +6387,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       `- En cas d'urgence, rappelle toujours les numéros d'urgence officiels : 170/110 (Police), 180 (Pompiers), 185 (SAMU).\n` +
       `- Si la réponse ou l'information demandée ne figure pas dans ce bloc officiel, dis-le clairement et propose le chat Support de l'application.\n`;
 
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + officialDataBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + memoryBlock + officialDataBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
@@ -6248,10 +6420,23 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 
     const historyMessages = (conversationHistory || []).slice(-30);
 
+    let userMemoryContext = '';
+    if (userMemory) {
+      const memLines: string[] = [];
+      if (userMemory.homeZone) memLines.push(`- Quartier de résidence : ${userMemory.homeZone}`);
+      if (userMemory.workZone) memLines.push(`- Travail / Études : ${userMemory.workZone}`);
+      if (userMemory.commuteHabits && userMemory.commuteHabits.length > 0) memLines.push(`- Transports habituels : ${userMemory.commuteHabits.join(', ')}`);
+      if (userMemory.habits && userMemory.habits.length > 0) memLines.push(`- Habitudes : ${userMemory.habits.join(' ; ')}`);
+      if (userMemory.importantFacts && userMemory.importantFacts.length > 0) memLines.push(`- Faits clés : ${userMemory.importantFacts.join(' ; ')}`);
+      if (memLines.length > 0) {
+        userMemoryContext = '\nMÉMOIRE DE RAPHAËL (CE QUE TU SAIS DE CET AMI) :\n' + memLines.join('\n') + '\n';
+      }
+    }
+
     const promptWithContext = `PROFIL UTILISATEUR :
 - Prénom / Identifiant : ${userName}
 - Ville : ${userCity}
-- Mode : Tutoiement amical d'Abidjan
+- Mode : Tutoiement amical d'Abidjan${userMemoryContext}
 
 MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
 ${disabledModules.length > 0 ? disabledModules.map((m: string) => `- ${m}`).join('\n') : 'Aucun (tous les modules sont actuellement actifs)'}
@@ -7639,6 +7824,17 @@ MESSAGE ACTUEL :
       smartActionsTriggered: smartActions,
       sentinelDispatchTriggered: triggeredSentinelArgs
     });
+
+    // Extraction Asynchrone de la Mémoire à Long Terme (Tâche de fond non-bloquante V2.0)
+    // Exécutée après la réponse HTTP pour ne pas ralentir l'interaction du citoyen
+    if (isAuth && verifiedUserId !== 'guest' && ai) {
+      setImmediate(() => {
+        extractAndUpdateRaphaelMemory(verifiedUserId, prompt, responseText, userMemory, ai)
+          .catch((memErr) => {
+            console.warn("[Raphaël Memory Background Task Error]:", memErr?.message || memErr);
+          });
+      });
+    }
   } catch (error: any) {
     console.error("[Copilot API Error - Bascule gracieuse sur moteur local]:", error?.message || error);
     if (adminDb) {
