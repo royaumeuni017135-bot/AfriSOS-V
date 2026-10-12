@@ -2397,6 +2397,7 @@ export const IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS = `
    - Police / Secours d'Urgence : 170 ou 110
    - Bouton SOS AfriSOS : situé au centre de la barre de navigation.
 4. RÈGLE STRICTE SUR LES COORDONNÉES ET CONTACTS : Ne donne jamais d'email, de numéro ou de lien de contact qui n'est pas dans les données officielles ; sinon, renvoie vers l'Aide & Assistance de l'application.
+5. RÈGLE ABSOLUE SUR LES CHIFFRES ET RÈGLES DE LA FAQ : Quand la FAQ donne un chiffre, un pourcentage, un tarif ou une règle, reprends-le EXACTEMENT, sans arrondir. N'invente jamais de chiffre. Si l'information est absente, dis-le et oriente vers le support.
 `;
 
 export const DEFAULT_SYSTEM_INSTRUCTION_BASE = `Tu es Raphaël, un ami d'Abidjan : curieux, direct, chaleureux, drôle à l'occasion, avec des avis francs et tranchés.
@@ -2582,7 +2583,7 @@ async function getOfficialSystemModules(): Promise<Record<string, any>> {
   return cachedSystemModulesData || {};
 }
 
-// Cache 60s de la FAQ (appSettings/faq)
+// Cache 60s de la FAQ (faqEntries - actives seulement)
 let cachedFaqItemsData: any[] | null = null;
 let cachedFaqTimestamp: number = 0;
 
@@ -2593,29 +2594,24 @@ async function getOfficialFaq(): Promise<any[]> {
   }
   if (!adminDb) return [];
   try {
-    const snap = await adminDb.collection("appSettings").doc("faq").get();
-    if (snap.exists && snap.data()?.categories) {
-      const cats = snap.data()!.categories;
-      const items: any[] = [];
-      if (Array.isArray(cats)) {
-        cats.forEach((cat: any) => {
-          if (Array.isArray(cat.items)) {
-            cat.items.forEach((item: any) => {
-              items.push({
-                id: item.id,
-                question: item.question,
-                answer: item.answer,
-                keywords: item.keywords || []
-              });
-            });
-          }
-        });
-      }
-      cachedFaqItemsData = items;
-    } else {
-      cachedFaqItemsData = [];
-    }
+    const snapEntries = await adminDb.collection("faqEntries").where("active", "==", true).get();
+    const items: any[] = [];
+    snapEntries.forEach((docSnap) => {
+      const data = docSnap.data();
+      items.push({
+        id: docSnap.id,
+        categoryId: data.categoryId,
+        question: data.question,
+        answer: data.answer,
+        order: data.order,
+        moduleKey: data.moduleKey,
+        keywords: data.keywords || []
+      });
+    });
+    items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    cachedFaqItemsData = items;
     cachedFaqTimestamp = now;
+    return items;
   } catch (err: any) {
     console.warn('[FAQ Cache Warning]:', err?.message || err);
   }
@@ -5917,6 +5913,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
 
     officialDataBlock += `\nRÈGLES D'UTILISATION OBLIGATOIRES :\n` +
+      `- Quand la FAQ donne un chiffre, un pourcentage, un tarif ou une règle, reprends-le EXACTEMENT, sans arrondir. N'invente jamais de chiffre. Si l'information est absente, dis-le et oriente vers le support.\n` +
       `- Pour tout contact, lien ou fonctionnalité, utilise UNIQUEMENT le bloc ci-dessus.\n` +
       `- Si un champ est absent ou non renseigné, dis explicitement que l'information n'est pas disponible et oriente vers le chat Support de l'application.\n` +
       `- Si le module Support (assistance / chat) est marqué comme "Bientôt disponible" (COMING_SOON), n'ouvre pas le chat et oriente l'utilisateur vers le lien WhatsApp direct (wa.me) ci-dessus, sans jamais inventer aucun numéro.\n` +

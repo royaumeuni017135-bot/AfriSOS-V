@@ -1,4 +1,4 @@
-import { 
+import { HelpCircle, 
   BarChart3, 
   Activity,
   Cpu,
@@ -209,6 +209,16 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Notifications / Support',
     colorHex: '#7C3AED',
     badgeClass: 'text-purple-400 light:text-purple-700 border-purple-500/30 bg-purple-500/10'
+  },
+  { 
+    id: 'faq-questions', 
+    label: '❓ Questions FAQ', 
+    icon: HelpCircle, 
+    desc: 'Gestion des questions et réponses certifiées',
+    category: 'support',
+    categoryLabel: 'Notifications / Support',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10'
   },
   { 
     id: 'finance', 
