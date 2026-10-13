@@ -36,6 +36,7 @@ import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
 import { Incident, CitizenPublication, Alert } from '../../types';
 import { auth } from '../../config/firebase';
 import { MediaUploadService } from '../../services/MediaUploadService';
+import { subscribeToContactSettings } from '../../services/contactConfigService';
 
 interface TrendsCenterProps {
   incidents?: Incident[];
@@ -88,6 +89,8 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
 
   const { feedItems } = useUnifiedFeed(officialAlerts, incidents, publications, cityPreset);
 
+  const [contactEmail, setContactEmail] = useState<string>('');
+
   // Souscriptions temps réel
   useEffect(() => {
     setIsLoading(true);
@@ -100,13 +103,18 @@ export const TrendsCenter: React.FC<TrendsCenterProps> = ({
       setAnnouncements(items);
     }, true); // true = inclure les brouillons pour le Fondateur
 
+    const unsubContact = subscribeToContactSettings((settings) => {
+      setContactEmail(settings?.email?.trim() || '');
+    });
+
     return () => {
       unsubConfig();
       unsubAnnouncements();
+      unsubContact();
     };
   }, []);
 
-  const founderEmail = auth.currentUser?.email || 'sylvester.founder@afrisos.org';
+  const founderEmail = auth.currentUser?.email || (contactEmail || 'Contact non configuré');
 
   // Sauvegarde globale de la config tendances
   const handleSaveConfig = async (newPartial: Partial<TrendsConfig>) => {

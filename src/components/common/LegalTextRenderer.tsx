@@ -12,9 +12,9 @@ export const LegalTextRenderer: React.FC<LegalTextRendererProps> = ({
   contactSettings,
   className = ''
 }) => {
-  const email = contactSettings?.email || 'contact@afrisos.org';
-  const whatsapp = contactSettings?.whatsapp || contactSettings?.phone || '+225 00 00 00 00';
-  const facebook = contactSettings?.facebookUrl || 'https://facebook.com/afrisos';
+  const email = contactSettings?.email?.trim() || "l'adresse de contact indiquée dans l'application (Aide & Assistance)";
+  const whatsapp = contactSettings?.whatsapp?.trim() || contactSettings?.phone?.trim() || "le numéro WhatsApp indiqué dans l'application";
+  const facebook = contactSettings?.facebookUrl?.trim() || "notre page Facebook officielle";
 
   let processed = content
     .replace(/\{\{EMAIL\}\}/g, email)
@@ -24,7 +24,7 @@ export const LegalTextRenderer: React.FC<LegalTextRendererProps> = ({
   const lines = processed.split('\n');
 
   return (
-    <div className={`space-y-3 text-sm sm:text-base leading-relaxed text-slate-200 ${className}`}>
+    <div className={`space-y-3 text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200 ${className}`}>
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) {
@@ -32,28 +32,28 @@ export const LegalTextRenderer: React.FC<LegalTextRendererProps> = ({
         }
         if (trimmed.startsWith('# ')) {
           return (
-            <h2 key={idx} className="text-lg sm:text-xl font-bold text-[#D4AF37] mt-4 mb-2 tracking-wide">
+            <h2 key={idx} className="text-lg sm:text-xl font-bold font-serif text-[#8A6A12] dark:text-[#D4AF37] mt-5 mb-2 tracking-wide">
               {trimmed.replace(/^#\s*/, '')}
             </h2>
           );
         }
         if (trimmed.startsWith('## ')) {
           return (
-            <h3 key={idx} className="text-base sm:text-lg font-semibold text-amber-300 mt-3 mb-1">
+            <h3 key={idx} className="text-base sm:text-lg font-bold text-[#8A6A12] dark:text-[#D4AF37] mt-4 mb-1">
               {trimmed.replace(/^##\s*/, '')}
             </h3>
           );
         }
         if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
           return (
-            <div key={idx} className="flex items-start space-x-2 pl-3">
-              <span className="text-[#D4AF37] font-bold">•</span>
-              <span>{trimmed.replace(/^[-*]\s*/, '')}</span>
+            <div key={idx} className="flex items-start space-x-2 pl-3 text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200">
+              <span className="text-[#2B2723] dark:text-slate-200 font-bold select-none">•</span>
+              <span className="text-[#2B2723] dark:text-slate-200">{trimmed.replace(/^[-*]\s*/, '')}</span>
             </div>
           );
         }
         return (
-          <p key={idx} className="text-slate-300">
+          <p key={idx} className="text-[15px] leading-[1.6] text-[#2B2723] dark:text-slate-200">
             {trimmed}
           </p>
         );

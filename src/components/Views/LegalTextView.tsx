@@ -61,32 +61,32 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] flex flex-col pb-24">
+    <div className="min-h-screen bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
       {/* Top Bar */}
-      <div className="sticky top-0 z-20 bg-slate-950/90 light:bg-white/90 backdrop-blur-md border-b border-gray-800 light:border-gray-200 px-4 py-4 flex items-center justify-between">
+      <div className="sticky top-0 z-20 bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border-b border-[#E5E0D5] dark:border-gray-800 px-4 py-4 flex items-center justify-between">
         <button
           onClick={onBack}
-          className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-gray-800 light:bg-gray-100 text-gray-300 light:text-gray-700 hover:bg-gray-700 transition-all cursor-pointer text-xs font-bold"
+          className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-[#121620] text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white transition-all cursor-pointer text-xs font-bold border border-[#E5E0D5] dark:border-gray-800"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Retour</span>
         </button>
         <div className="flex items-center space-x-2">
-          <FileText className="w-5 h-5 text-[#D4AF37]" />
-          <h1 className="text-base font-bold">Textes Légaux & Réglementaires</h1>
+          <FileText className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
+          <h1 className="text-base font-bold font-serif text-[#171513] dark:text-white">Textes Légaux & Réglementaires</h1>
         </div>
         <div className="w-16" />
       </div>
 
       {/* Tabs */}
       <div className="max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        <div className="flex items-center justify-center bg-slate-900/80 light:bg-white p-1.5 rounded-2xl border border-gray-800 light:border-gray-200 shadow-lg">
+        <div className="flex items-center justify-center bg-white dark:bg-[#0A0D14] p-1.5 rounded-2xl border border-[#D4AF37]/30 dark:border-gray-800 shadow-md">
           <button
             onClick={() => setActiveTab('privacy')}
             className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'privacy'
                 ? 'bg-[#D4AF37] text-slate-950 shadow-md'
-                : 'text-gray-400 hover:text-white light:hover:text-black'
+                : 'text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <span>Politique de Confidentialité</span>
@@ -96,7 +96,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
             className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
               activeTab === 'terms'
                 ? 'bg-[#D4AF37] text-slate-950 shadow-md'
-                : 'text-gray-400 hover:text-white light:hover:text-black'
+                : 'text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white'
             }`}
           >
             <span>Conditions d'Utilisation</span>
@@ -104,18 +104,18 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
         </div>
 
         {/* Content Box */}
-        <div className="bg-slate-900/90 light:bg-white border border-gray-800 light:border-gray-200 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-6">
+        <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-6 sm:p-10 shadow-xl space-y-6">
           {loading ? (
-            <div className="text-center py-16 text-gray-400 text-sm animate-pulse">
+            <div className="text-center py-16 text-[#57524D] dark:text-slate-400 text-sm animate-pulse">
               Chargement des textes légaux en temps réel...
             </div>
           ) : currentDoc && currentDoc.published ? (
             <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-4">
-                <h2 className="text-xl sm:text-2xl font-bold text-[#D4AF37]">
+              <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800 pb-4">
+                <h2 className="text-xl sm:text-2xl font-bold font-serif text-[#8A6A12] dark:text-[#D4AF37]">
                   {currentDoc.title}
                 </h2>
-                <span className="text-xs px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 font-medium">
+                <span className="text-xs px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-400/10 text-[#8A6A12] dark:text-[#D4AF37] border border-[#8A6A12]/30 dark:border-[#D4AF37]/30 font-semibold font-mono">
                   Version {currentDoc.version}
                 </span>
               </div>
@@ -123,11 +123,11 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
             </div>
           ) : (
             <div className="text-center py-20 space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-[#D4AF37]">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-[#8A6A12] dark:text-[#D4AF37]">
                 <ShieldCheck className="w-6 h-6" />
               </div>
-              <p className="text-lg font-bold text-gray-200 light:text-gray-800">Texte bientôt disponible</p>
-              <p className="text-xs text-gray-400 max-w-sm mx-auto">
+              <p className="text-lg font-bold text-[#171513] dark:text-white">Texte bientôt disponible</p>
+              <p className="text-xs text-[#57524D] dark:text-slate-400 max-w-sm mx-auto">
                 Ce document légal est en cours de révision par la gouvernance et sera publié prochainement.
               </p>
             </div>
