@@ -43,6 +43,9 @@ import { isIncidentExpired } from '../../services/IncidentExpirationService';
 import { IncidentRepository, isMockIncident } from '../../repositories/IncidentRepository';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
+import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
+
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
 interface IntelligenceViewProps {
@@ -66,15 +69,10 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const situationsSub = useSubFeature('intelligence_situations');
   const riskMatrixSub = useSubFeature('intelligence_risk_matrix');
   
-  // User Plan Check
-  const userPlan = useMemo(() => {
-    try {
-      return getStoredUserPlan();
-    } catch {
-      return { planId: 'FREE' };
-    }
-  }, []);
-  const isPremiumChauffeur = userPlan?.planId === 'PREMIUM_CHAUFFEUR' || userPlan?.planId === 'PRO' || userPlan?.planId === 'ENTERPRISE';
+  // User Plan Check (Centralized with Founder Simulation support)
+  const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan } = useEffectivePlan();
+  const isPremiumChauffeur = effectivePlanId === 'PREMIUM_CHAUFFEUR' || effectivePlanId === 'PRO' || effectivePlanId === 'ENTERPRISE';
+
 
   // Chauffeur Interactive Router state
   const [routeStart, setRouteStart] = useState('');
@@ -298,8 +296,19 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
 
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white light:text-black animate-in fade-in duration-200">
+      {/* Founder Simulation Banner */}
+      {isSimulated && (
+        <FounderSimulationBanner
+          simulatedPlanId={effectivePlanId}
+          realPlanId={realPlanId}
+          onClear={clearSimulatedPlan}
+          onChangePlan={setSimulatedPlan}
+        />
+      )}
+
       {/* Header Partagé */}
       <PageHeader
+
         title="AfriSOS Intelligence"
         subtitle="Moteur de Corrélation & Analyse Temps Réel"
         icon={Sparkles}

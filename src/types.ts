@@ -594,9 +594,11 @@ export interface BusinessAccount {
   ownerUserId: string;
   status: 'active' | 'pending_verification' | 'suspended' | 'pending_subscription';
   verificationStatus?: 'none' | 'pending' | 'verified' | 'rejected';
+  isSandbox?: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
 
 export interface Vehicle {
   id: string;

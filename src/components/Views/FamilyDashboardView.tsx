@@ -48,6 +48,9 @@ import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService, FamilyCitizenTestModeState } from '../../utils/founderSandbox';
 import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
+import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
+
 
 interface FamilyDashboardViewProps {
   currentUser: { uid?: string; id?: string; name: string; email: string; phone?: string };
@@ -79,6 +82,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
   // Family Citizen Test Mode State (Sandbox)
   const [familyTestMode, setFamilyTestMode] = useState<FamilyCitizenTestModeState>(() => FounderSandboxService.getFamilyCitizenTestMode());
+  const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan } = useEffectivePlan();
+
 
   // Expanded panel state: 'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'
   const [activePanel, setActivePanel] = useState<'none' | 'sos' | 'localisation' | 'trips' | 'alerts' | 'members' | 'billing'>('none');
@@ -627,6 +632,19 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
           </div>
         ) : undefined}
       />
+
+      {/* Founder Simulation Banner */}
+      {isSimulated && (
+        <div className="px-3 pt-2">
+          <FounderSimulationBanner
+            simulatedPlanId={effectivePlanId}
+            realPlanId={realPlanId}
+            onClear={clearSimulatedPlan}
+            onChangePlan={setSimulatedPlan}
+          />
+        </div>
+      )}
+
 
       {/* Main Content Area */}
       <div className="space-y-4 w-full">

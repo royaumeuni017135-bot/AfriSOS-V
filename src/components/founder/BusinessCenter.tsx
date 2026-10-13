@@ -153,8 +153,9 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
   const loadBusinesses = async () => {
     const list = await getAllBusinessesFirestore();
-    setBusinessesList(list);
+    setBusinessesList(list.filter(b => !b.isSandbox));
   };
+
 
   useEffect(() => {
     loadBusinesses();

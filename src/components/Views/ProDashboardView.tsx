@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Building2, Car, Users, Shield, Sparkles, Plus, RefreshCw, 
-  AlertCircle, WifiOff, Lock, ArrowLeft, CheckCircle2 
+  AlertCircle, WifiOff, Lock, ArrowLeft, CheckCircle2, Crown 
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { PaywallModal } from '../PaywallModal';
-import { useUserPlan } from '../../hooks/useUserPlan';
+import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
+
 import { 
   BusinessAccount, Fleet, Vehicle, BusinessMember, 
   SectorType, VehicleType, MemberRole 
@@ -57,8 +59,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onOpenPlans,
   onBack
 }) => {
-  const { userPlan } = useUserPlan();
-  const isEligible = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
+  const { planId: effectivePlanId, isSimulated, realPlanId, isFounder, setSimulatedPlan, clearSimulatedPlan, userPlan } = useEffectivePlan();
+  const isEligible = effectivePlanId === 'PRO' || effectivePlanId === 'ENTERPRISE';
+
 
   // Component state
   const [isLoading, setIsLoading] = useState(true);
@@ -151,10 +154,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     contactEmail: string, 
     rccm?: string
   ) => {
-    const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm);
+    const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, isSimulated);
     setBusinessAccount(newBiz);
     await loadProData();
   };
+
 
   const handleRequestVerification = async (rccmNumber: string) => {
     if (!businessAccount) return;
@@ -243,6 +247,50 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <Sparkles className="w-4 h-4" />
               <span>Découvrir le Compte Pro (10 000 FCFA/mois)</span>
             </button>
+
+            {isFounder && (
+              <div className="p-4 rounded-2xl bg-[#1A1408] border-2 border-[#D4AF37] space-y-3 text-left animate-in fade-in">
+                <div className="flex items-center gap-2 text-[#D4AF37]">
+                  <Crown className="w-5 h-5 animate-pulse shrink-0 text-[#D4AF37]" />
+                  <h3 className="font-serif font-black text-sm">Mode Fondateur : Simuler un Forfait</h3>
+                </div>
+                <p className="text-xs text-gray-300 leading-relaxed">
+                  Testez les fonctionnalités et quotas de l'Espace Pro sans modifier votre véritable abonnement Firestore.
+                </p>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSimulatedPlan('PRO')}
+                    className="px-3 py-2.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs hover:bg-amber-400 transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Simuler Plan PRO</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimulatedPlan('ENTERPRISE')}
+                    className="px-3 py-2.5 rounded-xl bg-purple-600 text-white font-black text-xs hover:bg-purple-500 transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Crown className="w-3.5 h-3.5" />
+                    <span>Simuler ENTERPRISE</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimulatedPlan('PREMIUM_CHAUFFEUR')}
+                    className="px-3 py-2 rounded-xl bg-gray-800 text-amber-300 font-bold text-xs hover:bg-gray-700 transition-all cursor-pointer"
+                  >
+                    Simuler Chauffeur
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimulatedPlan('FREE')}
+                    className="px-3 py-2 rounded-xl bg-gray-800 text-gray-300 font-bold text-xs hover:bg-gray-700 transition-all cursor-pointer"
+                  >
+                    Simuler FREE
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -259,9 +307,20 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   return (
     <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
+      {/* Founder Simulation Banner */}
+      {isSimulated && (
+        <FounderSimulationBanner
+          simulatedPlanId={effectivePlanId}
+          realPlanId={realPlanId}
+          onClear={clearSimulatedPlan}
+          onChangePlan={setSimulatedPlan}
+        />
+      )}
+
       {/* Header Navigation */}
       <PageHeader
         title="AfriSOS Pro"
+
         subtitle={businessAccount ? businessAccount.companyName : "Espace Entreprise & Flottes"}
         icon={Building2}
         onBack={onBack}

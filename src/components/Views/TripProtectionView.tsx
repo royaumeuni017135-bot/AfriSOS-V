@@ -55,6 +55,9 @@ import { formatTimeAgo } from '../../utils/storage';
 import { NotificationService } from '../../services/NotificationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
+import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
+
 
 interface TripProtectionViewProps {
   selectedCity: CityPreset;
@@ -74,6 +77,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   onTripChange
 }) => {
   const { user, firebaseUser, isAuthenticated, signInWithGoogle } = useAuth();
+  const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan } = useEffectivePlan();
+
+
 
   // Sub-feature hooks
   const routingSub = useSubFeature('trip_routing');
@@ -457,10 +463,22 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full max-w-2xl mx-auto bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto pb-28 safe-pb animate-in fade-in">
-      
+    <div className="flex flex-col h-full w-full max-w-2xl mx-auto bg-[#050505] light:bg-[#FBF9F4] text-[#171513] dark:text-white overflow-y-auto pb-28 safe-pb animate-in fade-in space-y-2">
+      {/* Founder Simulation Banner */}
+      {isSimulated && (
+        <div className="px-3 pt-2">
+          <FounderSimulationBanner
+            simulatedPlanId={effectivePlanId}
+            realPlanId={realPlanId}
+            onClear={clearSimulatedPlan}
+            onChangePlan={setSimulatedPlan}
+          />
+        </div>
+      )}
+
       {/* 1. ANDROID-FIRST TOP BAR */}
       <PageHeader
+
         title="Protection de Trajet"
         subtitle={`📍 ${selectedCity.name} • Aide au déplacement sécurisé`}
         icon={Navigation}

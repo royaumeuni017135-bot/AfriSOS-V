@@ -163,7 +163,8 @@ export async function createBusinessAccountFirestore(
   companyName: string,
   sector: SectorType,
   contactEmail: string,
-  rccm?: string
+  rccm?: string,
+  isSandbox?: boolean
 ): Promise<BusinessAccount> {
   const uid = getCurrentUserId() || `usr_anon_${Date.now()}`;
   const plan = getCachedUserPlan();
@@ -182,9 +183,11 @@ export async function createBusinessAccountFirestore(
     ownerUserId: uid,
     status: isProOrEnterprise ? 'active' : 'pending_subscription',
     verificationStatus: 'none',
+    isSandbox: Boolean(isSandbox),
     createdAt: now,
     updatedAt: now,
   };
+
 
   saveBusinessAccountLocally(newAccount);
 

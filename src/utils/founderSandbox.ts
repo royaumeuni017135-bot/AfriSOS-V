@@ -19,8 +19,19 @@ export interface FamilyCitizenTestModeState {
   sosTriggered: boolean;
 }
 
+export type SimulatedPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+
+export interface PlanSimulationState {
+  planId: SimulatedPlanId;
+  createdAt: number;
+  expiresAt: number;
+}
+
 const SANDBOX_STORAGE_KEY = 'afrisos_founder_sandbox_v1';
 const FAMILY_TEST_MODE_STORAGE_KEY = 'afrisos_founder_family_test_mode_v1';
+const PLAN_SIMULATION_STORAGE_KEY = 'afrisos_founder_plan_sim_v1';
+const PLAN_SIMULATION_DURATION_MS = 4 * 60 * 60 * 1000; // 4 heures
+
 
 export class FounderSandboxService {
   private static getStoredState(): SandboxSimulationState {
@@ -200,4 +211,60 @@ export class FounderSandboxService {
       simulationTag: 'FOUNDER_SANDBOX_TEST'
     };
   }
+
+  /**
+   * Get simulated plan for Founder (Centralized across Espace Pro, Intelligence, etc.)
+   * Automatically expires after 4 hours.
+   */
+  static getSimulatedPlan(user?: any, firebaseUser?: any): SimulatedPlanId | null {
+    if (!this.isFounder(user, firebaseUser)) return null;
+    try {
+      const raw = localStorage.getItem(PLAN_SIMULATION_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed: PlanSimulationState = JSON.parse(raw);
+      if (!parsed || !parsed.planId || !parsed.expiresAt) return null;
+      if (Date.now() >= parsed.expiresAt) {
+        this.clearSimulatedPlan();
+        return null;
+      }
+      return parsed.planId;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Set simulated plan for Founder
+   */
+  static setSimulatedPlan(planId: SimulatedPlanId | null, user?: any, firebaseUser?: any): void {
+    if (user || firebaseUser) {
+      if (!this.isFounder(user, firebaseUser)) return;
+    }
+    if (!planId) {
+      this.clearSimulatedPlan();
+      return;
+    }
+    const state: PlanSimulationState = {
+      planId,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + PLAN_SIMULATION_DURATION_MS
+    };
+    try {
+      localStorage.setItem(PLAN_SIMULATION_STORAGE_KEY, JSON.stringify(state));
+      window.dispatchEvent(new Event('afrisos_plan_sim_changed'));
+    } catch (e) {
+      console.warn('[FounderSandbox] Error saving simulated plan:', e);
+    }
+  }
+
+  /**
+   * Clear active simulated plan
+   */
+  static clearSimulatedPlan(): void {
+    try {
+      localStorage.removeItem(PLAN_SIMULATION_STORAGE_KEY);
+      window.dispatchEvent(new Event('afrisos_plan_sim_changed'));
+    } catch {}
+  }
 }
+
