@@ -224,21 +224,22 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           onBack={onBack}
         />
 
-        <div className="relative rounded-2xl overflow-hidden border border-amber-500/30 bg-[#0D1527] p-5 text-center space-y-4 shadow-2xl">
+        <div className="relative rounded-2xl overflow-hidden border border-amber-500/30 bg-white dark:bg-[#0D1527] p-5 text-center space-y-4 shadow-xl">
           {/* Background Blurred Preview */}
-          <div className="absolute inset-0 opacity-20 pointer-events-none filter blur-md bg-gradient-to-b from-amber-500/20 to-purple-500/20" />
+          <div className="absolute inset-0 opacity-10 dark:opacity-20 pointer-events-none filter blur-md bg-gradient-to-b from-amber-500/20 to-purple-500/20" />
 
           <div className="relative z-10 space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center shadow-lg">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-lg">
               <Building2 className="w-8 h-8" />
             </div>
 
             <div>
-              <h2 className="text-lg font-serif font-black text-white">Espace Pro & Flottes AfriSOS</h2>
-              <p className="text-xs text-gray-300 mt-1 max-w-md mx-auto leading-relaxed">
-                La gestion centralisée des véhicules, conducteurs, membres d'équipe et statistiques de sécurité nécessite un abonnement <strong className="text-amber-400">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
+              <h2 className="text-lg font-serif font-black text-gray-950 dark:text-white">Espace Pro & Flottes AfriSOS</h2>
+              <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 max-w-md mx-auto leading-relaxed">
+                La gestion centralisée des véhicules, conducteurs, membres d'équipe et statistiques de sécurité nécessite un abonnement <strong className="text-amber-600 dark:text-amber-400">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
               </p>
             </div>
+
 
             <button
               onClick={() => setShowPaywall(true)}
