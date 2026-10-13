@@ -19,7 +19,8 @@ export const FounderSimulationBanner: React.FC<FounderSimulationBannerProps> = (
   const planName = BUSINESS_PLANS[simulatedPlanId]?.name || simulatedPlanId;
 
   return (
-    <div className="w-full p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-950/90 via-[#1A1408] to-purple-950/90 border-2 border-[#D4AF37] text-white space-y-2 shadow-2xl animate-in fade-in duration-200">
+    <div className="w-full p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-white dark:via-[#0F141F] to-purple-500/15 border-2 border-amber-500 text-gray-900 dark:text-white space-y-2 shadow-xl animate-in fade-in duration-200">
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center shrink-0">

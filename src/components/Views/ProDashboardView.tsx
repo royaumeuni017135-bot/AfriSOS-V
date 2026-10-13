@@ -249,14 +249,15 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             </button>
 
             {isFounder && (
-              <div className="p-4 rounded-2xl bg-[#1A1408] border-2 border-[#D4AF37] space-y-3 text-left animate-in fade-in">
-                <div className="flex items-center gap-2 text-[#D4AF37]">
-                  <Crown className="w-5 h-5 animate-pulse shrink-0 text-[#D4AF37]" />
-                  <h3 className="font-serif font-black text-sm">Mode Fondateur : Simuler un Forfait</h3>
+              <div className="p-4 rounded-2xl bg-white dark:bg-[#0D1527] border-2 border-amber-500/50 space-y-3 text-left shadow-lg animate-in fade-in">
+                <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                  <Crown className="w-5 h-5 animate-pulse shrink-0 text-amber-500" />
+                  <h3 className="font-serif font-black text-sm text-gray-900 dark:text-white">Mode Fondateur : Simuler un Forfait</h3>
                 </div>
-                <p className="text-xs text-gray-300 leading-relaxed">
+                <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
                   Testez les fonctionnalités et quotas de l'Espace Pro sans modifier votre véritable abonnement Firestore.
                 </p>
+
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
