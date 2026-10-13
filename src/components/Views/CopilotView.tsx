@@ -231,6 +231,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const [submittedFeedbackMessageIds, setSubmittedFeedbackMessageIds] = useState<Record<string, boolean>>({});
   const [hasJustSubmittedFeedback, setHasJustSubmittedFeedback] = useState<string | null>(null);
 
+  // --- CONTRÔLE D'ABORT ET ÉTATS DU FLUX IA ---
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const isVoiceModeRef = useRef<boolean>(false);
+
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
   const [isVoiceMode, setIsVoiceMode] = useState<boolean>(false);
@@ -247,6 +251,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // --- SYNTHÈSE VOCALE (Web Speech API - SpeechSynthesis) ---
   const isSpeechSynthesisSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [autoSpeechEnabled, setAutoSpeechEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem('afrisos_copilot_auto_speech') === 'true';
@@ -570,16 +575,21 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     speechQueueRef.current = [];
     currentQueueIndexRef.current = 0;
     setPlayingMessageId(null);
+    setIsSpeaking(false);
   };
 
   const playNextSegment = (messageId: string) => {
-    if (isSpeakingCancelledRef.current || !isSpeechSynthesisSupported) return;
+    if (isSpeakingCancelledRef.current || !isSpeechSynthesisSupported) {
+      setIsSpeaking(false);
+      return;
+    }
 
     const queue = speechQueueRef.current;
     const index = currentQueueIndexRef.current;
 
     if (index >= queue.length) {
       setPlayingMessageId(null);
+      setIsSpeaking(false);
       return;
     }
 
@@ -629,15 +639,29 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       utterance.onstart = () => {
         setPlayingMessageId(messageId);
+        setIsSpeaking(true);
       };
 
       utterance.onend = () => {
         if (isSpeakingCancelledRef.current) return;
         currentQueueIndexRef.current++;
-        // Pause courte de 100ms entre phrases pour une dictée fluide et naturelle sans silences artificiels de 1,5s
-        speechTimeoutRef.current = setTimeout(() => {
-          playNextSegment(messageId);
-        }, 100);
+        // Pause courte de 100ms entre phrases pour une dictée fluide et naturelle
+        if (currentQueueIndexRef.current < queue.length) {
+          speechTimeoutRef.current = setTimeout(() => {
+            playNextSegment(messageId);
+          }, 100);
+        } else {
+          // Fin de la lecture audio globale de Raphaël
+          setPlayingMessageId(null);
+          setIsSpeaking(false);
+
+          // Réarmement automatique de la capture vocale "Live" si le mode vocal est actif
+          if (isVoiceModeRef.current && isSpeechRecognitionSupported && !isListening) {
+            speechTimeoutRef.current = setTimeout(() => {
+              toggleListening();
+            }, 300);
+          }
+        }
       };
 
       utterance.onerror = (err) => {
@@ -650,6 +674,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     } catch (e) {
       console.warn('[Copilot SpeechSynthesis] Échec de synthèse du segment:', e);
       setPlayingMessageId(null);
+      setIsSpeaking(false);
     }
   };
 
@@ -658,6 +683,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     if (playingMessageId === messageId) {
       stopSpeaking();
+      return;
+    }
+
+    // Protection contre les erreurs audio : ignorer les textes invalides ou les JSONs d'erreur bruts
+    if (!rawText || !rawText.trim()) return;
+    const trimmed = rawText.trim();
+    if (trimmed.startsWith('{') && (trimmed.includes('"error"') || trimmed.includes('"code"'))) {
+      console.warn('[Copilot SpeechSynthesis] Ignoré : message d\'erreur JSON brut.');
       return;
     }
 
@@ -676,6 +709,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   // Déclencher ou arrêter la dictée vocale
   const toggleListening = () => {
     if (!isSpeechRecognitionSupported) return;
+
+    // Coupure automatique de la synthèse vocale au clic sur le micro
+    stopSpeaking();
 
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
@@ -699,6 +735,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     try {
       // Mémorise le texte déjà existant dans le champ avant de commencer à parler
       baseQueryRef.current = inputQuery.trim();
+      isVoiceModeRef.current = true;
 
       const recognition = new SpeechRecognition();
       recognition.lang = 'fr-FR';
@@ -1002,16 +1039,42 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     };
   }, [isTyping]);
 
+  // Fonction d'arrêt d'urgence : Couper la parole et annuler la génération
+  const stopGeneration = () => {
+    // 1. Interrompre immédiatement la requête réseau en cours
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    // 2. Couper immédiatement la synthèse vocale
+    stopSpeaking();
+    // 3. Réinitialiser les états d'attente/génération/lecture
+    setIsTyping(false);
+    setIsSpeaking(false);
+    setIsPendingSecurityQuery(false);
+  };
+
   // Handle sending query
   const handleSend = async (queryToSend?: string, isVoiceInput: boolean = false) => {
     const query = (queryToSend || inputQuery).trim();
     if ((!query && !attachedImage) || isTyping) return;
 
-    // Mise à jour de isVoiceMode : true si envoi par la voix, false si saisie manuelle / clavier
-    const currentIsVoiceMode = isVoiceInput || (isVoiceMode && Boolean(queryToSend));
+    // Coupure automatique de tout son en cours
+    stopSpeaking();
+
+    // Mise à jour de isVoiceMode & isVoiceModeRef : true si envoi par la voix, false si clavier
+    const currentIsVoiceMode = isVoiceInput || (isVoiceModeRef.current && Boolean(queryToSend));
     setIsVoiceMode(currentIsVoiceMode);
+    isVoiceModeRef.current = currentIsVoiceMode;
 
     setLastError(null);
+
+    // Initialisation d'un nouvel AbortController
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     // 1. Append user message & immediate local emergency instructions if clear emergency detected
     const userMessage: CopilotMessage = {
@@ -1064,7 +1127,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         },
         unlockedSkills: progress?.skills,
         imageBase64: attachedImage?.base64,
-        imageMimeType: attachedImage?.mimeType
+        imageMimeType: attachedImage?.mimeType,
+        signal: controller.signal
       });
 
       setAttachedImage(null);
@@ -1092,8 +1156,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
-      // Auto-Lecture vocale (Text-To-Speech) : Déclenchée immédiatement si le message a été envoyé par la voix (isVoiceMode)
-      if (currentIsVoiceMode && response.message?.text) {
+      // Auto-Lecture vocale (Text-To-Speech) : Déclenchée immédiatement si le message a été envoyé par la voix (isVoiceModeRef)
+      if (isVoiceModeRef.current && response.message?.text) {
         speakMessage(response.message.id, response.message.text);
       }
 
@@ -1114,6 +1178,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         console.warn('XP award failed', xpErr);
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) {
+        console.log('[CopilotView] Génération annulée par l\'utilisateur.');
+        return;
+      }
+
       console.error('[CopilotView] Error in query handler:', err);
       setLastError(null);
       
@@ -1146,11 +1215,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           : [{ label: '🔄 Réessayer', actionType: 'RETRY', payload: query }]
       };
       setMessages(prev => [...prev, errorMsg]);
-      if (currentIsVoiceMode) {
+      if (isVoiceModeRef.current) {
         speakMessage(errorMsg.id, errorMsg.text);
       }
     } finally {
       setIsTyping(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -2073,7 +2143,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   </div>
 
                   {/* Bouton Microphone */}
-                  {isSpeechRecognitionSupported && (
+                  {isSpeechRecognitionSupported && !isTyping && !isSpeaking && (
                     <button
                       type="button"
                       onClick={toggleListening}
@@ -2089,14 +2159,27 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     </button>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={(!inputQuery.trim() && !attachedImage) || isTyping}
-                    className="h-10 w-10 rounded-xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-sm shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
-                    title="Envoyer le message"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
+                  {/* Bouton d'Arrêt d'urgence (Stop / Couper la parole) quand Raphaël répond ou parle */}
+                  {(isTyping || isSpeaking) ? (
+                    <button
+                      type="button"
+                      onClick={stopGeneration}
+                      className="h-10 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-md shadow-red-600/30 transition-all active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer animate-in fade-in"
+                      title="Arrêter la réponse et couper la parole"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span className="text-xs">Stop</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={(!inputQuery.trim() && !attachedImage)}
+                      className="h-10 w-10 rounded-xl bg-[#D4AF37] hover:bg-[#F3C649] text-black font-extrabold shadow-sm shadow-[#D4AF37]/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
+                      title="Envoyer le message"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </form>
             )}

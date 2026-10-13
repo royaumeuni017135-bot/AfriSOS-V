@@ -36,6 +36,7 @@ export interface CopilotQueryContext {
   unlockedSkills?: Record<string, boolean>;
   imageBase64?: string;
   imageMimeType?: string;
+  signal?: AbortSignal;
 }
 
 export interface CopilotResponseResult {
@@ -276,6 +277,7 @@ export class CopilotService {
         const res = await fetch('/api/copilot/query', {
           method: 'POST',
           headers,
+          signal: context.signal,
           body: JSON.stringify({
             prompt,
             conversationHistory: last6History, // 6 derniers messages maximum pour réduire la latence

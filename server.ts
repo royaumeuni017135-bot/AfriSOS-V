@@ -6667,7 +6667,9 @@ MESSAGE ACTUEL :
     for (let mIdx = 0; mIdx < GEMINI_MODELS_FALLBACK_CHAIN.length; mIdx++) {
       const currentModel = GEMINI_MODELS_FALLBACK_CHAIN[mIdx];
       const isFallbackModel = mIdx > 0;
-      const maxRetries = 1; // 1 seul réessai pour basculer rapidement sur le modèle suivant en cas de quota
+      // Si le modèle est en pause pour quota (429), ne pas faire de réessais inutiles
+      const isModelIn429 = Boolean(modelFailureCooldowns[currentModel] && modelFailureCooldowns[currentModel].reason === '429');
+      const maxRetries = isModelIn429 ? 0 : 1;
 
       const now = Date.now();
       // Purge automatique des cooldowns expirés
@@ -6755,12 +6757,21 @@ MESSAGE ACTUEL :
               reason: '403',
               statusCode: 403
             };
-          } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted')) {
+          } else if (status === 429 || isQuota || errMsg.includes('429') || errMsg.includes('resource_exhausted') || errMsg.includes('quota')) {
             errCodeStr = '429';
+            // Quota journalier dépassé (ex: 20 req/jour sur tier gratuit) : mettre le modèle en pause pour 6 heures
             modelFailureCooldowns[currentModel] = {
-              disabledUntil: Date.now() + 2 * 60 * 1000,
-              reason: '429',
+              disabledUntil: Date.now() + 6 * 60 * 60 * 1000,
+              reason: '429_quota',
               statusCode: 429
+            };
+          } else if (status === 503 || errMsg.includes('503') || errMsg.includes('unavailable') || errMsg.includes('overloaded')) {
+            errCodeStr = '503';
+            // Modèle temporairement surchargé : mettre le modèle en pause 3 minutes
+            modelFailureCooldowns[currentModel] = {
+              disabledUntil: Date.now() + 3 * 60 * 1000,
+              reason: '503_overloaded',
+              statusCode: 503
             };
           } else if (errMsg.includes('timeout') || errMsg.includes('timed out')) {
             errCodeStr = 'timeout_20s';
@@ -6777,8 +6788,8 @@ MESSAGE ACTUEL :
 
           console.warn(`[Copilot Resilience] Échec appel ${currentModel} (tentative ${attempt + 1}/${maxRetries + 1}, ${durationMs}ms, code: ${errCodeStr}):`, callErr?.message || callErr);
 
-          // Si le quota de ce modèle est épuisé ou erreur permanente (404, 400, 403), passer immédiatement au modèle suivant
-          if (isQuota || !isTransient || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
+          // Si le quota de ce modèle est épuisé ou erreur permanente (404, 400, 403, 429), passer immédiatement au modèle suivant
+          if (isQuota || !isTransient || errCodeStr === '429' || errCodeStr === '404' || errCodeStr === '400' || errCodeStr === '403') {
             break;
           }
         }
