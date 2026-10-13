@@ -6415,8 +6415,65 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       `- En cas d'urgence, rappelle toujours les numéros d'urgence officiels : 170/110 (Police), 180 (Pompiers), 185 (SAMU).\n` +
       `- Si la réponse ou l'information demandée ne figure pas dans ce bloc officiel, dis-le clairement et propose le chat Support de l'application.\n`;
 
+    // ============================================================================
+    // REQUÊTE TERRAIN TEMPS RÉEL (SIGNALEMENTS ACTIFS - CIBLE VILLE SELECTIONNEE)
+    // ============================================================================
+    let realTimeIncidentsBlock = '';
+    try {
+      if (adminDb) {
+        const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const incidentsSnap = await adminDb.collection("incidents")
+          .where("status", "!=", "RESOLVED")
+          .get();
+
+        const activeIncidents: any[] = [];
+        incidentsSnap.forEach(docSnap => {
+          const inc = docSnap.data();
+          if (isIncidentExpired && isIncidentExpired(inc)) return;
+
+          const incCity = (inc.cityName || inc.city || '').toLowerCase().trim();
+          const targetCity = (userCity || '').toLowerCase().trim();
+
+          const matchesCity = !targetCity || !incCity || incCity.includes(targetCity) || targetCity.includes(incCity);
+          
+          let createdAtMs = Date.now();
+          if (inc.createdAt?.toDate) {
+            createdAtMs = inc.createdAt.toDate().getTime();
+          } else if (typeof inc.createdAt === 'string' || typeof inc.createdAt === 'number') {
+            createdAtMs = new Date(inc.createdAt).getTime();
+          }
+
+          const isRecent = createdAtMs >= twentyFourHoursAgo.getTime();
+
+          if (matchesCity && isRecent) {
+            activeIncidents.push({
+              title: inc.title || inc.type || inc.category || "Signalement de sécurité",
+              location: inc.neighborhood || inc.district || inc.location || userCity,
+              severity: inc.severity || inc.level || "Modérée",
+              timeAgo: Math.max(1, Math.round((Date.now() - createdAtMs) / (1000 * 60))),
+              verifiedBySentinels: inc.verifiedBySentinels === true || (inc.sentinelConfirmationsCount || 0) > 0,
+              score: inc.validationScore || 0
+            });
+          }
+        });
+
+        // Trier par récence et niveau de validation
+        activeIncidents.sort((a, b) => a.timeAgo - b.timeAgo);
+
+        if (activeIncidents.length > 0) {
+          realTimeIncidentsBlock = `\n\n# SITUATION TERRAIN EN TEMPS RÉEL (SIGNALEMENTS ACTIFS À ${userCity.toUpperCase()})\n` +
+            activeIncidents.map(inc => 
+              `- [${inc.title}] à ${inc.location} (Sévérité: ${inc.severity}${inc.verifiedBySentinels ? ' - Validé par les Sentinelles' : ''}) - Signalé il y a ${inc.timeAgo} minute(s)`
+            ).join('\n') +
+            `\n\nDIRECTIVE CONTEXTUELLE : Sers-toi de ces données terrain pour conseiller l'utilisateur de manière ultra-précise, mais intègre-les naturellement dans la conversation sans lister comme un robot.\n`;
+        }
+      }
+    } catch (incidentErr: any) {
+      console.warn('[Copilot API] Erreur lors de la récupération des incidents terrain en temps réel:', incidentErr?.message || incidentErr);
+    }
+
     const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + memoryBlock + officialDataBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + memoryBlock + officialDataBlock + realTimeIncidentsBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
