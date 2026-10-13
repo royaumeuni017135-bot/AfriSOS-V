@@ -33,6 +33,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscillatorRef = useRef<OscillatorNode | null>(null);
   const subOscillatorRef = useRef<OscillatorNode | null>(null);
+  const thirdOscillatorRef = useRef<OscillatorNode | null>(null);
+  const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
   const pannerNodeRef = useRef<StereoPannerNode | null>(null);
   const sirenTimerRef = useRef<number | null>(null);
@@ -61,46 +63,66 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
 
         if (!oscillatorRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
           const ctx = audioCtxRef.current;
+          const now = ctx.currentTime;
           
-          // Nœud de Gain Principal avec démarrage à volume de base audible
+          // Nœud de Gain Principal avec fondu d'entrée naturel et progressif (effet d'approche)
           const gain = ctx.createGain();
           const normPos = Math.min(1, Math.max(0, progress / 100));
-          const initVol = 0.038 + 0.042 * Math.sin(normPos * Math.PI);
-          gain.gain.setValueAtTime(initVol, ctx.currentTime);
+          const targetVol = Math.max(0.005, 0.024 + 0.046 * Math.sin(normPos * Math.PI));
+          
+          // Entrée très douce (0.0001 -> targetVol en 0.75 seconde) pour éviter le clic numérique
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetVol), now + 0.75);
           gainNodeRef.current = gain;
 
-          // Filtre acoustique passe-bas résonant pour simuler le pavillon du klaxon de toit
+          // Filtre acoustique passe-bas résonant dynamique (simulation de propagation atmosphérique)
+          // Le son débute plus chaud et assourdi à l'entrée puis s'éclaircit en se rapprochant
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(1600, ctx.currentTime);
-          filter.Q.setValueAtTime(2.0, ctx.currentTime);
+          const initFilterFreq = 850 + normPos * 800; // 850 Hz au départ -> 1650 Hz au centre
+          filter.frequency.setValueAtTime(initFilterFreq, now);
+          filter.Q.setValueAtTime(1.8, now);
+          filterNodeRef.current = filter;
 
           // Panoramique Stéréo (Effet Doppler de déplacement)
           let panner: StereoPannerNode | null = null;
           if (ctx.createStereoPanner) {
             panner = ctx.createStereoPanner();
             pannerNodeRef.current = panner;
+            const initPan = -0.85 + normPos * 1.7;
+            panner.pan.setValueAtTime(initPan, now);
           }
 
-          // Oscillateur Principal (Sawtooth - Fréquence fondamentale du pavillon)
+          // Oscillateur Principal (Sawtooth - Timbre fondamental du pavillon de sirène)
           const osc1 = ctx.createOscillator();
           osc1.type = 'sawtooth';
-          osc1.frequency.setValueAtTime(420, ctx.currentTime);
+          osc1.frequency.setValueAtTime(420, now);
           oscillatorRef.current = osc1;
 
-          // Oscillateur Secondaire (Triangle - Harmonique & corps acoustique)
+          // Oscillateur Secondaire (Triangle - Harmonique grave & corps acoustique)
           const osc2 = ctx.createOscillator();
           osc2.type = 'triangle';
-          osc2.frequency.setValueAtTime(210, ctx.currentTime);
+          osc2.frequency.setValueAtTime(210, now);
           subOscillatorRef.current = osc2;
 
-          const subGain = ctx.createGain();
-          subGain.gain.setValueAtTime(0.35, ctx.currentTime);
+          // Oscillateur Tertiaire (Sine - Harmonique supérieure douce pour enrichir le timbre naturel)
+          const osc3 = ctx.createOscillator();
+          osc3.type = 'sine';
+          osc3.frequency.setValueAtTime(840, now);
+          thirdOscillatorRef.current = osc3;
 
-          // Chaîne audio acoustique réaliste
+          const subGain = ctx.createGain();
+          subGain.gain.setValueAtTime(0.28, now);
+
+          const thirdGain = ctx.createGain();
+          thirdGain.gain.setValueAtTime(0.12, now);
+
+          // Connexion de la chaîne audio acoustique
+          osc1.connect(filter);
           osc2.connect(subGain);
           subGain.connect(filter);
-          osc1.connect(filter);
+          osc3.connect(thirdGain);
+          thirdGain.connect(filter);
 
           if (panner) {
             filter.connect(panner);
@@ -110,15 +132,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
           }
           gain.connect(ctx.destination);
 
-          osc1.start();
-          osc2.start();
+          osc1.start(now);
+          osc2.start(now);
+          osc3.start(now);
           setIsAudioActive(true);
         }
 
-        // SÉQUENCE SIRÈNE COMPLÈTE :
-        // 1. "Wio Wio Wio Wio" (4 fois)
-        // 2. "Pi Pan Pi Pan" (Séquence bi-ton d'urgence)
-        // 3. "Wiohh" (Glissando descendant prolongé)
+        // SÉQUENCE SIRÈNE NATURELLE SYNCHRONISÉE :
+        // 1. "Wio Wio Wio Wio" (4 sweeps fluides)
+        // 2. "Pi Pan Pi Pan" (Double ton d'urgence avec micro-glide réaliste)
+        // 3. "Wiohh" (Glissando traînant d'extinction)
         const playSirenSequence = () => {
           if (!oscillatorRef.current || !audioCtxRef.current || audioCtxRef.current.state === 'closed') return;
           const ctx = audioCtxRef.current;
@@ -126,44 +149,51 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
           
           const osc1 = oscillatorRef.current;
           const osc2 = subOscillatorRef.current;
+          const osc3 = thirdOscillatorRef.current;
 
           try {
             osc1.frequency.cancelScheduledValues(now);
             if (osc2) osc2.frequency.cancelScheduledValues(now);
+            if (osc3) osc3.frequency.cancelScheduledValues(now);
 
-            const applyFreq = (f: number, t: number, mode: 'set' | 'exp' | 'lin' = 'set') => {
+            const applyFreq = (f: number, t: number, mode: 'set' | 'exp' | 'lin' = 'exp') => {
               try {
+                const targetF = Math.max(20, f);
                 if (mode === 'exp') {
-                  osc1.frequency.exponentialRampToValueAtTime(f, t);
-                  if (osc2) osc2.frequency.exponentialRampToValueAtTime(f / 2, t);
+                  osc1.frequency.exponentialRampToValueAtTime(targetF, t);
+                  if (osc2) osc2.frequency.exponentialRampToValueAtTime(targetF / 2, t);
+                  if (osc3) osc3.frequency.exponentialRampToValueAtTime(targetF * 2, t);
                 } else if (mode === 'lin') {
-                  osc1.frequency.linearRampToValueAtTime(f, t);
-                  if (osc2) osc2.frequency.linearRampToValueAtTime(f / 2, t);
+                  osc1.frequency.linearRampToValueAtTime(targetF, t);
+                  if (osc2) osc2.frequency.linearRampToValueAtTime(targetF / 2, t);
+                  if (osc3) osc3.frequency.linearRampToValueAtTime(targetF * 2, t);
                 } else {
-                  osc1.frequency.setValueAtTime(f, t);
-                  if (osc2) osc2.frequency.setValueAtTime(f / 2, t);
+                  // Ramp court de 20ms pour éviter tout 'clic' lors des sauts de note
+                  osc1.frequency.setTargetAtTime(targetF, t, 0.015);
+                  if (osc2) osc2.frequency.setTargetAtTime(targetF / 2, t, 0.015);
+                  if (osc3) osc3.frequency.setTargetAtTime(targetF * 2, t, 0.015);
                 }
               } catch (_) {}
             };
 
-            // Phase 1 : "Wio Wio Wio Wio" (4 sweeps rapides 420 Hz -> 680 Hz -> 420 Hz)
+            // Phase 1 : "Wio Wio Wio Wio" (4 balayages souples 420 Hz -> 670 Hz -> 420 Hz)
             const wioStarts = [0, 0.34, 0.68, 1.02];
             wioStarts.forEach(start => {
               applyFreq(420, now + start, 'set');
-              applyFreq(680, now + start + 0.16, 'exp');
+              applyFreq(670, now + start + 0.16, 'exp');
               applyFreq(420, now + start + 0.32, 'exp');
             });
 
-            // Phase 2 : "Pi Pan Pi Pan" (Pi: 784 Hz [Aigu], Pan: 587 Hz [Grave])
+            // Phase 2 : "Pi Pan Pi Pan" (Micro-transitions souples : Pi=784Hz, Pan=587Hz)
             applyFreq(784, now + 1.45, 'set'); // Pi 1
             applyFreq(587, now + 1.73, 'set'); // Pan 1
             applyFreq(784, now + 2.01, 'set'); // Pi 2
             applyFreq(587, now + 2.29, 'set'); // Pan 2
 
-            // Phase 3 : "Wiohh" (Glissando traînant descendant)
-            applyFreq(750, now + 2.68, 'set');
+            // Phase 3 : "Wiohh" (Glissando traînant descendant d'ambiance)
+            applyFreq(740, now + 2.68, 'set');
             applyFreq(820, now + 2.82, 'exp');
-            applyFreq(320, now + 3.80, 'exp');
+            applyFreq(310, now + 3.80, 'exp');
           } catch (_) {}
         };
 
@@ -187,7 +217,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
     };
   }, [isAudioMuted, progress >= 100]);
 
-  // Synchronisation du volume et du panoramique stéréo de 0% à 100% de progression
+  // Synchronisation continue du volume, du filtre atmosphérique et du panoramique
   useEffect(() => {
     if (!audioCtxRef.current || !gainNodeRef.current || isAudioMuted || audioCtxRef.current.state === 'closed') return;
 
@@ -203,8 +233,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
       pannerNodeRef.current.pan.setTargetAtTime(panVal, now, 0.05);
     }
 
-    // Volume continu de 0% à 100% avec effet Doppler subtil au centre (base 0.038, max 0.08)
-    const volumeGain = 0.038 + 0.042 * Math.sin(normPos * Math.PI);
+    // Filtre acoustique passe-bas réactif (effet d'éloignement / rapprochement atmosphérique)
+    if (filterNodeRef.current) {
+      const freqVal = 850 + 800 * Math.sin(normPos * Math.PI); // Plus assourdi au loin (850Hz), clair au centre (1650Hz)
+      filterNodeRef.current.frequency.setTargetAtTime(freqVal, now, 0.08);
+    }
+
+    // Volume continu très naturel (base 0.024, max 0.070 au centre)
+    const volumeGain = 0.024 + 0.046 * Math.sin(normPos * Math.PI);
     gainNodeRef.current.gain.setTargetAtTime(volumeGain, now, 0.08);
   }, [progress, isAudioMuted]);
 
@@ -229,9 +265,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
         } catch (_) {}
         subOscillatorRef.current = null;
       }
+      if (thirdOscillatorRef.current) {
+        try {
+          thirdOscillatorRef.current.stop();
+          thirdOscillatorRef.current.disconnect();
+        } catch (_) {}
+        thirdOscillatorRef.current = null;
+      }
       if (gainNodeRef.current) {
         try { gainNodeRef.current.disconnect(); } catch (_) {}
         gainNodeRef.current = null;
+      }
+      if (filterNodeRef.current) {
+        try { filterNodeRef.current.disconnect(); } catch (_) {}
+        filterNodeRef.current = null;
       }
       if (pannerNodeRef.current) {
         try { pannerNodeRef.current.disconnect(); } catch (_) {}
