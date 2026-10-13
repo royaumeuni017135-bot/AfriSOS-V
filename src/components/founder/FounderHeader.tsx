@@ -14,7 +14,8 @@ import {
   Siren, 
   Wrench, 
   MessageSquare, 
-  Briefcase 
+  Briefcase,
+  Crown
 } from 'lucide-react';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
