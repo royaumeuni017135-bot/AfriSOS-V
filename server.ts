@@ -5585,7 +5585,7 @@ app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
     }
 
     const objectKey = (req.query.key as string) || "";
-    if (!objectKey || !objectKey.startsWith("wallet/proofs/")) {
+    if (!objectKey || (!objectKey.startsWith("wallet/proofs/") && !objectKey.startsWith("subscriptions/proofs/"))) {
       return res.status(400).json({ error: "Clé de reçu de virement invalide" });
     }
 

@@ -152,13 +152,14 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         </div>
 
         <div className="min-w-0">
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase whitespace-nowrap">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
+            <h1 className="text-xs sm:text-base font-black font-serif tracking-wide text-[#171513] dark:text-white uppercase truncate min-w-0">
               AfriSOS — Centre Fondateur
             </h1>
-            <span className="px-2 sm:px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1.5 whitespace-nowrap">
+            <span className="px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] text-[8px] sm:text-[9px] font-mono font-extrabold uppercase shrink-0 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 inline-block" />
-              <span>ACCÈS SOUVERAIN VÉRIFIÉ</span>
+              <span className="hidden min-[380px]:inline">ACCÈS SOUVERAIN VÉRIFIÉ</span>
+              <span className="inline min-[380px]:hidden">VÉRIFIÉ</span>
             </span>
           </div>
           <p className="hidden sm:block text-[9px] sm:text-[10px] text-[#57524D] dark:text-gray-400 font-mono font-medium whitespace-nowrap mt-0.5">
@@ -169,20 +170,6 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
       {/* Action Controls (All strictly functional, >=44px touch targets on Android) */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Rubrique Gouvernance Direct Button */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('poles')}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-mono font-black text-xs transition-all min-h-[44px] cursor-pointer shadow-xs ${
-            activeTab === 'poles' || activeTab === 'overview'
-              ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-              : 'bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 hover:bg-[#D4AF37] hover:text-black'
-          }`}
-          title="Accéder à la Rubrique Gouvernance"
-        >
-          <Crown className="w-4 h-4 shrink-0" />
-          <span className="whitespace-nowrap">Gouvernance</span>
-        </button>
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button

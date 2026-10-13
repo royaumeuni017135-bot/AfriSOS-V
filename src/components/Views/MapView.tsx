@@ -49,6 +49,7 @@ import {
   ProtectedTrip
 } from '../../types';
 import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
+import { NeighborhoodVibeWidget } from '../NeighborhoodVibeWidget';
 import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
@@ -1146,8 +1147,19 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
       )}
 
+      {/* BAROMÈTRE COMMUNAUTAIRE HYPERLOCAL ("Vibe du quartier") */}
+      <div className="absolute top-16 left-3 z-[420]">
+        <NeighborhoodVibeWidget
+          incidents={cityIncidents}
+          cityName={selectedCity.name}
+          onSelectIncidentFilter={(cat) => {
+            setActiveFilter(cat as any);
+          }}
+        />
+      </div>
+
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
-      <div className="absolute top-16 left-3 right-3 z-[420] pointer-events-none flex flex-col items-center gap-1.5">
+      <div className="absolute top-16 left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5">
         {gpsNotification && (
           <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
             <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
