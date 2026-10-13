@@ -258,7 +258,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   onSubmit
 }) => {
   const [name, setName] = useState('');
-  const [type, setType] = useState<VehicleType>('Taxi');
+  const [type, setType] = useState<VehicleType>('Camion');
   const [registration, setRegistration] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -268,7 +268,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Veuillez saisir un nom ou un identifiant pour le véhicule.");
+      setError("Veuillez saisir un nom ou un identifiant pour le véhicule/camion.");
       return;
     }
 
@@ -287,80 +287,88 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0D1527] border border-amber-500/30 rounded-2xl p-5 space-y-4 text-white shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-          <div className="flex items-center gap-2 text-amber-400">
-            <Car className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm">Ajouter un véhicule à la flotte</h3>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-lg bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 text-gray-950 dark:text-white shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20 dark:border-gray-800">
+          <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
+            <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30">
+              <Car className="w-5 h-5" />
+            </div>
+            <h3 className="font-serif font-black text-sm text-gray-950 dark:text-white">Ajouter un Véhicule / Camion</h3>
           </div>
-          <button onClick={onClose} className="p-2 text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button 
+            onClick={onClose} 
+            aria-label="Fermer"
+            className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-white/5 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer transition-colors"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block text-gray-300 font-bold mb-1">Nom / Identifiant du véhicule *</label>
+            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Nom / Identifiant du véhicule ou camion *</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ex: Taxi Cocody 04"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+              placeholder="Ex: Camion Fret Abidjan 02 ou VTC VIP"
+              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none font-sans"
             />
           </div>
 
           <div>
-            <label className="block text-gray-300 font-bold mb-1">Type de véhicule</label>
+            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Type de véhicule / Flotte</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as VehicleType)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none cursor-pointer"
             >
-              <option value="Taxi">Taxi Compteur / Communal</option>
+              <option value="Camion">Camion de transport / Poids lourd</option>
+              <option value="Camion">Citerne / Hydrocarbures</option>
+              <option value="Voiture">Mini-car / Gbaka de transport</option>
               <option value="VTC">VTC / Berline VIP</option>
-              <option value="Moto">Moto / Courrier</option>
-              <option value="Voiture">Voiture de Service</option>
-              <option value="Camion">Camion / Fret</option>
-              <option value="Livraison">Fourgonnette Livraison</option>
+              <option value="Taxi">Taxi communal / Compteur</option>
+              <option value="Livraison">Fourgonnette de livraison</option>
+              <option value="Moto">Moto / Courrier rapide</option>
+              <option value="Voiture">Véhicule de patrouille / Sécurité</option>
               <option value="Autre">Autre</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-gray-300 font-bold mb-1">Immatriculation</label>
+            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Immatriculation officielle</label>
             <input
               type="text"
               value={registration}
               onChange={(e) => setRegistration(e.target.value)}
-              placeholder="Ex: CI-4892-GH"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none font-mono"
+              placeholder="Ex: CI-4892-GH ou IMMAT-CI"
+              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none font-mono"
             />
           </div>
 
-          <div className="pt-2 flex gap-2">
+          <div className="pt-3 flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
+              className="w-full sm:flex-1 min-h-[48px] px-4 py-3.5 rounded-2xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow disabled:opacity-50"
+              className="w-full sm:flex-1 min-h-[48px] px-4 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer transition-all active:scale-[0.98]"
             >
-              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              <span>Ajouter au parc</span>
+              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin text-black" /> : <Plus className="w-4 h-4 text-black" />}
+              <span>Enregistrer le véhicule</span>
             </button>
           </div>
         </form>
@@ -368,6 +376,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
     </div>
   );
 };
+
 
 // ==========================================
 // 4. INVITE MEMBER MODAL
