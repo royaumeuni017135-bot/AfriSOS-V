@@ -23,6 +23,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
 }) => {
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<'all' | 'governance' | 'security' | 'territory' | 'support' | 'finance'>('all');
   const { counts } = useFounderPendingCounts();
 
   const getBadgeCount = (key?: string): number => {
@@ -35,6 +36,26 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
     if (key === 'business') return counts.business;
     return 0;
   };
+
+  const filteredModules = FOUNDER_MODULES.filter(item => {
+    if (selectedCategory === 'all') return true;
+    if (selectedCategory === 'governance') {
+      return item.categoryLabel.toLowerCase().includes('gouvernance') || ['governance', 'deployment'].includes(item.category);
+    }
+    if (selectedCategory === 'security') {
+      return ['emergency', 'security', 'moderation'].includes(item.category);
+    }
+    if (selectedCategory === 'territory') {
+      return ['territory', 'mobility', 'map'].includes(item.category);
+    }
+    if (selectedCategory === 'support') {
+      return ['support', 'alerts', 'broadcast'].includes(item.category);
+    }
+    if (selectedCategory === 'finance') {
+      return ['finance', 'business'].includes(item.category);
+    }
+    return true;
+  });
 
   return (
     <>
@@ -143,7 +164,70 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           <span>Œil de Dieu</span>
         </button>
 
-        {FOUNDER_MODULES.map((tab) => {
+        {/* CATEGORY FILTER CHIPS */}
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 border-r border-[#E5E0D5] dark:border-gray-800 pr-2 mr-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('all')}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all cursor-pointer ${
+              selectedCategory === 'all'
+                ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white bg-[#EFEAE1]/80 dark:bg-white/5'
+            }`}
+          >
+            Tous ({FOUNDER_MODULES.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('governance')}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              selectedCategory === 'governance'
+                ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                : 'text-[#8A6A12] dark:text-[#D4AF37] hover:text-black dark:hover:text-white bg-[#EFEAE1]/80 dark:bg-white/5'
+            }`}
+          >
+            <span>🏛️</span>
+            <span>Gouvernance</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('security')}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              selectedCategory === 'security'
+                ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white bg-[#EFEAE1]/80 dark:bg-white/5'
+            }`}
+          >
+            <span>🛡️</span>
+            <span>Sécurité</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('territory')}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              selectedCategory === 'territory'
+                ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white bg-[#EFEAE1]/80 dark:bg-white/5'
+            }`}
+          >
+            <span>🗺️</span>
+            <span>Territoire</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory('support')}
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold transition-all flex items-center gap-1 cursor-pointer ${
+              selectedCategory === 'support'
+                ? 'bg-[#D4AF37] text-black font-extrabold shadow-xs'
+                : 'text-[#57524D] dark:text-gray-400 hover:text-black dark:hover:text-white bg-[#EFEAE1]/80 dark:bg-white/5'
+            }`}
+          >
+            <span>💬</span>
+            <span>Support</span>
+          </button>
+        </div>
+
+        {filteredModules.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           const badgeCount = getBadgeCount(tab.badgeKey);
@@ -152,7 +236,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`py-1.5 px-2.5 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative ${
+              className={`py-1.5 px-2.5 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0 relative cursor-pointer ${
                 isActive 
                   ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black shadow-[0_0_15px_rgba(212,175,55,0.4)] scale-[1.02]' 
                   : 'text-[#4A453E] dark:text-gray-300 hover:text-[#171513] dark:hover:text-white hover:bg-[#EFEAE1] dark:hover:bg-gray-800/60 border border-[#E8E2D8] dark:border-transparent'
@@ -319,8 +403,80 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 max-h-[65vh] overflow-y-auto pr-1">
-              {FOUNDER_MODULES.filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id)).map((item) => {
+            {/* Category Filter Chips for Mobile Drawer */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('all')}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all cursor-pointer ${
+                  selectedCategory === 'all'
+                    ? 'bg-[#D4AF37] text-black shadow-sm'
+                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                Tous
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('governance')}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
+                  selectedCategory === 'governance'
+                    ? 'bg-[#D4AF37] text-black shadow-sm'
+                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-[#D4AF37] light:text-[#8A6A12]'
+                }`}
+              >
+                <span>🏛️</span>
+                <span>Gouvernance</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('security')}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
+                  selectedCategory === 'security'
+                    ? 'bg-[#D4AF37] text-black shadow-sm'
+                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                <span>🛡️</span>
+                <span>Sécurité</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('territory')}
+                className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-extrabold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
+                  selectedCategory === 'territory'
+                    ? 'bg-[#D4AF37] text-black shadow-sm'
+                    : 'bg-gray-800/80 light:bg-[#EFEAE1] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                <span>🗺️</span>
+                <span>Territoire</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 max-h-[60vh] overflow-y-auto pr-1">
+              {FOUNDER_MODULES
+                .filter(m => !['overview', 'emergency', 'sentinels', 'support'].includes(m.id))
+                .filter(item => {
+                  if (selectedCategory === 'all') return true;
+                  if (selectedCategory === 'governance') {
+                    return item.categoryLabel.toLowerCase().includes('gouvernance') || ['governance', 'deployment'].includes(item.category);
+                  }
+                  if (selectedCategory === 'security') {
+                    return ['emergency', 'security', 'moderation'].includes(item.category);
+                  }
+                  if (selectedCategory === 'territory') {
+                    return ['territory', 'mobility', 'map'].includes(item.category);
+                  }
+                  if (selectedCategory === 'support') {
+                    return ['support', 'alerts', 'broadcast'].includes(item.category);
+                  }
+                  if (selectedCategory === 'finance') {
+                    return ['finance', 'business'].includes(item.category);
+                  }
+                  return true;
+                })
+                .map((item) => {
                 const Icon = item.icon;
                 const isItemActive = activeTab === item.id;
                 const badgeCount = getBadgeCount(item.badgeKey);

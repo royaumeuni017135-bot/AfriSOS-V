@@ -22,7 +22,9 @@ import {
   Star, 
   FileText, 
   Server,
-  ArrowLeft
+  ArrowLeft,
+  Sparkles,
+  HelpCircle
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -77,7 +79,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
   const hiddenModulesCount = modulesList.filter(m => m.status === 'HIDDEN' || m.isCitizenVisible === false).length;
 
   const ALL_MODULES: FounderModuleCard[] = useMemo(() => [
-    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT (5) ====================
+    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT ====================
     {
       id: 'overview',
       title: 'Vue Souveraine',
@@ -125,6 +127,41 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       icon: Radio,
       cluster: 'governance',
       statusLabel: 'Diffusion'
+    },
+    {
+      id: 'services',
+      title: 'Services & Prestataires',
+      description: 'Catalogue des services, assignation & flux temps réel',
+      icon: Wrench,
+      cluster: 'governance',
+      statusLabel: 'Services'
+    },
+    {
+      id: 'trends',
+      title: 'Module Tendances',
+      description: 'Épinglage, règles automatiques et carrousel d\'accueil',
+      icon: Sparkles,
+      cluster: 'governance',
+      badgeVariant: 'gold',
+      statusLabel: 'Tendances'
+    },
+    {
+      id: 'legal-texts',
+      title: 'Textes Légaux & Charte',
+      description: 'Gestion des CGU, mentions légales, charte d\'engagement et décrets',
+      icon: FileText,
+      cluster: 'governance',
+      badge: 'Légal',
+      badgeVariant: 'gold',
+      statusLabel: 'Légal'
+    },
+    {
+      id: 'faq-questions',
+      title: 'Questions FAQ & Guide',
+      description: 'Questions fréquentes, guides certifiés et assistance citoyens',
+      icon: HelpCircle,
+      cluster: 'governance',
+      statusLabel: 'FAQ'
     },
 
     // ==================== PÔLE 2 : SÉCURITÉ, IA RAPHAËL & URGENCES SOS (5) ====================
@@ -288,8 +325,8 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
     {
       id: 'governance',
       name: 'Gouvernance & Déploiement',
-      headerTitle: '🏛️ GOUVERNANCE & DÉPLOIEMENT [5]',
-      subtitle: 'Pilotage centralisé, registre souverain des modules et décrets officiels',
+      headerTitle: `🏛️ GOUVERNANCE & DÉPLOIEMENT [${ALL_MODULES.filter(m => m.cluster === 'governance').length}]`,
+      subtitle: 'Pilotage centralisé, registre souverain des modules, charte légale et décrets officiels',
       icon: '🏛️',
       bgClasses: 'bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5EFE0] dark:from-[#0F1420] dark:via-[#0A0D15] dark:to-[#070A10]',
       borderClasses: 'border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-[0_10px_30px_rgba(212,175,55,0.08)]',
@@ -374,7 +411,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
             }`}
           >
             <span>🌟</span>
-            <span>Tous les Pôles (21)</span>
+            <span>Tous les Modules ({ALL_MODULES.length})</span>
           </button>
 
           {/* Onglet Pôle 1 : Gouvernance */}
@@ -388,7 +425,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
             }`}
           >
             <span>🏛️</span>
-            <span>Gouvernance & Déploiement [5]</span>
+            <span>Gouvernance [{ALL_MODULES.filter(m => m.cluster === 'governance').length}]</span>
           </button>
 
           {/* Onglet Pôle 2 : Sécurité */}
@@ -402,7 +439,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
             }`}
           >
             <span>🛡️</span>
-            <span>Sécurité/IA & Urgences [5]</span>
+            <span>Sécurité & SOS [{ALL_MODULES.filter(m => m.cluster === 'security').length}]</span>
           </button>
 
           {/* Onglet Pôle 3 : Territoire */}
@@ -416,7 +453,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
             }`}
           >
             <span>🗺️</span>
-            <span>Territoire & Mobilité [3]</span>
+            <span>Territoire [{ALL_MODULES.filter(m => m.cluster === 'territory').length}]</span>
           </button>
 
           {/* Onglet Pôle 4 : Écosystème */}
@@ -430,7 +467,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
             }`}
           >
             <span>💼</span>
-            <span>Écosystème, Finances & Pro [8]</span>
+            <span>Écosystème & Pro [{ALL_MODULES.filter(m => m.cluster === 'ecosystem').length}]</span>
           </button>
         </div>
       </div>

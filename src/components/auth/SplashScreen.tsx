@@ -39,7 +39,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
   // Initialisation et alternance 2 tons de la sirène européenne (Pin-Pon)
   useEffect(() => {
     if (progress >= 100 || isAudioMuted) {
-      if (gainNodeRef.current && audioCtxRef.current) {
+      if (gainNodeRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         try {
           gainNodeRef.current.gain.setTargetAtTime(0, audioCtxRef.current.currentTime, 0.08);
         } catch (_) {}
@@ -51,16 +51,16 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
 
     const startSiren = async () => {
       try {
-        if (!audioCtxRef.current) {
+        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
           const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
           audioCtxRef.current = new AudioContextClass();
         }
 
-        if (audioCtxRef.current.state === 'suspended') {
-          await audioCtxRef.current.resume();
+        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+          await audioCtxRef.current.resume().catch(() => {});
         }
 
-        if (!oscillatorRef.current) {
+        if (!oscillatorRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
           const ctx = audioCtxRef.current;
           
           // Nœud de Gain Principal
@@ -102,8 +102,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
         }
 
         // Timer d'alternance 2-Tons ("Pin" 435Hz <-> "Pon" 580Hz)
+        if (sirenTimerRef.current) clearInterval(sirenTimerRef.current);
         sirenTimerRef.current = window.setInterval(() => {
-          if (oscillatorRef.current && audioCtxRef.current) {
+          if (oscillatorRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
             const now = audioCtxRef.current.currentTime;
             const targetFreq = isToneHigh ? 580 : 435;
             oscillatorRef.current.frequency.setValueAtTime(targetFreq, now);
@@ -121,13 +122,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
     return () => {
       if (sirenTimerRef.current) {
         clearInterval(sirenTimerRef.current);
+        sirenTimerRef.current = null;
       }
     };
   }, [isAudioMuted, progress >= 100]);
 
   // Effet Doppler : Synchronisation du volume et du panoramique stéréo avec la position de la voiture
   useEffect(() => {
-    if (!audioCtxRef.current || !gainNodeRef.current || isAudioMuted) return;
+    if (!audioCtxRef.current || !gainNodeRef.current || isAudioMuted || audioCtxRef.current.state === 'closed') return;
 
     const ctx = audioCtxRef.current;
     const now = ctx.currentTime;
@@ -149,12 +151,31 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
   // Nettoyage au démontage
   useEffect(() => {
     return () => {
-      if (sirenTimerRef.current) clearInterval(sirenTimerRef.current);
+      if (sirenTimerRef.current) {
+        clearInterval(sirenTimerRef.current);
+        sirenTimerRef.current = null;
+      }
       if (oscillatorRef.current) {
-        try { oscillatorRef.current.stop(); } catch (_) {}
+        try {
+          oscillatorRef.current.stop();
+          oscillatorRef.current.disconnect();
+        } catch (_) {}
+        oscillatorRef.current = null;
+      }
+      if (gainNodeRef.current) {
+        try { gainNodeRef.current.disconnect(); } catch (_) {}
+        gainNodeRef.current = null;
+      }
+      if (pannerNodeRef.current) {
+        try { pannerNodeRef.current.disconnect(); } catch (_) {}
+        pannerNodeRef.current = null;
       }
       if (audioCtxRef.current) {
-        try { audioCtxRef.current.close(); } catch (_) {}
+        const ctx = audioCtxRef.current;
+        audioCtxRef.current = null;
+        if (ctx.state !== 'closed') {
+          ctx.close().catch(() => {});
+        }
       }
     };
   }, []);
@@ -162,7 +183,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
   // Déverrouillage de l'AudioContext sur geste utilisateur
   const handleUserGesture = () => {
     if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume();
+      audioCtxRef.current.resume().catch(() => {});
       setIsAudioActive(true);
     }
   };

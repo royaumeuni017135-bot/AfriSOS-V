@@ -29,7 +29,8 @@ import {
   FileText,
   Star,
   BarChart3,
-  Shield
+  Shield,
+  HelpCircle
 } from 'lucide-react';
 import { Incident } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -118,7 +119,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
   // Complete List of All Sovereign Founder Modules (21 modules total)
   const ALL_MODULES: FounderModuleCard[] = useMemo(() => [
-    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT (5) ====================
+    // ==================== PÔLE 1 : GOUVERNANCE & DÉPLOIEMENT ====================
     {
       id: 'overview',
       title: 'Vue Souveraine',
@@ -166,6 +167,41 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
       icon: Radio,
       cluster: 'governance',
       statusLabel: 'Diffusion'
+    },
+    {
+      id: 'services',
+      title: 'Services & Prestataires',
+      description: 'Catalogue des services, assignation & flux temps réel',
+      icon: Wrench,
+      cluster: 'governance',
+      statusLabel: 'Services'
+    },
+    {
+      id: 'trends',
+      title: 'Module Tendances',
+      description: 'Épinglage, règles automatiques et carrousel d\'accueil',
+      icon: Sparkles,
+      cluster: 'governance',
+      badgeVariant: 'gold',
+      statusLabel: 'Tendances'
+    },
+    {
+      id: 'legal-texts',
+      title: 'Textes Légaux & Charte',
+      description: 'Gestion des CGU, mentions légales, charte d\'engagement et décrets',
+      icon: FileText,
+      cluster: 'governance',
+      badge: 'Légal',
+      badgeVariant: 'gold',
+      statusLabel: 'Légal'
+    },
+    {
+      id: 'faq-questions',
+      title: 'Questions FAQ & Guide',
+      description: 'Questions fréquentes, guides certifiés et assistance citoyens',
+      icon: HelpCircle,
+      cluster: 'governance',
+      statusLabel: 'FAQ'
     },
 
     // ==================== PÔLE 2 : SÉCURITÉ, IA RAPHAËL & URGENCES SOS (5) ====================
@@ -330,8 +366,8 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'governance',
       name: 'Gouvernance & Déploiement',
-      headerTitle: '🏛️ GOUVERNANCE & DÉPLOIEMENT [5]',
-      subtitle: 'Pilotage centralisé, registre souverain des modules et décrets officiels',
+      headerTitle: `🏛️ GOUVERNANCE & DÉPLOIEMENT [${ALL_MODULES.filter(m => m.cluster === 'governance').length}]`,
+      subtitle: 'Pilotage centralisé, registre souverain des modules, charte légale et décrets officiels',
       icon: '🏛️',
       bgClasses: 'bg-gradient-to-br from-[#FAF7F0] via-white to-[#F5EFE0] dark:from-[#0F1420] dark:via-[#0A0D15] dark:to-[#070A10]',
       borderClasses: 'border-2 border-[#D4AF37]/50 shadow-sm dark:shadow-[0_10px_30px_rgba(212,175,55,0.08)]',
