@@ -308,8 +308,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }
 
   return (
-    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
+    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#050505] text-gray-950 dark:text-white animate-in fade-in duration-200">
       {/* Founder Simulation Banner */}
+
       {isSimulated && (
         <FounderSimulationBanner
           simulatedPlanId={effectivePlanId}

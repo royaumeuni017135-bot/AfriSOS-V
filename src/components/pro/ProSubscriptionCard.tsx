@@ -32,18 +32,19 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   const isCritical = daysRemaining <= 3;
 
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-[#0D1527] border border-amber-500/25 shadow-xl space-y-4">
+    <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/30 dark:border-[#D4AF37]/40 shadow-xl space-y-4 text-gray-950 dark:text-white">
       {/* Header row */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="p-2 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#B8860B] dark:text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs">
             <Crown className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-[10px] font-mono text-gray-400 uppercase tracking-wider block">Abonnement Actif</span>
-            <h3 className="text-sm font-serif font-black text-white">{planInfo.name}</h3>
+            <span className="text-[10px] font-mono text-gray-600 dark:text-gray-400 font-bold uppercase tracking-wider block">Abonnement Actif</span>
+            <h3 className="text-sm font-serif font-black text-gray-950 dark:text-white">{planInfo.name}</h3>
           </div>
         </div>
+
 
         <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
           {userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel'}
