@@ -22,6 +22,7 @@ import {
   SubscriptionPlanId 
 } from '../types';
 import { getCachedUserPlan } from '../hooks/useUserPlan';
+import { PLAN_LIMITS } from '../shared/proLimits';
 
 const BUSINESS_ACCOUNT_KEY = 'afrisos_pro_business_account_v1';
 const FLEETS_KEY = 'afrisos_pro_fleets_v1';
@@ -347,8 +348,19 @@ export async function addVehicleFirestore(
   fleetId: string,
   name: string,
   type: VehicleType,
+  planId: SubscriptionPlanId,
   registration?: string
-): Promise<Vehicle> {
+): Promise<{ success: boolean; vehicle?: Vehicle; errorMsg?: string }> {
+  const existing = await fetchVehiclesFirestore(businessId);
+  const maxAllowed = PLAN_LIMITS[planId]?.maxVehicles || 3;
+
+  if (existing.length >= maxAllowed) {
+    return {
+      success: false,
+      errorMsg: `La limite de ${maxAllowed} véhicules pour votre forfait a été atteinte.`
+    };
+  }
+
   const vehId = `veh_${Date.now()}`;
   const now = new Date().toISOString();
 
@@ -364,7 +376,6 @@ export async function addVehicleFirestore(
     updatedAt: now,
   };
 
-  const existing = getStoredVehicles(businessId);
   const updated = [...existing, newVehicle];
   saveVehiclesLocally(businessId, updated);
 
@@ -376,7 +387,7 @@ export async function addVehicleFirestore(
     }
   }
 
-  return newVehicle;
+  return { success: true, vehicle: newVehicle };
 }
 
 export async function toggleVehicleStatusFirestore(
@@ -422,17 +433,15 @@ export async function deleteVehicleFirestore(businessId: string, vehicleId: stri
 // ==========================================
 
 export function getMaxMembersLimit(planId: SubscriptionPlanId): number {
-  switch (planId) {
-    case 'ENTERPRISE':
-      return 100; // Infinity or 100 for enterprise
-    case 'PRO':
-      return 5;
-    case 'PREMIUM_CHAUFFEUR':
-      return 1;
-    case 'FREE':
-    default:
-      return 0;
-  }
+  return PLAN_LIMITS[planId]?.maxMembers || 0;
+}
+
+export function getMaxFleetsLimit(planId: SubscriptionPlanId): number {
+  return PLAN_LIMITS[planId]?.maxFleets || 1;
+}
+
+export function getMaxVehiclesLimit(planId: SubscriptionPlanId): number {
+  return PLAN_LIMITS[planId]?.maxVehicles || 3;
 }
 
 export async function fetchMembersFirestore(businessId: string): Promise<BusinessMember[]> {

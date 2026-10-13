@@ -18,7 +18,8 @@ import {
   CheckCheck,
   Archive,
   ArchiveRestore,
-  HelpCircle
+  HelpCircle,
+  Crown
 } from 'lucide-react';
 import { FaqAdminManager } from './FaqAdminManager';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -52,6 +53,8 @@ export interface FirestoreSupportConversation {
   lastMessagePreview?: string;
   unreadByFounder?: number;
   unreadByUser?: number;
+  isPriority?: boolean;
+  planId?: string;
 }
 
 interface SupportCenterProps {
@@ -110,17 +113,22 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                 : (typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString()),
               lastMessagePreview: data.lastMessagePreview || '',
               unreadByFounder: data.unreadByFounder || 0,
-              unreadByUser: data.unreadByUser || 0
+              unreadByUser: data.unreadByUser || 0,
+              isPriority: !!data.isPriority,
+              planId: data.planId || 'FREE'
             };
           });
 
-          // AWAITING_FOUNDER en premier, puis par updatedAt décroissant
+          // Priority sorting: isPriority first, then AWAITING_FOUNDER, then updatedAt
           list.sort((a, b) => {
+            const aPriority = a.isPriority ? 1 : 0;
+            const bPriority = b.isPriority ? 1 : 0;
+            if (aPriority !== bPriority) return bPriority - aPriority;
+
             const aWait = a.status === 'AWAITING_FOUNDER' ? 1 : 0;
             const bWait = b.status === 'AWAITING_FOUNDER' ? 1 : 0;
-            if (aWait !== bWait) {
-              return bWait - aWait;
-            }
+            if (aWait !== bWait) return bWait - aWait;
+
             const timeA = new Date(a.updatedAt || a.createdAt).getTime() || 0;
             const timeB = new Date(b.updatedAt || b.createdAt).getTime() || 0;
             return timeB - timeA;
@@ -576,8 +584,13 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-bold text-xs truncate text-[#171513] dark:text-white">
+                          <span className="font-bold text-xs truncate text-[#171513] dark:text-white flex items-center gap-1">
                             {conv.userDisplayName}
+                            {conv.isPriority && (
+                              <span title="Client Ultra">
+                                <Crown className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                              </span>
+                            )}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {unread > 0 && (
@@ -611,6 +624,12 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-bold text-xs text-[#171513] dark:text-white truncate">{selectedConv.userDisplayName}</h3>
+                        {selectedConv.isPriority && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[8px] font-black uppercase tracking-wider flex items-center gap-1">
+                            <Crown className="w-2 h-2" />
+                            Ultra
+                          </span>
+                        )}
                         <span className={`px-1.5 py-0.5 rounded text-[8px] font-mono border ${getStatusBadge(selectedConv.status).cls}`}>
                           {getStatusBadge(selectedConv.status).label}
                         </span>

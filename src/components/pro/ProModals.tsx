@@ -57,7 +57,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
         <div className="flex items-center justify-between pb-3 border-b border-gray-800">
           <div className="flex items-center gap-2 text-amber-400">
             <Building2 className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm">Configurer mon Espace Entreprise</h3>
+            <h3 className="font-serif font-black text-sm">Configurer mon Espace Pro & Ultra</h3>
           </div>
           <button onClick={onClose} className="p-2 text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
@@ -460,7 +460,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               <strong className="font-bold text-sm">Limite de membres atteinte !</strong>
             </div>
             <p className="leading-relaxed">
-              Votre forfait <strong>{currentPlanId}</strong> est limité à {maxMembers} membres. Pour ajouter plus de collaborateurs, passez à l'offre <strong>ENTERPRISE</strong>.
+              Votre forfait <strong>{currentPlanId}</strong> est limité à {maxMembers} membres. Pour ajouter plus de collaborateurs, passez à l'offre <strong>Ultra</strong>.
             </p>
             <button
               type="button"
@@ -471,7 +471,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               className="w-full min-h-[44px] py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Passer à ENTERPRISE</span>
+              <span>Passer à Ultra</span>
             </button>
           </div>
         ) : (
@@ -512,7 +512,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 onChange={(e) => setRole(e.target.value as MemberRole)}
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
               >
-                <option value="MEMBER">Conducteur / Gestionnaire Terrain</option>
+                <option value="MEMBER">Membre d'équipe</option>
                 <option value="ADMIN">Administrateur de Flotte</option>
               </select>
             </div>

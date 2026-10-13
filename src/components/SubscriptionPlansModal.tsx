@@ -790,15 +790,17 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                         key={planKey}
                         className={`p-4 rounded-2xl border transition-all space-y-3 relative overflow-hidden ${
                           isCurrent
-                            ? 'bg-[#1A160A] light:bg-[#FBF9F4] border-[#D4AF37] light:border-[#D4AF37] shadow-md ring-1 ring-[#D4AF37]/40'
+                            ? 'bg-[#1A160A] light:bg-[#FAF9F5] border-[#D4AF37] shadow-xl ring-2 ring-[#D4AF37]/20'
+                            : planKey === 'ENTERPRISE'
+                            ? 'bg-[#0F0B05] light:bg-white border-[#D4AF37] light:border-[#D4AF37] shadow-lg ring-1 ring-[#D4AF37]/40'
                             : plan.popular
-                            ? 'bg-black/40 light:bg-[#FFFDF8] border-[#D4AF37]/50 light:border-[#D4AF37]/50 shadow-sm'
-                            : 'bg-black/20 light:bg-[#F7F4EC] border-white/10 light:border-[#E5E0D5]'
+                            ? 'bg-black/40 light:bg-white border-[#D4AF37]/50 shadow-sm'
+                            : 'bg-black/20 light:bg-[#F9F7F2] border-white/10 light:border-[#E5E0D5]'
                         }`}
                       >
-                        {plan.popular && !isCurrent && (
-                          <span className="absolute top-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black uppercase px-3 py-0.5 rounded-bl-xl font-mono">
-                            Populaire
+                        {(plan.popular || planKey === 'ENTERPRISE') && !isCurrent && (
+                          <span className="absolute top-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black uppercase px-3 py-1 rounded-bl-xl font-mono shadow-sm">
+                            {planKey === 'ENTERPRISE' ? 'RECOMMANDÉ' : 'Populaire'}
                           </span>
                         )}
 
@@ -822,7 +824,18 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                           {plan.features.map((feat, idx) => (
                             <div key={idx} className="flex items-center gap-2 text-xs text-gray-300 light:text-[#171513]">
                               <Check className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
-                              <span>{feat}</span>
+                              <span className="flex-1">
+                                {feat.includes('(Bientôt)') ? (
+                                  <span className="flex items-center gap-1.5 justify-between w-full">
+                                    <span>{feat.replace('(Bientôt)', '').trim()}</span>
+                                    <span className="px-1.5 py-0.2 rounded bg-gray-500/20 text-gray-400 text-[8px] font-black uppercase tracking-tighter border border-gray-500/30">
+                                      Bientôt
+                                    </span>
+                                  </span>
+                                ) : (
+                                  feat
+                                )}
+                              </span>
                             </div>
                           ))}
                         </div>

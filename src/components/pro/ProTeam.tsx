@@ -41,7 +41,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
       default:
         return (
           <span className="px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-            Gestionnaire / Conducteur
+            Membre d'équipe
           </span>
         );
     }
@@ -81,14 +81,14 @@ export const ProTeam: React.FC<ProTeamProps> = ({
             <strong className="font-bold">Limite de membres atteinte ({members.length} / {maxMembers})</strong>
           </div>
           <p className="text-[11px] text-purple-800/90 dark:text-purple-200/90 leading-relaxed">
-            Votre forfait {currentPlanId} autorise jusqu'à {maxMembers} membres. Pour ajouter davantage de collaborateurs ou de conducteurs, passez à l'offre <strong>ENTERPRISE</strong>.
+            Votre forfait {currentPlanId} autorise jusqu'à {maxMembers} membres. Pour ajouter davantage de collaborateurs ou de membres, passez à l'offre <strong>Ultra</strong>.
           </p>
           <button
             onClick={onOpenPlans}
             className="min-h-[44px] w-full px-3 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow transition-colors cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-white" />
-            <span>Passer à l'offre ENTERPRISE</span>
+            <span>Passer à l'offre Ultra</span>
           </button>
         </div>
       )}

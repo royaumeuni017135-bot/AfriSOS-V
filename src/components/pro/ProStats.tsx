@@ -3,18 +3,22 @@ import { Car, Users, Layers, AlertTriangle } from 'lucide-react';
 
 interface ProStatsProps {
   vehiclesCount: number | null;
+  maxVehicles: number;
   membersCount: number | null;
   maxMembers: number;
   fleetsCount: number | null;
+  maxFleets: number;
   alertsInRadiusCount: number | null;
   radiusKm: number;
 }
 
 export const ProStats: React.FC<ProStatsProps> = ({
   vehiclesCount,
+  maxVehicles,
   membersCount,
   maxMembers,
   fleetsCount,
+  maxFleets,
   alertsInRadiusCount,
   radiusKm
 }) => {
@@ -27,7 +31,7 @@ export const ProStats: React.FC<ProStatsProps> = ({
           <Car className="w-4 h-4 opacity-90" />
         </div>
         <p className="text-lg font-mono font-black text-gray-950 dark:text-white">
-          {vehiclesCount !== null ? vehiclesCount : '—'}
+          {vehiclesCount !== null ? `${vehiclesCount} / ${maxVehicles}` : '—'}
         </p>
       </div>
 
@@ -38,7 +42,7 @@ export const ProStats: React.FC<ProStatsProps> = ({
           <Users className="w-4 h-4 opacity-90" />
         </div>
         <p className="text-lg font-mono font-black text-gray-950 dark:text-white">
-          {membersCount !== null ? `${membersCount} / ${maxMembers >= 100 ? '∞' : maxMembers}` : '—'}
+          {membersCount !== null ? `${membersCount} / ${maxMembers}` : '—'}
         </p>
       </div>
 
@@ -49,7 +53,7 @@ export const ProStats: React.FC<ProStatsProps> = ({
           <Layers className="w-4 h-4 opacity-90" />
         </div>
         <p className="text-lg font-mono font-black text-gray-950 dark:text-white">
-          {fleetsCount !== null ? fleetsCount : '—'}
+          {fleetsCount !== null ? `${fleetsCount} / ${maxFleets}` : '—'}
         </p>
       </div>
 
@@ -66,4 +70,3 @@ export const ProStats: React.FC<ProStatsProps> = ({
     </div>
   );
 };
-

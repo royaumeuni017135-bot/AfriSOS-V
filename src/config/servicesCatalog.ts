@@ -25,8 +25,8 @@ export const SERVICES_CATALOG: Record<string, ServiceCatalogItem> = {
   },
   ENTERPRISE: {
     id: 'ENTERPRISE',
-    name: 'Abonnement Entreprise & Flotte (30j)',
-    description: 'Gestion complète de flottes illimitées, tableau de bord d’intelligence, et intégration API.',
+    name: 'Abonnement Ultra (Flottes) (30j)',
+    description: 'Gestion de flottes logistiques, export CSV et rayon d’alerte étendu jusqu’à 500km.',
     category: 'PRO',
     price: 45000,
     currency: 'XOF',

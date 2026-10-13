@@ -79,11 +79,11 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
               </p>
             </div>
 
-            {/* 3. Entreprise & Flotte */}
+            {/* 3. Ultra & Flottes */}
             <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5]">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-xs font-bold text-amber-300 light:text-amber-800 flex items-center gap-1.5">
-                  <Store className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Entreprise & Flottes
+                  <Store className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Offre Ultra (Flottes)
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 font-bold border border-amber-500/30 light:border-amber-200 font-mono">
                   Sur mesure

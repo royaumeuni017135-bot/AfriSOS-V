@@ -5218,6 +5218,11 @@ app.post("/api/support/message", async (req, res) => {
     });
 
     const nowIso = new Date().toISOString();
+
+    // Fetch user plan for priority flag
+    const planSnap = await adminDb.collection("subscriptions").doc(authUser.uid).get();
+    const planId = planSnap.exists ? planSnap.data()?.planId : "FREE";
+    const isPriority = planId === "ENTERPRISE";
     const userDisplayName = (typeof req.body?.userDisplayName === "string" && req.body.userDisplayName.trim())
       ? req.body.userDisplayName.trim()
       : (authUser.email ? authUser.email.split("@")[0] : "Citoyen");
@@ -5235,7 +5240,9 @@ app.post("/api/support/message", async (req, res) => {
         updatedAt: nowIso,
         lastMessagePreview: preview,
         unreadByFounder: FieldValue.increment(1),
-        userDisplayName: userDisplayName || openDoc.data().userDisplayName || "Citoyen"
+        userDisplayName: userDisplayName || openDoc.data().userDisplayName || "Citoyen",
+        planId: planId,
+        isPriority: isPriority
       });
     } else {
       const newDocRef = adminDb.collection("supportConversations").doc();
@@ -5249,7 +5256,9 @@ app.post("/api/support/message", async (req, res) => {
         updatedAt: nowIso,
         lastMessagePreview: preview,
         unreadByFounder: 1,
-        unreadByUser: 0
+        unreadByUser: 0,
+        planId: planId,
+        isPriority: isPriority
       });
     }
 

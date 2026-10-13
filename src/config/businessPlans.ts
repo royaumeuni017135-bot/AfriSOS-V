@@ -1,21 +1,25 @@
 import { Plan, SubscriptionPlanId } from '../types';
+import { PLAN_DISPLAY_NAMES, PLAN_LIMITS } from '../shared/proLimits';
+import { PLAN_PRICING } from '../shared/pricing';
 
 export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   FREE: {
     id: 'FREE',
-    name: 'Standard AfriSOS',
+    name: PLAN_DISPLAY_NAMES.FREE,
     tagline: 'Pour tous les citoyens et sentinelles de base',
-    priceMonthlyXof: 0,
-    priceYearlyXof: 0,
+    priceMonthlyXof: PLAN_PRICING.FREE.monthly,
+    priceYearlyXof: PLAN_PRICING.FREE.yearly,
     currency: 'FCFA',
     features: [
       'Signalements de base',
       'Consultation des alertes en temps réel',
-      'Accès au profil sentinelle',
-      'SOS d’urgence basique'
+      'SOS d’urgence basique',
+      `${PLAN_LIMITS.FREE.maxMembers} membres inclus`,
+      `${PLAN_LIMITS.FREE.maxVehicles} véhicules`,
+      `Rayon d'alerte : ${PLAN_LIMITS.FREE.alertRadiusKm} km`
     ],
     limits: {
-      maxActiveAlertsRadiusKm: 10,
+      maxActiveAlertsRadiusKm: PLAN_LIMITS.FREE.alertRadiusKm,
       canAccessAdvancedZones: false,
       canManageFleet: false,
       prioritySupport: false,
@@ -25,20 +29,21 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   },
   PREMIUM_CHAUFFEUR: {
     id: 'PREMIUM_CHAUFFEUR',
-    name: 'Chauffeur Premium',
+    name: PLAN_DISPLAY_NAMES.PREMIUM_CHAUFFEUR,
     tagline: 'Pour les chauffeurs professionnels, taxis et VTC',
-    priceMonthlyXof: 3000,
-    priceYearlyXof: 30000,
+    priceMonthlyXof: PLAN_PRICING.PREMIUM_CHAUFFEUR.monthly,
+    priceYearlyXof: PLAN_PRICING.PREMIUM_CHAUFFEUR.yearly,
     currency: 'FCFA',
     features: [
-      'Alertes avancées en temps réel (routes bloquées, barrages)',
-      'Accès prioritaire aux zones à risque et contournements',
-      'Historique et statistiques de conduite',
-      'Assistance SOS prioritaire chauffeurs',
-      'Badge Chauffeur Vérifié'
+      'Badge Chauffeur Vérifié',
+      'Alertes avancées (routes bloquées, barrages)',
+      `${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxMembers} membre (vous)`,
+      `${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxVehicles} véhicules`,
+      `Rayon d'alerte : ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km`,
+      'Assistance SOS prioritaire chauffeurs'
     ],
     limits: {
-      maxActiveAlertsRadiusKm: 50,
+      maxActiveAlertsRadiusKm: PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm,
       canAccessAdvancedZones: true,
       canManageFleet: false,
       prioritySupport: true,
@@ -49,20 +54,22 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   },
   PRO: {
     id: 'PRO',
-    name: 'Compte Pro / Indépendant',
-    tagline: 'Pour les professionnels de la sécurité et flottes légères',
-    priceMonthlyXof: 10000,
-    priceYearlyXof: 100000,
+    name: PLAN_DISPLAY_NAMES.PRO,
+    tagline: 'Pour les professionnels et petites flottes',
+    priceMonthlyXof: PLAN_PRICING.PRO.monthly,
+    priceYearlyXof: PLAN_PRICING.PRO.yearly,
     currency: 'FCFA',
     features: [
       'Tous les avantages Chauffeur Premium',
-      'Outils professionnels & analytiques avancés',
-      'Rapports de sécurité géolocalisés détaillés',
-      'Support technique dédié 7j/7',
-      'Gestion multi-utilisateurs (jusqu’à 5)'
+      `${PLAN_LIMITS.PRO.maxMembers} membres inclus`,
+      `${PLAN_LIMITS.PRO.maxFleets} flottes et ${PLAN_LIMITS.PRO.maxVehicles} véhicules`,
+      `Rayon d'alerte : ${PLAN_LIMITS.PRO.alertRadiusKm} km`,
+      'Badge Pro Vérifié',
+      'Support prioritaire (Bientôt)',
+      'Rapports détaillés (Bientôt)'
     ],
     limits: {
-      maxActiveAlertsRadiusKm: 150,
+      maxActiveAlertsRadiusKm: PLAN_LIMITS.PRO.alertRadiusKm,
       canAccessAdvancedZones: true,
       canManageFleet: true,
       prioritySupport: true,
@@ -72,20 +79,23 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   },
   ENTERPRISE: {
     id: 'ENTERPRISE',
-    name: 'Entreprise & Flotte',
-    tagline: 'Pour les compagnies de transport et grandes entreprises',
-    priceMonthlyXof: 45000,
-    priceYearlyXof: 450000,
+    name: PLAN_DISPLAY_NAMES.ENTERPRISE,
+    tagline: 'La puissance absolue pour les grandes flottes',
+    priceMonthlyXof: PLAN_PRICING.ENTERPRISE.monthly,
+    priceYearlyXof: PLAN_PRICING.ENTERPRISE.yearly,
     currency: 'FCFA',
     features: [
-      'Solution complète entreprise & flottes illimitées',
-      'Administration centrale des chauffeurs et véhicules',
-      'Tableaux de bord d’intelligence de flotte en direct',
-      'API dédiée & intégration SI partenaires',
-      'Gestionnaire de compte dédié AfriSOS'
+      'Solution complète Ultra',
+      `${PLAN_LIMITS.ENTERPRISE.maxMembers} membres inclus`,
+      `${PLAN_LIMITS.ENTERPRISE.maxFleets} flottes et ${PLAN_LIMITS.ENTERPRISE.maxVehicles} véhicules`,
+      `Rayon d'alerte : ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km`,
+      'Badge Entreprise Certifié',
+      'Export CSV illimité',
+      'Support prioritaire dédié',
+      'API & Intégration SI (Bientôt)'
     ],
     limits: {
-      maxActiveAlertsRadiusKm: 500,
+      maxActiveAlertsRadiusKm: PLAN_LIMITS.ENTERPRISE.alertRadiusKm,
       canAccessAdvancedZones: true,
       canManageFleet: true,
       prioritySupport: true,
@@ -106,8 +116,7 @@ export function hasFeature(planId: SubscriptionPlanId, featureKey: keyof Plan['l
 
 export function getAlertRadiusKm(planId?: SubscriptionPlanId | string | null): number {
   if (!planId || !(planId in BUSINESS_PLANS)) {
-    return BUSINESS_PLANS.FREE.limits.maxActiveAlertsRadiusKm; // 10 km
+    return PLAN_LIMITS.FREE.alertRadiusKm;
   }
-  return BUSINESS_PLANS[planId as SubscriptionPlanId].limits.maxActiveAlertsRadiusKm;
+  return PLAN_LIMITS[planId as SubscriptionPlanId].alertRadiusKm;
 }
-

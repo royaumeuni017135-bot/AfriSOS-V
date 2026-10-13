@@ -318,7 +318,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
     {
       id: 'business',
       title: 'Business & Flottes Pro',
-      description: 'Comptes Entreprises, prestataires agréés, artisans et flottes B2B',
+      description: 'Comptes Pro & Ultra, prestataires agréés, artisans et flottes B2B',
       icon: Briefcase,
       cluster: 'ecosystem',
       statusLabel: 'B2B Pro'

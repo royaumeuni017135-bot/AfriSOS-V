@@ -48,10 +48,10 @@ export const FounderSimulationBanner: React.FC<FounderSimulationBannerProps> = (
               onChange={(e) => onChangePlan(e.target.value as SubscriptionPlanId)}
               className="px-2.5 py-1.5 rounded-xl bg-black/60 border border-[#D4AF37]/50 text-xs font-mono font-bold text-[#D4AF37] outline-none cursor-pointer"
             >
-              <option value="FREE">FREE (0 FCFA)</option>
+              <option value="FREE">Découverte (0 FCFA)</option>
               <option value="PREMIUM_CHAUFFEUR">Chauffeur (3k FCFA)</option>
               <option value="PRO">Pro (10k FCFA)</option>
-              <option value="ENTERPRISE">Enterprise (45k FCFA)</option>
+              <option value="ENTERPRISE">Ultra (45k FCFA)</option>
             </select>
           )}
 

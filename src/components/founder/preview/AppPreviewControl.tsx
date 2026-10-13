@@ -72,7 +72,7 @@ const REAL_PAGES: RealPageInfo[] = [
   { id: 'support_chat', name: 'Messagerie Directe Assistance', route: 'support-chat', category: 'support', icon: MessageSquare, summary: 'Salon de discussion direct avec les équipes d\'urgence' },
   { id: 'settings', name: 'Paramètres & Préférences', route: 'settings', category: 'system', icon: Settings, summary: 'Thème d\'affichage, notifications push et mode hors-ligne' },
   { id: 'monetization', name: 'Forfaits & Pass Sentinelle', route: 'monetization', category: 'finance', icon: Wallet, summary: 'Boutique souveraine des abonnements et formules de secours' },
-  { id: 'pro_dashboard', name: 'Espace Pro & Entreprise', route: 'pro', category: 'business', icon: Building, summary: 'Supervision de flottes logistiques et alertes de zones industrielles' },
+  { id: 'pro_dashboard', name: 'Espace Pro & Ultra', route: 'pro', category: 'business', icon: Building, summary: 'Supervision de flottes logistiques et alertes de zones industrielles' },
   { id: 'pwa_diagnostic', name: 'Diagnostic PWA & Cache', route: 'pwa-diagnostic', category: 'system', icon: Smartphone, summary: 'État Service Worker, synchronisation et stockage local' },
   { id: 'sos', name: 'SOS Urgence Critique', route: 'sos', category: 'safety', icon: AlertOctagon, summary: 'Déclencheur immédiat avec sirène et diffusion aux secours' },
   { id: 'shared_position', name: 'Partage Sécurisé de Position', route: '/position-partagee', category: 'mobility', icon: Share2, summary: 'Lien web temporaire crypté de suivi direct pour proches et secours' }
