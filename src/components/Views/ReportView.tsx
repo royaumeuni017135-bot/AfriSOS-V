@@ -114,7 +114,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [addressName, setAddressName] = useState('');
   const [description, setDescription] = useState(initialDescription || '');
 
-  // Analyse sémantique automatique du texte transcrit pour pré-sélectionner la catégorie et la sévérité
+  // Analyse sémantique automatique du texte transcrit pour pré-sélectionner la catégorie, la sévérité et la localisation
   const analyzeVoiceText = (rawText: string) => {
     if (!rawText || !rawText.trim()) return;
     const lower = rawText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -194,6 +194,53 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
     } else {
       // Sévérité par défaut ("moyenne" / "modere")
       setSeverity('modere');
+    }
+
+    // 3. Détection NLP / Regex des Lieux et Repères connus dans le discours
+    const landmarks = [
+      "carrefour duncan", "carrefour jeunesse", "carrefour macaci", "carrefour indenie", "carrefour solibra",
+      "siporex", "st jean", "saint-jean", "saint jean", "riviera 2", "riviera 3", "riviera palmeraie", "palmeraie",
+      "angre", "adjame forum", "pont de gaulle", "pont hkb", "pont de fass", "zone 4", "biétry", "bietry", "vge",
+      "boulevard latrille", "voie express", "deux plateaux", "ii plateaux", "agban", "carrefour la vie", "williamsville"
+    ];
+
+    let detectedLandmark = '';
+    for (const lm of landmarks) {
+      if (lower.includes(lm)) {
+        detectedLandmark = lm.charAt(0).toUpperCase() + lm.slice(1);
+        break;
+      }
+    }
+
+    // Détection de quartier (communes)
+    let detectedDistrict = '';
+    if (selectedCity?.districts) {
+      for (const dist of selectedCity.districts) {
+        const normDist = dist.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        if (lower.includes(normDist)) {
+          detectedDistrict = dist;
+          break;
+        }
+      }
+    }
+
+    if (detectedDistrict) {
+      setDistrict(detectedDistrict);
+    }
+
+    if (detectedLandmark) {
+      const formattedLandmark = detectedLandmark.replace(/\b\w/g, c => c.toUpperCase());
+      setAddressName(prev => prev || `Au niveau de ${formattedLandmark}`);
+    }
+
+    // 4. Injection automatique de la position GPS capturée par le bouton vocal
+    const voiceGps = (window as any)._lastVoiceGpsLocation;
+    if (voiceGps && typeof voiceGps.lat === 'number' && typeof voiceGps.lng === 'number') {
+      const coords = { lat: voiceGps.lat, lng: voiceGps.lng };
+      setGpsLocation(coords);
+      setSelectedCoordinates(coords);
+      setLocationSource('GPS');
+      setGpsStatus('AUTHORIZED');
     }
   };
 
@@ -1653,6 +1700,36 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                   <span className="truncate">{locationSource === 'MAP' && selectedCoordinates ? '🗺️ Carte OK' : '🗺️ Sur carte'}</span>
                 </button>
               </div>
+
+              {/* Fallback interactif si la géolocalisation est absente et aucun repère identifié */}
+              {!selectedCoordinates && !addressName && (
+                <div className="p-3 rounded-2xl bg-[#D4AF37]/10 light:bg-[#FFF9E6] border border-[#D4AF37]/40 light:border-[#D4AF37]/60 space-y-2 animate-in fade-in">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                    <span className="text-xs font-bold text-[#D4AF37] light:text-[#7A5F10]">
+                      Où se passe l'incident ? Raphaël a besoin de situer le lieu.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleRequestGPS}
+                      disabled={isLocating}
+                      className="flex-1 py-1.5 px-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-[11px] hover:bg-[#E5BF47] transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5" />
+                      <span>{isLocating ? 'Géolocalisation...' : 'Utiliser ma position actuelle'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowSearchModal(true)}
+                      className="py-1.5 px-2.5 rounded-xl bg-gray-800 light:bg-[#EAE5D9] text-gray-200 light:text-[#171513] font-bold text-[11px] hover:bg-gray-700 transition-all border border-gray-700 light:border-[#D5CEBF] cursor-pointer"
+                    >
+                      🔎 Saisir un nom
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* GPS Error Banners */}
               {gpsErrorMessage && (

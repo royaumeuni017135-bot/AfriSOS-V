@@ -38,6 +38,24 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
     setLiveTranscript('');
     transcriptRef.current = '';
 
+    // Déclenchement silencieux de la géolocalisation haute précision dès le départ du micro
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          (window as any)._lastVoiceGpsLocation = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            accuracy: position.coords.accuracy,
+            timestamp: Date.now()
+          };
+        },
+        (err) => {
+          console.warn('[VoiceReportButton] Géolocalisation haute précision indisponible:', err.message);
+        },
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 }
+      );
+    }
+
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
