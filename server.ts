@@ -4073,12 +4073,94 @@ cron.schedule("*/30 * * * *", () => {
   runIncidentExpirationCron();
 });
 
+// Tâche d'expiration planifiée des abonnements Pro (Toutes les heures avec garde anti-doublon)
+let isSubscriptionExpirationCronRunning = false;
+
+async function runSubscriptionExpirationCron() {
+  if (isSubscriptionExpirationCronRunning) {
+    console.log("[Subscription Expiration Cron] Ignoré : tâche déjà en cours.");
+    return;
+  }
+  if (!adminDb) {
+    console.warn("[Subscription Expiration Cron] Ignoré : adminDb non initialisé.");
+    return;
+  }
+
+  isSubscriptionExpirationCronRunning = true;
+  try {
+    const now = Date.now();
+    const nowIso = new Date().toISOString();
+    const subsSnap = await adminDb.collection("subscriptions").where("status", "==", "active").get();
+
+    if (subsSnap.empty) {
+      console.log("[Subscription Expiration Cron] Aucun abonnement actif à vérifier.");
+      return;
+    }
+
+    let expiredCount = 0;
+    for (const docSnap of subsSnap.docs) {
+      const data = docSnap.data();
+      const uid = docSnap.id;
+      if (data.expiresAt) {
+        const expTime = new Date(data.expiresAt).getTime();
+        if (expTime <= now) {
+          expiredCount++;
+          console.log(`[Subscription Expiration Cron] Abonnement expiré pour ${uid} (${data.expiresAt}). Réinitialisation à FREE.`);
+          
+          // 1. Mettre à jour l'abonnement à FREE / expired
+          await adminDb.collection("subscriptions").doc(uid).update({
+            planId: "FREE",
+            status: "expired",
+            updatedAt: nowIso
+          });
+
+          // 2. Supprimer le badge public publicBadges/{uid}
+          try {
+            await adminDb.collection("publicBadges").doc(uid).delete();
+          } catch (e) {
+            console.warn(`[Subscription Expiration Cron] Erreur suppression publicBadge pour ${uid}:`, e);
+          }
+
+          // 3. Réinitialiser la vérification de l'Espace Pro
+          try {
+            const bizSnap = await adminDb.collection("businesses").where("ownerUserId", "==", uid).get();
+            for (const bizDoc of bizSnap.docs) {
+              await bizDoc.ref.update({
+                verificationStatus: "none",
+                updatedAt: nowIso
+              });
+            }
+          } catch (e) {
+            console.warn(`[Subscription Expiration Cron] Erreur réinitialisation entreprise pour ${uid}:`, e);
+          }
+        }
+      }
+    }
+    console.log(`[Subscription Expiration Cron] Contrôle terminé : ${expiredCount} abonnement(s) expiré(s).`);
+  } catch (err: any) {
+    console.error("[Subscription Expiration Cron] Erreur :", err?.message || err);
+  } finally {
+    isSubscriptionExpirationCronRunning = false;
+  }
+}
+
+// Planification automatique de la tâche d'expiration des abonnements toutes les heures
+cron.schedule("0 * * * *", () => {
+  runSubscriptionExpirationCron();
+});
+
 // Planification automatique du Worker d'Alertes Proactives de Raphaël (toutes les 15 minutes)
 cron.schedule("*/15 * * * *", () => {
   evaluateProactiveAlerts(adminDb, vapidKeys).catch((err) => {
     console.warn("[Proactive Alert Worker Cron Warning]:", err?.message || err);
   });
 });
+
+// Exécution au démarrage du serveur après 10 secondes
+setTimeout(() => {
+  runSubscriptionExpirationCron();
+}, 10000);
+
 
 // Exécution au démarrage du serveur après 5 secondes
 setTimeout(() => {

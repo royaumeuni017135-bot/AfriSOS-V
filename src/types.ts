@@ -593,6 +593,7 @@ export interface BusinessAccount {
   contactEmail: string;
   ownerUserId: string;
   status: 'active' | 'pending_verification' | 'suspended' | 'pending_subscription';
+  verificationStatus?: 'none' | 'pending' | 'verified' | 'rejected';
   createdAt: string;
   updatedAt: string;
 }

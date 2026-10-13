@@ -1,132 +1,249 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
-  Building2, Car, Users, Shield, Sparkles, Plus, CheckCircle2, 
-  AlertTriangle, Lock, Trash2, Edit3, UserPlus, FileText, Activity, Check, X
+  Building2, Car, Users, Shield, Sparkles, Plus, RefreshCw, 
+  AlertCircle, WifiOff, Lock, ArrowLeft, CheckCircle2 
 } from 'lucide-react';
-import { 
-  getStoredBusinessAccount, createBusinessAccount, getStoredFleets, 
-  getStoredVehicles, addVehicle, updateVehicleStatus, deleteVehicle, 
-  getStoredMembers, addBusinessMember 
-} from '../../services/proBusinessService';
-import { getStoredUserPlan } from '../../services/businessService';
-import { BUSINESS_PLANS } from '../../config/businessPlans';
-import { BusinessAccount, Vehicle, BusinessMember, SectorType, VehicleType } from '../../types';
-import { PaywallModal } from '../PaywallModal';
-import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
-import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { PaywallModal } from '../PaywallModal';
+import { useUserPlan } from '../../hooks/useUserPlan';
+import { BUSINESS_PLANS } from '../../config/businessPlans';
+import { 
+  BusinessAccount, Fleet, Vehicle, BusinessMember, 
+  SectorType, VehicleType, MemberRole 
+} from '../../types';
+import { getStoredIncidents } from '../../utils/storage';
+
+// Subcomponents
+import { ProDashboardSkeleton } from '../pro/ProDashboardSkeleton';
+import { ProHeader } from '../pro/ProHeader';
+import { ProSubscriptionCard } from '../pro/ProSubscriptionCard';
+import { ProStats } from '../pro/ProStats';
+import { ProFleet } from '../pro/ProFleet';
+import { ProTeam } from '../pro/ProTeam';
+import { 
+  CreateBusinessModal, 
+  RequestVerificationModal, 
+  AddVehicleModal, 
+  InviteMemberModal, 
+  ConfirmDeleteModal 
+} from '../pro/ProModals';
+
+// Services
+import { 
+  fetchBusinessAccountFirestore, 
+  createBusinessAccountFirestore, 
+  requestVerificationFirestore, 
+  fetchFleetsFirestore, 
+  fetchVehiclesFirestore, 
+  addVehicleFirestore, 
+  toggleVehicleStatusFirestore, 
+  deleteVehicleFirestore, 
+  fetchMembersFirestore, 
+  addBusinessMemberFirestore, 
+  deleteBusinessMemberFirestore, 
+  getMaxMembersLimit, 
+  getStoredBusinessAccount, 
+  getStoredVehicles, 
+  getStoredMembers, 
+  getStoredFleets 
+} from '../../services/proBusinessService';
 
 interface ProDashboardViewProps {
   onOpenPlans: () => void;
   onBack?: () => void;
 }
 
-export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans, onBack }) => {
-  const fleetSub = useSubFeature('pro_fleet_monitoring');
-  const zoneAlertsSub = useSubFeature('pro_zone_alerts');
-
-  const userPlan = getStoredUserPlan();
+export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
+  onOpenPlans,
+  onBack
+}) => {
+  const { userPlan } = useUserPlan();
   const isEligible = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
 
+  // Component state
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+
   const [businessAccount, setBusinessAccount] = useState<BusinessAccount | null>(getStoredBusinessAccount());
-  const [vehicles, setVehicles] = useState<Vehicle[]>(businessAccount ? getStoredVehicles(businessAccount.id) : []);
-  const [members, setMembers] = useState<BusinessMember[]>(businessAccount ? getStoredMembers(businessAccount.id) : []);
-  const [fleets] = useState(businessAccount ? getStoredFleets(businessAccount.id) : []);
+  const [fleets, setFleets] = useState<Fleet[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [members, setMembers] = useState<BusinessMember[]>([]);
+  const [alertsInRadiusCount, setAlertsInRadiusCount] = useState<number | null>(null);
 
-  // Modals & form state
-  const [showPaywall, setShowPaywall] = useState(!isEligible);
-  const [showCreateAccountModal, setShowCreateAccountModal] = useState(false);
+  // Modals state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showVerificationModal, setShowVerificationModal] = useState(false);
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showInviteMemberModal, setShowInviteMemberModal] = useState(false);
+  const [vehicleToDelete, setVehicleToDelete] = useState<Vehicle | null>(null);
+  const [memberToDelete, setMemberToDelete] = useState<BusinessMember | null>(null);
+  const [showPaywall, setShowPaywall] = useState(!isEligible);
 
-  // New Business Form
-  const [companyName, setCompanyName] = useState('');
-  const [sector, setSector] = useState<SectorType>('Transport');
-  const [contactEmail, setContactEmail] = useState('contact@entreprise.pro');
-  const [rccm, setRccm] = useState('');
+  // Online/Offline listener
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
-  // New Vehicle Form
-  const [vehName, setVehName] = useState('');
-  const [vehType, setVehType] = useState<VehicleType>('Taxi');
-  const [vehReg, setVehReg] = useState('');
+  // Data loading function
+  const loadProData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
 
-  // New Member Form
-  const [memberName, setMemberName] = useState('');
-  const [memberEmail, setMemberEmail] = useState('');
-  const [memberRole, setMemberRole] = useState<'ADMIN' | 'MEMBER'>('MEMBER');
+    try {
+      // 1. Load Business Account
+      const account = await fetchBusinessAccountFirestore();
+      setBusinessAccount(account);
 
-  const handleCreateAccount = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!companyName.trim()) return;
-    const newBiz = createBusinessAccount(companyName, sector, contactEmail, 'current_user', rccm);
+      if (account) {
+        // 2. Load Fleets, Vehicles, Members
+        const [fetchedFleets, fetchedVehicles, fetchedMembers] = await Promise.all([
+          fetchFleetsFirestore(account.id),
+          fetchVehiclesFirestore(account.id),
+          fetchMembersFirestore(account.id)
+        ]);
+
+        setFleets(fetchedFleets);
+        setVehicles(fetchedVehicles);
+        setMembers(fetchedMembers);
+
+        // 3. Calculate active alerts in radius from real incidents storage
+        const activeIncidents = getStoredIncidents();
+        setAlertsInRadiusCount(activeIncidents.length);
+      } else {
+        setFleets([]);
+        setVehicles([]);
+        setMembers([]);
+        setAlertsInRadiusCount(null);
+      }
+    } catch (err) {
+      console.error('[ProDashboardView] Failed to load Pro data:', err);
+      setError("Impossible de charger les données de l'Espace Pro. Vérifiez votre connexion.");
+      
+      // Fallback local
+      const localAcc = getStoredBusinessAccount();
+      if (localAcc) {
+        setBusinessAccount(localAcc);
+        setFleets(getStoredFleets(localAcc.id));
+        setVehicles(getStoredVehicles(localAcc.id));
+        setMembers(getStoredMembers(localAcc.id));
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProData();
+  }, [loadProData]);
+
+  // Handlers for Modals
+  const handleCreateBusiness = async (
+    companyName: string, 
+    sector: SectorType, 
+    contactEmail: string, 
+    rccm?: string
+  ) => {
+    const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm);
     setBusinessAccount(newBiz);
-    setVehicles(getStoredVehicles(newBiz.id));
-    setMembers(getStoredMembers(newBiz.id));
-    setShowCreateAccountModal(false);
+    await loadProData();
   };
 
-  const handleAddVehicle = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!vehName.trim() || !businessAccount) return;
-    addVehicle({
-      fleetId: fleets[0]?.id || 'fleet_default',
-      businessId: businessAccount.id,
-      name: vehName,
-      type: vehType,
-      registration: vehReg || undefined,
-      status: 'ACTIF'
-    });
-    setVehicles(getStoredVehicles(businessAccount.id));
-    setVehName('');
-    setVehReg('');
-    setShowAddVehicleModal(false);
+  const handleRequestVerification = async (rccmNumber: string) => {
+    if (!businessAccount) return;
+    const updated = await requestVerificationFirestore(businessAccount.id, rccmNumber);
+    if (updated) {
+      setBusinessAccount(updated);
+    }
   };
 
-  const handleInviteMember = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!memberName.trim() || !memberEmail.trim() || !businessAccount) return;
-    addBusinessMember(businessAccount.id, {
-      id: `mem_${Date.now()}`,
-      businessId: businessAccount.id,
-      userId: `usr_${Math.floor(Math.random() * 90000)}`,
-      name: memberName,
-      email: memberEmail,
-      role: memberRole,
-      status: 'active',
-      createdAt: new Date().toISOString()
-    });
-    setMembers(getStoredMembers(businessAccount.id));
-    setMemberName('');
-    setMemberEmail('');
-    setShowInviteModal(false);
+  const handleAddVehicle = async (name: string, type: VehicleType, registration?: string) => {
+    if (!businessAccount) return;
+    const defaultFleetId = fleets[0]?.id || `fl_${Date.now()}`;
+    await addVehicleFirestore(businessAccount.id, defaultFleetId, name, type, registration);
+    const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
+    setVehicles(updatedVehicles);
   };
 
-  if (!isEligible && showPaywall) {
+  const handleToggleVehicleStatus = async (vehicleId: string, currentStatus: 'ACTIF' | 'INACTIF') => {
+    if (!businessAccount) return;
+    await toggleVehicleStatusFirestore(businessAccount.id, vehicleId, currentStatus);
+    const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
+    setVehicles(updatedVehicles);
+  };
+
+  const handleDeleteVehicleConfirm = async () => {
+    if (!businessAccount || !vehicleToDelete) return;
+    await deleteVehicleFirestore(businessAccount.id, vehicleToDelete.id);
+    const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
+    setVehicles(updatedVehicles);
+    setVehicleToDelete(null);
+  };
+
+  const handleInviteMember = async (name: string, emailOrPhone: string, role: MemberRole) => {
+    if (!businessAccount) return;
+    const res = await addBusinessMemberFirestore(businessAccount.id, name, emailOrPhone, role, userPlan.planId);
+    if (!res.success) {
+      throw new Error(res.errorMsg || "Limite de membres atteinte ou erreur.");
+    }
+    const updatedMembers = await fetchMembersFirestore(businessAccount.id);
+    setMembers(updatedMembers);
+  };
+
+
+  const handleDeleteMemberConfirm = async () => {
+    if (!businessAccount || !memberToDelete) return;
+    await deleteBusinessMemberFirestore(businessAccount.id, memberToDelete.id);
+    const updatedMembers = await fetchMembersFirestore(businessAccount.id);
+    setMembers(updatedMembers);
+    setMemberToDelete(null);
+  };
+
+  const maxMembers = getMaxMembersLimit(userPlan.planId);
+  const radiusKm = BUSINESS_PLANS[userPlan.planId]?.limits.maxActiveAlertsRadiusKm || 150;
+
+  // Paywall overlay for non-eligible users (FREE / PREMIUM_CHAUFFEUR)
+  if (!isEligible) {
     return (
-      <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
+      <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
         <PageHeader
-          title="Espace Pro & Flottes"
-          subtitle="Command & Enterprise"
+          title="AfriSOS Pro"
+          subtitle="Espace Entreprise & Flottes"
           icon={Building2}
           onBack={onBack}
         />
-        <div className="p-6 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/35 light:border-[var(--card-border)] shadow-xl space-y-4 text-center">
-          <div className="w-16 h-16 mx-auto rounded-2xl bg-[var(--gold)]/15 border border-[var(--gold)]/40 text-[var(--gold)] flex items-center justify-center">
-            <Building2 className="w-8 h-8" />
+
+        <div className="relative rounded-2xl overflow-hidden border border-amber-500/30 bg-[#0D1527] p-5 text-center space-y-4 shadow-2xl">
+          {/* Background Blurred Preview */}
+          <div className="absolute inset-0 opacity-20 pointer-events-none filter blur-md bg-gradient-to-b from-amber-500/20 to-purple-500/20" />
+
+          <div className="relative z-10 space-y-4">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-400 flex items-center justify-center shadow-lg">
+              <Building2 className="w-8 h-8" />
+            </div>
+
+            <div>
+              <h2 className="text-lg font-serif font-black text-white">Espace Pro & Flottes AfriSOS</h2>
+              <p className="text-xs text-gray-300 mt-1 max-w-md mx-auto leading-relaxed">
+                La gestion centralisée des véhicules, conducteurs, membres d'équipe et statistiques de sécurité nécessite un abonnement <strong className="text-amber-400">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
+              </p>
+            </div>
+
+            <button
+              onClick={() => setShowPaywall(true)}
+              className="w-full min-h-[44px] py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-xl cursor-pointer transition-all"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Découvrir le Compte Pro (10 000 FCFA/mois)</span>
+            </button>
           </div>
-          <h2 className="text-lg font-serif font-black text-[var(--text-primary)]">
-            Espace Pro & Flottes AfriSOS
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            La gestion centralisée de flottes, véhicules professionnels, statistiques et membres d'équipe nécessite un abonnement <strong className="text-[var(--gold)]">Compte Pro (10 000 FCFA/mois)</strong> ou Entreprise.
-          </p>
-          <button
-            onClick={() => setShowPaywall(true)}
-            className="w-full py-3.5 rounded-2xl bg-[var(--gold)] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:brightness-110 transition-all cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Découvrir le Compte Pro</span>
-          </button>
         </div>
 
         <PaywallModal
@@ -141,439 +258,173 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({ onOpenPlans,
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
-      {/* Header Partagé */}
+    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
+      {/* Header Navigation */}
       <PageHeader
         title="AfriSOS Pro"
-        subtitle={businessAccount ? businessAccount.companyName : 'Espace Entreprise & Flottes'}
+        subtitle={businessAccount ? businessAccount.companyName : "Espace Entreprise & Flottes"}
         icon={Building2}
         onBack={onBack}
         rightAction={
-          !businessAccount ? (
+          businessAccount ? (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              Actif
+            </span>
+          ) : (
             <button
-              onClick={() => setShowCreateAccountModal(true)}
-              className="px-3 py-2 rounded-xl bg-[var(--gold)] text-black font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer hover:brightness-110"
+              onClick={() => setShowCreateModal(true)}
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-amber-500 text-black font-extrabold text-xs flex items-center gap-1 shadow hover:bg-amber-400"
             >
               <Plus className="w-4 h-4" /> Configurer
             </button>
-          ) : (
-            <span className="px-2.5 py-1 rounded-full text-[9px] font-mono font-bold bg-[var(--gold)]/15 text-[var(--gold)] border border-[var(--gold)]/30">
-              Actif
-            </span>
           )
         }
       />
 
-      {/* If no business account configured yet */}
-      {!businessAccount ? (
-        <div className="p-6 rounded-3xl bg-[#0A0A0A] light:bg-gray-50 border border-gray-800 light:border-gray-300 text-center space-y-4">
-          <Building2 className="w-12 h-12 text-[#D4AF37] mx-auto opacity-80" />
-          <h3 className="font-serif font-black text-sm text-white light:text-gray-900">
-            Aucun espace professionnel configuré
-          </h3>
-          <p className="text-xs text-gray-400 light:text-gray-600 max-w-sm mx-auto">
-            Créez votre profil d'entreprise pour commencer à gérer vos véhicules, chauffeurs et équipes de sécurité.
-          </p>
+      {/* Offline Banner */}
+      {isOffline && (
+        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <WifiOff className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>Mode hors-ligne : données issues du cache local.</span>
+          </div>
+        </div>
+      )}
+
+      {/* Network Error Banner */}
+      {error && (
+        <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/35 text-red-300 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <span>{error}</span>
+          </div>
           <button
-            onClick={() => setShowCreateAccountModal(true)}
-            className="px-5 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs inline-flex items-center gap-2 shadow"
+            onClick={loadProData}
+            className="min-h-[44px] px-3 py-1.5 rounded-lg bg-red-500 text-white font-bold text-xs shrink-0 hover:bg-red-600 transition-colors"
           >
-            <Sparkles className="w-4 h-4" /> Créer mon entreprise Pro
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      {/* Loading Skeletons */}
+      {isLoading ? (
+        <ProDashboardSkeleton />
+      ) : !businessAccount ? (
+        /* Empty Business State */
+        <div className="p-6 text-center rounded-2xl bg-[#0D1527] border border-amber-500/25 space-y-4 shadow-xl">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center">
+            <Building2 className="w-7 h-7" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-serif font-black text-base text-white">
+              Aucun espace entreprise configuré
+            </h3>
+            <p className="text-xs text-gray-300 max-w-sm mx-auto leading-relaxed">
+              Créez le profil de votre entreprise pour enregistrer vos véhicules, gérer votre flotte et inviter votre équipe.
+            </p>
+          </div>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="w-full min-h-[44px] px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-lg transition-all"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Configurer mon espace entreprise</span>
           </button>
         </div>
       ) : (
+        /* Full Pro Dashboard Stack */
         <>
-          {/* Company Details Summary Card */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-              <span className="text-xs font-mono uppercase text-[#D4AF37] font-bold">Informations Entreprise</span>
-              <span className="text-[10px] font-mono text-gray-400">{businessAccount.rccm}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <span className="text-[10px] text-gray-500 block">Secteur</span>
-                <span className="font-bold text-white light:text-gray-900">{businessAccount.sector}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-gray-500 block">Email Contact</span>
-                <span className="font-bold text-white light:text-gray-900 truncate block">{businessAccount.contactEmail}</span>
-              </div>
-            </div>
-          </div>
+          {/* 1. Header Entreprise */}
+          <ProHeader
+            business={businessAccount}
+            onRequestVerification={() => setShowVerificationModal(true)}
+            onEditBusiness={() => setShowCreateModal(true)}
+          />
 
-          {/* Stats Bar */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
-              <Car className="w-4 h-4 text-[#D4AF37] mx-auto mb-1" />
-              <span className="text-lg font-black text-white light:text-gray-900">{vehicles.length}</span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600 block">Véhicules</span>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
-              <Users className="w-4 h-4 text-[#D4AF37] mx-auto mb-1" />
-              <span className="text-lg font-black text-white light:text-gray-900">{members.length}</span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600 block">Membres</span>
-            </div>
-            <div className="p-3 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 text-center">
-              <Activity className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
-              <span className="text-lg font-black text-emerald-400">100%</span>
-              <span className="text-[10px] text-gray-400 light:text-gray-600 block">Opérationnel</span>
-            </div>
-          </div>
+          {/* 2. Carte Abonnement */}
+          <ProSubscriptionCard
+            userPlan={userPlan}
+            onOpenPlans={onOpenPlans}
+          />
 
-          {/* Vehicles Section */}
-          {fleetSub.visible && (
-            <div className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3 ${!fleetSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!fleetSub.active && (
-                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>La surveillance de flotte est temporairement suspendue.</span>
-                </div>
-              )}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Car className="w-4 h-4 text-[#D4AF37]" />
-                <h3 className="font-serif font-black text-xs uppercase tracking-wider text-white light:text-gray-900">
-                  Flotte & Véhicules ({vehicles.length})
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowAddVehicleModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center gap-1 hover:bg-[#D4AF37]/30 transition-all min-h-[40px]"
-              >
-                <Plus className="w-3.5 h-3.5" /> Ajouter
-              </button>
-            </div>
+          {/* 3. Statistiques RÉELLES */}
+          <ProStats
+            vehiclesCount={vehicles.length}
+            membersCount={members.length}
+            maxMembers={maxMembers}
+            fleetsCount={fleets.length}
+            alertsInRadiusCount={alertsInRadiusCount}
+            radiusKm={radiusKm}
+          />
 
-            <div className="space-y-2">
-              {vehicles.map((veh) => (
-                <div 
-                  key={veh.id}
-                  className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37]">
-                      <Car className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-white light:text-gray-900">{veh.name}</h4>
-                      <p className="text-[10px] text-gray-400 font-mono">{veh.type} • {veh.registration || 'Sans plaque'}</p>
-                    </div>
-                  </div>
+          {/* 4. Flottes & Véhicules */}
+          <ProFleet
+            vehicles={vehicles}
+            onAddVehicle={() => setShowAddVehicleModal(true)}
+            onToggleStatus={handleToggleVehicleStatus}
+            onDeleteVehicle={(v) => setVehicleToDelete(v)}
+          />
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        const newStatus = veh.status === 'ACTIF' ? 'INACTIF' : 'ACTIF';
-                        updateVehicleStatus(veh.id, newStatus);
-                        setVehicles(getStoredVehicles(businessAccount.id));
-                      }}
-                      className={`px-2 py-1 rounded-lg text-[9px] font-mono font-bold min-h-[36px] flex items-center ${
-                        veh.status === 'ACTIF' 
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
-                          : 'bg-gray-800 text-gray-400 border border-gray-700'
-                      }`}
-                    >
-                      {veh.status}
-                    </button>
-                    <button
-                      onClick={() => {
-                        deleteVehicle(veh.id);
-                        setVehicles(getStoredVehicles(businessAccount.id));
-                      }}
-                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/25 transition-colors min-h-[36px] flex items-center justify-center"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          )}
-
-          {/* Zone Alerts Section */}
-          {zoneAlertsSub.visible && (
-            <div className={`p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3 ${!zoneAlertsSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
-              {!zoneAlertsSub.active && (
-                <div className="p-3 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0 text-amber-500" />
-                  <span>Les alertes de zones industrielles sont temporairement suspendues.</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-[#D4AF37]" />
-                  <h3 className="font-serif font-black text-xs uppercase tracking-wider text-white light:text-gray-900">
-                    Alertes de Zones & Géofencing Pro
-                  </h3>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  Actif
-                </span>
-              </div>
-              <p className="text-xs text-gray-400 light:text-gray-600 leading-relaxed">
-                Surveillance active des périmètres sensibles et zones industrielles (Abidjan Port, Zone 4, Yopougon ZI) pour votre flotte.
-              </p>
-            </div>
-          )}
-
-          {/* Members & Roles Section */}
-          <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-white border border-gray-800 light:border-gray-200 shadow space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#D4AF37]" />
-                <h3 className="font-serif font-black text-xs uppercase tracking-wider text-white light:text-gray-900">
-                  Membres & Rôles ({members.length})
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowInviteModal(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] font-bold text-xs flex items-center gap-1 hover:bg-[#D4AF37]/30 transition-all"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Inviter
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {members.map((mem) => (
-                <div 
-                  key={mem.id}
-                  className="p-3 rounded-xl bg-black/40 light:bg-gray-50 border border-gray-800 light:border-gray-200 flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] font-bold text-xs flex items-center justify-center font-serif">
-                      {mem.name.charAt(0)}
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-white light:text-gray-900">{mem.name}</h4>
-                      <p className="text-[10px] text-gray-400">{mem.email}</p>
-                    </div>
-                  </div>
-
-                  <span className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold ${
-                    mem.role === 'OWNER' 
-                      ? 'bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40' 
-                      : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                  }`}>
-                    {mem.role}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* 5. Équipe & Membres */}
+          <ProTeam
+            members={members}
+            maxMembers={maxMembers}
+            currentPlanId={userPlan.planId}
+            onInviteMember={() => setShowInviteMemberModal(true)}
+            onDeleteMember={(m) => setMemberToDelete(m)}
+            onOpenPlans={onOpenPlans}
+          />
         </>
       )}
 
-      {/* Create Account Modal */}
-      {showCreateAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <form 
-            onSubmit={handleCreateAccount}
-            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-              <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                <Building2 className="w-4 h-4" /> Configurer l'Entreprise Pro
-              </h3>
-              <button type="button" onClick={() => setShowCreateAccountModal(false)} className="text-gray-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* ALL PRO MODALS */}
+      <CreateBusinessModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onSubmit={handleCreateBusiness}
+      />
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Nom de l'entreprise ou activité</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Abidjan Transport Pro VTC"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
+      <RequestVerificationModal
+        isOpen={showVerificationModal}
+        onClose={() => setShowVerificationModal(false)}
+        currentRccm={businessAccount?.rccm}
+        onSubmit={handleRequestVerification}
+      />
 
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Secteur d'activité</label>
-                <select
-                  value={sector}
-                  onChange={(e) => setSector(e.target.value as SectorType)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="Transport">Transport</option>
-                  <option value="VTC">VTC</option>
-                  <option value="Taxi">Taxi</option>
-                  <option value="Livraison">Livraison</option>
-                  <option value="Logistique">Logistique</option>
-                  <option value="Autre">Autre</option>
-                </select>
-              </div>
+      <AddVehicleModal
+        isOpen={showAddVehicleModal}
+        onClose={() => setShowAddVehicleModal(false)}
+        onSubmit={handleAddVehicle}
+      />
 
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">RCCM / Identifiant Fiscal (Optionnel)</label>
-                <input
-                  type="text"
-                  placeholder="RCCM-CI-2026-..."
-                  value={rccm}
-                  onChange={(e) => setRccm(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
+      <InviteMemberModal
+        isOpen={showInviteMemberModal}
+        onClose={() => setShowInviteMemberModal(false)}
+        maxMembers={maxMembers}
+        currentCount={members.length}
+        currentPlanId={userPlan.planId}
+        onOpenPlans={onOpenPlans}
+        onSubmit={handleInviteMember}
+      />
 
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Email Professionnel</label>
-                <input
-                  type="email"
-                  required
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-            </div>
+      {/* Confirmation delete vehicle */}
+      <ConfirmDeleteModal
+        isOpen={!!vehicleToDelete}
+        title="Supprimer le véhicule"
+        message={`Êtes-vous sûr de vouloir supprimer "${vehicleToDelete?.name}" de la flotte ? Cette action est irréversible.`}
+        onClose={() => setVehicleToDelete(null)}
+        onConfirm={handleDeleteVehicleConfirm}
+      />
 
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all"
-            >
-              Enregistrer & Activer
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Add Vehicle Modal */}
-      {showAddVehicleModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <form 
-            onSubmit={handleAddVehicle}
-            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-              <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                <Car className="w-4 h-4" /> Ajouter un Véhicule
-              </h3>
-              <button type="button" onClick={() => setShowAddVehicleModal(false)} className="text-gray-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Nom / Numéro du véhicule</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: VTC VIP 05"
-                  value={vehName}
-                  onChange={(e) => setVehName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Type de véhicule</label>
-                <select
-                  value={vehType}
-                  onChange={(e) => setVehType(e.target.value as VehicleType)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="Taxi">Taxi</option>
-                  <option value="VTC">VTC</option>
-                  <option value="Moto">Moto</option>
-                  <option value="Voiture">Voiture</option>
-                  <option value="Camion">Camion</option>
-                  <option value="Livraison">Livraison</option>
-                  <option value="Autre">Autre</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Immatriculation (Optionnel)</label>
-                <input
-                  type="text"
-                  placeholder="CI-1234-AB"
-                  value={vehReg}
-                  onChange={(e) => setVehReg(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all"
-            >
-              Ajouter à la flotte
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Invite Member Modal */}
-      {showInviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <form 
-            onSubmit={handleInviteMember}
-            className="w-full max-w-sm bg-[#0A0A0A] light:bg-[#FFFDF7] text-white light:text-gray-900 border border-[#D4AF37] rounded-3xl p-5 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-2">
-              <h3 className="text-xs font-black uppercase text-[#D4AF37] flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4" /> Inviter un Membre
-              </h3>
-              <button type="button" onClick={() => setShowInviteModal(false)} className="text-gray-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Nom du membre</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Kouassi Jean"
-                  value={memberName}
-                  onChange={(e) => setMemberName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Email / Identifiant</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="jean@transport.ci"
-                  value={memberEmail}
-                  onChange={(e) => setMemberEmail(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] text-gray-400 mb-1">Rôle</label>
-                <select
-                  value={memberRole}
-                  onChange={(e) => setMemberRole(e.target.value as 'ADMIN' | 'MEMBER')}
-                  className="w-full p-2.5 rounded-xl bg-black/60 light:bg-gray-100 border border-gray-800 light:border-gray-300 text-white light:text-gray-900 focus:outline-none focus:border-[#D4AF37]"
-                >
-                  <option value="ADMIN">Administrateur Opérationnel</option>
-                  <option value="MEMBER">Membre / Chauffeur</option>
-                </select>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs shadow hover:bg-[#E6C75A] transition-all"
-            >
-              Envoyer l'invitation
-            </button>
-          </form>
-        </div>
-      )}
-
+      {/* Confirmation delete member */}
+      <ConfirmDeleteModal
+        isOpen={!!memberToDelete}
+        title="Retirer le membre"
+        message={`Êtes-vous sûr de vouloir retirer "${memberToDelete?.name}" de l'équipe ?`}
+        onClose={() => setMemberToDelete(null)}
+        onConfirm={handleDeleteMemberConfirm}
+      />
     </div>
   );
 };

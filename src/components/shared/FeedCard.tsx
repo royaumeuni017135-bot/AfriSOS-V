@@ -21,7 +21,8 @@ import {
   AlertCircle,
   Play,
   Camera,
-  Sliders
+  Sliders,
+  ShieldCheck
 } from 'lucide-react';
 import { isPublicationExpired } from '../../services/IncidentExpirationService';
 import { 
@@ -38,6 +39,8 @@ import { PublicationRepository } from '../../repositories/PublicationRepository'
 import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { PublicProfileModal } from '../PublicProfileModal';
 import { useLiveAvatar } from '../../hooks/useLiveAvatar';
+import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeService';
+
 
 /**
  * Nettoie le titre et extrait les pastilles de précision.
@@ -159,8 +162,20 @@ export const FeedCard: React.FC<FeedCardProps> = ({
 
   // Modal mini-profil public
   const [isPublicProfileOpen, setIsPublicProfileOpen] = useState(false);
+  const [authorBadge, setAuthorBadge] = useState<PublicBadge | null>(null);
+
+  useEffect(() => {
+    const authorUid = pub.authorId || (pub as any).userId || (pub as any).createdBy;
+    if (!authorUid) return;
+    const unsub = PublicBadgeService.subscribeBadge(authorUid, (b) => {
+      setAuthorBadge(b);
+    });
+    return () => unsub();
+  }, [pub.authorId, (pub as any).userId, (pub as any).createdBy]);
+
 
   // Détection du ratio naturel du média (style adaptatif plein écran / TikTok)
+
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
 
@@ -475,6 +490,13 @@ export const FeedCard: React.FC<FeedCardProps> = ({
                   <span>OFFICIEL</span>
                 </span>
               )}
+              {authorBadge && authorBadge.verified && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 font-black flex items-center gap-1 shadow-xs" title="Entreprise Pro Vérifiée RCCM">
+                  <ShieldCheck className="w-3 h-3 text-[#D4AF37]" />
+                  <span>VÉRIFIÉ PRO</span>
+                </span>
+              )}
+
               {isAuthor && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-[#D4AF37]/20 text-amber-900 dark:text-[#D4AF37] font-bold">
                   Vous

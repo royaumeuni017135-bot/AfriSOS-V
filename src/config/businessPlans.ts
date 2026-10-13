@@ -103,3 +103,11 @@ export function hasFeature(planId: SubscriptionPlanId, featureKey: keyof Plan['l
   const plan = BUSINESS_PLANS[planId] || BUSINESS_PLANS.FREE;
   return !!plan.limits[featureKey];
 }
+
+export function getAlertRadiusKm(planId?: SubscriptionPlanId | string | null): number {
+  if (!planId || !(planId in BUSINESS_PLANS)) {
+    return BUSINESS_PLANS.FREE.limits.maxActiveAlertsRadiusKm; // 10 km
+  }
+  return BUSINESS_PLANS[planId as SubscriptionPlanId].limits.maxActiveAlertsRadiusKm;
+}
+

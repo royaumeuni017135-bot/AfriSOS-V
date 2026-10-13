@@ -31,9 +31,12 @@ import {
   PaymentMethodId
 } from '../../services/businessService';
 import { SubscriptionService } from '../../services/SubscriptionService';
-import { SubscriptionRequest, UserSubscription } from '../../types';
+import { SubscriptionRequest, UserSubscription, BusinessAccount } from '../../types';
 import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { getAllBusinessesFirestore, setBusinessVerificationStatus } from '../../services/proBusinessService';
+import { PublicBadgeService } from '../../services/PublicBadgeService';
+
 
 const ProofImage: React.FC<{ objectKeyOrUrl?: string; alt: string; className?: string; onClick?: () => void }> = ({ objectKeyOrUrl, alt, className, onClick }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -145,7 +148,16 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
   const [isActionProcessing, setIsActionProcessing] = useState<boolean>(false);
   const [actionFeedbackMsg, setActionFeedbackMsg] = useState<string | null>(null);
 
+  // Businesses & RCCM Verification State
+  const [businessesList, setBusinessesList] = useState<BusinessAccount[]>([]);
+
+  const loadBusinesses = async () => {
+    const list = await getAllBusinessesFirestore();
+    setBusinessesList(list);
+  };
+
   useEffect(() => {
+    loadBusinesses();
     const unsubMethods = subscribePaymentMethods((configs) => {
       setPaymentMethods(configs);
     });
@@ -164,6 +176,35 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       unsubSubs();
     };
   }, []);
+
+  const handleVerifyBusiness = async (biz: BusinessAccount) => {
+    setIsActionProcessing(true);
+    try {
+      await setBusinessVerificationStatus(biz.id, 'verified');
+      await PublicBadgeService.setBadge(biz.ownerUserId, { companyName: biz.companyName });
+      setActionFeedbackMsg(`✓ Statut VÉRIFIÉ et badge public accordés à ${biz.companyName}`);
+      await loadBusinesses();
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec de la vérification.'}`);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
+  const handleRejectBusiness = async (biz: BusinessAccount) => {
+    setIsActionProcessing(true);
+    try {
+      await setBusinessVerificationStatus(biz.id, 'rejected');
+      await PublicBadgeService.removeBadge(biz.ownerUserId);
+      setActionFeedbackMsg(`✓ Statut REJETÉ pour ${biz.companyName}`);
+      await loadBusinesses();
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec du rejet.'}`);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
 
   const handleOpenEdit = (method: PaymentMethodConfig) => {
     setSelectedMethod(method);
@@ -673,6 +714,94 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
           </div>
         )}
       </div>
+
+      {/* 5. VÉRIFICATION DES ENTREPRISES & ACCORDATION BADGE RCCM */}
+      <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 space-y-4 shadow-xl min-w-0 max-w-full">
+        <div className="border-b border-[#D4AF37]/20 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+              <span>Vérification des Comptes Pro & RCCM ({businessesList.length})</span>
+            </h3>
+            <p className="text-[11px] text-[#57524D] dark:text-slate-400">
+              Le badge public "VÉRIFIÉ PRO" est accordé uniquement aux entreprises dont le numéro RCCM est vérifié par le Fondateur.
+            </p>
+          </div>
+          <button
+            onClick={loadBusinesses}
+            className="px-2.5 py-1 rounded-xl bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-mono font-bold hover:bg-[#D4AF37]/30 transition-all flex items-center gap-1 self-start sm:self-auto cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> <span>Rafraîchir</span>
+          </button>
+        </div>
+
+        {businessesList.length === 0 ? (
+          <div className="p-6 text-center text-xs text-[#57524D] dark:text-slate-400 bg-[#FAF7F0] dark:bg-[#050505] rounded-2xl border border-[#D4AF37]/30">
+            Aucune entreprise enregistrée dans `/businesses`.
+          </div>
+        ) : (
+          <div className="space-y-2.5 max-h-80 overflow-y-auto">
+            {businessesList.map((biz) => {
+              const status = biz.verificationStatus || 'none';
+              return (
+                <div
+                  key={biz.id}
+                  className="p-3.5 rounded-2xl bg-[#FAF7F0] dark:bg-[#050505] border border-[#D4AF37]/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <strong className="text-sm font-black text-[#171513] dark:text-white">{biz.companyName}</strong>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-white/10 text-gray-400 border border-gray-700">
+                        Secteur: {biz.sector}
+                      </span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+                        status === 'verified'
+                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                          : status === 'pending'
+                          ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40 animate-pulse'
+                          : status === 'rejected'
+                          ? 'bg-red-500/20 text-red-400 border border-red-500/40'
+                          : 'bg-gray-800 text-gray-400 border border-gray-700'
+                      }`}>
+                        {status === 'verified' ? '✓ VÉRIFIÉ RCCM' : status === 'pending' ? '⏳ EN ATTENTE' : status === 'rejected' ? '❌ REJETÉ' : 'NON VÉRIFIÉ'}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-[#57524D] dark:text-slate-400 font-mono space-y-0.5">
+                      <div>RCCM : <span className="font-bold text-gray-900 dark:text-white">{biz.rccm || 'Non renseigné'}</span></div>
+                      <div>Propriétaire UID : <span className="text-amber-600 dark:text-amber-400">{biz.ownerUserId}</span> • Email: {biz.contactEmail || '—'}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-start sm:self-auto">
+                    {status !== 'verified' && (
+                      <button
+                        onClick={() => handleVerifyBusiness(biz)}
+                        disabled={isActionProcessing}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Valider RCCM</span>
+                      </button>
+                    )}
+                    {status !== 'rejected' && (
+                      <button
+                        onClick={() => handleRejectBusiness(biz)}
+                        disabled={isActionProcessing}
+                        className="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-500 border border-red-500/40 font-bold text-xs flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>Rejeter</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
 
       {/* 5. CONFIGURATION DES PASSERELLES MOBILE MONEY */}
       <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 space-y-4 shadow-xl min-w-0 max-w-full">

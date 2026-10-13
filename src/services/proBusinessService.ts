@@ -1,4 +1,26 @@
-import { BusinessAccount, Fleet, Vehicle, BusinessMember, SectorType, VehicleType, MemberRole } from '../types';
+import { 
+  doc, 
+  getDoc, 
+  setDoc, 
+  updateDoc, 
+  collection, 
+  getDocs, 
+  addDoc, 
+  deleteDoc,
+  query,
+  where
+} from 'firebase/firestore';
+import { db, auth } from '../config/firebase';
+import { 
+  BusinessAccount, 
+  Fleet, 
+  Vehicle, 
+  BusinessMember, 
+  SectorType, 
+  VehicleType, 
+  MemberRole,
+  SubscriptionPlanId 
+} from '../types';
 import { getCachedUserPlan } from '../hooks/useUserPlan';
 
 const BUSINESS_ACCOUNT_KEY = 'afrisos_pro_business_account_v1';
@@ -6,70 +28,31 @@ const FLEETS_KEY = 'afrisos_pro_fleets_v1';
 const VEHICLES_KEY = 'afrisos_pro_vehicles_v1';
 const MEMBERS_KEY = 'afrisos_pro_members_v1';
 
+// Helper to resolve effective user ID (authenticated Firebase UID or fallback)
+export function getCurrentUserId(): string | null {
+  return auth?.currentUser?.uid || null;
+}
+
+// ==========================================
+// LOCAL STORAGE CACHE HELPERS (Offline / Fast render)
+// ==========================================
+
 export function getStoredBusinessAccount(): BusinessAccount | null {
   try {
     const raw = localStorage.getItem(BUSINESS_ACCOUNT_KEY);
     if (raw) return JSON.parse(raw);
   } catch (e) {
-    console.error('Failed to load business account', e);
+    console.error('Failed to load local business account', e);
   }
   return null;
 }
 
-export function saveBusinessAccount(account: BusinessAccount): void {
+export function saveBusinessAccountLocally(account: BusinessAccount): void {
   try {
     localStorage.setItem(BUSINESS_ACCOUNT_KEY, JSON.stringify(account));
   } catch (e) {
-    console.error('Failed to save business account', e);
+    console.error('Failed to save local business account', e);
   }
-}
-
-export function createBusinessAccount(
-  companyName: string,
-  sector: SectorType,
-  contactEmail: string,
-  ownerUserId: string,
-  rccm?: string
-): BusinessAccount {
-  const plan = getCachedUserPlan();
-  const isProOrEnterprise = plan.planId === 'PRO' || plan.planId === 'ENTERPRISE';
-
-  const newAccount: BusinessAccount = {
-    id: `biz_${Date.now()}`,
-    companyName,
-    sector,
-    rccm: rccm || 'RCCM-CI-2026-B-12345',
-    fleetSize: 1,
-    contactEmail,
-    ownerUserId,
-    status: isProOrEnterprise ? 'active' : 'pending_subscription',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  saveBusinessAccount(newAccount);
-
-  // Also create default fleet & owner member if none exist
-  const fleets = getStoredFleets(newAccount.id);
-  if (fleets.length === 0) {
-    createFleet(newAccount.id, 'Flotte Principale Abidjan', ownerUserId);
-  }
-
-  const members = getStoredMembers(newAccount.id);
-  if (members.length === 0) {
-    addBusinessMember(newAccount.id, {
-      id: `mem_${Date.now()}`,
-      businessId: newAccount.id,
-      userId: ownerUserId,
-      name: 'Propriétaire / Gérant',
-      email: contactEmail,
-      role: 'OWNER',
-      status: 'active',
-      createdAt: new Date().toISOString(),
-    });
-  }
-
-  return newAccount;
 }
 
 export function getStoredFleets(businessId: string): Fleet[] {
@@ -80,39 +63,20 @@ export function getStoredFleets(businessId: string): Fleet[] {
       return all.filter(f => f.businessId === businessId);
     }
   } catch (e) {
-    console.error('Failed to load fleets', e);
+    console.error('Failed to load local fleets', e);
   }
-  // Default fallback fleet
-  return [{
-    id: 'fleet_default',
-    businessId,
-    name: 'Flotte Principale Abidjan',
-    vehiclesCount: 0,
-    driversCount: 1,
-    adminUserId: 'current_user',
-    activeZone: 'Abidjan & Grand Abidjan'
-  }];
+  return [];
 }
 
-export function createFleet(businessId: string, name: string, adminUserId: string): Fleet {
-  const fleet: Fleet = {
-    id: `fl_${Date.now()}`,
-    businessId,
-    name,
-    vehiclesCount: 0,
-    driversCount: 1,
-    adminUserId,
-    activeZone: 'Zone Métropolitaine'
-  };
+export function saveFleetsLocally(businessId: string, fleets: Fleet[]): void {
   try {
     const raw = localStorage.getItem(FLEETS_KEY);
     const all: Fleet[] = raw ? JSON.parse(raw) : [];
-    all.push(fleet);
-    localStorage.setItem(FLEETS_KEY, JSON.stringify(all));
+    const others = all.filter(f => f.businessId !== businessId);
+    localStorage.setItem(FLEETS_KEY, JSON.stringify([...others, ...fleets]));
   } catch (e) {
-    console.error('Failed to save fleet', e);
+    console.error('Failed to save local fleets', e);
   }
-  return fleet;
 }
 
 export function getStoredVehicles(businessId: string): Vehicle[] {
@@ -123,76 +87,19 @@ export function getStoredVehicles(businessId: string): Vehicle[] {
       return all.filter(v => v.businessId === businessId);
     }
   } catch (e) {
-    console.error('Failed to load vehicles', e);
+    console.error('Failed to load local vehicles', e);
   }
-  // Default initial demo vehicles for Pro
-  return [
-    {
-      id: 'veh_1',
-      fleetId: 'fleet_default',
-      businessId,
-      name: 'Taxi Pro 01',
-      type: 'Taxi',
-      registration: 'CI-4589-AB',
-      status: 'ACTIF',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: 'veh_2',
-      fleetId: 'fleet_default',
-      businessId,
-      name: 'VTC VIP 02',
-      type: 'VTC',
-      registration: 'CI-9921-ZZ',
-      status: 'ACTIF',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-  ];
+  return [];
 }
 
-export function addVehicle(vehicle: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'>): Vehicle {
-  const newVeh: Vehicle = {
-    ...vehicle,
-    id: `veh_${Date.now()}`,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
+export function saveVehiclesLocally(businessId: string, vehicles: Vehicle[]): void {
   try {
     const raw = localStorage.getItem(VEHICLES_KEY);
     const all: Vehicle[] = raw ? JSON.parse(raw) : [];
-    all.push(newVeh);
-    localStorage.setItem(VEHICLES_KEY, JSON.stringify(all));
+    const others = all.filter(v => v.businessId !== businessId);
+    localStorage.setItem(VEHICLES_KEY, JSON.stringify([...others, ...vehicles]));
   } catch (e) {
-    console.error('Failed to add vehicle', e);
-  }
-  return newVeh;
-}
-
-export function updateVehicleStatus(vehicleId: string, status: 'ACTIF' | 'INACTIF'): void {
-  try {
-    const raw = localStorage.getItem(VEHICLES_KEY);
-    if (raw) {
-      const all: Vehicle[] = JSON.parse(raw);
-      const updated = all.map(v => v.id === vehicleId ? { ...v, status, updatedAt: new Date().toISOString() } : v);
-      localStorage.setItem(VEHICLES_KEY, JSON.stringify(updated));
-    }
-  } catch (e) {
-    console.error('Failed to update vehicle', e);
-  }
-}
-
-export function deleteVehicle(vehicleId: string): void {
-  try {
-    const raw = localStorage.getItem(VEHICLES_KEY);
-    if (raw) {
-      const all: Vehicle[] = JSON.parse(raw);
-      const filtered = all.filter(v => v.id !== vehicleId);
-      localStorage.setItem(VEHICLES_KEY, JSON.stringify(filtered));
-    }
-  } catch (e) {
-    console.error('Failed to delete vehicle', e);
+    console.error('Failed to save local vehicles', e);
   }
 }
 
@@ -204,30 +111,401 @@ export function getStoredMembers(businessId: string): BusinessMember[] {
       return all.filter(m => m.businessId === businessId);
     }
   } catch (e) {
-    console.error('Failed to load members', e);
+    console.error('Failed to load local members', e);
   }
-  return [
-    {
-      id: 'mem_1',
-      businessId,
-      userId: 'current_user',
-      name: 'Propriétaire / Gérant',
-      email: 'admin@afrisos.pro',
-      role: 'OWNER',
-      status: 'active',
-      createdAt: new Date().toISOString(),
-    }
-  ];
+  return [];
 }
 
-export function addBusinessMember(businessId: string, member: BusinessMember): BusinessMember {
+export function saveMembersLocally(businessId: string, members: BusinessMember[]): void {
   try {
     const raw = localStorage.getItem(MEMBERS_KEY);
     const all: BusinessMember[] = raw ? JSON.parse(raw) : [];
-    all.push(member);
-    localStorage.setItem(MEMBERS_KEY, JSON.stringify(all));
+    const others = all.filter(m => m.businessId !== businessId);
+    localStorage.setItem(MEMBERS_KEY, JSON.stringify([...others, ...members]));
   } catch (e) {
-    console.error('Failed to add member', e);
+    console.error('Failed to save local members', e);
   }
-  return member;
+}
+
+// ==========================================
+// FIRESTORE ASYNC SERVICES (PERSISTENT PHASE 1)
+// ==========================================
+
+export async function fetchBusinessAccountFirestore(): Promise<BusinessAccount | null> {
+  const uid = getCurrentUserId();
+  const localAcc = getStoredBusinessAccount();
+
+  if (!db || !uid) {
+    return localAcc;
+  }
+
+  try {
+    const q = query(collection(db, 'businesses'), where('ownerUserId', '==', uid));
+    const querySnap = await getDocs(q);
+
+    if (!querySnap.empty) {
+      const docData = querySnap.docs[0].data() as BusinessAccount;
+      const account: BusinessAccount = {
+        ...docData,
+        id: querySnap.docs[0].id
+      };
+      saveBusinessAccountLocally(account);
+      return account;
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Firestore fetch failed, falling back to local storage:', err);
+  }
+
+  return localAcc;
+}
+
+export async function createBusinessAccountFirestore(
+  companyName: string,
+  sector: SectorType,
+  contactEmail: string,
+  rccm?: string
+): Promise<BusinessAccount> {
+  const uid = getCurrentUserId() || `usr_anon_${Date.now()}`;
+  const plan = getCachedUserPlan();
+  const isProOrEnterprise = plan.planId === 'PRO' || plan.planId === 'ENTERPRISE';
+
+  const newBizId = `biz_${Date.now()}`;
+  const now = new Date().toISOString();
+
+  const newAccount: BusinessAccount = {
+    id: newBizId,
+    companyName: companyName.trim(),
+    sector,
+    rccm: rccm?.trim() || undefined,
+    fleetSize: 1,
+    contactEmail: contactEmail.trim(),
+    ownerUserId: uid,
+    status: isProOrEnterprise ? 'active' : 'pending_subscription',
+    verificationStatus: 'none',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  saveBusinessAccountLocally(newAccount);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await setDoc(doc(db, 'businesses', newBizId), newAccount);
+    } catch (err) {
+      console.error('[proBusinessService] Failed to persist business to Firestore:', err);
+    }
+  }
+
+  // Create default fleet and owner member
+  const defaultFleet: Fleet = {
+    id: `fl_${Date.now()}`,
+    businessId: newBizId,
+    name: 'Flotte Principale Abidjan',
+    vehiclesCount: 0,
+    driversCount: 1,
+    adminUserId: uid,
+    activeZone: 'Zone Métropolitaine'
+  };
+
+  const ownerMember: BusinessMember = {
+    id: `mem_${Date.now()}`,
+    businessId: newBizId,
+    userId: uid,
+    name: auth?.currentUser?.displayName || 'Propriétaire / Gérant',
+    email: contactEmail,
+    role: 'OWNER',
+    status: 'active',
+    createdAt: now,
+  };
+
+  saveFleetsLocally(newBizId, [defaultFleet]);
+  saveMembersLocally(newBizId, [ownerMember]);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await setDoc(doc(db, 'businesses', newBizId, 'fleets', defaultFleet.id), defaultFleet);
+      await setDoc(doc(db, 'businesses', newBizId, 'members', ownerMember.id), ownerMember);
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to persist subcollections to Firestore:', err);
+    }
+  }
+
+  return newAccount;
+}
+
+export async function requestVerificationFirestore(businessId: string, rccmNumber?: string): Promise<BusinessAccount | null> {
+  const localAcc = getStoredBusinessAccount();
+  if (!localAcc || localAcc.id !== businessId) return null;
+
+  const now = new Date().toISOString();
+  const updated: BusinessAccount = {
+    ...localAcc,
+    verificationStatus: 'pending',
+    rccm: rccmNumber?.trim() || localAcc.rccm,
+    updatedAt: now,
+  };
+
+  saveBusinessAccountLocally(updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await updateDoc(doc(db, 'businesses', businessId), {
+        verificationStatus: 'pending',
+        rccm: updated.rccm || '',
+        updatedAt: now,
+      });
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to update verification status in Firestore:', err);
+    }
+  }
+
+  return updated;
+}
+
+export async function getAllBusinessesFirestore(): Promise<BusinessAccount[]> {
+  if (!db) return [];
+  try {
+    const colRef = collection(db, 'businesses');
+    const snap = await getDocs(colRef);
+    const list: BusinessAccount[] = [];
+    snap.forEach((d) => {
+      const data = d.data() as any;
+      list.push({ id: d.id, ...data });
+    });
+    return list;
+  } catch (err) {
+    console.warn('[proBusinessService] Failed to list businesses from Firestore:', err);
+    return [];
+  }
+}
+
+export async function setBusinessVerificationStatus(
+  businessId: string, 
+  status: 'none' | 'pending' | 'verified' | 'rejected'
+): Promise<void> {
+  const now = new Date().toISOString();
+  if (db) {
+    try {
+      await updateDoc(doc(db, 'businesses', businessId), {
+        verificationStatus: status,
+        updatedAt: now,
+      });
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to update business verification status:', err);
+    }
+  }
+}
+
+// ==========================================
+// FLEETS MANAGEMENT
+
+// ==========================================
+
+export async function fetchFleetsFirestore(businessId: string): Promise<Fleet[]> {
+  const localFleets = getStoredFleets(businessId);
+  if (!db || !getCurrentUserId()) return localFleets;
+
+  try {
+    const snap = await getDocs(collection(db, 'businesses', businessId, 'fleets'));
+    if (!snap.empty) {
+      const fetched = snap.docs.map(d => ({ ...d.data(), id: d.id } as Fleet));
+      saveFleetsLocally(businessId, fetched);
+      return fetched;
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Error fetching fleets from Firestore:', err);
+  }
+  return localFleets;
+}
+
+// ==========================================
+// VEHICLES MANAGEMENT
+// ==========================================
+
+export async function fetchVehiclesFirestore(businessId: string): Promise<Vehicle[]> {
+  const localVehicles = getStoredVehicles(businessId);
+  if (!db || !getCurrentUserId()) return localVehicles;
+
+  try {
+    const snap = await getDocs(collection(db, 'businesses', businessId, 'vehicles'));
+    if (!snap.empty) {
+      const fetched = snap.docs.map(d => ({ ...d.data(), id: d.id } as Vehicle));
+      saveVehiclesLocally(businessId, fetched);
+      return fetched;
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Error fetching vehicles from Firestore:', err);
+  }
+  return localVehicles;
+}
+
+export async function addVehicleFirestore(
+  businessId: string,
+  fleetId: string,
+  name: string,
+  type: VehicleType,
+  registration?: string
+): Promise<Vehicle> {
+  const vehId = `veh_${Date.now()}`;
+  const now = new Date().toISOString();
+
+  const newVehicle: Vehicle = {
+    id: vehId,
+    businessId,
+    fleetId,
+    name: name.trim(),
+    type,
+    registration: registration?.trim() || undefined,
+    status: 'ACTIF',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const existing = getStoredVehicles(businessId);
+  const updated = [...existing, newVehicle];
+  saveVehiclesLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await setDoc(doc(db, 'businesses', businessId, 'vehicles', vehId), newVehicle);
+    } catch (err) {
+      console.warn('[proBusinessService] Error adding vehicle to Firestore:', err);
+    }
+  }
+
+  return newVehicle;
+}
+
+export async function toggleVehicleStatusFirestore(
+  businessId: string,
+  vehicleId: string,
+  currentStatus: 'ACTIF' | 'INACTIF'
+): Promise<void> {
+  const newStatus: 'ACTIF' | 'INACTIF' = currentStatus === 'ACTIF' ? 'INACTIF' : 'ACTIF';
+  const now = new Date().toISOString();
+
+  const localVehicles = getStoredVehicles(businessId);
+  const updated: Vehicle[] = localVehicles.map(v => v.id === vehicleId ? { ...v, status: newStatus, updatedAt: now } : v);
+  saveVehiclesLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await updateDoc(doc(db, 'businesses', businessId, 'vehicles', vehicleId), {
+        status: newStatus,
+        updatedAt: now,
+      });
+    } catch (err) {
+      console.warn('[proBusinessService] Error toggling vehicle status in Firestore:', err);
+    }
+  }
+}
+
+export async function deleteVehicleFirestore(businessId: string, vehicleId: string): Promise<void> {
+  const localVehicles = getStoredVehicles(businessId);
+  const updated = localVehicles.filter(v => v.id !== vehicleId);
+  saveVehiclesLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await deleteDoc(doc(db, 'businesses', businessId, 'vehicles', vehicleId));
+    } catch (err) {
+      console.warn('[proBusinessService] Error deleting vehicle in Firestore:', err);
+    }
+  }
+}
+
+// ==========================================
+// MEMBERS MANAGEMENT & LIMITS
+// ==========================================
+
+export function getMaxMembersLimit(planId: SubscriptionPlanId): number {
+  switch (planId) {
+    case 'ENTERPRISE':
+      return 100; // Infinity or 100 for enterprise
+    case 'PRO':
+      return 5;
+    case 'PREMIUM_CHAUFFEUR':
+      return 1;
+    case 'FREE':
+    default:
+      return 0;
+  }
+}
+
+export async function fetchMembersFirestore(businessId: string): Promise<BusinessMember[]> {
+  const localMembers = getStoredMembers(businessId);
+  if (!db || !getCurrentUserId()) return localMembers;
+
+  try {
+    const snap = await getDocs(collection(db, 'businesses', businessId, 'members'));
+    if (!snap.empty) {
+      const fetched = snap.docs.map(d => ({ ...d.data(), id: d.id } as BusinessMember));
+      saveMembersLocally(businessId, fetched);
+      return fetched;
+    }
+  } catch (err) {
+    console.warn('[proBusinessService] Error fetching members from Firestore:', err);
+  }
+  return localMembers;
+}
+
+export async function addBusinessMemberFirestore(
+  businessId: string,
+  name: string,
+  emailOrPhone: string,
+  role: MemberRole,
+  planId: SubscriptionPlanId
+): Promise<{ success: boolean; member?: BusinessMember; limitReached?: boolean; errorMsg?: string }> {
+  const currentMembers = await fetchMembersFirestore(businessId);
+  const maxAllowed = getMaxMembersLimit(planId);
+
+  if (currentMembers.length >= maxAllowed) {
+    return {
+      success: false,
+      limitReached: true,
+      errorMsg: `La limite de ${maxAllowed} membre(s) pour le forfait ${planId} a été atteinte. Veuillez passer au forfait supérieur.`
+    };
+  }
+
+
+  const memId = `mem_${Date.now()}`;
+  const now = new Date().toISOString();
+
+  const newMember: BusinessMember = {
+    id: memId,
+    businessId,
+    userId: `usr_invited_${Date.now().toString(36)}`,
+    name: name.trim(),
+    email: emailOrPhone.trim(),
+    role,
+    status: 'invited',
+    createdAt: now,
+  };
+
+  const updated = [...currentMembers, newMember];
+  saveMembersLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await setDoc(doc(db, 'businesses', businessId, 'members', memId), newMember);
+    } catch (err) {
+      console.warn('[proBusinessService] Error adding member to Firestore:', err);
+    }
+  }
+
+  return { success: true, member: newMember };
+}
+
+export async function deleteBusinessMemberFirestore(businessId: string, memberId: string): Promise<void> {
+  const localMembers = getStoredMembers(businessId);
+  const updated = localMembers.filter(m => m.id !== memberId);
+  saveMembersLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await deleteDoc(doc(db, 'businesses', businessId, 'members', memberId));
+    } catch (err) {
+      console.warn('[proBusinessService] Error deleting member in Firestore:', err);
+    }
+  }
 }

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShieldCheck, User, Award, Activity, MapPin, CheckCircle2, Calendar, X, Zap } from 'lucide-react';
 import { getPublicAuthorName, isSentinelOrFounder } from '../utils/publicIdentity';
+import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
 
 export interface PublicProfileAuthor {
   authorId?: string;
@@ -27,7 +28,18 @@ interface PublicProfileModalProps {
 }
 
 export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, onClose, author }) => {
+  const [badge, setBadge] = useState<PublicBadge | null>(null);
+
+  useEffect(() => {
+    if (!author?.authorId) return;
+    const unsub = PublicBadgeService.subscribeBadge(author.authorId, (b) => {
+      setBadge(b);
+    });
+    return () => unsub();
+  }, [author?.authorId]);
+
   if (!isOpen || !author) return null;
+
 
   const isSentinel = isSentinelOrFounder(author);
   const displayName = getPublicAuthorName(author);
@@ -91,8 +103,16 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
             }`}>
               {isSentinel ? (author.authorLevel || '🛡️ Sentinelle Officielle') : (author.authorLevel || '🌱 Citoyen Vigilant')}
             </span>
+
+            {badge && badge.verified && (
+              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-black shadow-xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>🏢 {badge.companyName ? `Compte Pro : ${badge.companyName}` : 'Compte Pro Vérifié'}</span>
+              </div>
+            )}
           </div>
         </div>
+
 
         {/* Anonymity Banner Notice */}
         {!isSentinel && (

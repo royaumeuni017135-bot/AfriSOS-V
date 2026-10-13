@@ -1,0 +1,77 @@
+import { db } from '../config/firebase';
+import { doc, getDoc, setDoc, deleteDoc, onSnapshot, Unsubscribe, collection } from 'firebase/firestore';
+
+export interface PublicBadge {
+  userId: string;
+  badge: 'PRO_VERIFIED' | string;
+  verified: boolean;
+  expiresAt?: string;
+  companyName?: string;
+  updatedAt: string;
+}
+
+export class PublicBadgeService {
+  static async setBadge(userId: string, data: { companyName?: string; expiresAt?: string }): Promise<void> {
+    if (!db || !userId) return;
+    const badgeRef = doc(db, 'publicBadges', userId);
+    const payload: PublicBadge = {
+      userId,
+      badge: 'PRO_VERIFIED',
+      verified: true,
+      companyName: data.companyName || '',
+      expiresAt: data.expiresAt || '',
+      updatedAt: new Date().toISOString()
+    };
+    await setDoc(badgeRef, payload, { merge: true });
+  }
+
+  static async removeBadge(userId: string): Promise<void> {
+    if (!db || !userId) return;
+    const badgeRef = doc(db, 'publicBadges', userId);
+    await deleteDoc(badgeRef).catch(() => {});
+  }
+
+  static async getBadge(userId: string): Promise<PublicBadge | null> {
+    if (!db || !userId) return null;
+    try {
+      const badgeRef = doc(db, 'publicBadges', userId);
+      const snap = await getDoc(badgeRef);
+      if (snap.exists()) {
+        return snap.data() as PublicBadge;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  static subscribeBadge(userId: string, callback: (badge: PublicBadge | null) => void): Unsubscribe {
+    if (!db || !userId) {
+      callback(null);
+      return () => {};
+    }
+    const badgeRef = doc(db, 'publicBadges', userId);
+    return onSnapshot(badgeRef, (snap) => {
+      if (snap.exists()) {
+        callback(snap.data() as PublicBadge);
+      } else {
+        callback(null);
+      }
+    }, () => callback(null));
+  }
+
+  static subscribeAllBadges(callback: (badges: Record<string, PublicBadge>) => void): Unsubscribe {
+    if (!db) {
+      callback({});
+      return () => {};
+    }
+    const colRef = collection(db, 'publicBadges');
+    return onSnapshot(colRef, (snap) => {
+      const result: Record<string, PublicBadge> = {};
+      snap.forEach(d => {
+        result[d.id] = d.data() as PublicBadge;
+      });
+      callback(result);
+    }, () => callback({}));
+  }
+}

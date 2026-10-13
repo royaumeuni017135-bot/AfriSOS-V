@@ -1,6 +1,8 @@
 import { db, isFirebaseConfigured, auth } from '../config/firebase';
 import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { Alert, AlertAudit, IncidentType, LocationCoordinates, SentinelRole } from '../types';
+import { getAlertRadiusKm } from '../config/businessPlans';
+import { calculateDistanceMeters } from '../services/IntelligenceService';
 
 const ALERTS_STORAGE_KEY = 'afrisos_alerts_v1';
 const AUDITS_STORAGE_KEY = 'afrisos_audits_v1';
@@ -286,4 +288,16 @@ export class AlertRepository {
     this.saveAudits(INITIAL_AUDITS);
     return { alerts: INITIAL_ALERTS, audits: INITIAL_AUDITS };
   }
+
+  static filterAlertsByRadius(alerts: Alert[], centerLat: number, centerLng: number, planId?: string): Alert[] {
+    const maxRadiusKm = getAlertRadiusKm(planId);
+    return alerts.filter(alert => {
+      if (!alert?.location || typeof alert.location.lat !== 'number' || typeof alert.location.lng !== 'number') {
+        return false;
+      }
+      const meters = calculateDistanceMeters(centerLat, centerLng, alert.location.lat, alert.location.lng);
+      return meters <= maxRadiusKm * 1000;
+    });
+  }
 }
+

@@ -43,6 +43,8 @@ import { AlertLifecycle } from '../../services/AlertCommandCenter';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
 import { useAuth } from '../../context/AuthContext';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
+import { useUserPlan } from '../../hooks/useUserPlan';
+import { getAlertRadiusKm } from '../../config/businessPlans';
 import { filterAlertsForCity } from '../../data/locations';
 import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territoryFormatters';
 

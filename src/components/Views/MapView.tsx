@@ -68,6 +68,9 @@ import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { LocationService } from '../../services/LocationService';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
+import { useUserPlan } from '../../hooks/useUserPlan';
+import { getAlertRadiusKm } from '../../config/businessPlans';
+import { calculateDistanceMeters } from '../../services/IntelligenceService';
 
 interface MapViewProps {
   incidents: Incident[];
@@ -115,6 +118,7 @@ export const MapView: React.FC<MapViewProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const { userPlan } = useUserPlan();
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
 
   // Micro-gestes tactiles : Détection de swipe et bascule Plan / Satellite
@@ -694,6 +698,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
     // 3. ALERTES OFFICIELLES (Validation stricte coordonnées réelles)
     } else if (viewMode === 'alerts' && isModuleActive('map_alerts_official')) {
+      const planRadiusKm = getAlertRadiusKm(userPlan?.planId);
       const activeAlerts = AlertRepository.getActive().filter(
         (a) => a && a.location && 
                typeof a.location.lat === 'number' && 
@@ -703,8 +708,10 @@ export const MapView: React.FC<MapViewProps> = ({
                (a.location.lat !== 0 || a.location.lng !== 0) &&
                (effectiveMode === 'FOUNDER' || TerritoryRegistryRepository.isTerritoryOpen(
                  TerritoryRegistryRepository.getTerritoryForCoordinates(a.location.lat, a.location.lng)?.id || ''
-               ))
+               )) &&
+               (calculateDistanceMeters(selectedCity.lat, selectedCity.lng, a.location.lat, a.location.lng) <= planRadiusKm * 1000)
       );
+
 
       activeAlerts.forEach((alert) => {
         const isDemo = alert.simulation === true || alert.alertId.includes('demo') || (alert.createdBy && alert.createdBy.includes('DÉMONSTRATION'));
