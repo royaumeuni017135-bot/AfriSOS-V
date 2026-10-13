@@ -295,6 +295,49 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
             </div>
           )}
 
+          {/* SECTION INSTITUTION & GOUVERNANCE */}
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#D4AF37] light:text-[#8C7322] px-1 flex items-center justify-between">
+              <span>GOUVERNANCE & INSTITUTION</span>
+              <span className="text-[8px] bg-[#D4AF37]/20 text-[#D4AF37] dark:text-[#D4AF37] px-1.5 py-0.2 rounded border border-[#D4AF37]/40 font-mono font-bold uppercase">OFFICIEL</span>
+            </span>
+
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onOpenFounderDashboard) {
+                    onOpenFounderDashboard();
+                  } else if (onOpenHelp) {
+                    onOpenHelp();
+                  }
+                }}
+                className="w-full p-3 rounded-xl bg-gradient-to-r from-[#D4AF37]/20 via-amber-500/10 to-transparent border-2 border-[#D4AF37]/60 hover:border-[#D4AF37] shadow-[0_0_15px_rgba(212,175,55,0.2)] transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[46px]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-black shrink-0 shadow-sm group-hover:scale-105 transition-transform">
+                    <Crown className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wide block">
+                        Rubrique Gouvernance
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded text-[8px] font-mono font-black bg-[#D4AF37]/30 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/50">
+                        SOUVERAIN
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate font-medium">
+                      Charte, décrets, statut du système & Centre Fondateur
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+              </button>
+            </div>
+          </div>
+
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {(showMap || showTripProtection || showFamily || showCopilot) && (
             <div className="space-y-1.5">

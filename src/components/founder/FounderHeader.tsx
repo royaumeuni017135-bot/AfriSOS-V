@@ -168,6 +168,21 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
       {/* Action Controls (All strictly functional, >=44px touch targets on Android) */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Rubrique Gouvernance Direct Button */}
+        <button
+          type="button"
+          onClick={() => setActiveTab('poles')}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border font-mono font-black text-xs transition-all min-h-[44px] cursor-pointer shadow-xs ${
+            activeTab === 'poles' || activeTab === 'overview'
+              ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-[0_0_12px_rgba(212,175,55,0.4)]'
+              : 'bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 hover:bg-[#D4AF37] hover:text-black'
+          }`}
+          title="Accéder à la Rubrique Gouvernance"
+        >
+          <Crown className="w-4 h-4 shrink-0" />
+          <span className="whitespace-nowrap">Gouvernance</span>
+        </button>
+
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
           type="button"

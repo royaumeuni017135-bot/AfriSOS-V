@@ -15,9 +15,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
           clearInterval(interval);
           return 100;
         }
-        return prev + Math.floor(Math.random() * 10) + 3;
+        return prev + 0.6; // Vitesse de conduite fluide, naturelle et non pressée (~8 secondes)
       });
-    }, 280);
+    }, 50);
     return () => clearInterval(interval);
   }, [externalProgress]);
 
@@ -26,28 +26,27 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
   // Progression de la position de la voiture le long de la route en perspective (0% -> 100%)
   const carDriveProgress = Math.min(100, Math.max(0, progress));
 
-  // --- ÉTAT ET SYNTHÈSE AUDIO DE LA SIRÈNE D'URGENCES (WEB AUDIO API) ---
+  // --- ÉTAT ET SYNTHÈSE AUDIO DE LA SIRÈNE D'URGENCES "WIO WIO WIO" (WEB AUDIO API) ---
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isAudioActive, setIsAudioActive] = useState(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscillatorRef = useRef<OscillatorNode | null>(null);
+  const subOscillatorRef = useRef<OscillatorNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
   const pannerNodeRef = useRef<StereoPannerNode | null>(null);
   const sirenTimerRef = useRef<number | null>(null);
 
-  // Initialisation et alternance 2 tons de la sirène européenne (Pin-Pon)
+  // Initialisation et modulation "WIO WIO WIO WIO -> PI PAN PI PAN -> WIOHH" de la sirène d'ambulance
   useEffect(() => {
     if (progress >= 100 || isAudioMuted) {
       if (gainNodeRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         try {
-          gainNodeRef.current.gain.setTargetAtTime(0, audioCtxRef.current.currentTime, 0.08);
+          gainNodeRef.current.gain.setTargetAtTime(0, audioCtxRef.current.currentTime, 0.15);
         } catch (_) {}
       }
       return;
     }
-
-    let isToneHigh = true;
 
     const startSiren = async () => {
       try {
@@ -63,54 +62,115 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
         if (!oscillatorRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
           const ctx = audioCtxRef.current;
           
-          // Nœud de Gain Principal
+          // Nœud de Gain Principal avec démarrage à volume de base audible
           const gain = ctx.createGain();
-          gain.gain.setValueAtTime(0.01, ctx.currentTime);
+          const normPos = Math.min(1, Math.max(0, progress / 100));
+          const initVol = 0.038 + 0.042 * Math.sin(normPos * Math.PI);
+          gain.gain.setValueAtTime(initVol, ctx.currentTime);
           gainNodeRef.current = gain;
 
-          // Filtre passe-bas pour imiter la sirène analogique
+          // Filtre acoustique passe-bas résonant pour simuler le pavillon du klaxon de toit
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(1400, ctx.currentTime);
+          filter.frequency.setValueAtTime(1600, ctx.currentTime);
+          filter.Q.setValueAtTime(2.0, ctx.currentTime);
 
-          // Panoramique Stéréo (Effet Doppler)
+          // Panoramique Stéréo (Effet Doppler de déplacement)
           let panner: StereoPannerNode | null = null;
           if (ctx.createStereoPanner) {
             panner = ctx.createStereoPanner();
             pannerNodeRef.current = panner;
           }
 
-          // Oscillateur double ton (Sawtooth pour le timbre cuivré de sirène)
-          const osc = ctx.createOscillator();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(435, ctx.currentTime); // "Pin" (435 Hz)
-          oscillatorRef.current = osc;
+          // Oscillateur Principal (Sawtooth - Fréquence fondamentale du pavillon)
+          const osc1 = ctx.createOscillator();
+          osc1.type = 'sawtooth';
+          osc1.frequency.setValueAtTime(420, ctx.currentTime);
+          oscillatorRef.current = osc1;
 
-          // Chaîne audio
+          // Oscillateur Secondaire (Triangle - Harmonique & corps acoustique)
+          const osc2 = ctx.createOscillator();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(210, ctx.currentTime);
+          subOscillatorRef.current = osc2;
+
+          const subGain = ctx.createGain();
+          subGain.gain.setValueAtTime(0.35, ctx.currentTime);
+
+          // Chaîne audio acoustique réaliste
+          osc2.connect(subGain);
+          subGain.connect(filter);
+          osc1.connect(filter);
+
           if (panner) {
-            osc.connect(filter);
             filter.connect(panner);
             panner.connect(gain);
           } else {
-            osc.connect(filter);
             filter.connect(gain);
           }
           gain.connect(ctx.destination);
 
-          osc.start();
+          osc1.start();
+          osc2.start();
           setIsAudioActive(true);
         }
 
-        // Timer d'alternance 2-Tons ("Pin" 435Hz <-> "Pon" 580Hz)
+        // SÉQUENCE SIRÈNE COMPLÈTE :
+        // 1. "Wio Wio Wio Wio" (4 fois)
+        // 2. "Pi Pan Pi Pan" (Séquence bi-ton d'urgence)
+        // 3. "Wiohh" (Glissando descendant prolongé)
+        const playSirenSequence = () => {
+          if (!oscillatorRef.current || !audioCtxRef.current || audioCtxRef.current.state === 'closed') return;
+          const ctx = audioCtxRef.current;
+          const now = ctx.currentTime;
+          
+          const osc1 = oscillatorRef.current;
+          const osc2 = subOscillatorRef.current;
+
+          try {
+            osc1.frequency.cancelScheduledValues(now);
+            if (osc2) osc2.frequency.cancelScheduledValues(now);
+
+            const applyFreq = (f: number, t: number, mode: 'set' | 'exp' | 'lin' = 'set') => {
+              try {
+                if (mode === 'exp') {
+                  osc1.frequency.exponentialRampToValueAtTime(f, t);
+                  if (osc2) osc2.frequency.exponentialRampToValueAtTime(f / 2, t);
+                } else if (mode === 'lin') {
+                  osc1.frequency.linearRampToValueAtTime(f, t);
+                  if (osc2) osc2.frequency.linearRampToValueAtTime(f / 2, t);
+                } else {
+                  osc1.frequency.setValueAtTime(f, t);
+                  if (osc2) osc2.frequency.setValueAtTime(f / 2, t);
+                }
+              } catch (_) {}
+            };
+
+            // Phase 1 : "Wio Wio Wio Wio" (4 sweeps rapides 420 Hz -> 680 Hz -> 420 Hz)
+            const wioStarts = [0, 0.34, 0.68, 1.02];
+            wioStarts.forEach(start => {
+              applyFreq(420, now + start, 'set');
+              applyFreq(680, now + start + 0.16, 'exp');
+              applyFreq(420, now + start + 0.32, 'exp');
+            });
+
+            // Phase 2 : "Pi Pan Pi Pan" (Pi: 784 Hz [Aigu], Pan: 587 Hz [Grave])
+            applyFreq(784, now + 1.45, 'set'); // Pi 1
+            applyFreq(587, now + 1.73, 'set'); // Pan 1
+            applyFreq(784, now + 2.01, 'set'); // Pi 2
+            applyFreq(587, now + 2.29, 'set'); // Pan 2
+
+            // Phase 3 : "Wiohh" (Glissando traînant descendant)
+            applyFreq(750, now + 2.68, 'set');
+            applyFreq(820, now + 2.82, 'exp');
+            applyFreq(320, now + 3.80, 'exp');
+          } catch (_) {}
+        };
+
+        playSirenSequence();
+
         if (sirenTimerRef.current) clearInterval(sirenTimerRef.current);
-        sirenTimerRef.current = window.setInterval(() => {
-          if (oscillatorRef.current && audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-            const now = audioCtxRef.current.currentTime;
-            const targetFreq = isToneHigh ? 580 : 435;
-            oscillatorRef.current.frequency.setValueAtTime(targetFreq, now);
-            isToneHigh = !isToneHigh;
-          }
-        }, 420);
+        sirenTimerRef.current = window.setInterval(playSirenSequence, 3850);
 
       } catch (err) {
         console.warn("Autoplay policy statement:", err);
@@ -127,7 +187,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
     };
   }, [isAudioMuted, progress >= 100]);
 
-  // Effet Doppler : Synchronisation du volume et du panoramique stéréo avec la position de la voiture
+  // Synchronisation du volume et du panoramique stéréo de 0% à 100% de progression
   useEffect(() => {
     if (!audioCtxRef.current || !gainNodeRef.current || isAudioMuted || audioCtxRef.current.state === 'closed') return;
 
@@ -143,8 +203,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
       pannerNodeRef.current.pan.setTargetAtTime(panVal, now, 0.05);
     }
 
-    // Courbe de volume en cloche (max au milieu de l'écran)
-    const volumeGain = Math.sin(normPos * Math.PI) * 0.16;
+    // Volume continu de 0% à 100% avec effet Doppler subtil au centre (base 0.038, max 0.08)
+    const volumeGain = 0.038 + 0.042 * Math.sin(normPos * Math.PI);
     gainNodeRef.current.gain.setTargetAtTime(volumeGain, now, 0.08);
   }, [progress, isAudioMuted]);
 
@@ -161,6 +221,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
           oscillatorRef.current.disconnect();
         } catch (_) {}
         oscillatorRef.current = null;
+      }
+      if (subOscillatorRef.current) {
+        try {
+          subOscillatorRef.current.stop();
+          subOscillatorRef.current.disconnect();
+        } catch (_) {}
+        subOscillatorRef.current = null;
       }
       if (gainNodeRef.current) {
         try { gainNodeRef.current.disconnect(); } catch (_) {}
@@ -498,7 +565,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ progress: externalPr
             <svg className="w-4 h-4 text-amber-400 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
             </svg>
-            <span className="text-amber-300 font-mono tracking-wider">Sirène 2-Tons</span>
+            <span className="text-amber-300 font-mono tracking-wider">Sirène Wio-Wio</span>
           </>
         )}
       </button>
