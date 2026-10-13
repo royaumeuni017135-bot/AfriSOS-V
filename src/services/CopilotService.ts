@@ -259,7 +259,8 @@ export class CopilotService {
 
         const guestId = CopilotService.getGuestId();
         const sessionId = CopilotService.getSessionId();
-        const last30History = (conversationHistory || []).slice(-30);
+        // Optimisation du temps de réponse : limiter strictement aux 6 derniers messages
+        const last6History = (conversationHistory || []).slice(-6);
 
         const headers: Record<string, string> = {
           'Content-Type': 'application/json'
@@ -277,7 +278,7 @@ export class CopilotService {
           headers,
           body: JSON.stringify({
             prompt,
-            conversationHistory: last30History, // 30 last messages sent to Gemini
+            conversationHistory: last6History, // 6 derniers messages maximum pour réduire la latence
             territorialContext,
             userLocation: context.currentGps?.locationAvailable ? {
               lat: context.currentGps.lat,

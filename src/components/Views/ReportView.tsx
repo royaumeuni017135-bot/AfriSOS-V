@@ -114,9 +114,93 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [addressName, setAddressName] = useState('');
   const [description, setDescription] = useState(initialDescription || '');
 
+  // Analyse sémantique automatique du texte transcrit pour pré-sélectionner la catégorie et la sévérité
+  const analyzeVoiceText = (rawText: string) => {
+    if (!rawText || !rawText.trim()) return;
+    const lower = rawText.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    // 1. Détection de la Catégorie (Keywords matching)
+    // - accident / circulation
+    if (
+      lower.includes("accident") ||
+      lower.includes("collision") ||
+      lower.includes("gbaka") ||
+      lower.includes("moto") ||
+      lower.includes("embouteillage") ||
+      lower.includes("voie") ||
+      lower.includes("circulation") ||
+      lower.includes("vehicule")
+    ) {
+      if (lower.includes("embouteillage") || lower.includes("circulation")) {
+        setType('trafic');
+      } else {
+        setType('accident');
+      }
+    }
+    // - incendie
+    else if (
+      lower.includes("feu") ||
+      lower.includes("incendie") ||
+      lower.includes("fumee") ||
+      lower.includes("brule") ||
+      lower.includes("flamme")
+    ) {
+      setType('incendie');
+    }
+    // - securite / danger
+    else if (
+      lower.includes("braquage") ||
+      lower.includes("vol") ||
+      lower.includes("agression") ||
+      lower.includes("bagarre") ||
+      lower.includes("danger") ||
+      lower.includes("police") ||
+      lower.includes("voleur") ||
+      lower.includes("attaque")
+    ) {
+      setType('danger');
+    }
+    // - inondation / infrastructure
+    else if (
+      lower.includes("inondation") ||
+      lower.includes("eau") ||
+      lower.includes("pluie") ||
+      lower.includes("trou") ||
+      lower.includes("caniveau") ||
+      lower.includes("poteau") ||
+      lower.includes("cable") ||
+      lower.includes("inonde")
+    ) {
+      if (lower.includes("trou") || lower.includes("poteau") || lower.includes("cable")) {
+        setType('route_bloquee');
+      } else {
+        setType('inondation');
+      }
+    }
+
+    // 2. Détection du Niveau de Sévérité
+    // - critique / haute
+    if (
+      lower.includes("mort") ||
+      lower.includes("blesse") ||
+      lower.includes("grave") ||
+      lower.includes("urgent") ||
+      lower.includes("secours") ||
+      lower.includes("sang") ||
+      lower.includes("critique") ||
+      lower.includes("deces")
+    ) {
+      setSeverity('critique');
+    } else {
+      // Sévérité par défaut ("moyenne" / "modere")
+      setSeverity('modere');
+    }
+  };
+
   useEffect(() => {
     if (initialDescription) {
       setDescription(initialDescription);
+      analyzeVoiceText(initialDescription);
     }
   }, [initialDescription]);
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
@@ -1107,6 +1191,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
                 type="button"
                 onClick={() => {
                   setDescription(transcriptDraft);
+                  analyzeVoiceText(transcriptDraft);
                   setShowTranscriptReview(false);
                   setTranscriptDraft('');
                 }}

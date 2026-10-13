@@ -2604,9 +2604,9 @@ let activeEngineConfig: {
   primaryModel: 'gemini-3.8-flash',
   defaultModel: 'gemini-3.8-flash',
   conversationModel: 'gemini-3.8-flash',
-  territoryAnalysisModel: 'gemini-3.7-flash',
+  territoryAnalysisModel: 'gemini-3.8-flash',
   photoAnalysisModel: 'gemini-3.1-flash-lite-image',
-  fallbackChain: ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.7-flash'],
+  fallbackChain: ['gemini-flash-latest', 'gemini-3.1-flash-lite', 'gemini-3.7-flash'],
   temperature: 0.7,
   smsUssdEnabled: false,
   updatedAt: new Date().toISOString(),
@@ -6473,7 +6473,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
     }
 
     const memoryBlock = formatRaphaelMemoryPromptBlock(userMemory, userName);
-    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + memoryBlock + officialDataBlock + realTimeIncidentsBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
+    const concisenessDirective = `\n\nCONSIGNE STRICTE DE CONCISION & VIVACITÉ :\nRéponds de façon vive, percutante et directe. Fais des phrases courtes (2 à 3 phrases max sauf demande explicite de détail). Pas de bavardage inutile.`;
+    const systemInstruction = IMMUTABLE_LEGAL_MEDICAL_GUARDRAILS + '\n\n' + basePromptText + concisenessDirective + memoryBlock + officialDataBlock + realTimeIncidentsBlock + knowledgeSection + directivesSection + citizenDirectivesSection + lockedSkillsSection;
 
     // Interrupteurs Skills/Tool Use
     // Règle 2 : L'outil ne doit être inclus dans enabledToolsDeclarations que si le citoyen a débloqué
@@ -6503,7 +6504,8 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       timestamp: new Date().toISOString()
     };
 
-    const historyMessages = (conversationHistory || []).slice(-30);
+    // Fenêtre de contexte optimisée : 6 derniers messages maximum pour accélérer la génération
+    const historyMessages = (conversationHistory || []).slice(-6);
 
     let userMemoryContext = '';
     if (userMemory) {
@@ -6526,7 +6528,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
 ${disabledModules.length > 0 ? disabledModules.map((m: string) => `- ${m}`).join('\n') : 'Aucun (tous les modules sont actuellement actifs)'}
 
-HISTORIQUE RÉCENT (30 derniers messages) :
+HISTORIQUE RÉCENT (6 derniers messages) :
 ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}
 
 MESSAGE ACTUEL :
@@ -6608,18 +6610,42 @@ MESSAGE ACTUEL :
           ];
         }
 
-        const apiCallPromise = ai.models.generateContent({
-          model: modelName,
-          contents: contentPayload,
-          config: {
-            systemInstruction,
-            temperature: isSecurityQuery ? 0.2 : (typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.9),
-            thinkingConfig: {
-              thinkingLevel: ThinkingLevel.LOW
-            },
-            tools: enabledToolsDeclarations.length > 0 ? [{ functionDeclarations: enabledToolsDeclarations }] : []
+        const apiCallPromise = (async () => {
+          const responseStream = await ai.models.generateContentStream({
+            model: modelName,
+            contents: contentPayload,
+            config: {
+              systemInstruction,
+              temperature: isSecurityQuery ? 0.2 : (typeof activeEngineConfig.temperature === 'number' ? activeEngineConfig.temperature : 0.9),
+              thinkingConfig: {
+                thinkingLevel: ThinkingLevel.LOW
+              },
+              tools: enabledToolsDeclarations.length > 0 ? [{ functionDeclarations: enabledToolsDeclarations }] : []
+            }
+          });
+
+          let fullText = '';
+          let functionCalls: any[] = [];
+          let lastCandidateContent: any = null;
+
+          for await (const chunk of responseStream) {
+            if (chunk.text) {
+              fullText += chunk.text;
+            }
+            if (chunk.functionCalls && chunk.functionCalls.length > 0) {
+              functionCalls = [...functionCalls, ...chunk.functionCalls];
+            }
+            if (chunk.candidates?.[0]?.content) {
+              lastCandidateContent = chunk.candidates[0].content;
+            }
           }
-        });
+
+          return {
+            text: fullText,
+            functionCalls: functionCalls.length > 0 ? functionCalls : undefined,
+            candidates: lastCandidateContent ? [{ content: lastCandidateContent }] : undefined
+          };
+        })();
 
         const res = await Promise.race([apiCallPromise, timeoutPromise]);
         return res;
