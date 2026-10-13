@@ -51,8 +51,9 @@ import { MonetizationDrawer } from './components/MonetizationDrawer';
 import { LeftDrawer } from './components/Navigation/LeftDrawer';
 import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
-import { SessionLoadingScreen } from './components/auth/SessionLoadingScreen';
+import { SplashScreen } from './components/auth/SplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
 import { OnboardingScreen } from './components/OnboardingScreen';
@@ -168,14 +169,8 @@ function MainAppContent() {
     PublicationRepository.initFirestoreSync();
   }, []);
 
-  // Durée d'affichage de l'animation d'ouverture (3 secondes pour visualiser l'intervention)
-  const [minSplashDone, setMinSplashDone] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setMinSplashDone(true);
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, []);
+  // Écran d'accueil synchronisé : reste actif tant que la progression n'a pas atteint 100%
+  const [splashDone, setSplashDone] = useState(false);
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
@@ -285,11 +280,14 @@ function MainAppContent() {
     setIsDrawerOpen(true);
   };
 
-  const openReportModal = () => {
+  const [reportInitialDescription, setReportInitialDescription] = useState<string>('');
+
+  const openReportModal = (initialDescription?: string) => {
     if (isGuest || !user || user.id === 'guest_user_id') {
       triggerAuthRequiredModal("Pour publier un signalement d'incident, vous devez vous connecter.");
       return;
     }
+    setReportInitialDescription(initialDescription || '');
     window.history.pushState({ modal: 'report' }, '');
     setIsReportOpen(true);
   };
@@ -903,9 +901,9 @@ function MainAppContent() {
     showToast('L\'édition des publications arrive bientôt.');
   };
 
-  // Initial Auth Loading state check to avoid flashing interface
-  if (loading || !minSplashDone) {
-    return <SessionLoadingScreen />;
+  // Écran d'accueil de marque synchronisé : affiché jusqu'à 100% de progression réelle
+  if (!splashDone) {
+    return <SplashScreen ready={!loading} onDone={() => setSplashDone(true)} />;
   }
 
   // Real-time Maintenance Mode Lock (applies to all users except the Founder)
@@ -1755,8 +1753,10 @@ function MainAppContent() {
       <MediaJobIndicator />
       <ReportBottomSheet
         isOpen={isReportOpen}
+        initialDescription={reportInitialDescription}
         onClose={() => {
           setIsReportOpen(false);
+          setReportInitialDescription('');
           if (window.history.state?.modal === 'report') {
             window.history.back();
           }
@@ -1765,6 +1765,7 @@ function MainAppContent() {
         onReportSuccess={() => {
           refreshAppData();
           setIsReportOpen(false);
+          setReportInitialDescription('');
         }}
       />
 
@@ -1834,6 +1835,9 @@ function MainAppContent() {
         showToast={showToast}
         refreshUserProfile={refreshUserProfile}
       />
+
+      {/* PWA Bottom Sheet intelligente d'invitation à l'installation */}
+      <PwaInstallPrompt />
     </div>
   );
 }

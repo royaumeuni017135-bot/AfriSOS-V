@@ -9,6 +9,7 @@ interface ReportBottomSheetProps {
   onClose: () => void;
   selectedCity: CityPreset;
   onReportSuccess: () => void;
+  initialDescription?: string;
 }
 
 export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
@@ -16,6 +17,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
   onClose,
   selectedCity,
   onReportSuccess,
+  initialDescription,
 }) => {
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchCurrent, setTouchCurrent] = useState<number | null>(null);
@@ -103,6 +105,7 @@ export const ReportBottomSheet: React.FC<ReportBottomSheetProps> = ({
           <ModuleStatusGuard moduleId="report" onBack={onClose} onGoHome={onClose}>
             <ReportView 
               selectedCity={selectedCity}
+              initialDescription={initialDescription}
               onReportSuccess={() => {
                 onReportSuccess();
                 onClose();

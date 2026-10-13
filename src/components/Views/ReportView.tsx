@@ -46,6 +46,7 @@ interface ReportViewProps {
   onReportSuccess: () => void;
   onBack?: () => void;
   onClose?: () => void;
+  initialDescription?: string;
 }
 
 export type SubmissionState = 'DRAFT' | 'SUBMITTING' | 'SUBMITTED' | 'QUEUED_OFFLINE' | 'FAILED';
@@ -94,7 +95,7 @@ interface SelectedMedia {
   posterUrl?: string;
 }
 
-export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSuccess, onBack, onClose, initialDescription }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal } = useAuth();
   const descSub = useSubFeature('report_desc');
   const photoSub = useSubFeature('report_photo');
@@ -111,7 +112,13 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
   const [type, setType] = useState<IncidentType>('accident');
   const [district, setDistrict] = useState('');
   const [addressName, setAddressName] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(initialDescription || '');
+
+  useEffect(() => {
+    if (initialDescription) {
+      setDescription(initialDescription);
+    }
+  }, [initialDescription]);
   const [severity, setSeverity] = useState<'faible' | 'modere' | 'eleve' | 'critique'>('modere');
   const [selectedMedia, setSelectedMedia] = useState<SelectedMedia[]>([]);
   const [mediaAspectRatio, setMediaAspectRatio] = useState<number | null>(null);

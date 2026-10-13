@@ -28,7 +28,9 @@ import {
   Paperclip,
   ShoppingBag,
   Wrench,
-  X
+  X,
+  Copy,
+  Check
 } from 'lucide-react';
 import { 
   Incident, 
@@ -231,6 +233,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
   // --- RECONNAISSANCE VOCALE (Web Speech API - SpeechRecognition) ---
   const [isListening, setIsListening] = useState<boolean>(false);
+  const [isVoiceMode, setIsVoiceMode] = useState<boolean>(false);
   const recognitionRef = useRef<any>(null);
   const baseQueryRef = useRef<string>('');
   const silenceTimerRef = useRef<any>(null);
@@ -260,6 +263,40 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       return '';
     }
   });
+
+  // --- COPIE DE MESSAGE (Presse-papiers avec feedback visuel éphémère) ---
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const copyTimeoutRef = useRef<any>(null);
+
+  const handleCopyMessage = async (messageId: string, text: string) => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        // Repli fallback textarea pour les environnements plus anciens
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-999999px';
+        textArea.style.top = '-999999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        textArea.remove();
+      }
+
+      setCopiedMessageId(messageId);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopiedMessageId(null);
+      }, 2000);
+    } catch (err) {
+      console.error('[CopilotView] Failed to copy message:', err);
+    }
+  };
 
   const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => {
@@ -741,9 +778,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           shouldAutoSendVoiceRef.current = false;
           const textToSend = latestQueryRef.current.trim();
           if (textToSend) {
+            setIsVoiceMode(true);
             setTimeout(() => {
               handleSend(textToSend, true);
-            }, 400);
+            }, 300);
           }
         }
       };
@@ -969,6 +1007,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     const query = (queryToSend || inputQuery).trim();
     if ((!query && !attachedImage) || isTyping) return;
 
+    // Mise à jour de isVoiceMode : true si envoi par la voix, false si saisie manuelle / clavier
+    const currentIsVoiceMode = isVoiceInput || (isVoiceMode && Boolean(queryToSend));
+    setIsVoiceMode(currentIsVoiceMode);
+
     setLastError(null);
 
     // 1. Append user message & immediate local emergency instructions if clear emergency detected
@@ -1050,8 +1092,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
       
-      // Lecture vocale automatique uniquement si activé par le Fondateur ET question posée par dictée vocale
-      if (isVoiceInput && response.message?.text && raphaelConfig.autoPlaybackEnabled) {
+      // Auto-Lecture vocale (Text-To-Speech) : Déclenchée immédiatement si le message a été envoyé par la voix (isVoiceMode)
+      if (currentIsVoiceMode && response.message?.text) {
         speakMessage(response.message.id, response.message.text);
       }
 
@@ -1104,6 +1146,9 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           : [{ label: '🔄 Réessayer', actionType: 'RETRY', payload: query }]
       };
       setMessages(prev => [...prev, errorMsg]);
+      if (currentIsVoiceMode) {
+        speakMessage(errorMsg.id, errorMsg.text);
+      }
     } finally {
       setIsTyping(false);
     }
@@ -1752,6 +1797,33 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       ) : <span />}
 
                       <div className="flex items-center gap-2">
+                        {/* Bouton Copier discret avec retour visuel d'encoche verte */}
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(msg.id, msg.text)}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-sans font-medium transition-all active:scale-95 cursor-pointer ${
+                            copiedMessageId === msg.id
+                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/40'
+                              : isUser
+                              ? 'text-black/70 hover:text-black hover:bg-black/10'
+                              : 'text-gray-400 hover:text-[#D4AF37] dark:hover:text-[#D4AF37] hover:bg-white/5 light:hover:bg-black/5'
+                          }`}
+                          title={copiedMessageId === msg.id ? "Copié !" : "Copier le message"}
+                          aria-label="Copier le message"
+                        >
+                          {copiedMessageId === msg.id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-in zoom-in-75 duration-150" />
+                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">Copié</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline text-[10px]">Copier</span>
+                            </>
+                          )}
+                        </button>
+
                         {!isUser && isSpeechSynthesisSupported && (
                           <button
                             type="button"
@@ -1894,6 +1966,26 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     >
                       <X className="w-3 h-3" />
                     </button>
+                  </div>
+                )}
+
+                {/* Bannière visuelle d'écoute vocale active avec ondes animées */}
+                {isListening && (
+                  <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-400 text-xs font-mono animate-in fade-in slide-in-from-bottom-1">
+                    <div className="flex items-center gap-2">
+                      <span className="relative flex h-2.5 w-2.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                      </span>
+                      <span className="font-bold text-[11px] sm:text-xs">🎙️ Raphaël vous écoute... Parlez en continu</span>
+                    </div>
+                    {/* Ondes sonores animées */}
+                    <div className="flex items-center gap-0.5 h-3">
+                      <span className="w-0.5 h-full bg-rose-400 rounded-full animate-pulse" style={{ animationDuration: '400ms' }}></span>
+                      <span className="w-0.5 h-2 bg-rose-400 rounded-full animate-pulse" style={{ animationDuration: '600ms' }}></span>
+                      <span className="w-0.5 h-full bg-rose-400 rounded-full animate-pulse" style={{ animationDuration: '300ms' }}></span>
+                      <span className="w-0.5 h-1.5 bg-rose-400 rounded-full animate-pulse" style={{ animationDuration: '500ms' }}></span>
+                    </div>
                   </div>
                 )}
 

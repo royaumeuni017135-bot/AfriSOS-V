@@ -50,6 +50,7 @@ import {
 } from '../../types';
 import { CopilotMapBottomSheet } from '../Copilot/CopilotMapBottomSheet';
 import { NeighborhoodVibeWidget } from '../NeighborhoodVibeWidget';
+import { VoiceReportButton } from '../VoiceReportButton';
 import { TerritoryNode } from '../../types/territory';
 import { correlateIncidentsIntoSituations, analyzeIncidentImpact } from '../../services/IntelligenceService';
 import { calculateIncidentTrust } from '../../services/IncidentTrustService';
@@ -77,7 +78,7 @@ interface MapViewProps {
   focusedPublicationId?: string | null;
   onVoteIncident: (id: string, voteType: 'confirm' | 'contest') => void;
   onShareIncident: (incident: Incident) => void;
-  onOpenReport: () => void;
+  onOpenReport: (initialDescription?: string) => void;
   onOpenPublication?: (pubId: string) => void;
   onClearFocusedLocation?: () => void;
   isActive?: boolean;
@@ -116,6 +117,61 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
 
+  // Micro-gestes tactiles : Détection de swipe et bascule Plan / Satellite
+  const [mapStyle, setMapStyle] = useState<'streets' | 'satellite'>('streets');
+  const [gestureToast, setGestureToast] = useState<{ message: string; id: number } | null>(null);
+  const tileLayersRef = useRef<{ streets: L.TileLayer; satellite: L.TileLayer } | null>(null);
+  const currentTileLayerRef = useRef<L.TileLayer | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartTimeRef = useRef<number>(0);
+
+  const handleToggleMapStyle = (target?: 'streets' | 'satellite') => {
+    setMapStyle(prev => {
+      const next = target || (prev === 'streets' ? 'satellite' : 'streets');
+      setGestureToast({
+        message: next === 'satellite' ? '🛰️ Vue Satellite activée' : '🗺️ Vue Plan activée',
+        id: Date.now()
+      });
+      return next;
+    });
+  };
+
+  // Fermeture automatique du badge de notification après 2.5 secondes
+  useEffect(() => {
+    if (!gestureToast) return;
+    const timer = setTimeout(() => {
+      setGestureToast(null);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [gestureToast?.id]);
+
+
+  const handleMapTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 1) {
+      touchStartYRef.current = e.touches[0].clientY;
+      touchStartXRef.current = e.touches[0].clientX;
+      touchStartTimeRef.current = Date.now();
+    }
+  };
+
+  const handleMapTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || touchStartXRef.current === null) return;
+    const endY = e.changedTouches[0].clientY;
+    const endX = e.changedTouches[0].clientX;
+    const deltaY = endY - touchStartYRef.current;
+    const deltaX = endX - touchStartXRef.current;
+    const deltaTime = Date.now() - touchStartTimeRef.current;
+
+    // Détection d'un swipe rapide vertical (durée < 350ms, déplacement vertical > 60px dominant)
+    if (deltaTime < 350 && Math.abs(deltaY) > 60 && Math.abs(deltaY) > Math.abs(deltaX) * 1.6) {
+      handleToggleMapStyle();
+    }
+
+    touchStartYRef.current = null;
+    touchStartXRef.current = null;
+  };
+
   // Sécurité et vérification d'identité Souveraine : Le mode FOUNDER n'est accordé qu'avec l'authentification Fondateur certifiée
   const { firebaseUser, user: authUser } = useAuth();
   const currentUserEmail = (firebaseUser?.email || user?.email || authUser?.email || '').toLowerCase().trim();
@@ -142,6 +198,37 @@ export const MapView: React.FC<MapViewProps> = ({
   const [viewMode, setViewMode] = useState<'incidents' | 'situations' | 'alerts' | 'publications'>('situations');
   const [displayMode, setDisplayMode] = useState<'map' | 'list'>('map');
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+
+  // Synchronisation dynamique du calque de tuiles (Plan OSM vs Satellite Esri World Imagery)
+  useEffect(() => {
+    if (!mapInstanceRef.current || displayMode !== 'map') return;
+    const map = mapInstanceRef.current;
+
+    // Initialiser les couches de tuiles au besoin
+    if (!tileLayersRef.current) {
+      tileLayersRef.current = {
+        streets: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+          maxZoom: 19
+        }),
+        satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          attribution: '&copy; Esri, Maxar, Earthstar Geographics',
+          maxZoom: 19
+        })
+      };
+    }
+
+    const targetLayer = mapStyle === 'satellite' ? tileLayersRef.current.satellite : tileLayersRef.current.streets;
+
+    if (currentTileLayerRef.current !== targetLayer) {
+      if (currentTileLayerRef.current) {
+        map.removeLayer(currentTileLayerRef.current);
+      }
+      targetLayer.addTo(map);
+      currentTileLayerRef.current = targetLayer;
+      targetLayer.bringToBack();
+    }
+  }, [mapStyle, displayMode]);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
@@ -1440,6 +1527,15 @@ export const MapView: React.FC<MapViewProps> = ({
                 </button>
               </div>
 
+              {/* BOUTON FLOTTANT DE SIGNALEMENT VOCAL RAPIDE (Micro-interaction citoyenne en marchant) */}
+              <div className="absolute bottom-[160px] right-3 z-[400] animate-in fade-in">
+                <VoiceReportButton
+                  onTranscriptionComplete={(transcription) => {
+                    onOpenReport(transcription);
+                  }}
+                />
+              </div>
+
               {/* BOUTON FLOTTANT D'ACCÈS RAPIDE À RAPHAËL (En bas à droite, au-dessus de la barre de navigation, sans conflit avec les contrôles ni les fiches) */}
               {isModuleCitizenVisible('copilot') && (
                 <div className="absolute bottom-[100px] right-3 z-[400] animate-in fade-in">
@@ -1532,8 +1628,23 @@ export const MapView: React.FC<MapViewProps> = ({
             </>
           )}
 
-          {/* Leaflet Map Canvas : Surface maximisée */}
-          <div ref={mapContainerRef} className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0" />
+          {/* Leaflet Map Canvas : Surface maximisée avec gestes tactiles (swipe vertical pour basculer Plan / Satellite) */}
+          <div
+            ref={mapContainerRef}
+            onTouchStart={handleMapTouchStart}
+            onTouchEnd={handleMapTouchEnd}
+            className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0"
+          />
+
+          {/* Indicateur éphémère flottant de micro-geste (ex: Vue Satellite / Plan activée) */}
+          {gestureToast && (
+            <div
+              key={gestureToast.id}
+              className="absolute top-20 left-1/2 -translate-x-1/2 z-[460] px-4 py-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37] text-white light:text-gray-900 text-xs font-mono font-bold shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none flex items-center gap-2"
+            >
+              <span>{gestureToast.message}</span>
+            </div>
+          )}
         </>
       ) : (
         /* VIEW MODE: LIST OF INCIDENTS PROXIMITY */
