@@ -35,8 +35,21 @@ export const ProSimulationService = {
     window.dispatchEvent(new CustomEvent('afrisos_pro_sim_changed'));
   },
 
+  clearSimulation() {
+    this.setSimulationState(null);
+  },
+
   isActive(): boolean {
     return this.getSimulationState() !== null;
+  },
+
+  getState(): ProSimulationState | null {
+    return this.getSimulationState();
+  },
+
+  getData(): ProSimulationData | null {
+    const s = this.getSimulationState();
+    return s ? this.getMockData(s) : null;
   },
 
   getMockData(state: ProSimulationState): ProSimulationData {

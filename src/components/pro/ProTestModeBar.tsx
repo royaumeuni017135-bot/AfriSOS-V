@@ -1,6 +1,6 @@
 import React from 'react';
 import { Crown, RefreshCw, X, Play, ArrowRight } from 'lucide-react';
-import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
+import { ProSimulationState } from '../../utils/proSimulation';
 
 interface ProTestModeBarProps {
   state: ProSimulationState | null;
@@ -11,18 +11,27 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
   state,
   onSetState
 }) => {
+  // If state is null, we show the "Espace Fondateur – Mode Test inactif" banner
   if (state === null) {
     return (
-      <div className="p-3 rounded-2xl bg-black/60 dark:bg-white/5 border border-[#D4AF37]/40 text-xs flex items-center justify-between gap-3 my-2 animate-in fade-in duration-300">
-        <span className="text-gray-300 dark:text-gray-400 font-medium text-[11px] flex items-center gap-1.5">
-          👑 <strong className="text-[#D4AF37]">Espace Fondateur</strong> — Mode Test inactif
-        </span>
+      <div className="p-4 rounded-3xl bg-amber-50 dark:bg-[#121620] border-2 border-[#D4AF37] shadow-md space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Crown className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" />
+            <span className="text-xs font-black text-[#171513] dark:text-white uppercase tracking-wider">
+              Espace Fondateur – Mode Test inactif
+            </span>
+          </div>
+          <span className="text-[10px] bg-[#D4AF37] text-[#171513] font-black px-2.5 py-0.5 rounded-full">
+            Fondateur
+          </span>
+        </div>
+        
         <button
-          type="button"
           onClick={() => onSetState(1)}
-          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold text-[11px] shadow transition-all shrink-0 cursor-pointer flex items-center gap-1"
+          className="w-full min-h-[44px] px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#E5C048] text-[#171513] font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer active:scale-[0.98]"
         >
-          <Play className="w-3 h-3 fill-current" />
+          <Play className="w-4 h-4 fill-current" />
           <span>Lancer le parcours Espace Pro (État 1)</span>
         </button>
       </div>
@@ -30,52 +39,59 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
   }
 
   const isFinal = state === 7;
+  const barBg = isFinal ? 'bg-emerald-600' : 'bg-amber-500';
+  const textColor = isFinal ? 'text-white' : 'text-[#171513]';
 
   return (
-    <div className={`p-3.5 rounded-2xl ${isFinal ? 'bg-emerald-500' : 'bg-amber-500'} text-black font-extrabold text-xs flex flex-col gap-3 shadow-lg my-2 animate-in slide-in-from-top-2 duration-300`}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-1.5 min-w-0 truncate">
-          <span className={`w-2.5 h-2.5 rounded-full ${isFinal ? 'bg-white' : 'bg-red-600'} block shrink-0 animate-ping`} />
-          🧪 ÉTAT {state}/7 (MODE TEST) : {getStateDescription(state)}
+    <div className={`p-4 rounded-3xl ${barBg} ${textColor} font-extrabold text-xs flex flex-col gap-3 shadow-md animate-in slide-in-from-top-2 duration-300`}>
+      {/* Title & Status */}
+      <div className="flex items-center gap-2">
+        <div className={`w-3 h-3 rounded-full ${isFinal ? 'bg-white' : 'bg-red-700'} shrink-0 animate-pulse`} />
+        <span className="text-xs font-black uppercase tracking-wide">
+          ÉTAT {state}/7 (MODE TEST) : {getStateDescription(state)}
         </span>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onSetState(1)}
-            className="px-2.5 py-1.5 rounded-xl bg-black/20 hover:bg-black/30 text-black text-[10px] font-black transition-all flex items-center gap-1 cursor-pointer"
-            title="Revenir à l'État 1"
-          >
-            <RefreshCw className="w-3 h-3" />
-            <span>Resimuler</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSetState(null)}
-            className="px-2.5 py-1.5 rounded-xl bg-black text-white hover:bg-neutral-800 text-[10px] font-black transition-all flex items-center gap-1 cursor-pointer"
-          >
-            <X className="w-3 h-3" />
-            <span>Quitter</span>
-          </button>
-        </div>
       </div>
 
+      {/* Control Buttons (44px min touch target, high contrast) */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          onClick={() => onSetState(1)}
+          className="min-h-[44px] px-3 rounded-xl bg-black/20 hover:bg-black/30 text-current text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-black/20 active:scale-[0.98]"
+          title="Resimuler"
+          aria-label="Resimuler le parcours"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span>Resimuler</span>
+        </button>
+        <button
+          onClick={() => onSetState(null)}
+          className="min-h-[44px] px-3 rounded-xl bg-black text-white hover:bg-neutral-900 text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-[0.98]"
+          title="Quitter le mode test"
+          aria-label="Quitter le mode test"
+        >
+          <X className="w-4 h-4" />
+          <span>Quitter le test</span>
+        </button>
+      </div>
+
+      {/* Action to advance state */}
       {state < 7 && (
         <button
           onClick={() => onSetState((state + 1) as ProSimulationState)}
-          className="w-full min-h-[44px] bg-black text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all active:scale-[0.98] cursor-pointer"
+          className="w-full min-h-[44px] px-4 bg-black text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
         >
-          <span>{getNextStepAction(state)}</span>
-          <ArrowRight className="w-4 h-4" />
+          <span className="truncate">{getNextStepAction(state)}</span>
+          <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       )}
 
       {state === 7 && (
         <button
           onClick={() => onSetState(1)}
-          className="w-full min-h-[44px] bg-black text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all active:scale-[0.98] cursor-pointer"
+          className="w-full min-h-[44px] px-4 bg-black text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
         >
           <span>Simuler la suppression de l'équipe (Retour à l'État 1)</span>
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className="w-4 h-4 shrink-0" />
         </button>
       )}
     </div>
@@ -84,13 +100,13 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
 
 function getStateDescription(state: ProSimulationState): string {
   switch (state) {
-    case 1: return "Aucune équipe - Découverte";
-    case 2: return "Formulaire de création pré-rempli";
-    case 3: return "Équipe créée - État initial";
-    case 4: return "Limite atteinte (3/3 membres)";
-    case 5: return "Paiement envoyé - En attente";
-    case 6: return "Plan PRO activé";
-    case 7: return "Plan ULTRA - Vue membre invité";
+    case 1: return "Aucune équipe (Découverte)";
+    case 2: return "Création pré-remplie";
+    case 3: return "Équipe créée (0/3)";
+    case 4: return "Limite atteinte (3/3)";
+    case 5: return "Demande Pro en attente";
+    case 6: return "Plan Pro actif (3/10)";
+    case 7: return "Plan Ultra (Vue invité)";
     default: return "";
   }
 }

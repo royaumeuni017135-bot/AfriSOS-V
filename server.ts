@@ -9582,6 +9582,103 @@ async function startServer() {
     }
   });
 
+  app.post("/api/pro/member/add", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+
+      const { businessId, name, email, role } = req.body;
+      if (!businessId || !name || !email || !role) {
+        return res.status(400).json({ error: "Champs requis manquants" });
+      }
+
+      // Determine limit server-side
+      const subSnap = await adminDb.collection("subscriptions").doc(authUser.uid).get();
+      const planId = (subSnap.data()?.planId || "FREE") as any;
+      const limit = SERVER_PLAN_LIMITS[planId]?.maxMembers || 3;
+
+      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const membersSnap = await bizRef.collection("members").get();
+
+      if (membersSnap.size >= limit) {
+        return res.status(403).json({ 
+          error: `Limite atteinte: votre forfait ${planId} est limité à ${limit} membres.` 
+        });
+      }
+
+      const memId = `mem_${Date.now()}`;
+      const now = new Date().toISOString();
+
+      const newMember = {
+        id: memId,
+        businessId,
+        userId: `usr_invited_${Date.now().toString(36)}`,
+        name: name.trim(),
+        email: email.trim(),
+        role,
+        status: "invited",
+        createdAt: now
+      };
+
+      await bizRef.collection("members").doc(memId).set(newMember);
+
+      res.json({ success: true, member: newMember });
+    } catch (err: any) {
+      console.error("[Pro API] Error adding member:", err);
+      res.status(500).json({ error: "Erreur lors de l'ajout du membre." });
+    }
+  });
+
+  app.post("/api/pro/vehicle/add", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+
+      const { businessId, fleetId, name, type, registration } = req.body;
+      if (!businessId || !fleetId || !name || !type) {
+        return res.status(400).json({ error: "Champs requis manquants" });
+      }
+
+      // Determine limit server-side
+      const subSnap = await adminDb.collection("subscriptions").doc(authUser.uid).get();
+      const planId = (subSnap.data()?.planId || "FREE") as any;
+      const limit = SERVER_PLAN_LIMITS[planId]?.maxVehicles || 3;
+
+      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const vehiclesSnap = await bizRef.collection("vehicles").get();
+
+      if (vehiclesSnap.size >= limit) {
+        return res.status(403).json({ 
+          error: `Limite atteinte: votre forfait ${planId} est limité à ${limit} véhicules.` 
+        });
+      }
+
+      const vehId = `veh_${Date.now()}`;
+      const now = new Date().toISOString();
+
+      const newVehicle = {
+        id: vehId,
+        businessId,
+        fleetId,
+        name: name.trim(),
+        type,
+        registration: registration?.trim() || null,
+        status: "ACTIF",
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await bizRef.collection("vehicles").doc(vehId).set(newVehicle);
+
+      res.json({ success: true, vehicle: newVehicle });
+    } catch (err: any) {
+      console.error("[Pro API] Error adding vehicle:", err);
+      res.status(500).json({ error: "Erreur lors de l'ajout du véhicule." });
+    }
+  });
+
   app.get("/manifest.json", (_req, res, next) => {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "public, max-age=3600");

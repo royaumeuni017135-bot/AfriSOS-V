@@ -46,6 +46,7 @@ import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvi
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService, FamilyCitizenTestModeState } from '../../utils/founderSandbox';
+import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
@@ -59,6 +60,16 @@ interface FamilyDashboardViewProps {
 export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ currentUser, onBack }) => {
   const { firebaseUser, user: authUser } = useAuth();
   const isFounder = FounderSandboxService.isFounder(authUser || currentUser, firebaseUser);
+  const [founderTestModeEnabled, setFounderTestModeEnabled] = useState(() => getFounderTestModeForPage('family'));
+
+  const handleToggleFounderTestMode = (enabled: boolean) => {
+    setFounderTestModeEnabled(enabled);
+    if (!enabled) {
+      handleResetAndExitFamilyTestMode();
+    }
+  };
+
+  const isTestMode = isFounder && founderTestModeEnabled;
 
   const {
     circle: realCircle,
@@ -287,18 +298,18 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   }), [currentUser]);
 
   // Effective state bindings (Priority given to Test Mode when active)
-  const circle = familyTestMode.active ? simulatedFamilyCircle : realCircle;
-  const myActiveSOS = familyTestMode.active
+  const circle = (isTestMode && familyTestMode.active) ? simulatedFamilyCircle : realCircle;
+  const myActiveSOS = (isTestMode && familyTestMode.active)
     ? (familyTestMode.step === 5 ? simulatedSOSAlert : null)
     : realMyActiveSOS;
 
-  const simulatedInvitations = familyTestMode.active
+  const simulatedInvitations = (isTestMode && familyTestMode.active)
     ? (familyTestMode.step === 3 && simulatedFamilyCircle?.invitations
         ? simulatedFamilyCircle.invitations
         : [])
-    : realSimulatedInvitations;
+    : [];
 
-  const simulatedAlerts = familyTestMode.active
+  const simulatedAlerts = (isTestMode && familyTestMode.active)
     ? (familyTestMode.step === 5
         ? [
             { id: 'sos_alert_now', text: '🚨 SOS Médical déclenché par Aya Kouassi (Cocody Riviera Palmeraie)', time: "À l'instant", type: 'sos' as const },
@@ -320,7 +331,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         : [
             { id: '1', text: "Bienvenue dans l'espace sécurisé AfriSOS Family !", time: "10 min", type: 'system' as const }
           ])
-    : realSimulatedAlerts;
+    : [];
 
   // Load active states
   useEffect(() => {
@@ -638,6 +649,13 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       {/* Main Content Area */}
       <div className="space-y-4 w-full">
         
+        {/* Founder Test Mode Switch */}
+        <FounderTestSwitch
+          page="family"
+          isActive={founderTestModeEnabled}
+          onToggle={handleToggleFounderTestMode}
+        />
+
         {/* Status Messages Banner */}
         {error && (
           <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
@@ -654,9 +672,9 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         )}
 
         {/* ========================================================= */}
-        {/* FOUNDER SANDBOX MASTER CARD (Visible only to Founder) */}
+        {/* FOUNDER SANDBOX MASTER CARD (Visible only in Test Mode) */}
         {/* ========================================================= */}
-        {isFounder && (
+        {isTestMode && (
           <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 light:bg-amber-50 space-y-3 shadow-md">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-amber-800 flex items-center gap-1.5 font-mono">
@@ -696,7 +714,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         {/* ========================================================= */}
         {/* PERMANENT TEST MODE BANNER (Visible when Test Mode is ON) */}
         {/* ========================================================= */}
-        {familyTestMode.active && (
+        {isTestMode && familyTestMode.active && (
           <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg animate-in fade-in">
             <span className="flex items-center gap-1.5 min-w-0">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600 block shrink-0 animate-ping" />
@@ -850,7 +868,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   <span>{creating ? 'Création de la famille...' : 'Créer la famille'}</span>
                 </button>
 
-                {isFounder && (
+                {isTestMode && (
                   <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5]">
                     <button
                       type="button"
@@ -992,7 +1010,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
             </div>
 
             {/* Founder Step Advance Buttons (Interactive Sandbox) */}
-            {isFounder && (
+            {isTestMode && (
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2.5 animate-in fade-in">
                 <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#D4AF37]">
                   <span className="flex items-center gap-1.5">

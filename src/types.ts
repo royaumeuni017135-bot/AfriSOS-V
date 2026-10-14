@@ -581,7 +581,7 @@ export interface Transaction {
 export type BusinessType = 'INDIVIDUAL_PRO' | 'COMPANY' | 'FLEET';
 export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre';
 export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre';
-export type MemberRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER';
 
 export interface BusinessAccount {
   id: string;
@@ -595,6 +595,8 @@ export interface BusinessAccount {
   status: 'active' | 'pending_verification' | 'suspended' | 'pending_subscription';
   verificationStatus?: 'none' | 'pending' | 'verified' | 'rejected';
   isSandbox?: boolean;
+  description?: string;
+  logoUrl?: string;
   createdAt: string;
   updatedAt: string;
 }

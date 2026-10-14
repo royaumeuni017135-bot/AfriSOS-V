@@ -50,6 +50,7 @@ import {
   FOUNDER_EMAIL
 } from '../../services/SentinelService';
 import { FounderSandboxService } from '../../utils/founderSandbox';
+import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { SENTINEL_APPLICATIONS_OPEN, checkSentinelEligibility, SENTINEL_ELIGIBILITY_THRESHOLDS } from '../../config/sentinelConfig';
 import { getStoredIncidents } from '../../utils/storage';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
@@ -218,20 +219,30 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
   };
 
   const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
+  const [founderTestModeEnabled, setFounderTestModeEnabled] = useState(() => getFounderTestModeForPage('sentinel'));
+
+  const handleToggleFounderTestMode = (enabled: boolean) => {
+    setFounderTestModeEnabled(enabled);
+    if (!enabled) {
+      handleResetAndExitCitizenTestMode();
+    }
+  };
+
+  const isTestMode = isFounderUser && founderTestModeEnabled;
   
   // STATE 4: Candidature validée / Sentinelle active
-  const isSentinel = founderCitizenTestMode
+  const isSentinel = (isTestMode && founderCitizenTestMode)
     ? founderCitizenTestModeApproved
     : (Boolean(profile && profile.status !== 'SUSPENDED') || 
-       (isFounderUser && founderSimulatedFormSent) || 
+       (isTestMode && founderSimulatedFormSent) || 
        user.isOfficialNeighborhoodSentinelle ||
        myApplication?.status === 'APPROVED');
 
   // STATE 3: Formulaire envoyé, en attente de validation manuelle (PENDING)
   const isPendingApplication = !isSentinel && (
-    founderCitizenTestMode 
+    (isTestMode && founderCitizenTestMode)
       ? (founderCitizenTestModeFormSent && !founderCitizenTestModeApproved)
-      : (myApplication?.status === 'PENDING' || appSubmittedMsg || (isFounderUser && founderSimulatedFormSent))
+      : (myApplication?.status === 'PENDING' || appSubmittedMsg || (isTestMode && founderSimulatedFormSent))
   );
 
   const isSuspended = profile?.status === 'SUSPENDED';
@@ -635,7 +646,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && (
+        {/* Interrupteur Mode Test (si fondateur) */}
+        <FounderTestSwitch
+          page="sentinel"
+          isActive={founderTestModeEnabled}
+          onToggle={handleToggleFounderTestMode}
+        />
+
+        {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
               <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -819,7 +837,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           </div>
 
-          {isFounder && (
+          {isTestMode && (
             <div className="pt-2 border-t border-gray-800 light:border-[#E5E0D5] space-y-2">
               <button
                 type="button"
@@ -876,7 +894,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && (
+        {/* Interrupteur Mode Test (si fondateur) */}
+        <FounderTestSwitch
+          page="sentinel"
+          isActive={founderTestModeEnabled}
+          onToggle={handleToggleFounderTestMode}
+        />
+
+        {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
               <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -1280,7 +1305,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </button>
           </form>
 
-          {isFounder && (
+          {isTestMode && (
             <div className="pt-2 border-t border-gray-800 space-y-2">
               <button
                 type="button"
@@ -1328,7 +1353,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {isFounderUser && (
+        {/* Interrupteur Mode Test (si fondateur) */}
+        <FounderTestSwitch
+          page="sentinel"
+          isActive={founderTestModeEnabled}
+          onToggle={handleToggleFounderTestMode}
+        />
+
+        {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
               <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -1432,7 +1464,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             ℹ️ Aucune action supplémentaire requise de votre part. Votre statut sera automatiquement mis à jour sur cet écran dès décision.
           </div>
 
-          {isFounder && (
+          {isTestMode && (
             <div className="pt-2 border-t border-gray-800 space-y-2">
               <button
                 type="button"
@@ -1561,9 +1593,11 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
       screenContent = renderState3PendingScreen();
     } else {
       const eligibility = checkSentinelEligibility(user);
-      const simulatedEligibility = founderCitizenTestMode 
-        ? founderCitizenTestModeEligibilitySimulated 
-        : founderSimulatedEligibility;
+      const simulatedEligibility = isTestMode
+        ? (founderCitizenTestMode 
+            ? founderCitizenTestModeEligibilitySimulated 
+            : founderSimulatedEligibility)
+        : false;
       const isEligible = eligibility.isEligible || simulatedEligibility;
 
       if (isEligible) {
@@ -1596,7 +1630,14 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
       )}
 
-      {isFounderUser && (
+      {/* Interrupteur Mode Test (si fondateur) */}
+      <FounderTestSwitch
+        page="sentinel"
+        isActive={founderTestModeEnabled}
+        onToggle={handleToggleFounderTestMode}
+      />
+
+      {isTestMode && (
         founderCitizenTestMode ? (
           <div className="p-3.5 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
             <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -1963,8 +2004,8 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
             </div>
           </div>
 
-          {/* Founder Access Button if user is Founder */}
-          {isFounderUser && onOpenFounderDashboard && (
+          {/* Founder Access Button if user is Founder and Test Mode is ON */}
+          {isTestMode && onOpenFounderDashboard && (
             <div className="p-4 rounded-3xl bg-gradient-to-r from-[#2A200A] via-[#1A1A1A] to-[#0D0D0D] light:from-[#FFFDF7] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37] light:border-[#D4AF37]/50 shadow-xl space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">

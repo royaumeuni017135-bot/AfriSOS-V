@@ -4,6 +4,7 @@ import {
   Trash2, Plus, Mail, Shield, CheckCircle2, RefreshCw 
 } from 'lucide-react';
 import { SectorType, VehicleType, MemberRole, Vehicle, BusinessMember, SubscriptionPlanId } from '../../types';
+import { ProButton } from './ProButton';
 
 // ==========================================
 // 1. CREATE BUSINESS MODAL
@@ -68,43 +69,43 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0D1527] border border-amber-500/30 rounded-2xl p-5 space-y-4 text-white shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-          <div className="flex items-center gap-2 text-amber-400">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-[#D4AF37]/30 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl overflow-y-auto max-h-[90vh]">
+        <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+          <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <Building2 className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm">Configurer mon Espace Pro & Ultra</h3>
+            <h3 className="font-serif font-black text-sm uppercase">Configuration Pro</h3>
           </div>
-          <button onClick={onClose} className="p-2 text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <div>
-            <label className="block text-gray-300 font-bold mb-1">Nom de l'entreprise *</label>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Nom de l'entreprise *</label>
             <input
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Ex: Ivoire Transports & Logistics"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none transition-all text-sm"
             />
           </div>
 
-          <div>
-            <label className="block text-gray-300 font-bold mb-1">Secteur d'activité</label>
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Secteur d'activité</label>
             <select
               value={sector}
               onChange={(e) => setSector(e.target.value as SectorType)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none cursor-pointer text-sm"
             >
               <option value="Transport">Transport & Taxis</option>
               <option value="VTC">VTC & Chauffeurs VIP</option>
@@ -114,44 +115,41 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
             </select>
           </div>
 
-          <div>
-            <label className="block text-gray-300 font-bold mb-1">Email de contact professionnel *</label>
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Email professionnel *</label>
             <input
               type="email"
               value={contactEmail}
               onChange={(e) => setContactEmail(e.target.value)}
               placeholder="contact@entreprise.ci"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none text-sm"
             />
           </div>
 
-          <div>
-            <label className="block text-gray-300 font-bold mb-1">Numéro RCCM (Optionnel)</label>
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">RCCM (Optionnel)</label>
             <input
               type="text"
               value={rccm}
               onChange={(e) => setRccm(e.target.value)}
               placeholder="RCCM-CI-2026-B-12345"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none font-mono"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none font-mono text-sm uppercase"
             />
           </div>
 
-          <div className="pt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
-            >
+          <div className="pt-4 flex gap-3">
+            <ProButton variant="secondary" onClick={onClose} className="flex-1">
               Annuler
-            </button>
-            <button
+            </ProButton>
+            <ProButton
               type="submit"
-              disabled={isSubmitting}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow disabled:opacity-50"
+              variant="primary"
+              isLoading={isSubmitting}
+              leftIcon={<Sparkles className="w-4 h-4" />}
+              className="flex-1 shadow-lg shadow-[#D4AF37]/20"
             >
-              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>Créer l'Espace</span>
-            </button>
+              Créer l'Espace
+            </ProButton>
           </div>
         </form>
       </div>
@@ -201,57 +199,54 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0D1527] border border-amber-500/30 rounded-2xl p-5 space-y-4 text-white shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-          <div className="flex items-center gap-2 text-amber-400">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-[#D4AF37]/30 rounded-3xl p-6 space-y-5 text-[#171513] dark:text-white shadow-2xl">
+        <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+          <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <ShieldCheck className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm">Demander la vérification officielle</h3>
+            <h3 className="font-serif font-black text-sm uppercase">Vérification Officielle</h3>
           </div>
-          <button onClick={onClose} className="p-2 text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-xs text-gray-300 leading-relaxed">
-          La vérification officielle vous confère le statut certifié AfriSOS, améliore la crédibilité de votre flotte et débloque les rapports d'incidents prioritaires.
+        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed italic">
+          La vérification certifiée AfriSOS améliore la crédibilité de votre équipe et débloque les rapports d'incidents prioritaires.
         </p>
 
         {error && (
-          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <div>
-            <label className="block text-gray-300 font-bold mb-1">Numéro RCCM officiel *</label>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Numéro RCCM officiel *</label>
             <input
               type="text"
               value={rccm}
               onChange={(e) => setRccm(e.target.value)}
               placeholder="Ex: CI-ABJ-01-2026-B12-12345"
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none font-mono"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none font-mono text-sm uppercase"
             />
           </div>
 
-          <div className="pt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
-            >
+          <div className="pt-2 flex gap-3">
+            <ProButton variant="secondary" onClick={onClose} className="flex-1">
               Annuler
-            </button>
-            <button
+            </ProButton>
+            <ProButton
               type="submit"
-              disabled={isSubmitting}
-              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow disabled:opacity-50"
+              variant="primary"
+              isLoading={isSubmitting}
+              leftIcon={<ShieldCheck className="w-4 h-4" />}
+              className="flex-1"
             >
-              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>Soumettre mon dossier</span>
-            </button>
+              Soumettre
+            </ProButton>
           </div>
         </form>
       </div>
@@ -303,19 +298,18 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 space-y-4 text-gray-950 dark:text-white shadow-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-[#D4AF37]/20 dark:border-gray-800">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-lg bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30">
               <Car className="w-5 h-5" />
             </div>
-            <h3 className="font-serif font-black text-sm text-gray-950 dark:text-white">Ajouter un Véhicule / Camion</h3>
+            <h3 className="font-serif font-black text-sm uppercase">Ajouter un véhicule</h3>
           </div>
           <button 
             onClick={onClose} 
-            aria-label="Fermer"
-            className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-white/5 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer transition-colors"
+            className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -328,64 +322,59 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          <div>
-            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Nom / Identifiant du véhicule ou camion *</label>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Identifiant du véhicule *</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex: Camion Fret Abidjan 02 ou VTC VIP"
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none font-sans"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#05070D] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none"
             />
           </div>
 
-          <div>
-            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Type de véhicule / Flotte</label>
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Type de véhicule</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as VehicleType)}
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none cursor-pointer"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#05070D] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none cursor-pointer"
             >
               <option value="Camion">Camion de transport / Poids lourd</option>
-              <option value="Camion">Citerne / Hydrocarbures</option>
               <option value="Voiture">Mini-car / Gbaka de transport</option>
               <option value="VTC">VTC / Berline VIP</option>
               <option value="Taxi">Taxi communal / Compteur</option>
               <option value="Livraison">Fourgonnette de livraison</option>
               <option value="Moto">Moto / Courrier rapide</option>
-              <option value="Voiture">Véhicule de patrouille / Sécurité</option>
               <option value="Autre">Autre</option>
             </select>
           </div>
 
-          <div>
-            <label className="block text-gray-700 dark:text-gray-300 font-bold mb-1.5">Immatriculation officielle</label>
+          <div className="space-y-1">
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Immatriculation</label>
             <input
               type="text"
               value={registration}
               onChange={(e) => setRegistration(e.target.value)}
-              placeholder="Ex: CI-4892-GH ou IMMAT-CI"
-              className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-slate-50 dark:bg-[#05070D] border border-[#D4AF37]/40 dark:border-gray-700 focus:border-[#D4AF37] text-gray-950 dark:text-white outline-none font-mono"
+              placeholder="Ex: CI-4892-GH"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#05070D] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] font-mono text-sm outline-none uppercase"
             />
           </div>
 
-          <div className="pt-3 flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full sm:flex-1 min-h-[48px] px-4 py-3.5 rounded-2xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer transition-colors"
-            >
+          <div className="pt-3 flex flex-col sm:flex-row gap-3">
+            <ProButton variant="secondary" onClick={onClose} className="flex-1 order-2 sm:order-1">
               Annuler
-            </button>
-            <button
+            </ProButton>
+            <ProButton
               type="submit"
-              disabled={isSubmitting}
-              className="w-full sm:flex-1 min-h-[48px] px-4 py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 cursor-pointer transition-all active:scale-[0.98]"
+              variant="primary"
+              isLoading={isSubmitting}
+              leftIcon={<Plus className="w-4 h-4" />}
+              className="flex-1 order-1 sm:order-2"
             >
-              {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin text-black" /> : <Plus className="w-4 h-4 text-black" />}
-              <span>Enregistrer le véhicule</span>
-            </button>
+              Enregistrer
+            </ProButton>
           </div>
         </form>
       </div>
@@ -429,7 +418,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLimitReached) {
-      setError(`Limite atteinte (${currentCount} / ${maxMembers}). Passez au forfait supérieur.`);
+      setError(`Limite atteinte (${currentCount} / ${maxMembers}).`);
       return;
     }
     if (!name.trim()) {
@@ -451,104 +440,101 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
     } catch (err: any) {
       setError(err?.message || "Erreur lors de l'envoi de l'invitation.");
     } finally {
-
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-[#0D1527] border border-amber-500/30 rounded-2xl p-5 space-y-4 text-white shadow-2xl">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-          <div className="flex items-center gap-2 text-amber-400">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-amber-500/30 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl">
+        <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
+          <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <Users className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm">Inviter un collaborateur</h3>
+            <h3 className="font-serif font-black text-sm uppercase">Inviter un membre</h3>
           </div>
-          <button onClick={onClose} className="p-2 text-gray-400 hover:text-white min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {isLimitReached ? (
-          <div className="p-4 rounded-xl bg-purple-500/15 border border-purple-500/40 text-purple-200 text-xs space-y-3">
-            <div className="flex items-center gap-2 text-purple-300">
+          <div className="p-5 rounded-2xl bg-purple-500/5 border border-purple-500/20 text-purple-950 dark:text-purple-200 text-xs space-y-4">
+            <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <strong className="font-bold text-sm">Limite de membres atteinte !</strong>
+              <strong className="font-black uppercase tracking-wider">Limite atteinte</strong>
             </div>
-            <p className="leading-relaxed">
-              Votre forfait <strong>{currentPlanId}</strong> est limité à {maxMembers} membres. Pour ajouter plus de collaborateurs, passez à l'offre <strong>Ultra</strong>.
+            <p className="leading-relaxed font-medium">
+              Votre forfait <strong>{currentPlanId}</strong> est limité à {maxMembers} membres. Débloquez plus de places avec l'offre <strong>Ultra</strong>.
             </p>
-            <button
-              type="button"
+            <ProButton
               onClick={() => {
                 onClose();
                 onOpenPlans();
               }}
-              className="w-full min-h-[44px] py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow"
+              variant="primary"
+              leftIcon={<Sparkles className="w-4 h-4" />}
+              className="w-full h-12 bg-purple-600 hover:bg-purple-500 text-white border-none shadow-lg"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Passer à Ultra</span>
-            </button>
+              Passer à Ultra
+            </ProButton>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+              <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
-            <div>
-              <label className="block text-gray-300 font-bold mb-1">Nom complet *</label>
+            <div className="space-y-1">
+              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Nom complet *</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: Kouamé Jean"
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none"
               />
             </div>
 
-            <div>
-              <label className="block text-gray-300 font-bold mb-1">Email ou Numéro de téléphone *</label>
+            <div className="space-y-1">
+              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Email ou Téléphone *</label>
               <input
                 type="text"
                 value={emailOrPhone}
                 onChange={(e) => setEmailOrPhone(e.target.value)}
-                placeholder="kouame@entreprise.ci ou 0707070707"
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+                placeholder="kouame@entreprise.ci"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none"
               />
             </div>
 
-            <div>
-              <label className="block text-gray-300 font-bold mb-1">Rôle d'accès</label>
+            <div className="space-y-1">
+              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Rôle</label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as MemberRole)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#070B14] border border-gray-800 focus:border-amber-500 text-white outline-none"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none cursor-pointer"
               >
-                <option value="MEMBER">Membre d'équipe</option>
-                <option value="ADMIN">Administrateur de Flotte</option>
+                <option value="MEMBER">Membre</option>
+                <option value="FIELD_ORGANIZER">Organisateur terrain</option>
+                <option value="ADMIN">Administrateur</option>
               </select>
             </div>
 
-            <div className="pt-2 flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
-              >
+            <div className="pt-2 flex gap-3">
+              <ProButton variant="secondary" onClick={onClose} className="flex-1">
                 Annuler
-              </button>
-              <button
+              </ProButton>
+              <ProButton
                 type="submit"
-                disabled={isSubmitting}
-                className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow disabled:opacity-50"
+                variant="primary"
+                isLoading={isSubmitting}
+                leftIcon={<Mail className="w-4 h-4" />}
+                className="flex-1"
               >
-                {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
-                <span>Envoyer l'invitation</span>
-              </button>
+                Inviter
+              </ProButton>
             </div>
           </form>
         )}
@@ -592,32 +578,28 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-sm bg-[#0D1527] border border-red-500/30 rounded-2xl p-5 space-y-4 text-white shadow-2xl">
-        <div className="flex items-center gap-2 text-red-400">
-          <Trash2 className="w-5 h-5 shrink-0" />
-          <h3 className="font-serif font-black text-sm">{title}</h3>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-sm bg-white dark:bg-[#0D1527] border border-red-500/20 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl">
+        <div className="flex items-center gap-3 text-red-500">
+          <Trash2 className="w-6 h-6 shrink-0" />
+          <h3 className="font-serif font-black text-sm uppercase">{title}</h3>
         </div>
 
-        <p className="text-xs text-gray-300 leading-relaxed">{message}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed font-medium">{message}</p>
 
-        <div className="flex gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold text-xs"
-          >
+        <div className="flex gap-3">
+          <ProButton variant="secondary" onClick={onClose} className="flex-1 border-gray-200 dark:border-gray-800 text-gray-500">
             Annuler
-          </button>
-          <button
-            type="button"
+          </ProButton>
+          <ProButton
             onClick={handleConfirm}
-            disabled={isSubmitting}
-            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow disabled:opacity-50"
+            variant="danger"
+            isLoading={isSubmitting}
+            leftIcon={<Trash2 className="w-4 h-4" />}
+            className="flex-1"
           >
-            {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-            <span>Supprimer</span>
-          </button>
+            Supprimer
+          </ProButton>
         </div>
       </div>
     </div>

@@ -352,47 +352,38 @@ export async function addVehicleFirestore(
   fleetId: string,
   name: string,
   type: VehicleType,
-  planId: SubscriptionPlanId,
   registration?: string
 ): Promise<{ success: boolean; vehicle?: Vehicle; errorMsg?: string }> {
   if (ProSimulationService.isActive()) return { success: true };
-  const existing = await fetchVehiclesFirestore(businessId);
-  const maxAllowed = PLAN_LIMITS[planId]?.maxVehicles || 3;
 
-  if (existing.length >= maxAllowed) {
-    return {
-      success: false,
-      errorMsg: `La limite de ${maxAllowed} véhicules pour votre forfait a été atteinte.`
-    };
-  }
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Authentication required");
 
-  const vehId = `veh_${Date.now()}`;
-  const now = new Date().toISOString();
+  try {
+    const response = await fetch('/api/pro/vehicle/add', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, fleetId, name, type, registration })
+    });
 
-  const newVehicle: Vehicle = {
-    id: vehId,
-    businessId,
-    fleetId,
-    name: name.trim(),
-    type,
-    registration: registration?.trim() || undefined,
-    status: 'ACTIF',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  const updated = [...existing, newVehicle];
-  saveVehiclesLocally(businessId, updated);
-
-  if (db && getCurrentUserId()) {
-    try {
-      await setDoc(doc(db, 'businesses', businessId, 'vehicles', vehId), newVehicle);
-    } catch (err) {
-      console.warn('[proBusinessService] Error adding vehicle to Firestore:', err);
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      return { success: false, errorMsg: errData.error || "Failed to add vehicle" };
     }
-  }
 
-  return { success: true, vehicle: newVehicle };
+    const { vehicle } = await response.json();
+    
+    // Sync local storage
+    const existing = await fetchVehiclesFirestore(businessId);
+    saveVehiclesLocally(businessId, [...existing, vehicle]);
+
+    return { success: true, vehicle };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || "Network error" };
+  }
 }
 
 export async function toggleVehicleStatusFirestore(
@@ -472,48 +463,43 @@ export async function addBusinessMemberFirestore(
   businessId: string,
   name: string,
   emailOrPhone: string,
-  role: MemberRole,
-  planId: SubscriptionPlanId
+  role: MemberRole
 ): Promise<{ success: boolean; member?: BusinessMember; limitReached?: boolean; errorMsg?: string }> {
   if (ProSimulationService.isActive()) return { success: true };
-  const currentMembers = await fetchMembersFirestore(businessId);
-  const maxAllowed = getMaxMembersLimit(planId);
 
-  if (currentMembers.length >= maxAllowed) {
-    return {
-      success: false,
-      limitReached: true,
-      errorMsg: `La limite de ${maxAllowed} membre(s) pour le forfait ${planId} a été atteinte. Veuillez passer au forfait supérieur.`
-    };
-  }
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Authentication required");
 
+  try {
+    const response = await fetch('/api/pro/member/add', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ businessId, name, email: emailOrPhone, role })
+    });
 
-  const memId = `mem_${Date.now()}`;
-  const now = new Date().toISOString();
-
-  const newMember: BusinessMember = {
-    id: memId,
-    businessId,
-    userId: `usr_invited_${Date.now().toString(36)}`,
-    name: name.trim(),
-    email: emailOrPhone.trim(),
-    role,
-    status: 'invited',
-    createdAt: now,
-  };
-
-  const updated = [...currentMembers, newMember];
-  saveMembersLocally(businessId, updated);
-
-  if (db && getCurrentUserId()) {
-    try {
-      await setDoc(doc(db, 'businesses', businessId, 'members', memId), newMember);
-    } catch (err) {
-      console.warn('[proBusinessService] Error adding member to Firestore:', err);
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      const isLimit = response.status === 403 && errData.error?.includes('Limite atteinte');
+      return { 
+        success: false, 
+        limitReached: isLimit,
+        errorMsg: errData.error || "Failed to add member" 
+      };
     }
-  }
 
-  return { success: true, member: newMember };
+    const { member } = await response.json();
+
+    // Sync local storage
+    const currentMembers = await fetchMembersFirestore(businessId);
+    saveMembersLocally(businessId, [...currentMembers, member]);
+
+    return { success: true, member };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || "Network error" };
+  }
 }
 
 export async function deleteBusinessMemberFirestore(businessId: string, memberId: string): Promise<void> {
@@ -530,3 +516,113 @@ export async function deleteBusinessMemberFirestore(businessId: string, memberId
     }
   }
 }
+
+export async function updateBusinessFirestore(
+  businessId: string, 
+  updates: Partial<BusinessAccount>
+): Promise<void> {
+  if (ProSimulationService.isActive()) return;
+  const localAcc = getStoredBusinessAccount();
+  if (localAcc && localAcc.id === businessId) {
+    const updated = { ...localAcc, ...updates, updatedAt: new Date().toISOString() };
+    saveBusinessAccountLocally(updated);
+  }
+
+  if (db && getCurrentUserId()) {
+    try {
+      await updateDoc(doc(db, 'businesses', businessId), {
+        ...updates,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to update business in Firestore:', err);
+    }
+  }
+}
+
+export async function changeMemberRoleFirestore(
+  businessId: string, 
+  memberId: string, 
+  newRole: MemberRole
+): Promise<void> {
+  if (ProSimulationService.isActive()) return;
+  const localMembers = getStoredMembers(businessId);
+  const updated = localMembers.map(m => m.id === memberId ? { ...m, role: newRole } : m);
+  saveMembersLocally(businessId, updated);
+
+  if (db && getCurrentUserId()) {
+    try {
+      await updateDoc(doc(db, 'businesses', businessId, 'members', memberId), {
+        role: newRole,
+      });
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to update member role in Firestore:', err);
+    }
+  }
+}
+
+export async function leaveBusinessFirestore(businessId: string): Promise<void> {
+  if (ProSimulationService.isActive()) return;
+  const uid = getCurrentUserId();
+  if (!uid) return;
+
+  if (db) {
+    try {
+      const q = query(collection(db, 'businesses', businessId, 'members'), where('userId', '==', uid));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        await deleteDoc(snap.docs[0].ref);
+      }
+    } catch (err) {
+      console.warn('[proBusinessService] Failed to leave business in Firestore:', err);
+    }
+  }
+
+  localStorage.removeItem(BUSINESS_ACCOUNT_KEY);
+  localStorage.removeItem(FLEETS_KEY);
+  localStorage.removeItem(VEHICLES_KEY);
+  localStorage.removeItem(MEMBERS_KEY);
+}
+
+export function exportProDataToCSV(
+  companyName: string,
+  members: BusinessMember[],
+  vehicles: Vehicle[],
+  fleets: Fleet[]
+): void {
+  const sanitize = (text: string = '') => `"${text.replace(/"/g, '""')}"`;
+  
+  let csv = '=== ENTREPRISE ===\n';
+  csv += `Nom,${sanitize(companyName)}\n\n`;
+
+  csv += '=== MEMBRES ===\n';
+  csv += 'ID,Nom,Email,Role,Status\n';
+  members.forEach(m => {
+    csv += `${sanitize(m.id)},${sanitize(m.name)},${sanitize(m.email)},${sanitize(m.role)},${sanitize(m.status)}\n`;
+  });
+  csv += '\n';
+
+  csv += '=== VEHICULES ===\n';
+  csv += 'ID,Nom,Type,Immatriculation,Status\n';
+  vehicles.forEach(v => {
+    csv += `${sanitize(v.id)},${sanitize(v.name)},${sanitize(v.type)},${sanitize(v.registration || '')},${sanitize(v.status)}\n`;
+  });
+  csv += '\n';
+
+  csv += '=== FLOTTES ===\n';
+  csv += 'ID,Nom,Vehicules\n';
+  fleets.forEach(f => {
+    csv += `${sanitize(f.id)},${sanitize(f.name)},${f.vehiclesCount ?? 0}\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.setAttribute('href', url);
+  link.setAttribute('download', `afrisos_pro_${companyName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${Date.now()}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+

@@ -2,6 +2,7 @@ import React from 'react';
 import { Crown, AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
 import { UserPlan } from '../../types';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
+import { ProButton } from './ProButton';
 
 interface ProSubscriptionCardProps {
   userPlan: UserPlan;
@@ -12,11 +13,12 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   userPlan,
   onOpenPlans
 }) => {
-  const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.PRO;
+  const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
+  const isPaidPlan = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
 
   // Calculate days remaining dynamically from expiresAt
   const calculateDaysRemaining = (): number => {
-    if (!userPlan.expiresAt) return 30; // Default active period fallback
+    if (!userPlan.expiresAt) return 30;
     const expDate = new Date(userPlan.expiresAt);
     const now = new Date();
     const diffTime = expDate.getTime() - now.getTime();
@@ -28,81 +30,87 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   const maxDays = userPlan.billingPeriod === 'yearly' ? 365 : 30;
   const progressPercent = Math.min(100, Math.max(0, Math.round((daysRemaining / maxDays) * 100)));
 
-  const isWarning = daysRemaining <= 7 && daysRemaining > 3;
-  const isCritical = daysRemaining <= 3;
+  const isWarning = isPaidPlan && daysRemaining <= 7 && daysRemaining > 3;
+  const isCritical = isPaidPlan && daysRemaining <= 3;
 
   return (
-    <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/30 dark:border-[#D4AF37]/40 shadow-xl space-y-4 text-gray-950 dark:text-white">
+    <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-[#D4AF37]/40 shadow-xs space-y-4">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#B8860B] dark:text-[#D4AF37] border border-[#D4AF37]/40 shadow-xs">
+          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40">
             <Crown className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-[10px] font-mono text-gray-600 dark:text-gray-400 font-bold uppercase tracking-wider block">Abonnement Actif</span>
-            <h3 className="text-sm font-serif font-black text-gray-950 dark:text-white">{planInfo.name}</h3>
+            <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
+              Forfait Actuel
+            </span>
+            <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white">
+              {planInfo.name}
+            </h3>
           </div>
         </div>
 
-
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-          {userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel'}
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+          {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel') : 'Gratuit'}
         </span>
       </div>
 
-      {/* Expiry Alerts */}
+      {/* Expiry Alerts for Paid Plans only */}
       {isCritical && (
-        <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400 animate-bounce" />
+        <div className="p-3 rounded-xl bg-red-100 dark:bg-red-950/40 border border-red-500/40 text-[#991B1B] dark:text-[#FF8A80] text-xs flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
           <div>
-            <strong className="block font-bold">Abonnement sur le point d'expirer !</strong>
-            <span>Il vous reste seulement {daysRemaining} jour(s). Renouvelez dès maintenant pour éviter toute interruption.</span>
+            <strong className="block font-bold">Expiration imminente</strong>
+            <span>Il reste {daysRemaining} jour(s). Renouvelez pour éviter l'interruption.</span>
           </div>
         </div>
       )}
 
       {isWarning && (
-        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+        <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/40 border border-amber-500/40 text-[#92400E] dark:text-[#FCD34D] text-xs flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
-            <strong className="block font-bold">Expiration imminente ({daysRemaining} jours restants)</strong>
-            <span>Pensez à renouveler votre forfait professionnel.</span>
+            <strong className="block font-bold">Échéance proche ({daysRemaining} jours restants)</strong>
+            <span>Pensez à renouveler votre abonnement.</span>
           </div>
         </div>
       )}
 
-      {/* Progress Bar */}
-      <div className="space-y-1.5">
-        <div className="flex justify-between items-center text-xs">
-          <span className="text-gray-400">Période de validité :</span>
-          <span className="font-mono font-bold text-amber-300">
-            {daysRemaining === 0 ? 'Expiré' : `${daysRemaining} jour(s) restant(s)`}
-          </span>
+      {/* Progress Bar (Paid plans only) */}
+      {isPaidPlan && (
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center text-xs">
+            <span className="text-[#57524D] dark:text-[#CBD5E1]">Période de validité :</span>
+            <span className="font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37]">
+              {daysRemaining === 0 ? 'Expiré' : `${daysRemaining} jour(s) restant(s)`}
+            </span>
+          </div>
+          <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${
+                isCritical
+                  ? 'bg-red-500'
+                  : isWarning
+                  ? 'bg-amber-500'
+                  : 'bg-[#D4AF37]'
+              }`}
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
         </div>
-        <div className="w-full h-2 rounded-full bg-gray-800 overflow-hidden">
-          <div
-            className={`h-full transition-all duration-500 ${
-              isCritical
-                ? 'bg-red-500'
-                : isWarning
-                ? 'bg-amber-500'
-                : 'bg-gradient-to-r from-amber-500 to-amber-300'
-            }`}
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </div>
+      )}
 
       {/* Action Button */}
-      <button
+      <ProButton
+        variant="secondary"
         onClick={onOpenPlans}
-        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-extrabold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow"
+        leftIcon={<RefreshCw className="w-4 h-4" />}
+        rightIcon={<ArrowRight className="w-4 h-4" />}
+        className="w-full"
       >
-        <RefreshCw className="w-4 h-4" />
-        <span>Renouveler / Changer de forfait</span>
-        <ArrowRight className="w-4 h-4" />
-      </button>
+        <span>Changer de forfait</span>
+      </ProButton>
     </div>
   );
 };
