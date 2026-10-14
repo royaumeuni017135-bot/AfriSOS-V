@@ -12,19 +12,35 @@ interface CreateBusinessModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => Promise<void>;
+  initialData?: {
+    companyName: string;
+    sector: SectorType;
+    contactEmail: string;
+    rccm?: string;
+  };
 }
 
 export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   isOpen,
   onClose,
-  onSubmit
+  onSubmit,
+  initialData
 }) => {
-  const [companyName, setCompanyName] = useState('');
-  const [sector, setSector] = useState<SectorType>('Transport');
-  const [contactEmail, setContactEmail] = useState('');
-  const [rccm, setRccm] = useState('');
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [companyName, setCompanyName] = React.useState(initialData?.companyName || '');
+  const [sector, setSector] = React.useState<SectorType>(initialData?.sector || 'Transport');
+  const [contactEmail, setContactEmail] = React.useState(initialData?.contactEmail || '');
+  const [rccm, setRccm] = React.useState(initialData?.rccm || '');
+  const [error, setError] = React.useState('');
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (isOpen && initialData) {
+      setCompanyName(initialData.companyName);
+      setSector(initialData.sector);
+      setContactEmail(initialData.contactEmail);
+      setRccm(initialData.rccm || '');
+    }
+  }, [isOpen, initialData]);
 
   if (!isOpen) return null;
 

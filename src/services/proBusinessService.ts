@@ -23,6 +23,7 @@ import {
 } from '../types';
 import { getCachedUserPlan } from '../hooks/useUserPlan';
 import { PLAN_LIMITS } from '../shared/proLimits';
+import { ProSimulationService } from '../utils/proSimulation';
 
 const BUSINESS_ACCOUNT_KEY = 'afrisos_pro_business_account_v1';
 const FLEETS_KEY = 'afrisos_pro_fleets_v1';
@@ -31,6 +32,7 @@ const MEMBERS_KEY = 'afrisos_pro_members_v1';
 
 // Helper to resolve effective user ID (authenticated Firebase UID or fallback)
 export function getCurrentUserId(): string | null {
+  if (ProSimulationService.isActive()) return 'usr_demo_owner';
   return auth?.currentUser?.uid || null;
 }
 
@@ -167,6 +169,9 @@ export async function createBusinessAccountFirestore(
   rccm?: string,
   isSandbox?: boolean
 ): Promise<BusinessAccount> {
+  if (ProSimulationService.isActive()) {
+    return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
+  }
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
 
@@ -211,6 +216,7 @@ export async function createBusinessAccountFirestore(
 }
 
 export async function deleteBusinessFirestore(businessId: string, confirmName: string): Promise<void> {
+  if (ProSimulationService.isActive()) return;
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Authentication required");
 
@@ -349,6 +355,7 @@ export async function addVehicleFirestore(
   planId: SubscriptionPlanId,
   registration?: string
 ): Promise<{ success: boolean; vehicle?: Vehicle; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) return { success: true };
   const existing = await fetchVehiclesFirestore(businessId);
   const maxAllowed = PLAN_LIMITS[planId]?.maxVehicles || 3;
 
@@ -393,6 +400,7 @@ export async function toggleVehicleStatusFirestore(
   vehicleId: string,
   currentStatus: 'ACTIF' | 'INACTIF'
 ): Promise<void> {
+  if (ProSimulationService.isActive()) return;
   const newStatus: 'ACTIF' | 'INACTIF' = currentStatus === 'ACTIF' ? 'INACTIF' : 'ACTIF';
   const now = new Date().toISOString();
 
@@ -413,6 +421,7 @@ export async function toggleVehicleStatusFirestore(
 }
 
 export async function deleteVehicleFirestore(businessId: string, vehicleId: string): Promise<void> {
+  if (ProSimulationService.isActive()) return;
   const localVehicles = getStoredVehicles(businessId);
   const updated = localVehicles.filter(v => v.id !== vehicleId);
   saveVehiclesLocally(businessId, updated);
@@ -466,6 +475,7 @@ export async function addBusinessMemberFirestore(
   role: MemberRole,
   planId: SubscriptionPlanId
 ): Promise<{ success: boolean; member?: BusinessMember; limitReached?: boolean; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) return { success: true };
   const currentMembers = await fetchMembersFirestore(businessId);
   const maxAllowed = getMaxMembersLimit(planId);
 
@@ -507,6 +517,7 @@ export async function addBusinessMemberFirestore(
 }
 
 export async function deleteBusinessMemberFirestore(businessId: string, memberId: string): Promise<void> {
+  if (ProSimulationService.isActive()) return;
   const localMembers = getStoredMembers(businessId);
   const updated = localMembers.filter(m => m.id !== memberId);
   saveMembersLocally(businessId, updated);

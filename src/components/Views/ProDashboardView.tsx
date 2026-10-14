@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Building2, Car, Users, Shield, Sparkles, Plus, RefreshCw, 
-  AlertCircle, WifiOff, Lock, ArrowLeft, CheckCircle2, Crown, Download 
+  AlertCircle, WifiOff, Lock, ArrowLeft, CheckCircle2, Crown, Download, Zap, X
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { PaywallModal } from '../PaywallModal';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
-import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
-import { BUSINESS_PLANS } from '../../config/businessPlans';
+import { ProTestModeBar } from '../pro/ProTestModeBar';
+import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
+import { ProSimulationService, ProSimulationState, ProSimulationData } from '../../utils/proSimulation';
 
 import { 
   BusinessAccount, Fleet, Vehicle, BusinessMember, 
@@ -44,7 +45,7 @@ import {
   deleteVehicleFirestore, 
   fetchMembersFirestore, 
   addBusinessMemberFirestore, 
-  deleteBusinessMemberFirestore,
+  deleteBusinessMemberFirestore, 
   deleteBusinessFirestore,
   getMaxMembersLimit,
   getMaxFleetsLimit,
@@ -65,15 +66,19 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onOpenPlans,
   onBack
 }) => {
-  const { planId: effectivePlanId, isSimulated, realPlanId, isFounder, setSimulatedPlan, clearSimulatedPlan, userPlan } = useEffectivePlan();
+  const { planId: realPlanId, isSimulated: realIsSimulated, isFounder, setSimulatedPlan, clearSimulatedPlan, userPlan: realUserPlan } = useEffectivePlan();
   const { firebaseUser } = useAuth();
   
+  // Simulation State
+  const [simState, setSimState] = useState<ProSimulationState | null>(ProSimulationService.getSimulationState());
+  const simData: ProSimulationData | null = simState ? ProSimulationService.getMockData(simState) : null;
+
   // Component state
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
-  const [businessAccount, setBusinessAccount] = useState<BusinessAccount | null>(getStoredBusinessAccount());
+  const [businessAccount, setBusinessAccount] = useState<BusinessAccount | null>(null);
   const [fleets, setFleets] = useState<Fleet[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [members, setMembers] = useState<BusinessMember[]>([]);
@@ -88,11 +93,23 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   const [memberToDelete, setMemberToDelete] = useState<BusinessMember | null>(null);
   const [showPaywall, setShowPaywall] = useState(false);
 
-  // Limits
-  const maxMembers = getMaxMembersLimit(userPlan.planId);
-  const maxVehicles = getMaxVehiclesLimit(userPlan.planId);
-  const maxFleets = getMaxFleetsLimit(userPlan.planId);
-  const radiusKm = BUSINESS_PLANS[userPlan.planId]?.limits.maxActiveAlertsRadiusKm || 10;
+  // Derived effective values
+  const effectivePlanId = simData ? simData.effectivePlanId : realPlanId;
+  const maxMembers = getMaxMembersLimit(effectivePlanId);
+  const maxVehicles = getMaxVehiclesLimit(effectivePlanId);
+  const maxFleets = getMaxFleetsLimit(effectivePlanId);
+  const radiusKm = BUSINESS_PLANS[effectivePlanId]?.limits.maxActiveAlertsRadiusKm || 10;
+
+  // Sync simulation state with component
+  useEffect(() => {
+    const handleSimChange = () => {
+      const current = ProSimulationService.getSimulationState();
+      setSimState(current);
+      if (current === 2) setShowCreateModal(true);
+    };
+    window.addEventListener('afrisos_pro_sim_changed', handleSimChange);
+    return () => window.removeEventListener('afrisos_pro_sim_changed', handleSimChange);
+  }, []);
 
   // Online/Offline listener
   useEffect(() => {
@@ -108,7 +125,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   // Data loading function
   const loadProData = useCallback(async () => {
-    if (!firebaseUser) {
+    if (!firebaseUser && !simData) {
       setIsLoading(false);
       return;
     }
@@ -117,34 +134,42 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     setError(null);
 
     try {
-      const account = await fetchBusinessAccountFirestore();
-      setBusinessAccount(account);
-
-      if (account) {
-        const [fetchedFleets, fetchedVehicles, fetchedMembers] = await Promise.all([
-          fetchFleetsFirestore(account.id),
-          fetchVehiclesFirestore(account.id),
-          fetchMembersFirestore(account.id)
-        ]);
-
-        setFleets(fetchedFleets);
-        setVehicles(fetchedVehicles);
-        setMembers(fetchedMembers);
-
-        const activeIncidents = getStoredIncidents();
-        setAlertsInRadiusCount(activeIncidents.length);
+      if (simData) {
+        setBusinessAccount(simData.businessAccount);
+        setFleets(simData.fleets);
+        setVehicles(simData.vehicles);
+        setMembers(simData.members);
+        setAlertsInRadiusCount(12); // Mock for sim
       } else {
-        setFleets([]);
-        setVehicles([]);
-        setMembers([]);
-        setAlertsInRadiusCount(null);
+        const account = await fetchBusinessAccountFirestore();
+        setBusinessAccount(account);
+
+        if (account) {
+          const [fetchedFleets, fetchedVehicles, fetchedMembers] = await Promise.all([
+            fetchFleetsFirestore(account.id),
+            fetchVehiclesFirestore(account.id),
+            fetchMembersFirestore(account.id)
+          ]);
+
+          setFleets(fetchedFleets);
+          setVehicles(fetchedVehicles);
+          setMembers(fetchedMembers);
+
+          const activeIncidents = getStoredIncidents();
+          setAlertsInRadiusCount(activeIncidents.length);
+        } else {
+          setFleets([]);
+          setVehicles([]);
+          setMembers([]);
+          setAlertsInRadiusCount(null);
+        }
       }
     } catch (err) {
       console.error('[ProDashboardView] Failed to load Pro data:', err);
       setError("Impossible de charger les données de l'Espace Pro.");
       
       const localAcc = getStoredBusinessAccount();
-      if (localAcc) {
+      if (localAcc && !simData) {
         setBusinessAccount(localAcc);
         setFleets(getStoredFleets(localAcc.id));
         setVehicles(getStoredVehicles(localAcc.id));
@@ -153,7 +178,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [firebaseUser]);
+  }, [firebaseUser, simState]);
 
   useEffect(() => {
     loadProData();
@@ -162,21 +187,21 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   // Handlers
   const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, isSimulated);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
       if (err.message === "ALREADY_HAS_BUSINESS") {
-        setError("Vous avez déjà une équipe enregistrée. Une seule équipe est autorisée par compte.");
+        setError("Vous avez déjà une équipe enregistrée.");
       } else {
         setError(err.message || "Erreur lors de la création de l'équipe.");
       }
-      throw err; // Re-throw for modal handling if needed
+      throw err;
     }
   };
 
   const handleRequestVerification = async (rccmNumber: string) => {
-    if (!businessAccount) return;
+    if (!businessAccount || simData) return;
     const updated = await requestVerificationFirestore(businessAccount.id, rccmNumber);
     if (updated) setBusinessAccount(updated);
   };
@@ -184,21 +209,23 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   const handleAddVehicle = async (name: string, type: VehicleType, registration?: string) => {
     if (!businessAccount) return;
     const defaultFleetId = fleets[0]?.id || `fl_${Date.now()}`;
-    const res = await addVehicleFirestore(businessAccount.id, defaultFleetId, name, type, userPlan.planId, registration);
+    const res = await addVehicleFirestore(businessAccount.id, defaultFleetId, name, type, effectivePlanId, registration);
     if (!res.success) throw new Error(res.errorMsg);
-    const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
-    setVehicles(updatedVehicles);
+    if (!simData) {
+      const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
+      setVehicles(updatedVehicles);
+    }
   };
 
   const handleToggleVehicleStatus = async (vehicleId: string, currentStatus: 'ACTIF' | 'INACTIF') => {
-    if (!businessAccount) return;
+    if (!businessAccount || simData) return;
     await toggleVehicleStatusFirestore(businessAccount.id, vehicleId, currentStatus);
     const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
     setVehicles(updatedVehicles);
   };
 
   const handleDeleteVehicleConfirm = async () => {
-    if (!businessAccount || !vehicleToDelete) return;
+    if (!businessAccount || !vehicleToDelete || simData) return;
     await deleteVehicleFirestore(businessAccount.id, vehicleToDelete.id);
     const updatedVehicles = await fetchVehiclesFirestore(businessAccount.id);
     setVehicles(updatedVehicles);
@@ -207,14 +234,16 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   const handleInviteMember = async (name: string, emailOrPhone: string, role: MemberRole) => {
     if (!businessAccount) return;
-    const res = await addBusinessMemberFirestore(businessAccount.id, name, emailOrPhone, role, userPlan.planId);
+    const res = await addBusinessMemberFirestore(businessAccount.id, name, emailOrPhone, role, effectivePlanId);
     if (!res.success) throw new Error(res.errorMsg || "Limite de membres atteinte.");
-    const updatedMembers = await fetchMembersFirestore(businessAccount.id);
-    setMembers(updatedMembers);
+    if (!simData) {
+      const updatedMembers = await fetchMembersFirestore(businessAccount.id);
+      setMembers(updatedMembers);
+    }
   };
 
   const handleDeleteMemberConfirm = async () => {
-    if (!businessAccount || !memberToDelete) return;
+    if (!businessAccount || !memberToDelete || simData) return;
     await deleteBusinessMemberFirestore(businessAccount.id, memberToDelete.id);
     const updatedMembers = await fetchMembersFirestore(businessAccount.id);
     setMembers(updatedMembers);
@@ -222,7 +251,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleDeleteBusiness = async (confirmName: string) => {
-    if (!businessAccount) return;
+    if (!businessAccount || simData) return;
     try {
       await deleteBusinessFirestore(businessAccount.id, confirmName);
       setBusinessAccount(null);
@@ -237,7 +266,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   // 1. Auth check
-  if (!firebaseUser) {
+  if (!firebaseUser && !simData) {
     return (
       <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 animate-in fade-in duration-200">
         <PageHeader title="Espace Pro" icon={Building2} onBack={onBack} />
@@ -262,22 +291,13 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   return (
     <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-gray-950 dark:text-white animate-in fade-in duration-200">
-      {/* Simulation Block */}
+      
+      {/* 2. Simulation Bar (Visible ONLY if Founder) */}
       {isFounder && (
-        <div className="p-4 rounded-3xl bg-amber-500/5 border border-amber-500/30 space-y-3 mb-2 shadow-sm">
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
-            <Crown className="w-5 h-5 shrink-0" />
-            <h3 className="font-serif font-black text-xs uppercase tracking-widest text-amber-600 dark:text-amber-400">Mode Fondateur</h3>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => setSimulatedPlan('FREE')} className={`px-3 py-2 rounded-xl text-[10px] font-black border transition-all cursor-pointer ${effectivePlanId === 'FREE' ? 'bg-amber-500 text-black border-amber-500' : 'bg-transparent text-gray-500 border-gray-700'}`}>DÉCOUVERTE</button>
-            <button onClick={() => setSimulatedPlan('PRO')} className={`px-3 py-2 rounded-xl text-[10px] font-black border transition-all cursor-pointer ${effectivePlanId === 'PRO' ? 'bg-amber-500 text-black border-amber-500' : 'bg-transparent text-gray-500 border-gray-700'}`}>PRO</button>
-            <button onClick={() => setSimulatedPlan('ENTERPRISE')} className={`px-3 py-2 rounded-xl text-[10px] font-black border transition-all cursor-pointer ${effectivePlanId === 'ENTERPRISE' ? 'bg-amber-500 text-black border-amber-500' : 'bg-transparent text-gray-500 border-gray-700'}`}>ULTRA</button>
-            {isSimulated && (
-              <button onClick={clearSimulatedPlan} className="px-3 py-2 rounded-xl text-[10px] font-black bg-red-500/10 text-red-500 border border-red-500/20 cursor-pointer">ARRÊTER</button>
-            )}
-          </div>
-        </div>
+        <ProTestModeBar 
+          state={simState} 
+          onSetState={ProSimulationService.setSimulationState.bind(ProSimulationService)} 
+        />
       )}
 
       {/* Header */}
@@ -296,7 +316,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       />
 
       {/* Offline Banner */}
-      {isOffline && (
+      {isOffline && !simData && (
         <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[10px] font-bold flex items-center gap-2">
           <WifiOff className="w-3.5 h-3.5" />
           <span>Données locales (Hors-ligne)</span>
@@ -314,6 +334,24 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       {/* Loading Skeletons */}
       {isLoading ? (
         <ProDashboardSkeleton />
+      ) : simState === 5 ? (
+        /* State 5: Pending Payment Screen */
+        <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 shadow-xl space-y-6 animate-in slide-in-from-bottom-4 duration-300">
+          <div className="w-16 h-16 mx-auto rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500 border border-blue-500/20">
+            <RefreshCw className="w-8 h-8 animate-spin" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-serif font-black">Demande en attente</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Votre demande d'abonnement Pro est en cours de validation par nos services.
+            </p>
+          </div>
+          <div className="p-4 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-gray-800 text-left space-y-2">
+            <div className="flex justify-between text-xs"><span className="text-gray-500">Référence :</span><span className="font-mono font-bold">{simData?.pendingRequest?.reference}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-gray-500">Montant :</span><span className="font-bold text-amber-500">{formatXof(simData?.pendingRequest?.amount || 10000)}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-gray-500">Délai estimé :</span><span className="font-bold">{simData?.pendingRequest?.delay}</span></div>
+          </div>
+        </div>
       ) : !businessAccount ? (
         /* Empty Business State - Android First */
         <div className="space-y-4 animate-in slide-in-from-bottom-4 duration-300">
@@ -340,7 +378,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {/* Current Plan Limits Info */}
           <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-800 space-y-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Forfait Découverte</span>
+              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Forfait {effectivePlanId === 'FREE' ? 'Découverte' : effectivePlanId}</span>
               <span className="px-2 py-0.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 text-[9px] font-black uppercase">Actif</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -371,18 +409,25 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             onRequestVerification={() => setShowVerificationModal(true)}
             onEditBusiness={() => setShowCreateModal(true)}
             onDeleteBusiness={() => {
-               const confirmName = window.prompt(`Pour supprimer définitivement l'équipe "${businessAccount.companyName}", veuillez saisir son nom exact :`);
-               if (confirmName === businessAccount.companyName) {
-                 handleDeleteBusiness(confirmName);
-               } else if (confirmName !== null) {
-                 alert("Le nom saisi ne correspond pas.");
-               }
+               const confirmName = window.prompt(`Saisir "${businessAccount.companyName}" pour supprimer :`);
+               if (confirmName === businessAccount.companyName) handleDeleteBusiness(confirmName);
             }}
           />
 
-          <ProSubscriptionCard userPlan={userPlan} onOpenPlans={onOpenPlans} />
+          {effectivePlanId !== 'FREE' && (
+            <ProSubscriptionCard userPlan={simData ? { ...realUserPlan, planId: effectivePlanId } : realUserPlan} onOpenPlans={onOpenPlans} />
+          )}
 
-          {/* Export & Actions */}
+          {simData?.isInvitedMemberView && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-amber-500" />
+                <span className="text-[11px] font-bold">Mode Invité : Affichage restreint</span>
+              </div>
+              <button className="px-3 py-1.5 rounded-lg bg-red-500 text-white text-[10px] font-black uppercase">Quitter l'équipe</button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 px-1">
              <div className="flex-1">
                 {effectivePlanId === 'ENTERPRISE' ? (
@@ -396,13 +441,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 ) : (
                   <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-500/5 border border-gray-500/20 text-gray-500 text-[9px] font-bold italic">
                     <Crown className="w-2.5 h-2.5 text-amber-500/40" />
-                    Export CSV : Palier Ultra requis
+                    Export CSV : Forfait Ultra requis
                   </div>
                 )}
              </div>
           </div>
 
-          {/* Real Stats Gauges */}
           <ProStats
             vehiclesCount={vehicles.length}
             maxVehicles={maxVehicles}
@@ -414,7 +458,6 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             radiusKm={radiusKm}
           />
 
-          {/* Fleet Management */}
           <ProFleet
             vehicles={vehicles}
             onAddVehicle={() => {
@@ -425,11 +468,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             onDeleteVehicle={(v) => setVehicleToDelete(v)}
           />
 
-          {/* Team Management */}
           <ProTeam
             members={members}
             maxMembers={maxMembers}
-            currentPlanId={userPlan.planId}
+            currentPlanId={effectivePlanId}
             onInviteMember={() => {
               if (members.length >= maxMembers) setShowPaywall(true);
               else setShowInviteMemberModal(true);
@@ -470,6 +512,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         isOpen={showCreateModal}
         onClose={() => setShowCreateModal(false)}
         onSubmit={handleCreateBusiness}
+        initialData={simState === 2 ? {
+          companyName: 'Équipe Démo',
+          sector: 'Logistique',
+          contactEmail: 'demo@equipe.test',
+          rccm: ''
+        } : undefined}
       />
 
       <RequestVerificationModal
@@ -490,7 +538,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         onClose={() => setShowInviteMemberModal(false)}
         maxMembers={maxMembers}
         currentCount={members.length}
-        currentPlanId={userPlan.planId}
+        currentPlanId={effectivePlanId}
         onOpenPlans={onOpenPlans}
         onSubmit={handleInviteMember}
       />
@@ -518,7 +566,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
         requiredPlan="PRO"
-        featureName="Limite atteinte : passez à Pro (10 membres) ou Ultra (30 membres)"
+        featureName={`Limite atteinte : passez à Pro (${PLAN_LIMITS.PRO.maxMembers} membres) ou Ultra (${PLAN_LIMITS.ENTERPRISE.maxMembers} membres)`}
         onOpenPlans={onOpenPlans}
       />
     </div>

@@ -49,7 +49,6 @@ import { FounderSandboxService, FamilyCitizenTestModeState } from '../../utils/f
 import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
-import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
 
 
 interface FamilyDashboardViewProps {
@@ -634,16 +633,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       />
 
       {/* Founder Simulation Banner */}
-      {isSimulated && (
-        <div className="px-3 pt-2">
-          <FounderSimulationBanner
-            simulatedPlanId={effectivePlanId}
-            realPlanId={realPlanId}
-            onClear={clearSimulatedPlan}
-            onChangePlan={setSimulatedPlan}
-          />
-        </div>
-      )}
 
 
       {/* Main Content Area */}

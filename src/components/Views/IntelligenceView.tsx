@@ -44,7 +44,6 @@ import { IncidentRepository, isMockIncident } from '../../repositories/IncidentR
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
-import { FounderSimulationBanner } from '../pro/FounderSimulationBanner';
 
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 
@@ -297,14 +296,6 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   return (
     <div className="w-full max-w-2xl mx-auto pb-28 space-y-4 text-white light:text-black animate-in fade-in duration-200">
       {/* Founder Simulation Banner */}
-      {isSimulated && (
-        <FounderSimulationBanner
-          simulatedPlanId={effectivePlanId}
-          realPlanId={realPlanId}
-          onClear={clearSimulatedPlan}
-          onChangePlan={setSimulatedPlan}
-        />
-      )}
 
       {/* Header Partagé */}
       <PageHeader
