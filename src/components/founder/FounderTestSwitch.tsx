@@ -1,5 +1,5 @@
-import React from 'react';
-import { FlaskConical, ShieldAlert, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { FlaskConical } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService } from '../../utils/founderSandbox';
 
@@ -65,11 +65,13 @@ interface FounderTestSwitchProps {
 }
 
 /**
- * Interrupteur Mode Test pour le compte Fondateur.
+ * Interrupteur Mode Test pour le compte Fondateur (variante compacte Android-first).
  * - Visible UNIQUEMENT si FounderSandboxService.isFounder.
- * - Interrupteur de 44 px tactile (min-h-[44px]).
- * - Libellé "Mode test" et état "Activé" / "Désactivé" parfaitement contrastés en thèmes Noir et Ivoire.
- * - Placé dans le flux sous l'en-tête de la page, jamais dans l'en-tête.
+ * - Rond visible de 28 px : blanc (dark : #121620), bordure #D4AF37.
+ * - Icône de fiole de 16 px : #171513 (dark : blanc), aucune opacity.
+ * - Pastille d'état de 8 px : vert (#10B981) si activé, gris (#9CA3AF) si désactivé.
+ * - Zone tactile de 44 px obtenue par un padding invisible sans agrandir le visuel.
+ * - Message temporaire discret de 2 secondes en bas sans décalage.
  */
 export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
   page,
@@ -79,78 +81,71 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
 }) => {
   const { user, firebaseUser } = useAuth();
   const isFounder = FounderSandboxService.isFounder(user, firebaseUser);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Visible UNIQUEMENT si l'utilisateur est le fondateur officiel
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => {
+      setToastMessage(null);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  // RÈGLE ABSOLUE : Visible UNIQUEMENT si l'utilisateur est le fondateur officiel
+  // N'apparaît JAMAIS pour un citoyen ordinaire
   if (!isFounder) {
     return null;
   }
 
-  const handleToggle = () => {
+  const handleToggle = (e: React.MouseEvent) => {
+    e.stopPropagation();
     const nextState = !isActive;
     setFounderTestModeForPage(page, nextState);
     onToggle(nextState);
+    setToastMessage(nextState ? 'Mode test activé' : 'Mode test désactivé');
   };
 
   return (
-    <div
-      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-800 shadow-sm flex items-center justify-between gap-3 transition-colors ${className}`}
-    >
-      {/* Label & Description */}
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div
-          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-            isActive
-              ? 'bg-amber-100 dark:bg-amber-950/80 text-[#8C7322] dark:text-[#D4AF37]'
-              : 'bg-gray-100 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
-          }`}
-        >
-          <FlaskConical className="w-4 h-4" />
-        </div>
-        <div className="flex flex-col min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-[#171513] dark:text-white">
-              Mode test
-            </span>
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
-                isActive
-                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800'
-                  : 'bg-gray-100 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA] border border-gray-300 dark:border-gray-700'
-              }`}
-            >
-              {isActive ? 'Activé' : 'Désactivé'}
-            </span>
-          </div>
-          <span className="text-[10px] text-[#57524D] dark:text-[#CBD5E1] truncate">
-            {isActive
-              ? 'Outils de test et simulations visibles'
-              : 'Affichage identique aux citoyens — Écritures réelles'}
-          </span>
-        </div>
-      </div>
-
-      {/* Switch Button (44px min tap target) */}
+    <>
       <button
         type="button"
-        role="switch"
-        aria-checked={isActive}
-        aria-label={`Mode test ${isActive ? 'activé' : 'désactivé'}`}
+        aria-label={`Mode test fondateur : ${isActive ? 'activé' : 'désactivé'}`}
+        aria-pressed={isActive}
         onClick={handleToggle}
-        className="min-h-[44px] min-w-[56px] flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#D4AF37] rounded-full"
+        className={`w-11 h-11 min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-0 bg-transparent border-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-full select-none shrink-0 ${className}`}
       >
+        {/* Rond visible de 28 px */}
         <span
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-            isActive ? 'bg-[#D4AF37]' : 'bg-[#D9D5CC] dark:bg-[#2A2F3A]'
-          }`}
+          className="relative w-7 h-7 min-w-[28px] min-h-[28px] max-w-[28px] max-h-[28px] rounded-full bg-white dark:bg-[#121620] border border-[#D4AF37] flex items-center justify-center shadow-xs transition-colors"
+          aria-hidden="true"
         >
+          {/* Icône de fiole 16 px : texte #171513 en clair, blanc en sombre, aucune opacity */}
+          <FlaskConical
+            className="w-4 h-4 text-[#171513] dark:text-white"
+            strokeWidth={2.2}
+          />
+
+          {/* Pastille d'état de 8 px : vert (#10B981) = activé, gris (#9CA3AF) = désactivé */}
           <span
-            aria-hidden="true"
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-              isActive ? 'translate-x-5' : 'translate-x-0'
+            className={`absolute -top-0.5 -right-0.5 w-2 h-2 min-w-[8px] min-h-[8px] rounded-full border border-white dark:border-[#121620] ${
+              isActive
+                ? 'bg-[#10B981]'
+                : 'bg-[#9CA3AF] dark:bg-[#6B7280]'
             }`}
           />
         </span>
       </button>
-    </div>
+
+      {/* Message court de 2 secondes en bas, sans fenêtre ni décalage de mise en page */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-4 py-2 rounded-full bg-[#171513] dark:bg-white text-white dark:text-[#171513] text-xs font-bold shadow-xl border border-[#D4AF37]/50 pointer-events-none transition-all duration-200 animate-in fade-in"
+        >
+          {toastMessage}
+        </div>
+      )}
+    </>
   );
 };

@@ -318,30 +318,33 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   return (
     <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200">
       
-      {/* (a) En-tête : Retour, titre "Espace Pro", engrenage "Paramètres" */}
-      <PageHeader
-        title="Espace Pro"
-        onBack={onBack}
-        rightAction={
-          businessAccount && activeView === 'dashboard' ? (
-            <button
-              onClick={() => setActiveView('settings')}
-              className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all cursor-pointer"
-              aria-label="Paramètres de l'équipe"
-              title="Paramètres de l'équipe"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-          ) : null
-        }
-      />
-
-      {/* Interrupteur Mode Test (si fondateur), sous l'en-tête */}
-      <FounderTestSwitch
-        page="pro"
-        isActive={founderTestModeEnabled}
-        onToggle={handleToggleFounderTestMode}
-      />
+      {/* (a) En-tête : Retour, titre "Espace Pro", engrenage "Paramètres" + Bouton Mode Test compact sous l'engrenage */}
+      <div className="relative mb-6">
+        <PageHeader
+          title="Espace Pro"
+          onBack={onBack}
+          className="!mb-0"
+          rightAction={
+            businessAccount && activeView === 'dashboard' ? (
+              <button
+                onClick={() => setActiveView('settings')}
+                className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all cursor-pointer"
+                aria-label="Paramètres de l'équipe"
+                title="Paramètres de l'équipe"
+              >
+                <Settings className="w-5 h-5" />
+              </button>
+            ) : null
+          }
+        />
+        {/* Bouton Mode Test compact, ancré en bas à droite sous l'engrenage */}
+        <FounderTestSwitch
+          page="pro"
+          isActive={founderTestModeEnabled}
+          onToggle={handleToggleFounderTestMode}
+          className="absolute right-2 bottom-1.5 z-20"
+        />
+      </div>
 
       {/* (b) Barre de mode test (si fondateur et mode test activé), dans le flux, JAMAIS dans l'en-tête */}
       {isTestMode && (

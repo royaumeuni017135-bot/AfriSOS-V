@@ -9452,42 +9452,183 @@ async function startServer() {
 
   // ==================== PRO BUSINESS API ====================
 
+  const ALLOWED_PRO_SECTORS = [
+    "Transport",
+    "Livraison",
+    "VTC",
+    "Taxi",
+    "Logistique",
+    "Autre"
+  ];
+
+  const ALLOWED_VEHICLE_TYPES = [
+    "Taxi",
+    "VTC",
+    "Moto",
+    "Voiture",
+    "Camion",
+    "Livraison",
+    "Autre"
+  ];
+
+  const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
+
+  const FORBIDDEN_NAME_KEYWORDS = [
+    "afrisos",
+    "police",
+    "gendarmerie",
+    "samu",
+    "pompiers",
+    "ministere"
+  ];
+
+  function computeNameKey(name: string): string {
+    return name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  }
+
+  function isValidEmail(email: unknown): email is string {
+    if (typeof email !== "string") return false;
+    const trimmed = email.trim();
+    if (trimmed.length === 0 || trimmed.length > 120) return false;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+  }
+
+  function getPlanLimits(plan: string) {
+    const validPlan = (SERVER_PLAN_LIMITS as any)[plan] ? plan : "FREE";
+    return (SERVER_PLAN_LIMITS as any)[validPlan];
+  }
+
+  async function getBusinessAccess(
+    businessId: string,
+    uid: string
+  ): Promise<{ biz: FirebaseFirestore.DocumentData; role: string | null } | null> {
+    if (!adminDb || !businessId) return null;
+    const bizRef = adminDb.collection("businesses").doc(businessId);
+    const bizSnap = await bizRef.get();
+    if (!bizSnap.exists) {
+      return null;
+    }
+    const biz = bizSnap.data()!;
+    if (biz.ownerUserId === uid) {
+      return { biz, role: "OWNER" };
+    }
+    const memSnap = await bizRef.collection("members").doc(uid).get();
+    if (memSnap.exists) {
+      const memData = memSnap.data()!;
+      if (memData.status === "active") {
+        return { biz, role: memData.role || null };
+      }
+    }
+    return { biz, role: null };
+  }
+
+  async function getOwnerPlan(
+    ownerUid: string,
+    transaction?: FirebaseFirestore.Transaction
+  ): Promise<string> {
+    if (!adminDb || !ownerUid) return "FREE";
+    try {
+      const docRef = adminDb.collection("subscriptions").doc(ownerUid);
+      const subSnap = transaction ? await transaction.get(docRef) : await docRef.get();
+      if (!subSnap.exists) return "FREE";
+      const data = subSnap.data()!;
+      if (data.status !== "active") return "FREE";
+      if (!data.expiresAt) return "FREE";
+      const expiresAtMs = new Date(data.expiresAt).getTime();
+      if (isNaN(expiresAtMs) || expiresAtMs <= Date.now()) return "FREE";
+      const plan = data.planId || data.plan;
+      if (plan && (SERVER_PLAN_LIMITS as any)[plan]) {
+        return plan;
+      }
+      return "FREE";
+    } catch {
+      return "FREE";
+    }
+  }
+
   app.post("/api/pro/business/create", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
-      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { name, sector, rccm, contactEmail } = req.body;
-      if (!name || !sector || !contactEmail) {
-        return res.status(400).json({ error: "Champs requis manquants" });
+
+      // Validations
+      if (typeof name !== "string") {
+        return res.status(400).json({ error: "Le nom de l'équipe est requis." });
+      }
+      const trimmedName = name.trim();
+      if (trimmedName.length < 2 || trimmedName.length > 80) {
+        return res.status(400).json({ error: "Le nom doit comporter entre 2 et 80 caractères." });
+      }
+
+      if (typeof sector !== "string" || !ALLOWED_PRO_SECTORS.includes(sector)) {
+        return res.status(400).json({ error: "Secteur d'activité non valide." });
+      }
+
+      let trimmedRccm: string | null = null;
+      if (rccm !== undefined && rccm !== null && typeof rccm === "string") {
+        const t = rccm.trim();
+        if (t.length > 0) {
+          if (t.length > 40) {
+            return res.status(400).json({ error: "Le RCCM ne doit pas dépasser 40 caractères." });
+          }
+          trimmedRccm = t;
+        }
+      }
+
+      if (!isValidEmail(contactEmail)) {
+        return res.status(400).json({ error: "Format d'email de contact non valide (max 120 caractères)." });
+      }
+      const trimmedEmail = contactEmail.trim();
+
+      const nameKey = computeNameKey(trimmedName);
+      if (!nameKey) {
+        return res.status(400).json({ error: "Nom d'équipe invalide." });
+      }
+
+      if (FORBIDDEN_NAME_KEYWORDS.some((kw) => nameKey.includes(kw))) {
+        return res.status(400).json({ error: "Ce nom d'équipe n'est pas autorisé." });
       }
 
       const uid = authUser.uid;
-      const bizId = `biz_${Date.now()}`;
+      const bizRef = adminDb.collection("businesses").doc();
+      const bizId = bizRef.id;
       const now = new Date().toISOString();
 
       await adminDb.runTransaction(async (transaction) => {
-        // Check if user already owns a business
-        const existingSnap = await transaction.get(
+        // Single business per account check in transaction
+        const existingOwnerSnap = await transaction.get(
           adminDb!.collection("businesses").where("ownerUserId", "==", uid).limit(1)
         );
-
-        if (!existingSnap.empty) {
+        if (!existingOwnerSnap.empty) {
           throw new Error("ALREADY_HAS_BUSINESS");
         }
 
-        const bizRef = adminDb!.collection("businesses").doc(bizId);
+        // Unique nameKey check in transaction
+        const existingNameSnap = await transaction.get(
+          adminDb!.collection("businesses").where("nameKey", "==", nameKey).limit(1)
+        );
+        if (!existingNameSnap.empty) {
+          throw new Error("NAME_TAKEN");
+        }
+
         const memberRef = bizRef.collection("members").doc(uid);
-        const fleetRef = bizRef.collection("fleets").doc(`fl_${Date.now()}`);
+        const fleetRef = bizRef.collection("fleets").doc();
 
         transaction.set(bizRef, {
           id: bizId,
-          companyName: name.trim(),
+          companyName: trimmedName,
+          nameKey,
           sector,
-          rccm: rccm?.trim() || null,
+          rccm: trimmedRccm,
           ownerUserId: uid,
-          contactEmail: contactEmail.trim(),
+          contactEmail: trimmedEmail,
           verificationStatus: "none",
           status: "active",
           createdAt: now,
@@ -9500,7 +9641,7 @@ async function startServer() {
           businessId: bizId,
           userId: uid,
           name: authUser.email?.split("@")[0] || "Propriétaire",
-          email: contactEmail.trim(),
+          email: trimmedEmail,
           role: "OWNER",
           status: "active",
           joinedAt: now,
@@ -9524,6 +9665,9 @@ async function startServer() {
       if (err.message === "ALREADY_HAS_BUSINESS") {
         return res.status(409).json({ error: "Vous avez déjà une équipe." });
       }
+      if (err.message === "NAME_TAKEN") {
+        return res.status(409).json({ error: "Ce nom est déjà pris." });
+      }
       console.error("[Pro API] Error creating business:", err);
       res.status(500).json({ error: "Erreur lors de la création de l'équipe." });
     }
@@ -9533,52 +9677,58 @@ async function startServer() {
     try {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
-      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, confirmName } = req.body;
-      if (!businessId || !confirmName) {
-        return res.status(400).json({ error: "Données manquantes" });
+      if (!businessId || typeof businessId !== "string" || !confirmName || typeof confirmName !== "string") {
+        return res.status(400).json({ error: "Données manquantes ou invalides." });
       }
 
-      const bizRef = adminDb.collection("businesses").doc(businessId);
-      const bizSnap = await bizRef.get();
-
-      if (!bizSnap.exists) {
-        return res.status(404).json({ error: "Équipe non trouvée" });
+      const access = await getBusinessAccess(businessId, authUser.uid);
+      if (!access) {
+        return res.status(404).json({ error: "Équipe non trouvée." });
       }
 
-      const bizData = bizSnap.data()!;
-      if (bizData.ownerUserId !== authUser.uid) {
+      if (access.role !== "OWNER") {
         return res.status(403).json({ error: "Seul le propriétaire peut supprimer l'équipe." });
       }
 
-      if (bizData.companyName !== confirmName) {
+      const bizData = access.biz;
+      if ((bizData.companyName || "").trim() !== confirmName.trim()) {
         return res.status(400).json({ error: "Le nom de confirmation est incorrect." });
       }
 
-      // Cascade deletion
+      const bizRef = adminDb.collection("businesses").doc(businessId);
+
+      // Cascade deletion in batches of maximum 400 documents
       const subCollections = ["members", "fleets", "vehicles", "invites"];
       for (const coll of subCollections) {
         const snap = await bizRef.collection(coll).get();
-        const batch = adminDb.batch();
-        snap.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const chunk = snap.docs.slice(i, i + 400);
+          const batch = adminDb.batch();
+          chunk.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
       }
 
       await bizRef.delete();
 
-      // Audit Log
+      // Audit Log with owner user ID
       await adminDb.collection("adminAuditLogs").add({
         actor: authUser.email || authUser.uid,
         action: "DELETE_BUSINESS",
-        details: `Suppression de l'équipe ${bizData.companyName} (${businessId}) par le propriétaire.`,
+        businessId,
+        ownerUserId: bizData.ownerUserId,
+        companyName: bizData.companyName,
+        details: `Suppression de l'équipe ${bizData.companyName} (${businessId}) par le propriétaire (${bizData.ownerUserId}).`,
         timestamp: new Date().toISOString()
       });
 
       res.json({ success: true });
     } catch (err: any) {
       console.error("[Pro API] Error deleting business:", err);
-      res.status(500).json({ error: "Erreur lors de la suppression." });
+      res.status(500).json({ error: "Erreur lors de la suppression de l'équipe." });
     }
   });
 
@@ -9586,45 +9736,98 @@ async function startServer() {
     try {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
-      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, name, email, role } = req.body;
-      if (!businessId || !name || !email || !role) {
-        return res.status(400).json({ error: "Champs requis manquants" });
+      if (!businessId || typeof businessId !== "string") {
+        return res.status(400).json({ error: "Identifiant d'équipe requis." });
       }
 
-      // Determine limit server-side
-      const subSnap = await adminDb.collection("subscriptions").doc(authUser.uid).get();
-      const planId = (subSnap.data()?.planId || "FREE") as any;
-      const limit = SERVER_PLAN_LIMITS[planId]?.maxMembers || 3;
+      // Validations
+      if (typeof name !== "string") {
+        return res.status(400).json({ error: "Le nom du membre est requis." });
+      }
+      const trimmedName = name.trim();
+      if (trimmedName.length < 1 || trimmedName.length > 80) {
+        return res.status(400).json({ error: "Le nom du membre doit comporter entre 1 et 80 caractères." });
+      }
+
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ error: "Format d'email non valide (max 120 caractères)." });
+      }
+      const trimmedEmail = email.trim();
+
+      if (typeof role !== "string" || !ALLOWED_MEMBER_ROLES.includes(role)) {
+        return res.status(400).json({ error: "Rôle non autorisé (ADMIN, FIELD_ORGANIZER ou MEMBER)." });
+      }
+
+      // Access verification
+      const access = await getBusinessAccess(businessId, authUser.uid);
+      if (!access) {
+        return res.status(404).json({ error: "Équipe non trouvée." });
+      }
+
+      if (access.role !== "OWNER" && access.role !== "ADMIN") {
+        return res.status(403).json({ error: "Action réservée au propriétaire ou à l'administrateur." });
+      }
+
+      if (role === "ADMIN" && access.role !== "OWNER") {
+        return res.status(403).json({ error: "Seul le propriétaire peut désigner un administrateur." });
+      }
+
+      // Read owner plan and limits
+      const ownerPlan = await getOwnerPlan(access.biz.ownerUserId);
+      const limits = getPlanLimits(ownerPlan);
+      const maxMembers = limits.maxMembers;
 
       const bizRef = adminDb.collection("businesses").doc(businessId);
-      const membersSnap = await bizRef.collection("members").get();
-
-      if (membersSnap.size >= limit) {
-        return res.status(403).json({ 
-          error: `Limite atteinte: votre forfait ${planId} est limité à ${limit} membres.` 
-        });
-      }
-
-      const memId = `mem_${Date.now()}`;
+      const memRef = bizRef.collection("members").doc();
       const now = new Date().toISOString();
 
       const newMember = {
-        id: memId,
+        id: memRef.id,
         businessId,
         userId: `usr_invited_${Date.now().toString(36)}`,
-        name: name.trim(),
-        email: email.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
         role,
         status: "invited",
         createdAt: now
       };
 
-      await bizRef.collection("members").doc(memId).set(newMember);
+      await adminDb.runTransaction(async (transaction) => {
+        const membersSnap = await transaction.get(bizRef.collection("members"));
+
+        // Refuse email already present in team
+        const emailLower = trimmedEmail.toLowerCase();
+        const emailExists = membersSnap.docs.some(
+          (d) => (d.data().email || "").trim().toLowerCase() === emailLower
+        );
+        if (emailExists) {
+          throw new Error("EMAIL_ALREADY_EXISTS");
+        }
+
+        // Count active and invited members
+        const activeOrInvitedCount = membersSnap.docs.filter((d) => {
+          const s = d.data().status;
+          return s === "active" || s === "invited";
+        }).length;
+
+        if (activeOrInvitedCount >= maxMembers) {
+          throw new Error("LIMIT_REACHED");
+        }
+
+        transaction.set(memRef, newMember);
+      });
 
       res.json({ success: true, member: newMember });
     } catch (err: any) {
+      if (err.message === "EMAIL_ALREADY_EXISTS") {
+        return res.status(409).json({ error: "Cet email fait déjà partie de l'équipe." });
+      }
+      if (err.message === "LIMIT_REACHED") {
+        return res.status(403).json({ error: "Limite de membres atteinte pour ce forfait." });
+      }
       console.error("[Pro API] Error adding member:", err);
       res.status(500).json({ error: "Erreur lors de l'ajout du membre." });
     }
@@ -9634,46 +9837,102 @@ async function startServer() {
     try {
       const authUser = await authenticateFirebaseRequest(req);
       if (!authUser) return res.status(401).json({ error: "Non autorisé" });
-      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+      if (!adminDb) return res.status(500).json({ error: "Base de données non disponible" });
 
       const { businessId, fleetId, name, type, registration } = req.body;
-      if (!businessId || !fleetId || !name || !type) {
-        return res.status(400).json({ error: "Champs requis manquants" });
+      if (!businessId || typeof businessId !== "string") {
+        return res.status(400).json({ error: "Identifiant d'équipe requis." });
+      }
+      if (!fleetId || typeof fleetId !== "string") {
+        return res.status(400).json({ error: "Identifiant de flotte requis." });
       }
 
-      // Determine limit server-side
-      const subSnap = await adminDb.collection("subscriptions").doc(authUser.uid).get();
-      const planId = (subSnap.data()?.planId || "FREE") as any;
-      const limit = SERVER_PLAN_LIMITS[planId]?.maxVehicles || 3;
+      // Validations
+      if (typeof name !== "string") {
+        return res.status(400).json({ error: "Le nom du véhicule est requis." });
+      }
+      const trimmedName = name.trim();
+      if (trimmedName.length < 1 || trimmedName.length > 80) {
+        return res.status(400).json({ error: "Le nom du véhicule doit comporter entre 1 et 80 caractères." });
+      }
+
+      if (typeof type !== "string" || !ALLOWED_VEHICLE_TYPES.includes(type)) {
+        return res.status(400).json({ error: "Type de véhicule non valide." });
+      }
+
+      let trimmedRegistration: string | null = null;
+      if (registration !== undefined && registration !== null && typeof registration === "string") {
+        const t = registration.trim();
+        if (t.length > 0) {
+          if (t.length > 20 || !/^[A-Za-z0-9\- ]+$/.test(t)) {
+            return res.status(400).json({
+              error: "Immatriculation non valide (lettres, chiffres, tiret et espace, max 20 caractères)."
+            });
+          }
+          trimmedRegistration = t;
+        }
+      }
+
+      // Access verification (OWNER, ADMIN, or FIELD_ORGANIZER)
+      const access = await getBusinessAccess(businessId, authUser.uid);
+      if (!access) {
+        return res.status(404).json({ error: "Équipe non trouvée." });
+      }
+
+      const allowedRoles = ["OWNER", "ADMIN", "FIELD_ORGANIZER"];
+      if (!allowedRoles.includes(access.role || "")) {
+        return res.status(403).json({ error: "Action réservée aux gestionnaires de l'équipe." });
+      }
 
       const bizRef = adminDb.collection("businesses").doc(businessId);
-      const vehiclesSnap = await bizRef.collection("vehicles").get();
-
-      if (vehiclesSnap.size >= limit) {
-        return res.status(403).json({ 
-          error: `Limite atteinte: votre forfait ${planId} est limité à ${limit} véhicules.` 
-        });
-      }
-
-      const vehId = `veh_${Date.now()}`;
+      const fleetRef = bizRef.collection("fleets").doc(fleetId);
+      const vehRef = bizRef.collection("vehicles").doc();
       const now = new Date().toISOString();
 
       const newVehicle = {
-        id: vehId,
+        id: vehRef.id,
         businessId,
         fleetId,
-        name: name.trim(),
+        name: trimmedName,
         type,
-        registration: registration?.trim() || null,
+        registration: trimmedRegistration,
         status: "ACTIF",
         createdAt: now,
         updatedAt: now
       };
 
-      await bizRef.collection("vehicles").doc(vehId).set(newVehicle);
+      await adminDb.runTransaction(async (transaction) => {
+        // 1. Verify that fleet belongs to this business
+        const fleetSnap = await transaction.get(fleetRef);
+        if (!fleetSnap.exists) {
+          throw new Error("FLEET_NOT_FOUND");
+        }
+
+        // 2. Read owner plan and limits inside transaction
+        const ownerPlan = await getOwnerPlan(access.biz.ownerUserId, transaction);
+        const limits = getPlanLimits(ownerPlan);
+        const maxVehicles = limits.maxVehicles;
+
+        // 3. Count vehicles inside transaction
+        const vehiclesSnap = await transaction.get(bizRef.collection("vehicles"));
+        if (vehiclesSnap.size >= maxVehicles) {
+          throw new Error("LIMIT_REACHED");
+        }
+
+        transaction.set(vehRef, newVehicle);
+        transaction.update(fleetRef, {
+          vehiclesCount: (fleetSnap.data()?.vehiclesCount || 0) + 1
+        });
+      });
 
       res.json({ success: true, vehicle: newVehicle });
     } catch (err: any) {
+      if (err.message === "FLEET_NOT_FOUND") {
+        return res.status(404).json({ error: "Flotte introuvable dans cette équipe." });
+      }
+      if (err.message === "LIMIT_REACHED") {
+        return res.status(403).json({ error: "Limite de véhicules atteinte pour ce forfait." });
+      }
       console.error("[Pro API] Error adding vehicle:", err);
       res.status(500).json({ error: "Erreur lors de l'ajout du véhicule." });
     }

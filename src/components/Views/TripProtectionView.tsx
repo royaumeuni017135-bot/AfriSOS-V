@@ -56,10 +56,10 @@ import { NotificationService } from '../../services/NotificationService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
-
+import { CITY_PRESETS } from '../../data/locations';
 
 interface TripProtectionViewProps {
-  selectedCity: CityPreset;
+  selectedCity?: CityPreset;
   incidents: Incident[];
   onOpenMap: () => void;
   onOpenIntelligence?: () => void;
@@ -75,10 +75,21 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   onBack,
   onTripChange
 }) => {
+  const effectiveCity = selectedCity || CITY_PRESETS[0];
+
+  const getFavPoint = useCallback((fav: FavoritePlace): GeographicPoint => {
+    if (fav.point && fav.point.name) return fav.point;
+    return {
+      name: fav.customName || fav.address || fav.label || 'Lieu favori',
+      lat: fav.lat ?? (fav.point?.lat ?? effectiveCity.lat),
+      lng: fav.lng ?? (fav.point?.lng ?? effectiveCity.lng),
+      city: fav.city || fav.point?.city || effectiveCity.name,
+      district: fav.point?.district
+    };
+  }, [effectiveCity]);
+
   const { user, firebaseUser, isAuthenticated, signInWithGoogle } = useAuth();
   const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan } = useEffectivePlan();
-
-
 
   // Sub-feature hooks
   const routingSub = useSubFeature('trip_routing');
@@ -166,12 +177,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
   // Search Results
   const originResults = useMemo(() => {
-    return GeographicSearchService.searchPlaces(originQuery, selectedCity);
-  }, [originQuery, selectedCity]);
+    return GeographicSearchService.searchPlaces(originQuery, effectiveCity);
+  }, [originQuery, effectiveCity]);
 
   const destResults = useMemo(() => {
-    return GeographicSearchService.searchPlaces(destQuery, selectedCity);
-  }, [destQuery, selectedCity]);
+    return GeographicSearchService.searchPlaces(destQuery, effectiveCity);
+  }, [destQuery, effectiveCity]);
 
   // Network offline listener
   useEffect(() => {
@@ -198,7 +209,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           (pos) => {
             const pt: GeographicPoint = {
               name: '📍 Position actuelle en mouvement',
-              city: selectedCity.name,
+              city: effectiveCity.name,
               lat: pos.coords.latitude,
               lng: pos.coords.longitude,
               isGpsPosition: true
@@ -228,7 +239,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isLiveTracking, selectedCity, activeTrip, selectedDest, incidents]);
+  }, [isLiveTracking, effectiveCity, activeTrip, selectedDest, incidents]);
 
   // Run Decision Analysis whenever origin, destination or corridor changes
   const runAnalysis = useCallback(async (
@@ -279,10 +290,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const handleUseGpsOrigin = async () => {
     setIsLocatingGps(true);
     try {
-      const gpsPt = await GeographicSearchService.getGpsPoint(selectedCity);
-      setSelectedOrigin(gpsPt);
-      setOriginQuery(gpsPt.name);
-      setShowOriginDropdown(false);
+      const gpsPt = await GeographicSearchService.getGpsPoint(effectiveCity);
+      if (gpsPt) {
+        setSelectedOrigin(gpsPt);
+        setOriginQuery(gpsPt.name || 'Position GPS');
+        setShowOriginDropdown(false);
+      }
     } catch (e) {
       console.error('[TripProtection] GPS error:', e);
     } finally {
@@ -341,10 +354,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const handleSaveCurrentRoute = async () => {
     if (!selectedOrigin || !selectedDest || !analysisResult) return;
 
+    const origName = (selectedOrigin.name || 'Départ').split('(')[0].trim();
+    const destName = (selectedDest.name || 'Destination').split('(')[0].trim();
     const newSaved: SavedRoute = {
       id: `route_${Date.now()}`,
       userId: firebaseUser?.uid,
-      name: `${selectedOrigin.name.split('(')[0].trim()} → ${selectedDest.name.split('(')[0].trim()}`,
+      name: `${origName} → ${destName}`,
       origin: selectedOrigin,
       destination: selectedDest,
       lastAnalyzedAt: new Date().toISOString(),
@@ -367,7 +382,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   };
 
   // Select a preset / favorite location for origin or destination
-  const handleSelectPreset = (point: GeographicPoint, isDestination: boolean) => {
+  const handleSelectPreset = (point?: GeographicPoint, isDestination: boolean = true) => {
+    if (!point || !point.name) return;
     if (isDestination) {
       setSelectedDest(point);
       setDestQuery(point.name);
@@ -383,13 +399,13 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const handleAddFavoritePlace = async () => {
     if (!newFavAddress.trim()) return;
 
-    const matches = GeographicSearchService.searchPlaces(newFavAddress, selectedCity);
+    const matches = GeographicSearchService.searchPlaces(newFavAddress, effectiveCity);
     const point = matches[0] || {
       name: newFavAddress.trim(),
-      city: selectedCity.name,
-      district: selectedCity.districts[0] || 'Centre',
-      lat: selectedCity.lat,
-      lng: selectedCity.lng
+      city: effectiveCity.name,
+      district: effectiveCity.districts?.[0] || 'Centre',
+      lat: effectiveCity.lat,
+      lng: effectiveCity.lng
     };
 
     const newFav: FavoritePlace = {
@@ -469,7 +485,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       <PageHeader
 
         title="Protection de Trajet"
-        subtitle={`📍 ${selectedCity.name} • Aide au déplacement sécurisé`}
+        subtitle={`📍 ${effectiveCity.name} • Aide au déplacement sécurisé`}
         icon={Navigation}
         onBack={onBack}
         className="mx-0 mt-0 rounded-none mb-0"
@@ -555,7 +571,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </div>
 
               <div className="text-xs text-gray-200 light:text-[#171513]">
-                <div className="font-bold truncate">{activeTrip.origin.name} → {activeTrip.destination.name}</div>
+                <div className="font-bold truncate">{activeTrip.origin?.name || 'Départ'} → {activeTrip.destination?.name || 'Destination'}</div>
                 <div className="text-[11px] text-gray-400 mt-0.5">
                   Surveillance continue du corridor ({activeTrip.corridorRadiusKm || 1.5} km) • Indice: {activeTrip.routeIndex || 85}/100
                 </div>
@@ -719,16 +735,19 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             {favoritePlaces.length > 0 && (
               <div className="pt-1 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                 <span className="text-[10px] text-gray-400 font-bold uppercase shrink-0">Favoris :</span>
-                {favoritePlaces.map(fav => (
-                  <button
-                    key={fav.id}
-                    onClick={() => handleSelectPreset(fav.point, true)}
-                    className="px-2.5 py-1 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[10px] font-bold text-gray-300 light:text-[#171513] hover:border-[#D4AF37] shrink-0 flex items-center gap-1 active:scale-95"
-                  >
-                    <span>{fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : '🎓')}</span>
-                    <span>{fav.label}</span>
-                  </button>
-                ))}
+                {favoritePlaces.map(fav => {
+                  const pt = getFavPoint(fav);
+                  return (
+                    <button
+                      key={fav.id}
+                      onClick={() => handleSelectPreset(pt, true)}
+                      className="px-2.5 py-1 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[10px] font-bold text-gray-300 light:text-[#171513] hover:border-[#D4AF37] shrink-0 flex items-center gap-1 active:scale-95"
+                    >
+                      <span>{fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : '🎓')}</span>
+                      <span>{fav.label || fav.customName || pt.name}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -1130,50 +1149,55 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {favoritePlaces.map(fav => (
-                <div
-                  key={fav.id}
-                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
-                >
-                  <div 
-                    onClick={() => {
-                      setSelectedDest(fav.point);
-                      setDestQuery(fav.point.name);
-                      setActiveTab('plan');
-                    }}
-                    className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
+              {favoritePlaces.map(fav => {
+                const pt = getFavPoint(fav);
+                const displayName = fav.label || fav.customName || pt.name;
+                const addressText = pt.name || fav.address || displayName;
+                return (
+                  <div
+                    key={fav.id}
+                    className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
                   >
-                    <div className="w-10 h-10 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-700 flex items-center justify-center text-lg shrink-0">
-                      {fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : (fav.type === 'SCHOOL' ? '🎓' : '📍'))}
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{fav.label}</h4>
-                      <p className="text-[10px] text-gray-400 truncate">{fav.point.name}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
+                    <div 
                       onClick={() => {
-                        setSelectedDest(fav.point);
-                        setDestQuery(fav.point.name);
+                        setSelectedDest(pt);
+                        setDestQuery(pt.name);
                         setActiveTab('plan');
                       }}
-                      className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] hover:bg-[#D4AF37]/25 font-bold text-xs"
-                      title="Utiliser comme destination"
+                      className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
                     >
-                      <Navigation className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteFavorite(fav.id)}
-                      className="p-2 rounded-xl text-gray-500 hover:text-red-400"
-                      title="Supprimer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <div className="w-10 h-10 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-gray-700 flex items-center justify-center text-lg shrink-0">
+                        {fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : (fav.type === 'SCHOOL' ? '🎓' : '📍'))}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{displayName}</h4>
+                        <p className="text-[10px] text-gray-400 truncate">{addressText}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => {
+                          setSelectedDest(pt);
+                          setDestQuery(pt.name);
+                          setActiveTab('plan');
+                        }}
+                        className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] hover:bg-[#D4AF37]/25 font-bold text-xs"
+                        title="Utiliser comme destination"
+                      >
+                        <Navigation className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteFavorite(fav.id)}
+                        className="p-2 rounded-xl text-gray-500 hover:text-red-400"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1187,49 +1211,62 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               <p className="text-[11px] text-gray-500">Aucun itinéraire enregistré pour le moment.</p>
             ) : (
               <div className="space-y-2.5">
-                {savedRoutes.map(route => (
-                  <div
-                    key={route.id}
-                    className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
-                  >
+                {savedRoutes.map(route => {
+                  const origName = route.origin?.name || 'Départ';
+                  const dstName = route.destination?.name || 'Destination';
+                  const routeTitle = route.name || `${origName} → ${dstName}`;
+                  return (
                     <div
-                      onClick={() => {
-                        setSelectedOrigin(route.origin);
-                        setOriginQuery(route.origin.name);
-                        setSelectedDest(route.destination);
-                        setDestQuery(route.destination.name);
-                        setActiveTab('plan');
-                      }}
-                      className="min-w-0 cursor-pointer flex-1 pr-2"
+                      key={route.id}
+                      className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
                     >
-                      <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{route.name}</h4>
-                      <p className="text-[10px] text-gray-500 light:text-[#57524D] mt-0.5">
-                        {route.distanceKm} km • {route.estimatedMinutes} min • Enregistré le {new Date(route.createdAt).toLocaleDateString()}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
+                      <div
                         onClick={() => {
-                          setSelectedOrigin(route.origin);
-                          setOriginQuery(route.origin.name);
-                          setSelectedDest(route.destination);
-                          setDestQuery(route.destination.name);
+                          if (route.origin) {
+                            setSelectedOrigin(route.origin);
+                            setOriginQuery(origName);
+                          }
+                          if (route.destination) {
+                            setSelectedDest(route.destination);
+                            setDestQuery(dstName);
+                          }
                           setActiveTab('plan');
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-bold text-[11px]"
+                        className="min-w-0 cursor-pointer flex-1 pr-2"
                       >
-                        Calculer
-                      </button>
-                      <button
-                        onClick={() => handleDeleteSavedRoute(route.id)}
-                        className="p-1.5 text-gray-500 hover:text-red-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <h4 className="text-xs font-black text-[#171513] dark:text-white truncate">{routeTitle}</h4>
+                        <p className="text-[10px] text-gray-500 light:text-[#57524D] mt-0.5">
+                          {route.distanceKm || 0} km • {route.estimatedMinutes || 0} min • Enregistré le {route.createdAt ? new Date(route.createdAt).toLocaleDateString() : 'récemment'}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => {
+                            if (route.origin) {
+                              setSelectedOrigin(route.origin);
+                              setOriginQuery(origName);
+                            }
+                            if (route.destination) {
+                              setSelectedDest(route.destination);
+                              setDestQuery(dstName);
+                            }
+                            setActiveTab('plan');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-bold text-[11px]"
+                        >
+                          Calculer
+                        </button>
+                        <button
+                          onClick={() => handleDeleteSavedRoute(route.id)}
+                          className="p-1.5 text-gray-500 hover:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1255,37 +1292,47 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {historyTrips.map(trip => (
-                <div
-                  key={trip.id}
-                  onClick={() => {
-                    setSelectedOrigin(trip.origin);
-                    setOriginQuery(trip.origin.name);
-                    setSelectedDest(trip.destination);
-                    setDestQuery(trip.destination.name);
-                    setActiveTab('plan');
-                  }}
-                  className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] cursor-pointer hover:border-[#D4AF37]/40 transition-all space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-[#171513] dark:text-white truncate">
-                      {trip.origin.name.split('(')[0]} → {trip.destination.name.split('(')[0]}
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                      trip.status === 'ARRIVED' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-                      trip.status === 'CANCELLED' ? 'bg-zinc-800 text-zinc-400 border-zinc-700' :
-                      'bg-[#D4AF37]/10 text-[#D4AF37] border-[#D4AF37]/30'
-                    }`}>
-                      {trip.status === 'ARRIVED' ? 'Arrivé' : (trip.status === 'CANCELLED' ? 'Annulé' : 'Actif')}
-                    </span>
-                  </div>
+              {historyTrips.map(trip => {
+                const origName = trip.origin?.name || 'Départ';
+                const dstName = trip.destination?.name || 'Destination';
+                const origLabel = origName.split('(')[0]?.trim() || origName;
+                const dstLabel = dstName.split('(')[0]?.trim() || dstName;
+                return (
+                  <div
+                    key={trip.id}
+                    onClick={() => {
+                      if (trip.origin) {
+                        setSelectedOrigin(trip.origin);
+                        setOriginQuery(origName);
+                      }
+                      if (trip.destination) {
+                        setSelectedDest(trip.destination);
+                        setDestQuery(dstName);
+                      }
+                      setActiveTab('plan');
+                    }}
+                    className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] cursor-pointer hover:border-[#D4AF37]/40 transition-all space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-[#171513] dark:text-white truncate">
+                        {origLabel} → {dstLabel}
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                        trip.status === 'ARRIVED' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                        trip.status === 'CANCELLED' ? 'bg-zinc-800 text-zinc-400 border-zinc-700' :
+                        'bg-[#D4AF37]/10 text-[#D4AF37] border-[#D4AF37]/30'
+                      }`}>
+                        {trip.status === 'ARRIVED' ? 'Arrivé' : (trip.status === 'CANCELLED' ? 'Annulé' : 'Actif')}
+                      </span>
+                    </div>
 
                   <div className="flex items-center justify-between text-[10px] text-gray-500 light:text-[#57524D]">
                     <span>{trip.distanceKm} km • ~{trip.estimatedMinutes} min</span>
                     <span>{formatTimeAgo(trip.startedAt)}</span>
                   </div>
                 </div>
-              ))}
+              );
+            })}
             </div>
           )}
         </div>

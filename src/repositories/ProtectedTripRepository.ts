@@ -185,7 +185,9 @@ export class ProtectedTripRepository {
     try {
       const raw = getStoredItem(HISTORY_TRIP_KEY);
       if (!raw) return [];
-      return JSON.parse(raw) as ProtectedTrip[];
+      const list = JSON.parse(raw) as ProtectedTrip[];
+      if (!Array.isArray(list)) return [];
+      return list.filter(t => t && typeof t === 'object' && t.id);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error reading trip history:', e);
       return [];
@@ -216,7 +218,9 @@ export class ProtectedTripRepository {
     try {
       const raw = getStoredItem(SAVED_ROUTES_KEY);
       if (!raw) return [];
-      return JSON.parse(raw) as SavedRoute[];
+      const list = JSON.parse(raw) as SavedRoute[];
+      if (!Array.isArray(list)) return [];
+      return list.filter(r => r && typeof r === 'object' && r.id);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error reading saved routes:', e);
       return [];
@@ -277,7 +281,26 @@ export class ProtectedTripRepository {
     try {
       const raw = getStoredItem(FAVORITE_PLACES_KEY);
       if (!raw) return [];
-      return JSON.parse(raw) as FavoritePlace[];
+      const list = JSON.parse(raw) as FavoritePlace[];
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(f => f && typeof f === 'object' && f.id)
+        .map(fav => {
+          if (!fav.point || !fav.point.name) {
+            const fallbackName = fav.customName || fav.address || fav.label || 'Lieu favori';
+            return {
+              ...fav,
+              point: {
+                name: fallbackName,
+                lat: fav.lat ?? 5.3484,
+                lng: fav.lng ?? -4.0305,
+                city: fav.city || 'Abidjan',
+                district: fav.address?.split(',')?.[0]?.trim() || 'Centre'
+              }
+            };
+          }
+          return fav;
+        });
     } catch (e) {
       console.error('[ProtectedTripRepository] Error reading favorite places:', e);
       return [];

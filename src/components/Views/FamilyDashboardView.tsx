@@ -623,7 +623,17 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       {/* 1. STICKY TOP ANDROID HEADER */}
       <PageHeader
         title="AfriSOS Family"
-        subtitle={circle ? `${circle.name}` : "Aucun cercle actif"}
+        subtitle={
+          <div className="relative pr-12">
+            <span className="truncate block">{circle ? `${circle.name}` : "Aucun cercle actif"}</span>
+            <FounderTestSwitch
+              page="family"
+              isActive={founderTestModeEnabled}
+              onToggle={handleToggleFounderTestMode}
+              className="absolute right-0 -bottom-1 z-40"
+            />
+          </div>
+        }
         icon={Users}
         onBack={onBack}
         className="!rounded-none !m-0 !mb-0 sticky top-0 z-30"
@@ -648,13 +658,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
       {/* Main Content Area */}
       <div className="space-y-4 w-full">
-        
-        {/* Founder Test Mode Switch */}
-        <FounderTestSwitch
-          page="family"
-          isActive={founderTestModeEnabled}
-          onToggle={handleToggleFounderTestMode}
-        />
 
         {/* Status Messages Banner */}
         {error && (

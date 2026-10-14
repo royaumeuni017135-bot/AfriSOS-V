@@ -1,5 +1,32 @@
 import { BusinessMember, Vehicle, Fleet } from '../types';
 
+export function escapeCSVCell(value: unknown): string {
+  if (value === null || value === undefined) {
+    return '';
+  }
+  let str = String(value);
+
+  // Si la valeur, après suppression des espaces de début, commence par = + - @ tabulation ou retour chariot, préfixer d'une apostrophe
+  const trimmedLeading = str.replace(/^ +/, '');
+  if (/^[=+\-@\t\r]/.test(trimmedLeading)) {
+    str = "'" + str;
+  }
+
+  // Remplacer les retours à la ligne internes par un espace
+  const hasNewline = /[\r\n]/.test(str);
+  str = str.replace(/\r\n|\r|\n/g, ' ');
+
+  // Remplacer chaque guillemet par deux guillemets
+  str = str.replace(/"/g, '""');
+
+  // Entourer de guillemets toute cellule contenant ; " ou un retour à la ligne
+  if (str.includes(';') || str.includes('"') || hasNewline) {
+    str = `"${str}"`;
+  }
+
+  return str;
+}
+
 export function exportProDataToCSV(
   businessName: string,
   members: BusinessMember[],
@@ -10,17 +37,35 @@ export function exportProDataToCSV(
   const delimiter = ';';
   
   // Header
-  let csvContent = `Type${delimiter}Nom/Désignation${delimiter}Rôle/Modèle${delimiter}Email/Immatriculation${delimiter}Flotte\n`;
+  let csvContent = [
+    escapeCSVCell('Type'),
+    escapeCSVCell('Nom/Désignation'),
+    escapeCSVCell('Rôle/Modèle'),
+    escapeCSVCell('Email/Immatriculation'),
+    escapeCSVCell('Flotte')
+  ].join(delimiter) + '\r\n';
 
   // Members
   members.forEach(m => {
-    csvContent += `Membre${delimiter}${m.name}${delimiter}${m.role}${delimiter}${m.email}${delimiter}-\n`;
+    csvContent += [
+      escapeCSVCell('Membre'),
+      escapeCSVCell(m.name),
+      escapeCSVCell(m.role),
+      escapeCSVCell(m.email),
+      escapeCSVCell('-')
+    ].join(delimiter) + '\r\n';
   });
 
   // Vehicles
   vehicles.forEach(v => {
     const fleet = fleets.find(f => f.id === v.fleetId)?.name || 'Inconnue';
-    csvContent += `Véhicule${delimiter}${v.name}${delimiter}${v.type}${delimiter}${v.registration || '-'}${delimiter}${fleet}\n`;
+    csvContent += [
+      escapeCSVCell('Véhicule'),
+      escapeCSVCell(v.name),
+      escapeCSVCell(v.type),
+      escapeCSVCell(v.registration || '-'),
+      escapeCSVCell(fleet)
+    ].join(delimiter) + '\r\n';
   });
 
   const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });

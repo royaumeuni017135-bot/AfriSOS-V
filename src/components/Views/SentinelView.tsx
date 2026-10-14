@@ -646,13 +646,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {/* Interrupteur Mode Test (si fondateur) */}
-        <FounderTestSwitch
-          page="sentinel"
-          isActive={founderTestModeEnabled}
-          onToggle={handleToggleFounderTestMode}
-        />
-
         {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
@@ -698,13 +691,21 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         <div className="relative overflow-hidden p-6 rounded-3xl bg-gradient-to-br from-[#1E1807] via-[#0B0B0C] to-[#120F05] light:from-[#FFFDF8] light:via-[#FAF7F0] light:to-[#F3EFE6] border border-[#D4AF37]/50 light:border-[#E5DFD5] shadow-xl space-y-4">
           <div className="absolute top-0 right-0 -mt-8 -mr-8 w-32 h-32 bg-[#D4AF37]/10 light:bg-[#D4AF37]/5 rounded-full blur-2xl" />
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="px-2.5 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 light:border-[#8C7322]/40 inline-block">
                 Badge d'Honneur Civique
               </span>
-              <h1 className="text-xl sm:text-2xl font-black font-serif text-white light:text-[#171513] tracking-wide leading-tight">
-                Devenir Sentinelle de Quartier
-              </h1>
+              <div className="relative inline-block pr-12 max-w-full">
+                <h1 className="text-xl sm:text-2xl font-black font-serif text-white light:text-[#171513] tracking-wide leading-tight">
+                  Devenir Sentinelle de Quartier
+                </h1>
+                <FounderTestSwitch
+                  page="sentinel"
+                  isActive={founderTestModeEnabled}
+                  onToggle={handleToggleFounderTestMode}
+                  className="absolute right-0 bottom-0 z-20"
+                />
+              </div>
               <p className="text-xs text-gray-300 light:text-[#57524D] max-w-md">
                 Devenez le référent de confiance d'AfriSOS pour protéger et veiller sur vos voisins en coordonnant les urgences de terrain.
               </p>
@@ -894,13 +895,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {/* Interrupteur Mode Test (si fondateur) */}
-        <FounderTestSwitch
-          page="sentinel"
-          isActive={founderTestModeEnabled}
-          onToggle={handleToggleFounderTestMode}
-        />
-
         {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
@@ -943,13 +937,19 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         )}
 
         <div className="flex items-center justify-between gap-3 p-1">
-          <div>
+          <div className="relative inline-block pr-12 max-w-full">
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] light:text-[#8C7322] uppercase tracking-wider block">
               PROGRAMME CIVIQUE AFRISOS
             </span>
             <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white">
               Devenir Sentinelle de Quartier
             </h1>
+            <FounderTestSwitch
+              page="sentinel"
+              isActive={founderTestModeEnabled}
+              onToggle={handleToggleFounderTestMode}
+              className="absolute right-0 bottom-0 z-20"
+            />
           </div>
           <button
             type="button"
@@ -1353,13 +1353,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
           </div>
         )}
 
-        {/* Interrupteur Mode Test (si fondateur) */}
-        <FounderTestSwitch
-          page="sentinel"
-          isActive={founderTestModeEnabled}
-          onToggle={handleToggleFounderTestMode}
-        />
-
         {isTestMode && (
           founderCitizenTestMode ? (
             <div className="p-3.5 rounded-2xl bg-amber-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
@@ -1402,13 +1395,19 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         )}
 
         <div className="flex items-center gap-3 p-1">
-          <div>
+          <div className="relative inline-block pr-12 max-w-full">
             <span className="text-[10px] font-mono font-bold text-[#D4AF37] uppercase tracking-wider block">
               PROGRAMME CIVIQUE AFRISOS
             </span>
             <h1 className="text-xl font-black font-serif text-[#171513] dark:text-white">
               Candidature Sentinelle
             </h1>
+            <FounderTestSwitch
+              page="sentinel"
+              isActive={founderTestModeEnabled}
+              onToggle={handleToggleFounderTestMode}
+              className="absolute right-0 bottom-0 z-20"
+            />
           </div>
         </div>
 
@@ -1630,13 +1629,6 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         </div>
       )}
 
-      {/* Interrupteur Mode Test (si fondateur) */}
-      <FounderTestSwitch
-        page="sentinel"
-        isActive={founderTestModeEnabled}
-        onToggle={handleToggleFounderTestMode}
-      />
-
       {isTestMode && (
         founderCitizenTestMode ? (
           <div className="p-3.5 rounded-2xl bg-emerald-500 text-black font-extrabold text-xs flex items-center justify-between gap-3 shadow-lg">
@@ -1686,7 +1678,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="min-w-0">
+            <div className="min-w-0 relative pr-12">
               <span className="text-[10px] font-mono font-bold text-[#A98720] dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5" />
                 <span>SÉCURITÉ D'ÉLITE AFRISOS</span>
@@ -1694,6 +1686,12 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
               <h1 className="text-xl font-black font-serif text-gray-950 dark:text-white mt-0.5 truncate">
                 Espace Sentinelle
               </h1>
+              <FounderTestSwitch
+                page="sentinel"
+                isActive={founderTestModeEnabled}
+                onToggle={handleToggleFounderTestMode}
+                className="absolute right-0 bottom-0 z-20"
+              />
             </div>
           </div>
 
