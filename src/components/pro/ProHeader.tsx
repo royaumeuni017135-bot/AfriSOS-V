@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3, Sparkles, Crown } from 'lucide-react';
+import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3, Sparkles, Crown, Trash2 } from 'lucide-react';
 import { BusinessAccount } from '../../types';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 
@@ -7,6 +7,7 @@ interface ProHeaderProps {
   business: BusinessAccount;
   onRequestVerification: () => void;
   onEditBusiness: () => void;
+  onDeleteBusiness?: () => void;
   isSubmitting?: boolean;
 }
 
@@ -14,6 +15,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
   business,
   onRequestVerification,
   onEditBusiness,
+  onDeleteBusiness,
   isSubmitting = false
 }) => {
   const { planId } = useEffectivePlan();
@@ -80,12 +82,25 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
           </div>
         </div>
         
-        <button
-          onClick={onEditBusiness}
-          className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-amber-500 transition-all border border-transparent hover:border-amber-500/20 shadow-sm"
-        >
-          <Edit3 className="w-4 h-4" />
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={onEditBusiness}
+            title="Modifier l'équipe"
+            className="p-2.5 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-amber-500 transition-all border border-transparent hover:border-amber-500/20 shadow-sm"
+          >
+            <Edit3 className="w-4 h-4" />
+          </button>
+          
+          {onDeleteBusiness && (
+            <button
+              onClick={onDeleteBusiness}
+              title="Supprimer l'équipe"
+              className="p-2.5 rounded-xl bg-red-500/5 text-red-400/50 hover:text-red-500 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20 shadow-sm"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="pt-1 flex items-center justify-between">

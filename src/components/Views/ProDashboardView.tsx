@@ -44,7 +44,8 @@ import {
   deleteVehicleFirestore, 
   fetchMembersFirestore, 
   addBusinessMemberFirestore, 
-  deleteBusinessMemberFirestore, 
+  deleteBusinessMemberFirestore,
+  deleteBusinessFirestore,
   getMaxMembersLimit,
   getMaxFleetsLimit,
   getMaxVehiclesLimit,
@@ -160,9 +161,18 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   // Handlers
   const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
-    const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, isSimulated);
-    setBusinessAccount(newBiz);
-    await loadProData();
+    try {
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, isSimulated);
+      setBusinessAccount(newBiz);
+      await loadProData();
+    } catch (err: any) {
+      if (err.message === "ALREADY_HAS_BUSINESS") {
+        setError("Vous avez déjà une équipe enregistrée. Une seule équipe est autorisée par compte.");
+      } else {
+        setError(err.message || "Erreur lors de la création de l'équipe.");
+      }
+      throw err; // Re-throw for modal handling if needed
+    }
   };
 
   const handleRequestVerification = async (rccmNumber: string) => {
@@ -209,6 +219,21 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     const updatedMembers = await fetchMembersFirestore(businessAccount.id);
     setMembers(updatedMembers);
     setMemberToDelete(null);
+  };
+
+  const handleDeleteBusiness = async (confirmName: string) => {
+    if (!businessAccount) return;
+    try {
+      await deleteBusinessFirestore(businessAccount.id, confirmName);
+      setBusinessAccount(null);
+      setFleets([]);
+      setVehicles([]);
+      setMembers([]);
+      await loadProData();
+    } catch (err: any) {
+      setError(err.message || "Erreur lors de la suppression de l'équipe.");
+      throw err;
+    }
   };
 
   // 1. Auth check
@@ -345,6 +370,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             business={businessAccount}
             onRequestVerification={() => setShowVerificationModal(true)}
             onEditBusiness={() => setShowCreateModal(true)}
+            onDeleteBusiness={() => {
+               const confirmName = window.prompt(`Pour supprimer définitivement l'équipe "${businessAccount.companyName}", veuillez saisir son nom exact :`);
+               if (confirmName === businessAccount.companyName) {
+                 handleDeleteBusiness(confirmName);
+               } else if (confirmName !== null) {
+                 alert("Le nom saisi ne correspond pas.");
+               }
+            }}
           />
 
           <ProSubscriptionCard userPlan={userPlan} onOpenPlans={onOpenPlans} />

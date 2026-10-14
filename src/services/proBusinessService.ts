@@ -167,74 +167,72 @@ export async function createBusinessAccountFirestore(
   rccm?: string,
   isSandbox?: boolean
 ): Promise<BusinessAccount> {
-  const uid = getCurrentUserId() || `usr_anon_${Date.now()}`;
-  const plan = getCachedUserPlan();
-  const isProOrEnterprise = plan.planId === 'PRO' || plan.planId === 'ENTERPRISE';
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Authentication required");
 
-  const newBizId = `biz_${Date.now()}`;
+  const response = await fetch('/api/pro/business/create', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ name: companyName, sector, rccm, contactEmail })
+  });
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    if (response.status === 409) {
+      throw new Error("ALREADY_HAS_BUSINESS");
+    }
+    throw new Error(errData.error || "Failed to create business");
+  }
+
+  const { businessId } = await response.json();
+  
+  // Create a minimal local version until we re-fetch everything
   const now = new Date().toISOString();
-
   const newAccount: BusinessAccount = {
-    id: newBizId,
+    id: businessId,
     companyName: companyName.trim(),
     sector,
     rccm: rccm?.trim() || undefined,
     fleetSize: 1,
     contactEmail: contactEmail.trim(),
-    ownerUserId: uid,
-    status: isProOrEnterprise ? 'active' : 'pending_subscription',
+    ownerUserId: auth.currentUser!.uid,
+    status: 'active',
     verificationStatus: 'none',
     isSandbox: Boolean(isSandbox),
     createdAt: now,
     updatedAt: now,
   };
 
-
   saveBusinessAccountLocally(newAccount);
-
-  if (db && getCurrentUserId()) {
-    try {
-      await setDoc(doc(db, 'businesses', newBizId), newAccount);
-    } catch (err) {
-      console.error('[proBusinessService] Failed to persist business to Firestore:', err);
-    }
-  }
-
-  // Create default fleet and owner member
-  const defaultFleet: Fleet = {
-    id: `fl_${Date.now()}`,
-    businessId: newBizId,
-    name: 'Flotte Principale Abidjan',
-    vehiclesCount: 0,
-    driversCount: 1,
-    adminUserId: uid,
-    activeZone: 'Zone Métropolitaine'
-  };
-
-  const ownerMember: BusinessMember = {
-    id: `mem_${Date.now()}`,
-    businessId: newBizId,
-    userId: uid,
-    name: auth?.currentUser?.displayName || 'Propriétaire / Gérant',
-    email: contactEmail,
-    role: 'OWNER',
-    status: 'active',
-    createdAt: now,
-  };
-
-  saveFleetsLocally(newBizId, [defaultFleet]);
-  saveMembersLocally(newBizId, [ownerMember]);
-
-  if (db && getCurrentUserId()) {
-    try {
-      await setDoc(doc(db, 'businesses', newBizId, 'fleets', defaultFleet.id), defaultFleet);
-      await setDoc(doc(db, 'businesses', newBizId, 'members', ownerMember.id), ownerMember);
-    } catch (err) {
-      console.warn('[proBusinessService] Failed to persist subcollections to Firestore:', err);
-    }
-  }
-
   return newAccount;
+}
+
+export async function deleteBusinessFirestore(businessId: string, confirmName: string): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Authentication required");
+
+  const response = await fetch('/api/pro/business/delete', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ businessId, confirmName })
+  });
+
+  if (!response.ok) {
+    const errData = await response.json().catch(() => ({}));
+    throw new Error(errData.error || "Failed to delete business");
+  }
+
+  // Clear local storage
+  localStorage.removeItem(BUSINESS_ACCOUNT_KEY);
+  localStorage.removeItem(FLEETS_KEY);
+  localStorage.removeItem(VEHICLES_KEY);
+  localStorage.removeItem(MEMBERS_KEY);
 }
 
 export async function requestVerificationFirestore(businessId: string, rccmNumber?: string): Promise<BusinessAccount | null> {

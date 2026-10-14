@@ -12,6 +12,7 @@ import {
   SERVICES_CATALOG as SERVER_SHOP_SERVICES, 
   SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS 
 } from "./shared/pricing";
+import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
 import { 
   handleUssd, 
@@ -9447,6 +9448,138 @@ async function startServer() {
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
     res.setHeader("Service-Worker-Allowed", "/");
     next();
+  });
+
+  // ==================== PRO BUSINESS API ====================
+
+  app.post("/api/pro/business/create", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+
+      const { name, sector, rccm, contactEmail } = req.body;
+      if (!name || !sector || !contactEmail) {
+        return res.status(400).json({ error: "Champs requis manquants" });
+      }
+
+      const uid = authUser.uid;
+      const bizId = `biz_${Date.now()}`;
+      const now = new Date().toISOString();
+
+      await adminDb.runTransaction(async (transaction) => {
+        // Check if user already owns a business
+        const existingSnap = await transaction.get(
+          adminDb!.collection("businesses").where("ownerUserId", "==", uid).limit(1)
+        );
+
+        if (!existingSnap.empty) {
+          throw new Error("ALREADY_HAS_BUSINESS");
+        }
+
+        const bizRef = adminDb!.collection("businesses").doc(bizId);
+        const memberRef = bizRef.collection("members").doc(uid);
+        const fleetRef = bizRef.collection("fleets").doc(`fl_${Date.now()}`);
+
+        transaction.set(bizRef, {
+          id: bizId,
+          companyName: name.trim(),
+          sector,
+          rccm: rccm?.trim() || null,
+          ownerUserId: uid,
+          contactEmail: contactEmail.trim(),
+          verificationStatus: "none",
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+          memberUids: [uid]
+        });
+
+        transaction.set(memberRef, {
+          id: uid,
+          businessId: bizId,
+          userId: uid,
+          name: authUser.email?.split("@")[0] || "Propriétaire",
+          email: contactEmail.trim(),
+          role: "OWNER",
+          status: "active",
+          joinedAt: now,
+          createdAt: now
+        });
+
+        transaction.set(fleetRef, {
+          id: fleetRef.id,
+          businessId: bizId,
+          name: "Flotte Principale",
+          vehiclesCount: 0,
+          driversCount: 1,
+          adminUserId: uid,
+          activeZone: "Non définie",
+          createdAt: now
+        });
+      });
+
+      res.status(201).json({ success: true, businessId: bizId });
+    } catch (err: any) {
+      if (err.message === "ALREADY_HAS_BUSINESS") {
+        return res.status(409).json({ error: "Vous avez déjà une équipe." });
+      }
+      console.error("[Pro API] Error creating business:", err);
+      res.status(500).json({ error: "Erreur lors de la création de l'équipe." });
+    }
+  });
+
+  app.post("/api/pro/business/delete", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser) return res.status(401).json({ error: "Non autorisé" });
+      if (!adminDb) return res.status(500).json({ error: "DB non initialisée" });
+
+      const { businessId, confirmName } = req.body;
+      if (!businessId || !confirmName) {
+        return res.status(400).json({ error: "Données manquantes" });
+      }
+
+      const bizRef = adminDb.collection("businesses").doc(businessId);
+      const bizSnap = await bizRef.get();
+
+      if (!bizSnap.exists) {
+        return res.status(404).json({ error: "Équipe non trouvée" });
+      }
+
+      const bizData = bizSnap.data()!;
+      if (bizData.ownerUserId !== authUser.uid) {
+        return res.status(403).json({ error: "Seul le propriétaire peut supprimer l'équipe." });
+      }
+
+      if (bizData.companyName !== confirmName) {
+        return res.status(400).json({ error: "Le nom de confirmation est incorrect." });
+      }
+
+      // Cascade deletion
+      const subCollections = ["members", "fleets", "vehicles", "invites"];
+      for (const coll of subCollections) {
+        const snap = await bizRef.collection(coll).get();
+        const batch = adminDb.batch();
+        snap.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+
+      await bizRef.delete();
+
+      // Audit Log
+      await adminDb.collection("adminAuditLogs").add({
+        actor: authUser.email || authUser.uid,
+        action: "DELETE_BUSINESS",
+        details: `Suppression de l'équipe ${bizData.companyName} (${businessId}) par le propriétaire.`,
+        timestamp: new Date().toISOString()
+      });
+
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("[Pro API] Error deleting business:", err);
+      res.status(500).json({ error: "Erreur lors de la suppression." });
+    }
   });
 
   app.get("/manifest.json", (_req, res, next) => {
