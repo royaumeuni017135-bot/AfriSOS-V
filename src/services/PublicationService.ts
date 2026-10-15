@@ -33,6 +33,13 @@ export class PublicationService {
   }
 
   /**
+   * Vides tous les e-mails de cofondateurs enregistrés (à la déconnexion)
+   */
+  static clearCofounderEmails(): void {
+    this.registeredCofounderEmails.clear();
+  }
+
+  /**
    * Vérifie si un utilisateur est le Fondateur Suprême ou un Cofondateur accrédité
    */
   static isFounder(email?: string, userObj?: any): boolean {

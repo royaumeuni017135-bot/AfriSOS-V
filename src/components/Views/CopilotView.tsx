@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { db, auth } from '../../config/firebase';
 import { 
   Bot, 
   Send, 
@@ -853,79 +855,140 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const isAutoScrollEnabled = useRef<boolean>(true);
 
-  // Initialize or restore conversation history with user ID isolation
+  // Initialize conversation state and pagination limit
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
+  const [messagesLimit, setMessagesLimit] = useState<number>(50);
+  const [showClearConfirmModal, setShowClearConfirmModal] = useState<boolean>(false);
+  const [isClearingChat, setIsClearingChat] = useState<boolean>(false);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   useEffect(() => {
     fetchProgress();
   }, [selectedCity.id, messages.length]);
 
+  // Synchronisation en temps réel avec Firestore (utilisateurs connectés) OU localStorage (invités)
   useEffect(() => {
-    const userId = user?.id || 'guest';
-    const key = `${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`;
-    let saved = localStorage.getItem(key);
-    if (!saved) {
-      // Migration douce
-      const oldKey = `${COPILOT_STORAGE_KEY}_${selectedCity.id}`;
-      saved = localStorage.getItem(oldKey);
-      if (saved) {
-        localStorage.setItem(key, saved);
-        localStorage.removeItem(oldKey);
-      }
-    }
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Assainissement : Remplacer toute ancienne mention de "AfriSOS Copilot 2.0" par "Raphaël"
-          const sanitized = parsed.map((m: any) => ({
-            ...m,
-            text: typeof m.text === 'string'
-              ? m.text.replace(/AfriSOS Copilot 2\.0/gi, 'Raphaël')
-                      .replace(/AfriSOS Copilot/gi, 'Raphaël')
-                      .replace(/Copilot 2\.0/gi, 'Raphaël')
-              : m.text
-          }));
-          setMessages(sanitized);
-          return;
+    const userUid = (user?.id && user.id !== 'guest') ? user.id : (firebaseUser?.uid || null);
+
+    if (userUid && db) {
+      setIsSyncing(true);
+      const chatRef = collection(db, 'users', userUid, 'raphaelChat');
+      const q = query(chatRef, orderBy('createdAt', 'desc'), limit(messagesLimit));
+
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          setIsSyncing(false);
+          if (!snapshot.empty) {
+            const docs = snapshot.docs.map(doc => doc.data()).reverse();
+            const firestoreMessages: CopilotMessage[] = docs.map((d: any) => {
+              const formattedTime = d.createdAt
+                ? new Date(d.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+                : new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+              return {
+                id: d.id || `doc_${Math.random()}`,
+                sender: d.sender === 'assistant' ? 'copilot' : 'user',
+                text: d.text || '',
+                timestamp: formattedTime,
+                sendStatus: 'sent',
+                isOfflineResponse: false
+              };
+            });
+
+            setMessages(prevMessages => {
+              // Conserver les messages temporaires "sending" qui n'ont pas encore été reçus du serveur
+              const sendingTempMsgs = prevMessages.filter(m => m.sendStatus === 'sending');
+              const unsavedTempMsgs = sendingTempMsgs.filter(temp => 
+                !firestoreMessages.some(fs => fs.id === temp.id || fs.text === temp.text)
+              );
+
+              // Conserver les réponses locales générées hors-ligne
+              const offlineLocalMsgs = prevMessages.filter(m => m.isOfflineResponse === true);
+              const unsavedOfflineMsgs = offlineLocalMsgs.filter(off =>
+                !firestoreMessages.some(fs => fs.id === off.id)
+              );
+
+              return [...firestoreMessages, ...unsavedOfflineMsgs, ...unsavedTempMsgs];
+            });
+          } else {
+            setMessages(prev => {
+              const sendingTemp = prev.filter(m => m.sendStatus === 'sending');
+              const offlineTemp = prev.filter(m => m.isOfflineResponse === true);
+              if (sendingTemp.length > 0 || offlineTemp.length > 0) return prev;
+
+              return [
+                {
+                  id: 'welcome_1',
+                  sender: 'copilot',
+                  text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi à **${selectedCity.name}** ?`,
+                  timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+                  sourceType: 'GENERAL_ADVICE',
+                  confidenceLevel: 'HIGH',
+                  suggestions: [
+                    'Que se passe-t-il à Cocody ?',
+                    'Raconte-moi une blague !',
+                    'Que penses-tu de l\'avenir de l\'IA ?'
+                  ]
+                }
+              ];
+            });
+          }
+        },
+        (err) => {
+          console.warn('[CopilotView] onSnapshot warning:', err?.message || err);
+          setIsSyncing(false);
         }
-      } catch {
-        // ignore
-      }
-    }
+      );
 
-    // Default welcome message based on actual incidents
-    const cityIncs = incidents.filter(i => !isMockIncident(i) && i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
-    const risk = calculateGeneralRisk(cityIncs);
-
-    setMessages([
-      {
-        id: 'welcome_1',
-        sender: 'copilot',
-        text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi à **${selectedCity.name}** ?`,
-        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        sourceType: 'GENERAL_ADVICE',
-        confidenceLevel: 'HIGH',
-        suggestions: [
-          'Que se passe-t-il à Cocody ?',
-          'Raconte-moi une blague !',
-          'Que penses-tu de l\'avenir de l\'IA ?'
-        ]
-      }
-    ]);
-  }, [selectedCity.id, user?.id, analysisSub.visible, tripSub.visible]);
-
-  // Save conversation state
-  useEffect(() => {
-    if (messages.length > 0) {
+      return () => {
+        unsubscribe();
+      };
+    } else {
+      // Invité (Guest) : Clé localStorage unique 'afrisos_copilot_history_v1'
+      const key = 'afrisos_copilot_history_v1';
+      let saved: string | null = null;
       try {
-        const userId = user?.id || 'guest';
-        localStorage.setItem(`${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`, JSON.stringify(messages));
-      } catch {
-        // ignore
+        saved = localStorage.getItem(key);
+      } catch {}
+
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+            return;
+          }
+        } catch {}
       }
+
+      setMessages([
+        {
+          id: 'welcome_1',
+          sender: 'copilot',
+          text: `Bonjour ! Je suis **Raphaël**. Comment vas-tu aujourd'hui ? En quoi puis-je t'accompagner ou échanger avec toi à **${selectedCity.name}** ?`,
+          timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+          sourceType: 'GENERAL_ADVICE',
+          confidenceLevel: 'HIGH',
+          suggestions: [
+            'Que se passe-t-il à Cocody ?',
+            'Raconte-moi une blague !',
+            'Que penses-tu de l\'avenir de l\'IA ?'
+          ]
+        }
+      ]);
     }
-  }, [messages, selectedCity.id, user?.id]);
+  }, [user?.id, firebaseUser?.uid, messagesLimit, selectedCity.id]);
+
+  // Sauvegarde dans localStorage uniquement pour les invités
+  useEffect(() => {
+    const isGuest = (!user || !user.id || user.id === 'guest') && !firebaseUser?.uid;
+    if (isGuest && messages.length > 0) {
+      try {
+        localStorage.setItem('afrisos_copilot_history_v1', JSON.stringify(messages));
+      } catch {}
+    }
+  }, [messages, user?.id, firebaseUser?.uid]);
 
   // Online / Offline listener
   useEffect(() => {
@@ -971,12 +1034,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     };
   }, [selectedCity, initialQuery]);
 
-  // Handle Scroll to detect if user manually scrolled up
+  // Handle Scroll to detect if user manually scrolled up and trigger older messages pagination
   const handleScroll = () => {
     if (!scrollContainerRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
     // If user is within 80px from bottom, auto-scroll is allowed
     isAutoScrollEnabled.current = scrollHeight - (scrollTop + clientHeight) < 80;
+
+    // Charger les messages plus anciens lorsqu'on défile vers le haut (pagination)
+    if (scrollTop < 40 && messages.length >= messagesLimit) {
+      setMessagesLimit(prev => prev + 30);
+    }
   };
 
   const scrollToBottom = (force = false) => {
@@ -1077,11 +1145,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     abortControllerRef.current = controller;
 
     // 1. Append user message & immediate local emergency instructions if clear emergency detected
+    const tempUserId = `user_temp_${Date.now()}`;
     const userMessage: CopilotMessage = {
-      id: `user_${Date.now()}`,
+      id: tempUserId,
       sender: 'user',
       text: query || "[Image envoyée pour analyse]",
-      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      sendStatus: 'sending'
     };
 
     const isEmergency = CopilotService.isEmergencyPrompt(query);
@@ -1133,25 +1203,42 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
       setAttachedImage(null);
 
-      if (isEmergency && response.message?.text) {
-        // If it was an emergency, append Gemini's human accompaniment message if different/additional
-        const accompanimentText = response.message.text.includes('170')
-          ? response.message.text.replace(/🚨 \*\*CONSIGNES DE SÉCURITÉ IMMÉDIATE :[\s\S]*?(?=💬|\n\n|\n[A-Z]|$)/, '').trim()
-          : response.message.text;
-
-        if (accompanimentText && !accompanimentText.includes('CONSIGNES DE SÉCURITÉ IMMÉDIATE')) {
-          const accompanimentMsg: CopilotMessage = {
-            id: `accompaniment_${Date.now()}`,
-            sender: 'copilot',
-            text: `💬 **Accompagnement de Raphaël :**\n${accompanimentText}`,
-            timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-            sourceType: 'GENERAL_ADVICE',
-            confidenceLevel: 'HIGH'
-          };
-          setMessages(prev => [...prev, accompanimentMsg]);
-        }
+      // Si le serveur a renvoyé userMessageId, remplacer tempUserId par userMessageId
+      const realUserMsgId = (response as any)?.userMessageId;
+      if (realUserMsgId) {
+        setMessages(prev => prev.map(m => m.id === tempUserId ? { ...m, id: realUserMsgId, sendStatus: 'sent' } : m));
       } else {
-        setMessages(prev => [...prev, response.message]);
+        setMessages(prev => prev.map(m => m.id === tempUserId ? { ...m, sendStatus: 'sent' } : m));
+      }
+
+      const aiMsg = response.message;
+      if (aiMsg) {
+        if ((response as any)?.assistantMessageId) {
+          aiMsg.id = (response as any).assistantMessageId;
+        }
+        if (response.useLocalEngine) {
+          aiMsg.isOfflineResponse = true;
+        }
+
+        if (isEmergency && aiMsg.text) {
+          const accompanimentText = aiMsg.text.includes('170')
+            ? aiMsg.text.replace(/🚨 \*\*CONSIGNES DE SÉCURITÉ IMMÉDIATE :[\s\S]*?(?=💬|\n\n|\n[A-Z]|$)/, '').trim()
+            : aiMsg.text;
+
+          if (accompanimentText && !accompanimentText.includes('CONSIGNES DE SÉCURITÉ IMMÉDIATE')) {
+            const accompanimentMsg: CopilotMessage = {
+              id: `accompaniment_${Date.now()}`,
+              sender: 'copilot',
+              text: `💬 **Accompagnement de Raphaël :**\n${accompanimentText}`,
+              timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+              sourceType: 'GENERAL_ADVICE',
+              confidenceLevel: 'HIGH'
+            };
+            setMessages(prev => prev.some(m => m.id === accompanimentMsg.id) ? prev : [...prev, accompanimentMsg]);
+          }
+        } else {
+          setMessages(prev => prev.some(m => m.id === aiMsg.id) ? prev : [...prev, aiMsg]);
+        }
       }
 
       setLastSyncTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }));
@@ -1224,35 +1311,52 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   };
 
-  // Reset conversation
+  // Reset conversation trigger
   const handleResetConversation = () => {
     stopSpeaking();
     if (isListening && recognitionRef.current) {
       try { recognitionRef.current.stop(); } catch {}
       setIsListening(false);
     }
-    const cityIncs = incidents.filter(i => !isMockIncident(i) && i.location.city.toLowerCase() === selectedCity.name.toLowerCase());
-    const risk = calculateGeneralRisk(cityIncs);
+    setShowClearConfirmModal(true);
+  };
 
-    const freshWelcome: CopilotMessage = {
-      id: `welcome_${Date.now()}`,
-      sender: 'copilot',
-      text: `Conversation réinitialisée. Bonjour ! Comment puis-je t'aider ou de quoi souhaites-tu discuter à **${selectedCity.name}** ?`,
-      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-      sourceType: 'GENERAL_ADVICE',
-      confidenceLevel: 'HIGH',
-      suggestions: [
-        'Que se passe-t-il à Cocody ?',
-        'Raconte-moi une blague !'
-      ]
-    };
-
-    setMessages([freshWelcome]);
+  const handleClearHistoryConfirm = async () => {
+    setIsClearingChat(true);
     try {
-      const userId = user?.id || 'guest';
-      localStorage.removeItem(`${COPILOT_STORAGE_KEY}_${userId}_${selectedCity.id}`);
-    } catch {
-      // ignore
+      const userUid = (user?.id && user.id !== 'guest') ? user.id : (firebaseUser?.uid || null);
+      if (userUid && auth && auth.currentUser) {
+        const idToken = await auth.currentUser.getIdToken();
+        await fetch('/api/raphael/chat/clear', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`
+          }
+        });
+      } else {
+        localStorage.removeItem('afrisos_copilot_history_v1');
+      }
+
+      setMessages([
+        {
+          id: `welcome_${Date.now()}`,
+          sender: 'copilot',
+          text: `Conversation réinitialisée. Bonjour ! Comment puis-je t'aider ou de quoi souhaites-tu discuter à **${selectedCity.name}** ?`,
+          timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+          sourceType: 'GENERAL_ADVICE',
+          confidenceLevel: 'HIGH',
+          suggestions: [
+            'Que se passe-t-il à Cocody ?',
+            'Raconte-moi une blague !'
+          ]
+        }
+      ]);
+    } catch (err) {
+      console.error('[CopilotView] Clear history error:', err);
+    } finally {
+      setIsClearingChat(false);
+      setShowClearConfirmModal(false);
     }
   };
 
@@ -1455,14 +1559,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 pt-[calc(0.4rem+env(safe-area-inset-top,0px))] pb-2"
         rightAction={
           <div className="flex items-center gap-2">
-            {/* Connection status badge */}
-            <div className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-medium border ${
+            {/* Connection status badge ("Synchronisé" / "Hors ligne") */}
+            <div className={`flex items-center gap-1.5 px-2 py-1 rounded-xl text-[10px] font-semibold border ${
               isOnline 
-                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
-                : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                ? 'bg-emerald-500/10 text-emerald-400 light:bg-emerald-50 light:text-emerald-800 border-emerald-500/20' 
+                : 'bg-amber-500/10 text-amber-400 light:bg-amber-50 light:text-amber-800 border-amber-500/20'
             }`}>
-              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-              <span>{isOnline ? 'En direct' : 'Hors-ligne'}</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+              <span>{isOnline ? 'Synchronisé' : 'Hors ligne'}</span>
             </div>
 
             {/* Audio Auto-Speech Toggle */}
@@ -1499,10 +1603,11 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             {messages.length > 0 && (
               <button
                 onClick={handleResetConversation}
-                title="Effacer la conversation"
-                className="p-2 rounded-xl text-gray-400 hover:text-red-400 bg-white/5 light:bg-black/5 border border-[var(--card-border)] transition-all active:scale-95 cursor-pointer"
+                title="Effacer mes conversations"
+                className="p-2 rounded-xl text-gray-400 hover:text-red-400 bg-white/5 light:bg-black/5 border border-[var(--card-border)] transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4 text-red-400/90" />
+                <span className="text-[10px] font-medium hidden md:inline">Effacer mes conversations</span>
               </button>
             )}
           </div>
@@ -1686,6 +1791,39 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             </div>
           )}
 
+          {/* CLEAR CHAT CONFIRMATION MODAL */}
+          {showClearConfirmModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+              <div className="w-full max-w-sm rounded-2xl bg-[#141414] light:bg-[#FAF8F5] border border-neutral-800 light:border-amber-200/80 p-5 shadow-2xl space-y-4">
+                <div className="flex items-center gap-3 text-amber-500">
+                  <Trash2 className="w-5 h-5 shrink-0 text-red-500" />
+                  <h3 className="text-sm font-bold text-neutral-100 light:text-neutral-900">
+                    Effacer la conversation
+                  </h3>
+                </div>
+                <p className="text-xs text-neutral-300 light:text-neutral-700 leading-relaxed">
+                  Voulez-vous vraiment effacer l'ensemble de votre historique de conversation Raphaël ?
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setShowClearConfirmModal(false)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-neutral-400 light:text-neutral-600 hover:text-neutral-200 hover:bg-neutral-800/50 light:hover:bg-amber-100 transition"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    onClick={handleClearHistoryConfirm}
+                    disabled={isClearingChat}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 text-white transition flex items-center gap-1.5 shadow-lg shadow-red-900/30 cursor-pointer"
+                  >
+                    {isClearingChat ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                    Confirmer la suppression
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* VOICE SETTINGS MODAL */}
           {showVoiceSettingsModal && (
             <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
@@ -1828,8 +1966,13 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                         : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.2)]'
                     }`}
                   >
-                    {!isUser && (msg.sourceType || msg.confidenceLevel) && (
+                    {!isUser && (msg.sourceType || msg.confidenceLevel || msg.isOfflineResponse) && (
                       <div className="flex flex-wrap items-center gap-1.5 pb-1 border-b border-gray-800/80 light:border-gray-100">
+                        {msg.isOfflineResponse && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/10 text-amber-500 light:bg-amber-100 light:text-amber-800 border border-amber-500/20">
+                            <WifiOff className="w-3 h-3" /> Réponse hors ligne
+                          </span>
+                        )}
                         {renderSourcePill(msg.sourceType)}
                         {renderConfidenceBadge(msg.confidenceLevel)}
                       </div>
@@ -1919,7 +2062,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           </button>
                         )}
 
-                        <span className={isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}>
+                        <span className={`inline-flex items-center gap-1 ${isUser ? 'text-black font-semibold' : 'text-gray-400 light:text-gray-500'}`} title={isUser && msg.sendStatus === 'sending' ? "Envoi en cours..." : undefined}>
+                          {isUser && msg.sendStatus === 'sending' && (
+                            <RefreshCw className="w-3 h-3 animate-spin text-black/70 mr-0.5" />
+                          )}
                           {msg.timestamp}
                         </span>
                       </div>

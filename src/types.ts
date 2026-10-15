@@ -467,6 +467,8 @@ export interface CopilotMessage {
   confidenceScore?: number;
   actions?: CopilotAction[];
   isError?: boolean;
+  sendStatus?: 'sending' | 'sent' | 'error';
+  isOfflineResponse?: boolean;
   territorialContext?: {
     city: string;
     district?: string;

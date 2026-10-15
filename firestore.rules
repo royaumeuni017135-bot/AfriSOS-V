@@ -67,6 +67,12 @@ service cloud.firestore {
         allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
         allow write: if false;
       }
+
+      // Subcollection raphaelChat (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /raphaelChat/{messageId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
     }
 
     // Incidents collection
@@ -426,11 +432,6 @@ service cloud.firestore {
       allow write: if isFounder();
     }
 
-    match /deploymentAuditLogs/{logId} {
-      // Lecture et création réservées au Fondateur
-      allow read, create: if isFounder();
-      allow update, delete: if false;
-    }
 
     // ========================================================
     // SYSTÈME DE CRÉDIT PRÉPAYÉ SOUVERAIN AFRISOS

@@ -42,6 +42,8 @@ export interface CopilotQueryContext {
 export interface CopilotResponseResult {
   message: CopilotMessage;
   useLocalEngine: boolean;
+  userMessageId?: string;
+  assistantMessageId?: string;
 }
 
 export class CopilotService {
@@ -323,7 +325,7 @@ export class CopilotService {
             const isSecurityFact = Boolean(data.isSecurityFact || isEmergency);
 
             const aiMessage: CopilotMessage = {
-              id: `copilot_${Date.now()}`,
+              id: data.assistantMessageId || `copilot_${Date.now()}`,
               sender: 'copilot',
               text: finalText,
               timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
@@ -344,7 +346,12 @@ export class CopilotService {
               }
             };
 
-            return { message: aiMessage, useLocalEngine: false };
+            return { 
+              message: aiMessage, 
+              userMessageId: data.userMessageId,
+              assistantMessageId: data.assistantMessageId,
+              useLocalEngine: false 
+            };
           }
         }
       } catch (err) {
@@ -364,6 +371,7 @@ export class CopilotService {
       !isOnline,
       context.unlockedSkills
     );
+    localAnswer.isOfflineResponse = true;
 
     return {
       message: localAnswer,

@@ -241,6 +241,53 @@ async function cleanupTestDispatches(): Promise<number> {
 // Exécution au démarrage
 cleanupTestDispatches().catch(() => {});
 
+/**
+ * Masquage des données sensibles (cartes bancaires, PIN, CVV, OTP, etc.)
+ */
+export function sanitizeSensitiveData(text: string): string {
+  if (!text || typeof text !== 'string') return '';
+  let sanitized = text;
+
+  // 1. Numéro de carte bancaire (13 à 19 chiffres isolés ou séparés par tirets/espaces)
+  const creditCardRegex = /\b(?:\d[ -]*?){13,19}\b/g;
+  sanitized = sanitized.replace(creditCardRegex, '[information sensible masquée]');
+
+  // 2. Code secret, PIN, CVV/CVC, OTP, Code de vérification
+  const sensitiveKeywordRegex = /\b(?:cvv|cvc|pin|code\s*secret|mot\s*de\s*passe|passcode|otp|code\s*de\s*v[eé]rification)\s*[:=]?\s*\d{3,8}\b/gi;
+  sanitized = sanitized.replace(sensitiveKeywordRegex, '[information sensible masquée]');
+
+  return sanitized;
+}
+
+// Tâche CRON quotidienne (4 h du matin) : Nettoyage des messages de chat Raphaël expirés (expiresAt < date actuelle) par lots de 400
+cron.schedule("0 4 * * *", async () => {
+  if (!adminDb) return;
+  console.log("[Raphael Chat Cleanup Cron] Démarrage du nettoyage des messages expirés...");
+  let totalDeleted = 0;
+  try {
+    const nowTs = Timestamp.fromDate(new Date());
+    while (true) {
+      const expiredSnap = await adminDb
+        .collectionGroup("raphaelChat")
+        .where("expiresAt", "<", nowTs)
+        .limit(400)
+        .get();
+
+      if (expiredSnap.empty) break;
+
+      const batch = adminDb.batch();
+      expiredSnap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+
+      totalDeleted += expiredSnap.size;
+      if (expiredSnap.size < 400) break;
+    }
+    console.log(`[Raphael Chat Cleanup Cron] Nettoyage terminé. ${totalDeleted} message(s) expiré(s) supprimé(s).`);
+  } catch (err: any) {
+    console.error("[Raphael Chat Cleanup Cron Error]:", err?.message || err);
+  }
+});
+
 function isIncidentExpired(inc: any): boolean {
   if (!inc.expiresAt) return false;
   return new Date(inc.expiresAt).getTime() < Date.now();
@@ -6237,6 +6284,32 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       }
     }
 
+    // Lecture des 30 derniers messages de raphaelChat dans Firestore pour un utilisateur authentifié
+    let dbHistoryMessages: Array<{ sender: 'user' | 'assistant'; text: string }> = [];
+    if (isAuth && adminDb && verifiedUserId !== 'guest') {
+      try {
+        const chatSnap = await adminDb
+          .collection("users")
+          .doc(verifiedUserId)
+          .collection("raphaelChat")
+          .orderBy("createdAt", "desc")
+          .limit(30)
+          .get();
+
+        if (!chatSnap.empty) {
+          dbHistoryMessages = chatSnap.docs
+            .map(doc => doc.data() as any)
+            .reverse()
+            .map(d => ({
+              sender: d.sender === 'assistant' ? 'assistant' : 'user',
+              text: String(d.text || '').slice(0, 4000)
+            }));
+        }
+      } catch (err: any) {
+        console.warn(`[Raphaël Chat Read Warning] Impossible de lire raphaelChat pour ${verifiedUserId}:`, err?.message || err);
+      }
+    }
+
     // Vérificateur souverain de compétence citoyenne
     const hasCitizenSkill = (skillId: string): boolean => {
       // Les compétences nécessitant un partenariat ne sont jamais actives tant que le verrou est présent
@@ -6831,8 +6904,18 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
       timestamp: new Date().toISOString()
     };
 
-    // Fenêtre de contexte optimisée : 6 derniers messages maximum pour accélérer la génération
-    const historyMessages = (conversationHistory || []).slice(-6);
+    // Sélection de la source d'historique :
+    // - Pour un citoyen authentifié : 30 derniers messages de raphaelChat issus de Firestore
+    // - Pour un invité : conversationHistory du client (limité aux 10 derniers messages, 2000 car. max par message)
+    let historyMessages: Array<{ sender: string; text: string }> = [];
+    if (isAuth && verifiedUserId !== 'guest') {
+      historyMessages = dbHistoryMessages;
+    } else {
+      historyMessages = (conversationHistory || []).slice(-10).map((m: any) => ({
+        sender: m.sender === 'assistant' ? 'assistant' : 'user',
+        text: String(m.text || '').slice(0, 2000)
+      }));
+    }
 
     let userMemoryContext = '';
     if (userMemory) {
@@ -6855,7 +6938,7 @@ app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
 MODULES ACTUELLEMENT DÉSACTIVÉS DANS L'APPLICATION :
 ${disabledModules.length > 0 ? disabledModules.map((m: string) => `- ${m}`).join('\n') : 'Aucun (tous les modules sont actuellement actifs)'}
 
-HISTORIQUE RÉCENT (6 derniers messages) :
+HISTORIQUE RÉCENT :
 ${historyMessages.map((m: any) => `${m.sender === 'user' ? userName : 'Raphaël'}: ${m.text}`).join('\n')}
 
 MESSAGE ACTUEL :
@@ -8262,9 +8345,57 @@ MESSAGE ACTUEL :
       });
     }
 
+    // Sauvegarde en batch des messages utilisateur et Raphaël dans users/{uid}/raphaelChat pour les citoyens authentifiés
+    let userMessageId: string | null = null;
+    let assistantMessageId: string | null = null;
+
+    if (isAuth && verifiedUserId !== 'guest' && adminDb) {
+      try {
+        const userMsgRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc();
+        const assistantMsgRef = adminDb.collection("users").doc(verifiedUserId).collection("raphaelChat").doc();
+
+        userMessageId = userMsgRef.id;
+        assistantMessageId = assistantMsgRef.id;
+
+        const now = new Date();
+        const expiresAtDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+        const expiresAtTs = Timestamp.fromDate(expiresAtDate);
+        const nowIso = now.toISOString();
+
+        const sanitizedUserText = sanitizeSensitiveData(prompt).slice(0, 4000);
+        const sanitizedAssistantText = sanitizeSensitiveData(responseText).slice(0, 4000);
+
+        const batch = adminDb.batch();
+
+        batch.set(userMsgRef, {
+          id: userMessageId,
+          sender: 'user',
+          text: sanitizedUserText,
+          createdAt: nowIso,
+          expiresAt: expiresAtTs,
+          ...(userCity ? { cityId: userCity } : {})
+        });
+
+        batch.set(assistantMsgRef, {
+          id: assistantMessageId,
+          sender: 'assistant',
+          text: sanitizedAssistantText,
+          createdAt: nowIso,
+          expiresAt: expiresAtTs,
+          ...(userCity ? { cityId: userCity } : {})
+        });
+
+        await batch.commit();
+      } catch (saveErr: any) {
+        console.error("[Raphaël Chat Write Error]:", saveErr?.message || saveErr);
+      }
+    }
+
     res.json({
       success: true,
       text: responseText,
+      userMessageId,
+      assistantMessageId,
       modelUsed,
       fallbackUsed,
       isSecurityFact: isSecurityQuery,
@@ -8342,6 +8473,45 @@ MESSAGE ACTUEL :
       modelUsed: "local_deterministic",
       fallbackUsed: true
     });
+  }
+});
+
+// Effacement complet de l'historique de chat Raphaël pour l'utilisateur authentifié
+app.post("/api/raphael/chat/clear", async (req, res) => {
+  try {
+    const authUser = await authenticateFirebaseRequest(req);
+    if (!authUser || !authUser.uid) {
+      return res.status(401).json({ success: false, error: "Authentification requise." });
+    }
+    if (!adminDb) {
+      return res.status(503).json({ success: false, error: "Base de données non disponible." });
+    }
+
+    const uid = authUser.uid;
+    const chatCollRef = adminDb.collection("users").doc(uid).collection("raphaelChat");
+
+    let totalDeleted = 0;
+
+    while (true) {
+      const snap = await chatCollRef.limit(400).get();
+      if (snap.empty) break;
+
+      const batch = adminDb.batch();
+      snap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+
+      totalDeleted += snap.size;
+      if (snap.size < 400) break;
+    }
+
+    return res.json({
+      success: true,
+      deletedCount: totalDeleted,
+      message: `${totalDeleted} message(s) de conversation Raphaël effacé(s).`
+    });
+  } catch (err: any) {
+    console.error("[Raphaël Chat Clear Error]:", err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || "Erreur lors de la suppression de l'historique." });
   }
 });
 

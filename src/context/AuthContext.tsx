@@ -241,6 +241,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       UserRepository.save(memberProfile);
     }
 
+    if (!isFounderUser) {
+      memberProfile = {
+        ...memberProfile,
+        role: memberProfile.role === 'FOUNDER' ? 'USER' : memberProfile.role,
+        displayRole: (memberProfile as any).displayRole === 'COFOUNDER' ? undefined : (memberProfile as any).displayRole,
+        isOfficialNeighborhoodSentinelle: (memberProfile.role === 'SENTINEL' || memberProfile.role === 'SENIOR_SENTINEL' || memberProfile.role === 'LEAD_SENTINEL') ? memberProfile.isOfficialNeighborhoodSentinelle : false
+      };
+      delete (memberProfile as any).isFounder;
+      delete (memberProfile as any).isCoFounder;
+      UserRepository.save(memberProfile);
+    }
+
     // Sync profile document to Firestore users/{uid} safely in background
     if (isFirestore(db)) {
       const userRef = doc(db, 'users', fUser.uid);
@@ -460,7 +472,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   ...mergedProfile,
                   role: (uData?.role || 'USER') as any,
                   displayRole: undefined,
-                  badgeTitle: uData?.badgeTitle || uData?.status || currentSaved.badgeTitle || 'Membre AfriSOS'
+                  badgeTitle: uData?.badgeTitle || uData?.status || 'Membre AfriSOS',
+                  isOfficialNeighborhoodSentinelle: uData?.isOfficialNeighborhoodSentinelle === true,
+                  sentinelStatus: uData?.sentinelStatus ?? 'NONE',
+                  sentinelRankTitle: uData?.sentinelRankTitle ?? ''
                 };
                 (updatedProfile as any).isFounder = false;
                 (updatedProfile as any).isCoFounder = false;
@@ -694,6 +709,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[Auth] Error signing out from Firebase:', err);
       }
     }
+    PublicationService.clearCofounderEmails();
     setFirebaseUser(null);
     setIsGuest(true);
     setUser(GUEST_USER);

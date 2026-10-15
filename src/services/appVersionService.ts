@@ -20,6 +20,8 @@ import {
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
 import { FounderSandboxService } from '../utils/founderSandbox';
 
+import { onAuthStateChanged } from 'firebase/auth';
+
 const REGISTRY_COLLECTION = 'appVersionRegistry';
 
 /**
@@ -50,82 +52,116 @@ export function getDeployedCodeVersion(componentId: string): string | null {
 
 export class AppVersionService {
   /**
-   * Écoute en temps réel l'ensemble des composants du registre
+   * Écoute en temps réel l'ensemble des composants du registre (Fondateur uniquement)
    */
   static subscribeRegistry(
     callback: (components: Record<string, ComponentVersionInfo>) => void
   ): Unsubscribe {
-    if (!db || !FounderSandboxService.isFounder()) {
+    if (!db || !auth) {
       callback({ ...INITIAL_COMPONENT_VERSIONS });
       return () => {};
     }
 
-    try {
-      const colRef = collection(db, REGISTRY_COLLECTION);
-      return onSnapshot(colRef, (snapshot) => {
-        const merged: Record<string, ComponentVersionInfo> = { ...INITIAL_COMPONENT_VERSIONS };
+    let currentUnsub: Unsubscribe | null = null;
 
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data() as Partial<ComponentVersionInfo>;
-          if (data.id) {
-            merged[data.id] = {
-              ...(merged[data.id] || INITIAL_COMPONENT_VERSIONS[data.id] || {
-                id: data.id,
-                name: data.name || data.id,
-                version: data.version || '0.0.0',
-                type: 'DEPLOYED_CODE',
-                description: '',
-                sourceFile: '',
-                releasedAt: new Date().toISOString(),
-                notes: ''
-              }),
-              ...data
-            } as ComponentVersionInfo;
-          }
-        });
+    const authUnsub = onAuthStateChanged(auth, (user) => {
+      if (currentUnsub) {
+        currentUnsub();
+        currentUnsub = null;
+      }
 
-        callback(merged);
-      }, () => {
+      if (user && !user.isAnonymous && FounderSandboxService.isFounder(undefined, user)) {
+        try {
+          const colRef = collection(db, REGISTRY_COLLECTION);
+          currentUnsub = onSnapshot(colRef, (snapshot) => {
+            const merged: Record<string, ComponentVersionInfo> = { ...INITIAL_COMPONENT_VERSIONS };
+
+            snapshot.forEach((docSnap) => {
+              const data = docSnap.data() as Partial<ComponentVersionInfo>;
+              if (data.id) {
+                merged[data.id] = {
+                  ...(merged[data.id] || INITIAL_COMPONENT_VERSIONS[data.id] || {
+                    id: data.id,
+                    name: data.name || data.id,
+                    version: data.version || '0.0.0',
+                    type: 'DEPLOYED_CODE',
+                    description: '',
+                    sourceFile: '',
+                    releasedAt: new Date().toISOString(),
+                    notes: ''
+                  }),
+                  ...data
+                } as ComponentVersionInfo;
+              }
+            });
+
+            callback(merged);
+          }, () => {
+            callback({ ...INITIAL_COMPONENT_VERSIONS });
+          });
+        } catch {
+          callback({ ...INITIAL_COMPONENT_VERSIONS });
+        }
+      } else {
         callback({ ...INITIAL_COMPONENT_VERSIONS });
-      });
-    } catch {
-      callback({ ...INITIAL_COMPONENT_VERSIONS });
-      return () => {};
-    }
+      }
+    });
+
+    return () => {
+      if (currentUnsub) currentUnsub();
+      authUnsub();
+    };
   }
 
   /**
-   * Écoute en temps réel l'historique d'un composant
+   * Écoute en temps réel l'historique d'un composant (Fondateur uniquement)
    */
   static subscribeComponentHistory(
     componentId: string,
     callback: (history: VersionHistoryEntry[]) => void
   ): Unsubscribe {
-    if (!db || !FounderSandboxService.isFounder()) {
+    if (!db || !auth) {
       callback([]);
       return () => {};
     }
 
-    try {
-      const histCol = collection(db, REGISTRY_COLLECTION, componentId, 'history');
-      const q = query(histCol, orderBy('date', 'desc'));
+    let currentUnsub: Unsubscribe | null = null;
 
-      return onSnapshot(q, (snapshot) => {
-        const list: VersionHistoryEntry[] = [];
-        snapshot.forEach((d) => {
-          list.push({
-            id: d.id,
-            ...(d.data() as Omit<VersionHistoryEntry, 'id'>)
+    const authUnsub = onAuthStateChanged(auth, (user) => {
+      if (currentUnsub) {
+        currentUnsub();
+        currentUnsub = null;
+      }
+
+      if (user && !user.isAnonymous && FounderSandboxService.isFounder(undefined, user)) {
+        try {
+          const histCol = collection(db, REGISTRY_COLLECTION, componentId, 'history');
+          const q = query(histCol, orderBy('date', 'desc'));
+
+          currentUnsub = onSnapshot(q, (snapshot) => {
+            const list: VersionHistoryEntry[] = [];
+            snapshot.forEach((d) => {
+              list.push({
+                id: d.id,
+                ...(d.data() as Omit<VersionHistoryEntry, 'id'>)
+              });
+            });
+            callback(list);
+          }, () => {
+            callback([]);
           });
-        });
-        callback(list);
-      }, () => {
+        } catch {
+          callback([]);
+        }
+      } else {
         callback([]);
-      });
-    } catch {
-      callback([]);
-      return () => {};
-    }
+      }
+    });
+
+    return () => {
+      if (currentUnsub) currentUnsub();
+      authUnsub();
+    };
   }
 
   /**

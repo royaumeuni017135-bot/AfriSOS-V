@@ -1,4 +1,5 @@
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { 
   collection, 
   doc, 
@@ -8,7 +9,8 @@ import {
   query, 
   orderBy, 
   where,
-  onSnapshot 
+  onSnapshot,
+  Unsubscribe 
 } from 'firebase/firestore';
 import { ServiceModel, ServiceCategory, ServiceCatalogStatus } from '../types';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
@@ -410,53 +412,74 @@ export class ServiceCatalogService {
       return () => {};
     }
 
-    try {
-      const isFounder = FounderSandboxService.isFounder();
-      const colRef = collection(db, COLLECTION_NAME);
-      const q = isFounder
-        ? query(colRef)
-        : query(colRef, where('status', '!=', 'HIDDEN'));
+    let currentUnsub: Unsubscribe | null = null;
 
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        if (snapshot.empty) {
-          if (isFounder) {
-            this.initServiceCatalogIfEmpty().then(callback);
+    const runQuery = (user: any) => {
+      if (currentUnsub) {
+        currentUnsub();
+        currentUnsub = null;
+      }
+
+      try {
+        const isFounder = FounderSandboxService.isFounder(undefined, user);
+        const colRef = collection(db, COLLECTION_NAME);
+        const q = isFounder
+          ? query(colRef)
+          : query(colRef, where('status', '!=', 'HIDDEN'));
+
+        currentUnsub = onSnapshot(q, (snapshot) => {
+          if (snapshot.empty) {
+            if (isFounder) {
+              this.initServiceCatalogIfEmpty().then(callback);
+            } else {
+              callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
+            }
           } else {
-            callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
+            const services = snapshot.docs.map(doc => {
+              const data = doc.data();
+              return {
+                ...data,
+                serviceId: doc.id,
+                id: doc.id,
+                name: data.name || data.nom,
+                nom: data.nom || data.name,
+                status: data.status || data.statut || 'COMING_SOON',
+                statut: data.statut || data.status || 'COMING_SOON',
+                estimatedPrice: data.estimatedPrice ?? data.price ?? data.prix ?? 3000,
+                price: data.price ?? data.estimatedPrice ?? data.prix ?? 3000,
+                prix: data.prix ?? data.estimatedPrice ?? data.price ?? 3000,
+                currency: data.currency || data.devise || 'XOF',
+                devise: data.devise || data.currency || 'XOF',
+                commissionRate: data.commissionRate ?? 10,
+                order: data.order ?? data.ordre ?? 99,
+                ordre: data.ordre ?? data.order ?? 99,
+              } as ServiceModel;
+            });
+            services.sort((a, b) => (a.order || 99) - (b.order || 99));
+            callback(services);
           }
-        } else {
-          const services = snapshot.docs.map(doc => {
-            const data = doc.data();
-            return {
-              ...data,
-              serviceId: doc.id,
-              id: doc.id,
-              name: data.name || data.nom,
-              nom: data.nom || data.name,
-              status: data.status || data.statut || 'COMING_SOON',
-              statut: data.statut || data.status || 'COMING_SOON',
-              estimatedPrice: data.estimatedPrice ?? data.price ?? data.prix ?? 3000,
-              price: data.price ?? data.estimatedPrice ?? data.prix ?? 3000,
-              prix: data.prix ?? data.estimatedPrice ?? data.price ?? 3000,
-              currency: data.currency || data.devise || 'XOF',
-              devise: data.devise || data.currency || 'XOF',
-              commissionRate: data.commissionRate ?? 10,
-              order: data.order ?? data.ordre ?? 99,
-              ordre: data.ordre ?? data.order ?? 99,
-            } as ServiceModel;
-          });
-          services.sort((a, b) => (a.order || 99) - (b.order || 99));
-          callback(services);
-        }
-      }, () => {
-        // En cas d'erreur de permission, retourner les seeds visibles sans lever d'alerte
+        }, () => {
+          // En cas d'erreur de permission, retourner les seeds visibles sans lever d'alerte
+          callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
+        });
+      } catch {
         callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
-      });
+      }
+    };
 
-      return unsubscribe;
-    } catch {
-      callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
-      return () => {};
+    if (auth) {
+      const authUnsub = onAuthStateChanged(auth, (user) => {
+        runQuery(user);
+      });
+      return () => {
+        if (currentUnsub) currentUnsub();
+        authUnsub();
+      };
+    } else {
+      runQuery(null);
+      return () => {
+        if (currentUnsub) currentUnsub();
+      };
     }
   }
 

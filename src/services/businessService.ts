@@ -94,41 +94,51 @@ function notifyPaymentListeners(): void {
   }
 }
 
+import { onAuthStateChanged } from 'firebase/auth';
+
 let remoteUnsubscribe: Unsubscribe | null = null;
+let authListenerUnsubscribe: (() => void) | null = null;
 
 function ensureRemotePaymentMethodsSync(): void {
-  if (remoteUnsubscribe || typeof window === 'undefined' || !db) return;
-  const currentUser = auth?.currentUser;
-  if (!currentUser || currentUser.isAnonymous) return;
+  if (authListenerUnsubscribe || typeof window === 'undefined' || !db || !auth) return;
 
-  try {
-    const colRef = collection(db, 'systemPaymentMethods');
-    remoteUnsubscribe = onSnapshot(colRef, (snapshot) => {
-      let changed = false;
-      snapshot.forEach(docSnap => {
-        const id = docSnap.id as PaymentMethodId;
-        if (CANONICAL_PAYMENT_METHODS[id]) {
-          inMemoryPaymentMethods[id] = {
-            ...inMemoryPaymentMethods[id],
-            ...(docSnap.data() as Partial<PaymentMethodConfig>)
-          };
-          changed = true;
-        }
-      });
-      if (changed) {
-        try {
-          localStorage.setItem(PAYMENT_METHODS_STORAGE_KEY, JSON.stringify(inMemoryPaymentMethods));
-        } catch {
-          // ignore localstorage errors
-        }
-        notifyPaymentListeners();
+  authListenerUnsubscribe = onAuthStateChanged(auth, (user) => {
+    if (remoteUnsubscribe) {
+      remoteUnsubscribe();
+      remoteUnsubscribe = null;
+    }
+
+    if (user && !user.isAnonymous) {
+      try {
+        const colRef = collection(db, 'systemPaymentMethods');
+        remoteUnsubscribe = onSnapshot(colRef, (snapshot) => {
+          let changed = false;
+          snapshot.forEach(docSnap => {
+            const id = docSnap.id as PaymentMethodId;
+            if (CANONICAL_PAYMENT_METHODS[id]) {
+              inMemoryPaymentMethods[id] = {
+                ...inMemoryPaymentMethods[id],
+                ...(docSnap.data() as Partial<PaymentMethodConfig>)
+              };
+              changed = true;
+            }
+          });
+          if (changed) {
+            try {
+              localStorage.setItem(PAYMENT_METHODS_STORAGE_KEY, JSON.stringify(inMemoryPaymentMethods));
+            } catch {
+              // ignore localstorage errors
+            }
+            notifyPaymentListeners();
+          }
+        }, () => {
+          // Silencieusement ignorer les erreurs de permission
+        });
+      } catch {
+        // Silencieux
       }
-    }, () => {
-      // Silencieusement ignorer les erreurs de permission
-    });
-  } catch {
-    // Silencieux
-  }
+    }
+  });
 }
 
 export function getPaymentMethodsConfig(): Record<PaymentMethodId, PaymentMethodConfig> {

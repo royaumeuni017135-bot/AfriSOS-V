@@ -14,38 +14,41 @@ export class UserRepository {
     if (!user) return user;
     
     const emailNorm = (user.email || '').toLowerCase().trim();
-    const isFounder = 
-      isSupremeFounder(emailNorm) || 
-      user.role === 'FOUNDER' || 
-      (user as any).displayRole === 'COFOUNDER' || 
-      (user as any).isCoFounder === true || 
-      (user as any).isFounder === true;
-
-    if (isFounder) {
+    if (isSupremeFounder(emailNorm)) {
       return {
         ...user,
         role: 'FOUNDER',
-        displayRole: (user as any).displayRole || 'COFOUNDER',
+        displayRole: 'FOUNDER',
         isOfficialNeighborhoodSentinelle: true
       };
     }
 
+    // Pour tout autre compte : ignorer les prétentions de rôle fondateur/cofondateur venant du cache local
+    const cleanedRole = user.role === 'FOUNDER' ? 'USER' : user.role;
+    const cleanedUser: SentinelleUser = {
+      ...user,
+      role: cleanedRole as any,
+      displayRole: (user as any).displayRole === 'COFOUNDER' ? undefined : (user as any).displayRole
+    };
+    delete (cleanedUser as any).isFounder;
+    delete (cleanedUser as any).isCoFounder;
+
     const isSentinel = 
-      user.role === 'SENTINEL' || 
-      user.role === 'SENIOR_SENTINEL' || 
-      user.role === 'LEAD_SENTINEL' || 
-      user.isOfficialNeighborhoodSentinelle;
+      cleanedUser.role === 'SENTINEL' || 
+      cleanedUser.role === 'SENIOR_SENTINEL' || 
+      cleanedUser.role === 'LEAD_SENTINEL' || 
+      cleanedUser.isOfficialNeighborhoodSentinelle === true;
 
     if (!isSentinel) {
       return {
-        ...user,
-        trustScore: 10,
-        totalReports: 0,
-        totalConfirmations: 0,
-        usefulIncidentsCount: 0
+        ...cleanedUser,
+        trustScore: typeof cleanedUser.trustScore === 'number' ? cleanedUser.trustScore : 10,
+        totalReports: typeof cleanedUser.totalReports === 'number' ? cleanedUser.totalReports : 0,
+        totalConfirmations: typeof cleanedUser.totalConfirmations === 'number' ? cleanedUser.totalConfirmations : 0,
+        usefulIncidentsCount: typeof cleanedUser.usefulIncidentsCount === 'number' ? cleanedUser.usefulIncidentsCount : 0
       };
     }
-    return user;
+    return cleanedUser;
   }
 
   static get(): SentinelleUser | null {
