@@ -55,6 +55,18 @@ service cloud.firestore {
               .hasAny(['role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'privacyVersion', 'termsVersion', 'acceptedAt'])
         )
       );
+
+      // Subcollection tokenWallet (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /tokenWallet/{docId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Subcollection avatarInventory (lecture propriétaire/fondateur uniquement, écriture client interdite)
+      match /avatarInventory/{avatarId} {
+        allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
+        allow write: if false;
+      }
     }
 
     // Incidents collection
@@ -643,23 +655,12 @@ service cloud.firestore {
       allow read, write: if isFounder();
     }
 
-    // Support Conversations & Messages (Lecture propriétaire ou fondateur, écriture client interdite)
-    match /supportConversations/{conversationId} {
-      allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow write: if false;
-
-      match /messages/{messageId} {
-        allow read: if isFounder() || (
-          isAuthenticated() &&
-          get(/databases/$(database)/documents/supportConversations/$(conversationId)).data.userId == request.auth.uid
-        );
-        allow write: if false;
-      }
-    }
     // Paramètres généraux de l'application (contact, horaires, support)
     match /appSettings/{docId} {
       allow read: if true;
       allow write: if isFounder();
+    }
+
     // Documents légaux (Confidentialité et Conditions) et sous-collections de versions
     match /legalDocuments/{docId} {
       allow read: if resource.data.published == true || isFounder();
@@ -671,7 +672,33 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
-      }
+
+    // Demandes de vérification d'identité et d'entreprise (verificationRequests)
+    match /verificationRequests/{requestId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.ownerUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Catalogue d'avatars de la boutique (avatarCatalog)
+    match /avatarCatalog/{avatarId} {
+      allow read: if isAuthenticated() && (
+        isFounder() ||
+        resource.data.status == 'ACTIVE' ||
+        resource.data.status == 'FROZEN'
+      );
+      allow write: if isFounder();
+    }
+
+    // Catégories d'avatars
+    match /avatarCategories/{catId} {
+      allow read: if isAuthenticated();
+      allow write: if isFounder();
+    }
+
+    // Registre des mouvements de jetons (tokenLedger)
+    match /tokenLedger/{ledgerId} {
+      allow read: if isFounder() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow write: if false;
     }
   }
 }

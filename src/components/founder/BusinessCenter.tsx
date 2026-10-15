@@ -36,6 +36,7 @@ import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { getAllBusinessesFirestore, setBusinessVerificationStatus } from '../../services/proBusinessService';
 import { PublicBadgeService } from '../../services/PublicBadgeService';
+import { VerificationCenter } from './VerificationCenter';
 
 
 const ProofImage: React.FC<{ objectKeyOrUrl?: string; alt: string; className?: string; onClick?: () => void }> = ({ objectKeyOrUrl, alt, className, onClick }) => {
@@ -1011,6 +1012,9 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
           </div>
         </div>
       )}
+
+      {/* 5. SECTION AUDIT & VÉRIFICATION DES ENTREPRISES PRO (verificationRequests) */}
+      <VerificationCenter />
 
       {/* EDIT PAYMENT METHOD BOTTOM SHEET MODAL */}
       {selectedMethod && (

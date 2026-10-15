@@ -11,3 +11,7 @@ export const PLAN_PRICING: Record<SubscriptionPlanId, PlanPricing> = {
   PRO: { monthly: 10000, yearly: 100000 },
   ENTERPRISE: { monthly: 45000, yearly: 450000 },
 };
+
+export const VERIFICATION_FEE_XOF = 5000;
+export const VERIFICATION_RENEWAL_XOF = 2500;
+

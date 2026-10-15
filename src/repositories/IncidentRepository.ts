@@ -3,7 +3,7 @@ import { FOUNDER_TEST_INCIDENTS, INITIAL_INCIDENTS } from '../data/mockData';
 import { processAndFilterIncidents } from '../services/IncidentExpirationService';
 import { calculateInitialExpiresAt } from '../config/expirationConfig';
 import { db, auth } from '../config/firebase';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, getDoc, deleteDoc, onSnapshot, getDocs } from 'firebase/firestore';
 import { NotificationRepository } from './NotificationRepository';
 import { sanitizeForFirestore } from './PublicationRepository';
 
@@ -388,24 +388,26 @@ export class IncidentRepository {
 
   static async update(incidentId: string, updates: Partial<Incident>): Promise<Incident[]> {
     const all = this.getAll();
-    const original = [...all];
     const updated = all.map(inc => inc.id === incidentId ? { ...inc, ...updates, updatedAt: new Date().toISOString() } : inc);
     this.saveAll(updated);
 
     if (db) {
       try {
         const incidentRef = doc(db, 'incidents', incidentId);
-        const cleanUpdates: Record<string, any> = { ...updates, updatedAt: new Date().toISOString() };
-        Object.keys(cleanUpdates).forEach(key => {
-          if (cleanUpdates[key] === undefined) {
-            delete cleanUpdates[key];
-          }
-        });
-        await setDoc(incidentRef, cleanUpdates, { merge: true });
-      } catch (err) {
-        console.error('[IncidentRepository] Firestore update failed, rolling back local cache:', err);
-        this.saveAll(original);
-        throw err;
+        const snap = await getDoc(incidentRef);
+        if (snap.exists()) {
+          const cleanUpdates: Record<string, any> = { ...updates, updatedAt: new Date().toISOString() };
+          Object.keys(cleanUpdates).forEach(key => {
+            if (cleanUpdates[key] === undefined) {
+              delete cleanUpdates[key];
+            }
+          });
+          await updateDoc(incidentRef, cleanUpdates);
+        }
+      } catch (err: any) {
+        if (err?.code !== 'not-found' && err?.code !== 'permission-denied') {
+          console.warn('[IncidentRepository] Firestore update warning (mis à jour en local uniquement):', err?.message || err);
+        }
       }
     }
 

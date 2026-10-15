@@ -4,7 +4,8 @@ import {
   RouteImpact, 
   SavedRoute, 
   FavoritePlace,
-  TripDecisionAnalysis
+  TripDecisionAnalysis,
+  GeographicPoint
 } from '../types';
 import { db } from '../config/firebase';
 import { 
@@ -281,25 +282,23 @@ export class ProtectedTripRepository {
     try {
       const raw = getStoredItem(FAVORITE_PLACES_KEY);
       if (!raw) return [];
-      const list = JSON.parse(raw) as FavoritePlace[];
+      const list = JSON.parse(raw);
       if (!Array.isArray(list)) return [];
       return list
-        .filter(f => f && typeof f === 'object' && f.id)
+        .filter((f): f is FavoritePlace => Boolean(f && typeof f === 'object' && f.id))
         .map(fav => {
-          if (!fav.point || !fav.point.name) {
-            const fallbackName = fav.customName || fav.address || fav.label || 'Lieu favori';
-            return {
-              ...fav,
-              point: {
-                name: fallbackName,
-                lat: fav.lat ?? 5.3484,
-                lng: fav.lng ?? -4.0305,
-                city: fav.city || 'Abidjan',
-                district: fav.address?.split(',')?.[0]?.trim() || 'Centre'
-              }
-            };
-          }
-          return fav;
+          const fallbackName = fav.customName || fav.address || fav.label || 'Lieu favori';
+          const point: GeographicPoint = fav.point && fav.point.name ? fav.point : {
+            name: fallbackName,
+            lat: typeof fav.lat === 'number' ? fav.lat : (typeof fav.point?.lat === 'number' ? fav.point.lat : 5.3484),
+            lng: typeof fav.lng === 'number' ? fav.lng : (typeof fav.point?.lng === 'number' ? fav.point.lng : -4.0305),
+            city: fav.city || fav.point?.city || 'Abidjan',
+            district: fav.point?.district || fav.address?.split(',')?.[0]?.trim() || 'Centre'
+          };
+          return {
+            ...fav,
+            point
+          };
         });
     } catch (e) {
       console.error('[ProtectedTripRepository] Error reading favorite places:', e);
@@ -309,15 +308,27 @@ export class ProtectedTripRepository {
 
   static async saveFavoritePlace(fav: FavoritePlace, userId?: string): Promise<FavoritePlace[]> {
     try {
+      const fallbackName = fav.customName || fav.address || fav.label || 'Lieu favori';
+      const normalizedFav: FavoritePlace = {
+        ...fav,
+        point: fav.point && fav.point.name ? fav.point : {
+          name: fallbackName,
+          lat: typeof fav.lat === 'number' ? fav.lat : (typeof fav.point?.lat === 'number' ? fav.point.lat : 5.3484),
+          lng: typeof fav.lng === 'number' ? fav.lng : (typeof fav.point?.lng === 'number' ? fav.point.lng : -4.0305),
+          city: fav.city || fav.point?.city || 'Abidjan',
+          district: fav.point?.district || fav.address?.split(',')?.[0]?.trim() || 'Centre'
+        }
+      };
+
       const favorites = this.getFavoritePlaces();
-      const filtered = favorites.filter(f => f.id !== fav.id);
-      const updated = [fav, ...filtered];
+      const filtered = favorites.filter(f => f.id !== normalizedFav.id);
+      const updated = [normalizedFav, ...filtered];
       setStoredItem(FAVORITE_PLACES_KEY, JSON.stringify(updated));
 
       if (userId && db) {
         try {
-          const docRef = doc(db, `users/${userId}/favoritePlaces/${fav.id}`);
-          await setDoc(docRef, fav);
+          const docRef = doc(db, `users/${userId}/favoritePlaces/${normalizedFav.id}`);
+          await setDoc(docRef, normalizedFav);
         } catch (err) {
           console.warn('[ProtectedTripRepository] Firestore favoritePlace sync failed:', err);
         }

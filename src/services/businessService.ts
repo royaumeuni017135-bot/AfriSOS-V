@@ -1,7 +1,7 @@
 import { SubscriptionPlanId, UserPlan, Payment, Transaction } from '../types';
 import { BUSINESS_PLANS } from '../config/businessPlans';
-import { db } from '../config/firebase';
-import { doc, setDoc, collection, onSnapshot } from 'firebase/firestore';
+import { db, auth } from '../config/firebase';
+import { doc, setDoc, collection, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
 
 const USER_PLAN_STORAGE_KEY = 'afrisos_user_plan_v1';
@@ -94,11 +94,16 @@ function notifyPaymentListeners(): void {
   }
 }
 
-// Attach remote Firestore sync if available
-if (typeof window !== 'undefined' && db) {
+let remoteUnsubscribe: Unsubscribe | null = null;
+
+function ensureRemotePaymentMethodsSync(): void {
+  if (remoteUnsubscribe || typeof window === 'undefined' || !db) return;
+  const currentUser = auth?.currentUser;
+  if (!currentUser || currentUser.isAnonymous) return;
+
   try {
     const colRef = collection(db, 'systemPaymentMethods');
-    onSnapshot(colRef, (snapshot) => {
+    remoteUnsubscribe = onSnapshot(colRef, (snapshot) => {
       let changed = false;
       snapshot.forEach(docSnap => {
         const id = docSnap.id as PaymentMethodId;
@@ -113,16 +118,16 @@ if (typeof window !== 'undefined' && db) {
       if (changed) {
         try {
           localStorage.setItem(PAYMENT_METHODS_STORAGE_KEY, JSON.stringify(inMemoryPaymentMethods));
-        } catch (e) {
-          console.warn('[BusinessService] LocalStorage sync warning:', e);
+        } catch {
+          // ignore localstorage errors
         }
         notifyPaymentListeners();
       }
-    }, (err) => {
-      console.warn('[BusinessService] Firestore onSnapshot warning:', err);
+    }, () => {
+      // Silencieusement ignorer les erreurs de permission
     });
-  } catch (err) {
-    console.warn('[BusinessService] Error attaching snapshot listener:', err);
+  } catch {
+    // Silencieux
   }
 }
 
@@ -135,6 +140,7 @@ export function getPaymentMethodById(id: PaymentMethodId): PaymentMethodConfig {
 }
 
 export function subscribePaymentMethods(callback: PaymentMethodsListener): () => void {
+  ensureRemotePaymentMethodsSync();
   paymentListeners.add(callback);
   callback({ ...inMemoryPaymentMethods });
   return () => {

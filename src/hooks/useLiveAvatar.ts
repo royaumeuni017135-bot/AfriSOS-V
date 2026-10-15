@@ -2,28 +2,44 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
-// Global memory cache of user avatars with fetched timestamp to respect TTL
+export interface LiveAvatarData {
+  avatar?: string;
+  frameId?: string;
+  auraId?: string;
+  accessoryId?: string;
+}
+
 interface CacheEntry {
-  avatarUrl: string | null;
+  data: LiveAvatarData;
   fetchedAt: number;
 }
 
 const avatarCache: Record<string, CacheEntry> = {};
-const pendingRequests: Record<string, Promise<string | null>> = {};
-const TTL_MS = 15 * 60 * 1000; // 15 minutes TTL (900,000ms)
+const pendingRequests: Record<string, Promise<LiveAvatarData | null>> = {};
+const TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
 
-export function useLiveAvatar(authorId: string | undefined, fallbackAvatar?: string): string | undefined {
-  const [avatar, setAvatar] = useState<string | undefined>(fallbackAvatar);
+export function useLiveAvatar(
+  authorId: string | undefined, 
+  fallbackAvatar?: string,
+  fallbackFrameId?: string,
+  fallbackAuraId?: string,
+  fallbackAccessoryId?: string
+): LiveAvatarData {
+  const [data, setData] = useState<LiveAvatarData>({ 
+    avatar: fallbackAvatar, 
+    frameId: fallbackFrameId, 
+    auraId: fallbackAuraId,
+    accessoryId: fallbackAccessoryId
+  });
 
   useEffect(() => {
     if (!authorId) {
-      setAvatar(fallbackAvatar);
+      setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
       return;
     }
 
-    // Ignore placeholder values like 'founder' or default IDs if they are not real UIDs
     if (authorId === 'founder' || authorId.length < 5) {
-      setAvatar(fallbackAvatar);
+      setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
       return;
     }
 
@@ -31,11 +47,7 @@ export function useLiveAvatar(authorId: string | undefined, fallbackAvatar?: str
     const cached = avatarCache[authorId];
 
     if (cached && now - cached.fetchedAt < TTL_MS) {
-      if (cached.avatarUrl) {
-        setAvatar(cached.avatarUrl);
-      } else {
-        setAvatar(fallbackAvatar);
-      }
+      setData(cached.data);
       return;
     }
 
@@ -49,37 +61,34 @@ export function useLiveAvatar(authorId: string | undefined, fallbackAvatar?: str
           const userDocRef = doc(db, 'users', authorId);
           const snap = await getDoc(userDocRef);
           if (snap.exists()) {
-            const data = snap.data();
-            // Priority: user.avatar (app chosen) then user.photoURL
-            const liveAvatar = data?.avatar || data?.photoURL || null;
+            const userData = snap.data();
+            const liveData: LiveAvatarData = {
+              avatar: userData?.avatar || userData?.photoURL || null,
+              frameId: userData?.avatarFrameId || null,
+              auraId: userData?.avatarAuraId || null,
+              accessoryId: userData?.avatarAccessoryId || null,
+            };
             avatarCache[authorId] = {
-              avatarUrl: liveAvatar,
+              data: liveData,
               fetchedAt: Date.now()
             };
-            return liveAvatar;
+            return liveData;
           }
         } catch (err) {
           console.warn(`[useLiveAvatar] Error fetching user ${authorId}:`, err);
         }
-        // Cache null/fallback as a protective measure to avoid spamming Firestore on subsequent renders
-        avatarCache[authorId] = {
-          avatarUrl: null,
-          fetchedAt: Date.now()
-        };
         return null;
       })();
-
       pendingRequests[authorId] = fetchPromise;
     }
 
-    fetchPromise.then((liveAvatar) => {
-      // Cleanup pending promise
+    fetchPromise.then((liveData) => {
       delete pendingRequests[authorId];
       if (isMounted) {
-        if (liveAvatar) {
-          setAvatar(liveAvatar);
+        if (liveData) {
+          setData(liveData);
         } else {
-          setAvatar(fallbackAvatar);
+          setData({ avatar: fallbackAvatar, frameId: fallbackFrameId, auraId: fallbackAuraId, accessoryId: fallbackAccessoryId });
         }
       }
     });
@@ -87,7 +96,7 @@ export function useLiveAvatar(authorId: string | undefined, fallbackAvatar?: str
     return () => {
       isMounted = false;
     };
-  }, [authorId, fallbackAvatar]);
+  }, [authorId, fallbackAvatar, fallbackFrameId, fallbackAuraId, fallbackAccessoryId]);
 
-  return avatar;
+  return data;
 }

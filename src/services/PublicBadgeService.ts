@@ -1,4 +1,4 @@
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 import { doc, getDoc, setDoc, deleteDoc, onSnapshot, Unsubscribe, collection } from 'firebase/firestore';
 
 export interface PublicBadge {
@@ -32,7 +32,7 @@ export class PublicBadgeService {
   }
 
   static async getBadge(userId: string): Promise<PublicBadge | null> {
-    if (!db || !userId) return null;
+    if (!db || !userId || !auth?.currentUser || auth.currentUser.isAnonymous) return null;
     try {
       const badgeRef = doc(db, 'publicBadges', userId);
       const snap = await getDoc(badgeRef);
@@ -46,7 +46,7 @@ export class PublicBadgeService {
   }
 
   static subscribeBadge(userId: string, callback: (badge: PublicBadge | null) => void): Unsubscribe {
-    if (!db || !userId) {
+    if (!db || !userId || !auth?.currentUser || auth.currentUser.isAnonymous) {
       callback(null);
       return () => {};
     }
@@ -61,7 +61,7 @@ export class PublicBadgeService {
   }
 
   static subscribeAllBadges(callback: (badges: Record<string, PublicBadge>) => void): Unsubscribe {
-    if (!db) {
+    if (!db || !auth?.currentUser || auth.currentUser.isAnonymous) {
       callback({});
       return () => {};
     }

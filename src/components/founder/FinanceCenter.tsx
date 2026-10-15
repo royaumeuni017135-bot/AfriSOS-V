@@ -4,9 +4,12 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
-  Save, CheckCircle, Archive, ArchiveRestore
+  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check
 } from 'lucide-react';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { db } from '../../config/firebase';
+import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
+import { AvatarShopItem, DEFAULT_AVATAR_CATALOG } from '../../config/avatarShop';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -96,9 +99,29 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
   
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars'>('deposits');
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
   const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
+
+  // Avatar Shop & Jetons state
+  const [avatarCatalog, setAvatarCatalog] = useState<AvatarShopItem[]>([]);
+  const [avatarTokenLedger, setAvatarTokenLedger] = useState<any[]>([]);
+  const [isSeedingAvatars, setIsSeedingAvatars] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [editingAvatarId, setEditingAvatarId] = useState<string | null>(null);
+  const [editAvatarPrice, setEditAvatarPrice] = useState<number>(10);
+  const [editAvatarStatus, setEditAvatarStatus] = useState<'ACTIVE' | 'FROZEN' | 'HIDDEN' | 'DRAFT'>('ACTIVE');
+  const [editAvatarBadge, setEditAvatarBadge] = useState<'NOUVEAU' | 'POPULAIRE' | null>(null);
+
+  // Token direct credit form
+  const [avatarCreditUid, setAvatarCreditUid] = useState('');
+  const [avatarCreditAmount, setAvatarCreditAmount] = useState<number | ''>(10);
+  const [avatarCreditReason, setAvatarCreditReason] = useState("Offre d'accueil / Gratification Fondateur");
+  const [isCreditingAvatarTokens, setIsCreditingAvatarTokens] = useState(false);
+
+  // Avatar catalog filters
+  const [avatarCategoryFilter, setAvatarCategoryFilter] = useState<string>('all');
+  const [avatarStatusFilter, setAvatarStatusFilter] = useState<string>('ALL');
 
   const isArchived = (id: string) => Boolean(notificationState.archived?.[id]);
   const activeDeposits = deposits.filter(d => !isArchived(d.id));
@@ -231,6 +254,153 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       unsubConfig();
     };
   }, []);
+
+  // Realtime listeners for Avatar Catalog & Token Ledger
+  useEffect(() => {
+    if (activeSubTab !== 'avatars') return;
+    if (!db) return;
+
+    // 1. Subscribe to avatarCatalog
+    const catalogRef = collection(db, 'avatarCatalog');
+    const unsubCatalog = onSnapshot(catalogRef, (snapshot) => {
+      if (!snapshot.empty) {
+        const items: AvatarShopItem[] = [];
+        snapshot.forEach((docSnap) => {
+          items.push(docSnap.data() as AvatarShopItem);
+        });
+        items.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        setAvatarCatalog(items);
+      } else {
+        setAvatarCatalog(DEFAULT_AVATAR_CATALOG);
+      }
+    }, (err) => {
+      console.warn('[FinanceCenter] avatarCatalog snapshot warning:', err);
+      setAvatarCatalog(DEFAULT_AVATAR_CATALOG);
+    });
+
+    // 2. Subscribe to tokenLedger
+    const ledgerRef = collection(db, 'tokenLedger');
+    const qLedger = query(ledgerRef, orderBy('createdAt', 'desc'), limit(50));
+    const unsubLedger = onSnapshot(qLedger, (snapshot) => {
+      const entries: any[] = [];
+      snapshot.forEach((docSnap) => {
+        entries.push({ id: docSnap.id, ...docSnap.data() });
+      });
+      setAvatarTokenLedger(entries);
+    }, (err) => {
+      console.warn('[FinanceCenter] tokenLedger snapshot warning:', err);
+    });
+
+    return () => {
+      unsubCatalog();
+      unsubLedger();
+    };
+  }, [activeSubTab]);
+
+  // Handler: Seed Avatar Catalog
+  const handleSeedAvatarCatalog = async () => {
+    try {
+      setIsSeedingAvatars(true);
+      setAvatarFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/avatars/seed', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        }
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erreur lors de l\'initialisation du catalogue.');
+      }
+      setAvatarFeedback({ type: 'success', message: data.message || 'Catalogue d\'avatars initialisé avec succès !' });
+      onAddAuditLog('Réinitialisation / Seed du catalogue d\'avatars', 'system');
+    } catch (err: any) {
+      setAvatarFeedback({ type: 'error', message: err.message || 'Échec du seed' });
+    } finally {
+      setIsSeedingAvatars(false);
+    }
+  };
+
+  // Handler: Credit Tokens to User
+  const handleCreditAvatarTokensSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!avatarCreditUid.trim()) {
+      setAvatarFeedback({ type: 'error', message: 'L\'identifiant UID du citoyen est obligatoire.' });
+      return;
+    }
+    if (!avatarCreditAmount || Number(avatarCreditAmount) <= 0) {
+      setAvatarFeedback({ type: 'error', message: 'Le nombre de jetons doit être supérieur à 0.' });
+      return;
+    }
+
+    try {
+      setIsCreditingAvatarTokens(true);
+      setAvatarFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const res = await fetch('/api/admin/tokens/credit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          uid: avatarCreditUid.trim(),
+          amount: Number(avatarCreditAmount),
+          reason: avatarCreditReason.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erreur lors de la distribution de jetons.');
+      }
+      setAvatarFeedback({
+        type: 'success',
+        message: `+${data.amount} jetons crédités avec succès à ${data.uid}. Nouveau solde : ${data.newBalance} jetons.`
+      });
+      setAvatarCreditUid('');
+      onAddAuditLog(`Crédit souverain de ${data.amount} jetons à l'utilisateur ${data.uid}`, 'system');
+    } catch (err: any) {
+      setAvatarFeedback({ type: 'error', message: err.message || 'Échec du crédit de jetons' });
+    } finally {
+      setIsCreditingAvatarTokens(false);
+    }
+  };
+
+  // Handler: Update Avatar Item
+  const handleSaveAvatarChanges = async (item: AvatarShopItem, overrides?: Partial<AvatarShopItem>) => {
+    try {
+      setAvatarFeedback(null);
+      const idToken = await auth?.currentUser?.getIdToken();
+      const payload = {
+        id: item.id,
+        priceTokens: overrides?.priceTokens !== undefined ? overrides.priceTokens : item.priceTokens,
+        status: overrides?.status !== undefined ? overrides.status : item.status,
+        badge: overrides?.badge !== undefined ? overrides.badge : item.badge,
+        name: overrides?.name !== undefined ? overrides.name : item.name,
+        category: overrides?.category !== undefined ? overrides.category : item.category,
+      };
+
+      const res = await fetch('/api/admin/avatars/update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erreur de mise à jour de l\'avatar.');
+      }
+      setAvatarFeedback({ type: 'success', message: `Avatar '${item.name}' mis à jour avec succès.` });
+      setEditingAvatarId(null);
+      onAddAuditLog(`Modification avatar '${item.name}' (${item.id})`, 'system');
+    } catch (err: any) {
+      setAvatarFeedback({ type: 'error', message: err.message || 'Échec de la mise à jour' });
+    }
+  };
 
   const handleValidateTopup = async (req: CreditTopupRequest) => {
     if (isActionLoading) return;
@@ -467,28 +637,34 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
       </div>
 
       {/* 3. SUB-TABS NAVIGATION */}
-      <div className="flex p-1.5 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/60 border border-[var(--afrisos-border)] dark:border-gray-800 text-xs gap-1.5 shadow-sm">
+      <div className="flex p-1.5 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/60 border border-[var(--afrisos-border)] dark:border-gray-800 text-xs gap-1.5 shadow-sm overflow-x-auto">
         <button
           onClick={() => setActiveSubTab('deposits')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'deposits' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 min-w-[120px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'deposits' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           💰 Demandes ({deposits.length}) {pendingDepositsCount > 0 && `· ${pendingDepositsCount} PENDING`}
         </button>
         <button
           onClick={() => setActiveSubTab('ledger')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'ledger' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 min-w-[110px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'ledger' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           📜 Grand Livre ({ledger.length})
         </button>
         <button
+          onClick={() => setActiveSubTab('avatars')}
+          className={`flex-1 min-w-[140px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'avatars' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+        >
+          🎨 Salle des Avatars ({avatarCatalog.length})
+        </button>
+        <button
           onClick={() => setActiveSubTab('config')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'config' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'config' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           ⚙️ Paramètres Wallet
         </button>
         <button
           onClick={() => setActiveSubTab('metrics')}
-          className={`flex-1 py-2.5 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer ${activeSubTab === 'metrics' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+          className={`flex-1 min-w-[90px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'metrics' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
           📊 Stats
         </button>
@@ -999,6 +1175,334 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800">
               <span className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 block font-mono">Volume Total Ledger</span>
               <span className="text-base font-serif font-black text-amber-700 dark:text-amber-400">{totalVolume.toLocaleString()} XOF</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB: AVATARS (SALLE DES AVATARS & JETONS) */}
+      {activeSubTab === 'avatars' && (
+        <div className="space-y-6">
+          {/* Header & Quick Action */}
+          <div className="p-5 rounded-3xl bg-gradient-to-r from-[var(--afrisos-gold)]/20 via-black/40 to-black/60 border-2 border-[var(--afrisos-gold)]/60 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-[var(--afrisos-gold)]">
+                <Palette className="w-5 h-5" />
+                <h3 className="text-sm font-serif font-black uppercase tracking-wider">Salle des Avatars & Gestion des Jetons</h3>
+              </div>
+              <p className="text-xs text-gray-300">
+                Administration souveraine de la boutique d'avatars 3D, crédits de jetons et consultation du grand livre.
+              </p>
+            </div>
+            <button
+              onClick={handleSeedAvatarCatalog}
+              disabled={isSeedingAvatars}
+              className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSeedingAvatars ? 'animate-spin' : ''}`} />
+              <span>{isSeedingAvatars ? 'Initialisation...' : '⚡ Re-Initialiser le Catalogue'}</span>
+            </button>
+          </div>
+
+          {/* Feedback Banner */}
+          {avatarFeedback && (
+            <div className={`p-4 rounded-2xl text-xs font-bold flex items-center justify-between shadow-sm ${
+              avatarFeedback.type === 'success' 
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' 
+                : 'bg-rose-500/15 text-rose-300 border border-rose-500/40'
+            }`}>
+              <span>{avatarFeedback.message}</span>
+              <button onClick={() => setAvatarFeedback(null)} className="text-gray-400 hover:text-white p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Metrics */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-amber-500/30 space-y-1">
+              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Total Catalogue</span>
+              <span className="text-lg font-serif font-black text-[var(--afrisos-gold)]">{avatarCatalog.length} Avatars</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-emerald-500/30 space-y-1">
+              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Avatars Actifs</span>
+              <span className="text-lg font-serif font-black text-emerald-400">
+                {avatarCatalog.filter(a => a.status === 'ACTIVE').length} Actifs
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-rose-500/30 space-y-1">
+              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Jetons Dépensés</span>
+              <span className="text-lg font-serif font-black text-rose-400">
+                {avatarTokenLedger.filter(l => l.type === 'purchase').reduce((acc, l) => acc + Math.abs(l.amount || 0), 0)} Jetons
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-[var(--afrisos-surface)] border border-cyan-500/30 space-y-1">
+              <span className="text-[10px] text-gray-400 block font-mono font-bold uppercase">Jetons Crédités</span>
+              <span className="text-lg font-serif font-black text-cyan-400">
+                {avatarTokenLedger.filter(l => l.type === 'admin_credit').reduce((acc, l) => acc + Math.abs(l.amount || 0), 0)} Jetons
+              </span>
+            </div>
+          </div>
+
+          {/* Form: Distribution de Jetons */}
+          <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">
+            <div className="flex items-center gap-2 border-b border-gray-800 pb-3">
+              <Coins className="w-5 h-5 text-[var(--afrisos-gold)]" />
+              <div>
+                <h4 className="text-xs font-serif font-black uppercase text-[var(--afrisos-text)]">
+                  🪙 Crédit Direct de Jetons à un Citoyen
+                </h4>
+                <p className="text-[10px] text-gray-400">
+                  Attribuer des jetons pour tester la boutique ou récompenser la communauté.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleCreditAvatarTokensSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
+                  UID Citoyen (auth.uid) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: u_abc123 ou UID Firebase"
+                  value={avatarCreditUid}
+                  onChange={(e) => setAvatarCreditUid(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-[var(--afrisos-text)] font-mono focus:border-[var(--afrisos-gold)] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
+                  Nombre de Jetons *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={avatarCreditAmount}
+                  onChange={(e) => setAvatarCreditAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs font-bold text-[var(--afrisos-text)] focus:border-[var(--afrisos-gold)] outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
+                  Motif du Crédit *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={avatarCreditReason}
+                  onChange={(e) => setAvatarCreditReason(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-[var(--afrisos-text)] focus:border-[var(--afrisos-gold)] outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isCreditingAvatarTokens}
+                  className="px-5 py-2.5 rounded-xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs flex items-center gap-2 shadow cursor-pointer active:scale-95 transition-all disabled:opacity-50"
+                >
+                  <Coins className="w-4 h-4" />
+                  <span>{isCreditingAvatarTokens ? 'Attribution...' : 'Attribuer les Jetons'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Catalog Section */}
+          <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-gray-800 pb-3">
+              <div>
+                <h4 className="text-xs font-serif font-black uppercase text-[var(--afrisos-text)] flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-[var(--afrisos-gold)]" /> Catalogue des Avatars Payants
+                </h4>
+                <p className="text-[10px] text-gray-400">
+                  Modifier les prix, basculer le statut (`ACTIVE`, `FROZEN`, `HIDDEN`) et ajouter des badges.
+                </p>
+              </div>
+
+              {/* Status Filter */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(['ALL', 'ACTIVE', 'FROZEN', 'HIDDEN', 'DRAFT'] as const).map(st => (
+                  <button
+                    key={st}
+                    onClick={() => setAvatarStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold transition-all ${
+                      avatarStatusFilter === st
+                        ? 'bg-[var(--afrisos-gold)] text-black font-black'
+                        : 'bg-black/5 dark:bg-white/5 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Avatar Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {avatarCatalog
+                .filter(item => avatarStatusFilter === 'ALL' || item.status === avatarStatusFilter)
+                .map((item) => (
+                  <div key={item.id} className="p-4 rounded-2xl bg-black/5 dark:bg-black/40 border border-gray-200 dark:border-gray-800 space-y-3 relative group hover:border-[var(--afrisos-gold)]/60 transition-all">
+                    {/* Top Row */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono font-bold text-gray-400">{item.id}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                        item.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                        item.status === 'FROZEN' ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' :
+                        item.status === 'HIDDEN' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+                        'bg-gray-500/20 text-gray-400 border border-gray-500/30'
+                      }`}>
+                        {item.status}
+                      </span>
+                    </div>
+
+                    {/* Preview + Info */}
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-16 rounded-2xl bg-black/60 border-2 border-[var(--afrisos-gold)]/40 p-1 flex items-center justify-center shrink-0">
+                        <img src={item.previewUrl} alt={item.name} className="w-full h-full object-contain rounded-xl" />
+                      </div>
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <h5 className="text-xs font-black text-[var(--afrisos-text)] truncate">{item.name}</h5>
+                        <p className="text-[10px] text-gray-400 font-mono">Catégorie: {item.category || '3d'}</p>
+                        {item.badge && (
+                          <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Editable Controls */}
+                    <div className="pt-2 border-t border-gray-200 dark:border-gray-800/80 space-y-2 text-xs">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Prix (Jetons)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            defaultValue={item.priceTokens}
+                            onBlur={(e) => {
+                              const newPrice = Number(e.target.value);
+                              if (!isNaN(newPrice) && newPrice !== item.priceTokens) {
+                                handleSaveAvatarChanges(item, { priceTokens: newPrice });
+                              }
+                            }}
+                            className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-gold)] outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Statut</label>
+                          <select
+                            value={item.status}
+                            onChange={(e) => {
+                              const newStatus = e.target.value as any;
+                              handleSaveAvatarChanges(item, { status: newStatus });
+                            }}
+                            className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
+                          >
+                            <option value="ACTIVE" className="bg-gray-900 text-white">ACTIVE</option>
+                            <option value="FROZEN" className="bg-gray-900 text-white">FROZEN</option>
+                            <option value="HIDDEN" className="bg-gray-900 text-white">HIDDEN</option>
+                            <option value="DRAFT" className="bg-gray-900 text-white">DRAFT</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[9px] font-mono text-gray-400 mb-0.5">Badge Optionnel</label>
+                        <select
+                          value={item.badge || ''}
+                          onChange={(e) => {
+                            const val = e.target.value || null;
+                            handleSaveAvatarChanges(item, { badge: val as any });
+                          }}
+                          className="w-full p-1.5 rounded-lg bg-black/10 dark:bg-black/60 border border-gray-300 dark:border-gray-700 text-xs font-bold text-[var(--afrisos-text)] outline-none"
+                        >
+                          <option value="" className="bg-gray-900 text-white">Aucun badge</option>
+                          <option value="NOUVEAU" className="bg-gray-900 text-white">NOUVEAU</option>
+                          <option value="POPULAIRE" className="bg-gray-900 text-white">POPULAIRE</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+
+          {/* Token Ledger Table */}
+          <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-3">
+              <div>
+                <h4 className="text-xs font-serif font-black uppercase text-[var(--afrisos-text)] flex items-center gap-2">
+                  <Coins className="w-4 h-4 text-[var(--afrisos-gold)]" /> Grand Livre des Transactions de Jetons
+                </h4>
+                <p className="text-[10px] text-gray-400">Historique récent des achats d'avatars et crédits fondateurs.</p>
+              </div>
+              <span className="text-[10px] font-mono font-bold text-[var(--afrisos-gold)] bg-[var(--afrisos-gold)]/10 px-2.5 py-1 rounded-full border border-[var(--afrisos-gold)]/30">
+                {avatarTokenLedger.length} Entrées
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-gray-800 text-[10px] uppercase text-gray-400">
+                    <th className="py-2.5 px-3">Date / Heure</th>
+                    <th className="py-2.5 px-3">Citoyen (UID)</th>
+                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">Motif / Avatar</th>
+                    <th className="py-2.5 px-3 text-right">Jetons</th>
+                    <th className="py-2.5 px-3 text-right">Solde Après</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/50">
+                  {avatarTokenLedger.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-gray-400 text-xs italic">
+                        Aucune transaction de jetons enregistrée pour l'instant.
+                      </td>
+                    </tr>
+                  ) : (
+                    avatarTokenLedger.map((entry) => (
+                      <tr key={entry.id} className="hover:bg-white/5 transition-all">
+                        <td className="py-2.5 px-3 text-[10px] text-gray-400 whitespace-nowrap">
+                          {entry.createdAt ? new Date(entry.createdAt).toLocaleString('fr-FR') : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-[var(--afrisos-text)] whitespace-nowrap">
+                          {entry.uid}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            entry.type === 'purchase'
+                              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                              : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          }`}>
+                            {entry.type === 'purchase' ? 'Achat Avatar' : 'Crédit Fondateur'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-gray-300 truncate max-w-[180px]">
+                          {entry.reason || entry.avatarId || '-'}
+                        </td>
+                        <td className={`py-2.5 px-3 text-right font-black whitespace-nowrap ${
+                          (entry.amount || 0) < 0 ? 'text-rose-400' : 'text-emerald-400'
+                        }`}>
+                          {(entry.amount || 0) > 0 ? `+${entry.amount}` : entry.amount}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-[var(--afrisos-gold)] font-bold whitespace-nowrap">
+                          {entry.balanceAfter ?? '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

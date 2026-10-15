@@ -77,14 +77,23 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 }) => {
   const effectiveCity = selectedCity || CITY_PRESETS[0];
 
-  const getFavPoint = useCallback((fav: FavoritePlace): GeographicPoint => {
-    if (fav.point && fav.point.name) return fav.point;
+  const getFavPoint = useCallback((fav?: FavoritePlace | null): GeographicPoint => {
+    const fallbackName = fav?.customName || fav?.address || fav?.label || 'Lieu favori';
+    if (fav?.point && fav.point.name) {
+      return {
+        ...fav.point,
+        name: fav.point.name || fallbackName,
+        lat: typeof fav.point.lat === 'number' ? fav.point.lat : (effectiveCity?.lat || 5.3484),
+        lng: typeof fav.point.lng === 'number' ? fav.point.lng : (effectiveCity?.lng || -4.0305),
+        city: fav.point.city || effectiveCity?.name || 'Abidjan'
+      };
+    }
     return {
-      name: fav.customName || fav.address || fav.label || 'Lieu favori',
-      lat: fav.lat ?? (fav.point?.lat ?? effectiveCity.lat),
-      lng: fav.lng ?? (fav.point?.lng ?? effectiveCity.lng),
-      city: fav.city || fav.point?.city || effectiveCity.name,
-      district: fav.point?.district
+      name: fallbackName,
+      lat: typeof fav?.lat === 'number' ? fav.lat : (typeof fav?.point?.lat === 'number' ? fav.point.lat : (effectiveCity?.lat || 5.3484)),
+      lng: typeof fav?.lng === 'number' ? fav.lng : (typeof fav?.point?.lng === 'number' ? fav.point.lng : (effectiveCity?.lng || -4.0305)),
+      city: fav?.city || fav?.point?.city || effectiveCity?.name || 'Abidjan',
+      district: fav?.point?.district || fav?.address?.split(',')?.[0]?.trim() || 'Centre'
     };
   }, [effectiveCity]);
 
@@ -732,19 +741,20 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
 
             {/* QUICK FAVORITE CHIPS */}
-            {favoritePlaces.length > 0 && (
+            {favoritePlaces && favoritePlaces.length > 0 && (
               <div className="pt-1 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                 <span className="text-[10px] text-gray-400 font-bold uppercase shrink-0">Favoris :</span>
-                {favoritePlaces.map(fav => {
+                {favoritePlaces.filter(Boolean).map((fav, fIdx) => {
                   const pt = getFavPoint(fav);
+                  const label = fav.label || fav.customName || pt?.name || 'Favori';
                   return (
                     <button
-                      key={fav.id}
+                      key={fav.id || `fav_chip_${fIdx}`}
                       onClick={() => handleSelectPreset(pt, true)}
                       className="px-2.5 py-1 rounded-full bg-black/40 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-[10px] font-bold text-gray-300 light:text-[#171513] hover:border-[#D4AF37] shrink-0 flex items-center gap-1 active:scale-95"
                     >
-                      <span>{fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : '🎓')}</span>
-                      <span>{fav.label || fav.customName || pt.name}</span>
+                      <span>{fav.type === 'HOME' ? '🏠' : (fav.type === 'WORK' ? '💼' : (fav.type === 'SCHOOL' ? '🎓' : '📍'))}</span>
+                      <span>{label}</span>
                     </button>
                   );
                 })}
@@ -1149,19 +1159,19 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {favoritePlaces.map(fav => {
+              {favoritePlaces.filter(Boolean).map((fav, fIdx) => {
                 const pt = getFavPoint(fav);
-                const displayName = fav.label || fav.customName || pt.name;
-                const addressText = pt.name || fav.address || displayName;
+                const displayName = fav.label || fav.customName || pt?.name || 'Lieu favori';
+                const addressText = pt?.name || fav.address || displayName;
                 return (
                   <div
-                    key={fav.id}
+                    key={fav.id || `fav_card_${fIdx}`}
                     className="p-4 rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800/85 light:border-[#E5E0D5] flex items-center justify-between"
                   >
                     <div 
                       onClick={() => {
                         setSelectedDest(pt);
-                        setDestQuery(pt.name);
+                        setDestQuery(pt?.name || displayName);
                         setActiveTab('plan');
                       }}
                       className="flex items-center gap-3 cursor-pointer min-w-0 flex-1"
@@ -1179,7 +1189,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       <button
                         onClick={() => {
                           setSelectedDest(pt);
-                          setDestQuery(pt.name);
+                          setDestQuery(pt?.name || displayName);
                           setActiveTab('plan');
                         }}
                         className="p-2 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] hover:bg-[#D4AF37]/25 font-bold text-xs"

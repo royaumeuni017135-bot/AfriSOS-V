@@ -27,7 +27,7 @@ interface ProSettingsProps {
   onBack: () => void;
   onRefresh: () => void;
   onOpenPlans: () => void;
-  onRequestVerification: () => void;
+  onRequestVerification?: () => void;
   onExportCSV: () => void;
   isSimulated?: boolean;
   isGuestView?: boolean;
@@ -406,7 +406,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
             )}
           </div>
           
-          {business.verificationStatus !== 'verified' && business.verificationStatus !== 'pending' && isAdmin && (
+          {business.verificationStatus !== 'verified' && business.verificationStatus !== 'pending' && isAdmin && onRequestVerification && (
             <ProButton variant="primary" onClick={onRequestVerification} className="min-h-[44px] text-xs px-3">
               Demander
             </ProButton>

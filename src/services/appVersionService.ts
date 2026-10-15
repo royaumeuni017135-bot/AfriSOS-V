@@ -18,6 +18,7 @@ import {
   SERVER_VERSION
 } from '../config/appVersion';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
+import { FounderSandboxService } from '../utils/founderSandbox';
 
 const REGISTRY_COLLECTION = 'appVersionRegistry';
 
@@ -54,7 +55,7 @@ export class AppVersionService {
   static subscribeRegistry(
     callback: (components: Record<string, ComponentVersionInfo>) => void
   ): Unsubscribe {
-    if (!db) {
+    if (!db || !FounderSandboxService.isFounder()) {
       callback({ ...INITIAL_COMPONENT_VERSIONS });
       return () => {};
     }
@@ -84,12 +85,10 @@ export class AppVersionService {
         });
 
         callback(merged);
-      }, (error) => {
-        console.warn('[AppVersionService] Subscription warning, using default versions:', error);
+      }, () => {
         callback({ ...INITIAL_COMPONENT_VERSIONS });
       });
-    } catch (err) {
-      console.warn('[AppVersionService] Error setting up listener:', err);
+    } catch {
       callback({ ...INITIAL_COMPONENT_VERSIONS });
       return () => {};
     }
@@ -102,7 +101,7 @@ export class AppVersionService {
     componentId: string,
     callback: (history: VersionHistoryEntry[]) => void
   ): Unsubscribe {
-    if (!db) {
+    if (!db || !FounderSandboxService.isFounder()) {
       callback([]);
       return () => {};
     }
@@ -120,12 +119,10 @@ export class AppVersionService {
           });
         });
         callback(list);
-      }, (err) => {
-        console.warn(`[AppVersionService] History listener error for ${componentId}:`, err);
+      }, () => {
         callback([]);
       });
-    } catch (err) {
-      console.warn(`[AppVersionService] Failed to listen history for ${componentId}:`, err);
+    } catch {
       callback([]);
       return () => {};
     }

@@ -7,11 +7,13 @@ import {
   updateDoc, 
   query, 
   orderBy, 
+  where,
   onSnapshot 
 } from 'firebase/firestore';
 import { ServiceModel, ServiceCategory, ServiceCatalogStatus } from '../types';
 import { AuditLogRepository } from '../repositories/AuditLogRepository';
 import { PartnerService } from './PartnerService';
+import { FounderSandboxService } from '../utils/founderSandbox';
 
 export const INITIAL_SERVICE_CATALOG_SEEDS: ServiceModel[] = [
   { 
@@ -404,16 +406,24 @@ export class ServiceCatalogService {
    */
   static subscribeToCatalog(callback: (services: ServiceModel[]) => void): () => void {
     if (!db) {
-      callback(INITIAL_SERVICE_CATALOG_SEEDS);
+      callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
       return () => {};
     }
 
     try {
-      const q = query(collection(db, COLLECTION_NAME), orderBy('order', 'asc'));
+      const isFounder = FounderSandboxService.isFounder();
+      const colRef = collection(db, COLLECTION_NAME);
+      const q = isFounder
+        ? query(colRef)
+        : query(colRef, where('status', '!=', 'HIDDEN'));
+
       const unsubscribe = onSnapshot(q, (snapshot) => {
         if (snapshot.empty) {
-          // Trigger seeding in background and provide seeds
-          this.initServiceCatalogIfEmpty().then(callback);
+          if (isFounder) {
+            this.initServiceCatalogIfEmpty().then(callback);
+          } else {
+            callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
+          }
         } else {
           const services = snapshot.docs.map(doc => {
             const data = doc.data();
@@ -438,15 +448,14 @@ export class ServiceCatalogService {
           services.sort((a, b) => (a.order || 99) - (b.order || 99));
           callback(services);
         }
-      }, (err) => {
-        console.warn('[ServiceCatalogService] Firestore onSnapshot warning:', err);
-        callback(INITIAL_SERVICE_CATALOG_SEEDS);
+      }, () => {
+        // En cas d'erreur de permission, retourner les seeds visibles sans lever d'alerte
+        callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
       });
 
       return unsubscribe;
-    } catch (e) {
-      console.warn('[ServiceCatalogService] Subscribe error, returning seeds:', e);
-      callback(INITIAL_SERVICE_CATALOG_SEEDS);
+    } catch {
+      callback(INITIAL_SERVICE_CATALOG_SEEDS.filter(s => s.status !== 'HIDDEN'));
       return () => {};
     }
   }

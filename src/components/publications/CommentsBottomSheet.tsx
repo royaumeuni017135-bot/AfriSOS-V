@@ -9,6 +9,7 @@ import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, doc, deleteDoc } from 'firebase/firestore';
 import { X, Send, MessageSquare, Heart, Trash2 } from 'lucide-react';
+import { UserAvatar } from '../shared/UserAvatar';
 
 interface CommentsBottomSheetProps {
   isOpen: boolean;
@@ -170,6 +171,9 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
           id: firebaseUser.uid,
           name: user.name || 'Citoyen AfriSOS',
           avatar: user.avatar,
+          avatarFrameId: user.avatarFrameId,
+          avatarAuraId: user.avatarAuraId,
+          avatarAccessoryId: user.avatarAccessoryId,
           level: user.level
         },
         trimmed
@@ -327,20 +331,13 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
                 >
                   <div className="flex items-start gap-2.5">
                     {/* Avatar rond 32px */}
-                    {comm.authorAvatar ? (
-                      <img
-                        src={comm.authorAvatar}
-                        alt={getPublicAuthorName(comm)}
-                        draggable={false}
-                        onContextMenu={(e) => e.preventDefault()}
-                        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                        className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 select-none"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] text-xs font-black flex items-center justify-center shrink-0">
-                        {getPublicAuthorName(comm).charAt(0).toUpperCase()}
-                      </div>
-                    )}
+                    <UserAvatar 
+                      src={comm.authorAvatar || ''} 
+                      frameId={comm.authorAvatarFrameId}
+                      auraId={comm.authorAvatarAuraId}
+                      accessoryId={comm.authorAvatarAccessoryId}
+                      size={32}
+                    />
 
                     <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="flex items-center justify-between gap-1.5">

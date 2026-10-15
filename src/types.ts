@@ -63,6 +63,8 @@ export interface Incident {
   authorName: string;
   authorPseudo?: string;
   authorAvatar?: string;
+  authorAvatarFrameId?: string;
+  authorAvatarAuraId?: string;
   authorLevel: SentinelleLevel;
   authorHasPass?: boolean;
   mediaUrl?: string;
@@ -268,6 +270,9 @@ export interface SentinelleUser {
   sentinelStatus?: SentinelStatus;
   founderBadgeGranted?: boolean;
   emergencyContacts?: EmergencyContact[];
+  avatarFrameId?: string;
+  avatarAuraId?: string;
+  avatarAccessoryId?: string;
 }
 
 export interface SentinelProfile {
@@ -277,6 +282,9 @@ export interface SentinelProfile {
   publicPseudo?: string;
   userEmail?: string;
   avatar: string;
+  avatarFrameId?: string;
+  avatarAuraId?: string;
+  avatarAccessoryId?: string;
   role: SentinelRole;
   rankTitle: SentinelRankTitle;
   xp: number;
@@ -1283,6 +1291,9 @@ export interface CitizenPublicationComment {
   authorName: string;
   authorPseudo?: string;
   authorAvatar?: string;
+  authorAvatarFrameId?: string;
+  authorAvatarAuraId?: string;
+  authorAvatarAccessoryId?: string;
   authorLevel?: string;
   content: string;
   createdAt: string;
@@ -1296,6 +1307,9 @@ export interface CitizenPublication {
   authorName: string;
   authorPseudo?: string;
   authorAvatar?: string;
+  authorAvatarFrameId?: string;
+  authorAvatarAuraId?: string;
+  authorAvatarAccessoryId?: string;
   authorLevel?: string;
   title?: string;
   details?: string;

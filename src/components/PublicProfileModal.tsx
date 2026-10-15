@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, User, Award, Activity, MapPin, CheckCircle2, Calendar, X, Zap } from 'lucide-react';
 import { getPublicAuthorName, isSentinelOrFounder } from '../utils/publicIdentity';
 import { PublicBadgeService, PublicBadge } from '../services/PublicBadgeService';
+import { UserAvatar } from './shared/UserAvatar';
 
 export interface PublicProfileAuthor {
   authorId?: string;
@@ -9,6 +10,9 @@ export interface PublicProfileAuthor {
   authorPseudo?: string;
   publicPseudo?: string;
   authorAvatar?: string;
+  authorAvatarFrameId?: string;
+  authorAvatarAuraId?: string;
+  authorAvatarAccessoryId?: string;
   authorLevel?: string;
   role?: string;
   userEmail?: string;
@@ -66,23 +70,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({ isOpen, 
           <X className="w-4 h-4" />
         </button>
 
-        {/* Profile Header */}
         <div className="flex flex-col items-center text-center space-y-2 pt-2">
-          {author.authorAvatar ? (
-            <img 
-              src={author.authorAvatar} 
-              alt={displayName} 
-              className={`w-16 h-16 rounded-full object-cover border-2 shadow-md ${
-                isSentinel ? 'border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700'
-              }`}
-            />
-          ) : (
-            <div className={`w-16 h-16 rounded-full border-2 flex items-center justify-center text-xl font-bold font-mono shadow-md ${
-              isSentinel ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#D4AF37]' : 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300'
-            }`}>
-              {initial}
-            </div>
-          )}
+          <UserAvatar 
+            src={author.authorAvatar || ''} 
+            frameId={author.authorAvatarFrameId}
+            auraId={author.authorAvatarAuraId}
+            accessoryId={author.authorAvatarAccessoryId}
+            size={80}
+          />
 
           <div>
             <div className="flex items-center justify-center gap-1.5">

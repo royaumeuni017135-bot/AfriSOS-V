@@ -115,3 +115,7 @@ export const SERVICES_CATALOG = {
     currency: "XOF"
   }
 } as const;
+
+export const VERIFICATION_FEE_XOF = 5000;
+export const VERIFICATION_RENEWAL_XOF = 2500;
+

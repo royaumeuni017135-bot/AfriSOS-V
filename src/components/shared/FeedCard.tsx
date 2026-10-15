@@ -40,6 +40,7 @@ import { getPublicAuthorName } from '../../utils/publicIdentity';
 import { PublicProfileModal } from '../PublicProfileModal';
 import { useLiveAvatar } from '../../hooks/useLiveAvatar';
 import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeService';
+import { UserAvatar } from './UserAvatar';
 
 
 /**
@@ -135,7 +136,7 @@ export const FeedCard: React.FC<FeedCardProps> = ({
   triggerAuthRequiredModal,
   hideShare = false
 }) => {
-  const liveAvatar = useLiveAvatar(pub.authorId, pub.authorAvatar);
+  const liveAvatarData = useLiveAvatar(pub.authorId, pub.authorAvatar, pub.authorAvatarFrameId, pub.authorAvatarAuraId, pub.authorAvatarAccessoryId);
 
   // Menu Plus d'options ⋯
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -460,20 +461,14 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           className="flex items-center gap-2.5 min-w-0 cursor-pointer group hover:opacity-90 transition-opacity"
           title="Voir le profil public"
         >
-          {liveAvatar ? (
-            <img
-              src={liveAvatar}
-              alt={getPublicAuthorName(pub)}
-              draggable={false}
-              onContextMenu={(e) => e.preventDefault()}
-              style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-              className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60 shrink-0 select-none group-hover:scale-105 transition-transform"
-            />
-          ) : (
-            <div className="w-10 h-10 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/50 flex items-center justify-center font-bold text-xs shrink-0 group-hover:scale-105 transition-transform">
-              {getPublicAuthorName(pub).slice(0, 2).toUpperCase()}
-            </div>
-          )}
+          <UserAvatar 
+            src={liveAvatarData.avatar || ''} 
+            frameId={liveAvatarData.frameId} 
+            auraId={liveAvatarData.auraId}
+            accessoryId={liveAvatarData.accessoryId}
+            size={40}
+            className="group-hover:scale-105 transition-transform"
+          />
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1192,7 +1187,10 @@ export const FeedCard: React.FC<FeedCardProps> = ({
           authorId: pub.authorId,
           authorName: pub.authorName,
           authorPseudo: pub.authorPseudo,
-          authorAvatar: liveAvatar || pub.authorAvatar,
+          authorAvatar: liveAvatarData.avatar || pub.authorAvatar,
+          authorAvatarFrameId: liveAvatarData.frameId || pub.authorAvatarFrameId,
+          authorAvatarAuraId: liveAvatarData.auraId || pub.authorAvatarAuraId,
+          authorAvatarAccessoryId: liveAvatarData.accessoryId || pub.authorAvatarAccessoryId,
           authorLevel: pub.authorLevel,
           city: pub.location?.city
         }}

@@ -313,6 +313,8 @@ export class PublicationService {
       authorName: input.authorName || 'Citoyen AfriSOS',
       authorPseudo: (input as any).authorPseudo || ((input.authorName === 'AfriSOS officiel' || input.isOfficial) ? 'AfriSOS officiel' : generateStablePublicPseudo(input.authorId, undefined, input.authorName)),
       ...(input.authorAvatar ? { authorAvatar: input.authorAvatar } : {}),
+      authorAvatarFrameId: (input as any).authorAvatarFrameId || null,
+      authorAvatarAuraId: (input as any).authorAvatarAuraId || null,
       authorLevel: input.authorLevel || 'Sentinelle Citoyenne',
       ...(input.title ? { title: input.title } : {}),
       caption: captionTrimmed,
@@ -579,7 +581,16 @@ export class PublicationService {
    */
   static async addComment(
     publicationId: string,
-    author: { id: string; name: string; avatar?: string; level?: string },
+    author: { 
+      id: string; 
+      name: string; 
+      avatar?: string; 
+      level?: string; 
+      avatarFrameId?: string; 
+      auraId?: string;
+      avatarAuraId?: string;
+      avatarAccessoryId?: string;
+    },
     content: string
   ): Promise<{ success: boolean; comment?: CitizenPublicationComment; error?: string }> {
     const trimmed = content.trim();
@@ -594,6 +605,9 @@ export class PublicationService {
       authorName: author.name,
       authorPseudo: (author as any).publicPseudo || (author as any).authorPseudo || generateStablePublicPseudo(currentUid || author.id, (author as any).role, author.name, (author as any).email),
       authorAvatar: author.avatar,
+      authorAvatarFrameId: author.avatarFrameId || null,
+      authorAvatarAuraId: author.avatarAuraId || author.auraId || null,
+      authorAvatarAccessoryId: author.avatarAccessoryId || null,
       authorLevel: author.level,
       content: trimmed,
       createdAt: new Date().toISOString()

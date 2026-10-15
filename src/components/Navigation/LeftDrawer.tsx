@@ -34,6 +34,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
+import { UserAvatar } from '../shared/UserAvatar';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
@@ -229,10 +230,12 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {(!isGuest && user && user.id !== 'guest_user_id') ? (
             <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
               <div className="flex items-start gap-3">
-                <img 
+                <UserAvatar 
                   src={user.avatar} 
-                  alt={user.name} 
-                  className="w-12 h-12 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
+                  frameId={user.avatarFrameId} 
+                  auraId={user.avatarAuraId}
+                  accessoryId={user.avatarAccessoryId}
+                  size={48}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">

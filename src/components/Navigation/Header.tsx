@@ -30,6 +30,7 @@ import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { APP_VERSION } from '../../config/appVersion';
+import { UserAvatar } from '../shared/UserAvatar';
 
 interface HeaderProps {
   selectedCity: CityPreset;
@@ -247,15 +248,13 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-label="Mon profil"
               >
                 {!isGuest && user && user.id !== 'guest_user_id' && user?.avatar && !avatarError ? (
-                  <div className="w-7 h-7 rounded-full overflow-hidden border-2 border-[#D4AF37] flex items-center justify-center shrink-0">
-                    <img
-                      src={user.avatar}
-                      alt={user.name || 'Profil'}
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                      onError={() => setAvatarError(true)}
-                    />
-                  </div>
+                  <UserAvatar 
+                    src={user.avatar} 
+                    frameId={user.avatarFrameId} 
+                    auraId={user.avatarAuraId}
+                    accessoryId={user.avatarAccessoryId}
+                    size={28}
+                  />
                 ) : (
                   <div className="w-7 h-7 rounded-full bg-gray-800/80 dark:bg-gray-800 light:bg-gray-200 border border-gray-700 light:border-gray-300 text-gray-400 light:text-gray-600 flex items-center justify-center shrink-0">
                     <User className="w-4 h-4 text-gray-400 light:text-gray-600" />

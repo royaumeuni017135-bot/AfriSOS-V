@@ -28,6 +28,7 @@ import {
   UserCheck,
   QrCode
 } from 'lucide-react';
+import { UserAvatar } from '../shared/UserAvatar';
 import { 
   SentinelleUser, 
   Incident, 
@@ -2157,10 +2158,13 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                             {medals[idx] || `#${idx + 1}`}
                           </span>
 
-                          <img
+                          <UserAvatar 
                             src={sentinel.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
-                            alt={sentinel.userName}
-                            className="w-8 h-8 rounded-full object-cover border border-[#D4AF37]/40 shrink-0"
+                            frameId={sentinel.avatarFrameId}
+                            auraId={sentinel.avatarAuraId}
+                            accessoryId={sentinel.avatarAccessoryId}
+                            size={32}
+                            className="shrink-0"
                           />
 
                           <div className="min-w-0">

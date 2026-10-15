@@ -10,7 +10,9 @@ import {
   BUSINESS_PLANS as SERVER_BUSINESS_PLANS, 
   FAMILY_PLANS as SERVER_FAMILY_PLANS, 
   SERVICES_CATALOG as SERVER_SHOP_SERVICES, 
-  SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS 
+  SENTINEL_PASS_CONFIG as SERVER_SENTINEL_PASS,
+  VERIFICATION_FEE_XOF,
+  VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
 import { PHYSICAL_SAFETY_SKILL_IDS } from "./shared/physicalSafetySkills";
@@ -31,7 +33,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { RaphaelMemory } from "./src/types/raphaelMemory";
 export type { RaphaelMemory };
@@ -1755,6 +1757,17 @@ async function isTopupAllowed(authUser: any): Promise<{ allowed: boolean; reason
   return { allowed: true };
 }
 
+/**
+ * Normalisation stricte de la référence de transaction Mobile Money
+ * Utilisée de manière unique par les routes :
+ * 1. /api/wallet/topup-request (Recharge Wallet)
+ * 2. /api/pro/subscribe (Abonnement Pro)
+ * 3. /api/verification/request (Vérification Équipe Pro)
+ */
+export function normalizeTransactionReference(rawRef: any): string {
+  return String(rawRef || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
 app.post("/api/wallet/topup-request", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -1867,7 +1880,7 @@ app.post("/api/wallet/topup-request", async (req, res) => {
     });
   }
 
-  const normalizedReference = String(operatorReference).trim().toUpperCase().replace(/\s+/g, "");
+  const normalizedReference = normalizeTransactionReference(operatorReference);
   if (!normalizedReference || normalizedReference.length < 3) {
     return res.status(400).json({
       success: false,
@@ -2096,7 +2109,7 @@ app.post("/api/subscriptions/request", async (req, res) => {
   }
 
   // Normalisation de la référence opérateur
-  const normalizedRef = String(transactionRef).trim().toUpperCase().replace(/\s+/g, "");
+  const normalizedRef = normalizeTransactionReference(transactionRef);
   if (!normalizedRef || normalizedRef.length < 3 || normalizedRef.length > 64) {
     return res.status(400).json({
       success: false,
@@ -4168,6 +4181,200 @@ setTimeout(() => {
   runIncidentExpirationCron();
 }, 5000);
 
+// Tâche de purge quotidienne des fichiers de vérification expirés (R2 et Firestore)
+let isVerificationPurgeCronRunning = false;
+
+async function purgeExpiredVerificationFiles() {
+  if (isVerificationPurgeCronRunning) {
+    console.log("[Verification Purge Cron] Ignoré : tâche déjà en cours.");
+    return { purgedRequestsCount: 0, deletedFilesCount: 0, purgeErrors: ["Tâche déjà en cours."] };
+  }
+  if (!adminDb) {
+    console.warn("[Verification Purge Cron] Ignoré : adminDb non initialisé.");
+    return { purgedRequestsCount: 0, deletedFilesCount: 0, purgeErrors: ["adminDb non initialisé."] };
+  }
+
+  isVerificationPurgeCronRunning = true;
+  try {
+    const nowIso = new Date().toISOString();
+
+    const snap = await adminDb.collection("verificationRequests")
+      .where("purgeAt", "<=", nowIso)
+      .get();
+
+    if (snap.empty) {
+      console.log("[Verification Purge Cron] Aucune demande expirée à purger.");
+      return { purgedRequestsCount: 0, deletedFilesCount: 0, purgeErrors: [] };
+    }
+
+    const s3 = getR2Client();
+    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
+
+    // Si le bucket privé ou le client R2 manque, ne touche à rien, garde purgeAt et journalise une erreur
+    if (!s3 || !privateBucket || !privateBucket.trim()) {
+      const configErrMsg = "Client R2 ou bucket privé manquant pour la purge des vérifications.";
+      console.error("[Verification Purge Cron]", configErrMsg);
+      try {
+        await adminDb.collection("adminAuditLogs").add({
+          action: "VERIFICATION_PURGE_RUN",
+          actorUid: "SYSTEM_CRON",
+          purgedRequestsCount: 0,
+          deletedFilesCount: 0,
+          purgeErrors: [configErrMsg],
+          timestamp: nowIso
+        });
+      } catch (auditErr) {
+        console.warn("[Verification Purge] Audit log error:", auditErr);
+      }
+      return { purgedRequestsCount: 0, deletedFilesCount: 0, purgeErrors: [configErrMsg] };
+    }
+
+    let purgedRequestsCount = 0;
+    let deletedFilesCount = 0;
+    const allPurgeErrors: string[] = [];
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      const docRef = docSnap.ref;
+      let hasFileErrors = false;
+
+      const updateObj: any = {
+        "identity.legalName": "",
+        "timestamps.updatedAt": nowIso
+      };
+
+      // Ne vide les clés d'un fichier QUE si sa suppression a réussi
+      if (data.identity?.idFrontKey) {
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: data.identity.idFrontKey }));
+          deletedFilesCount++;
+          updateObj["identity.idFrontKey"] = "";
+        } catch (s3Err: any) {
+          hasFileErrors = true;
+          const msg = `Échec suppression idFrontKey (${data.identity.idFrontKey}): ${s3Err?.message || s3Err}`;
+          console.warn(`[Verification Purge]`, msg);
+          allPurgeErrors.push(msg);
+        }
+      }
+
+      if (data.identity?.idBackKey) {
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: data.identity.idBackKey }));
+          deletedFilesCount++;
+          updateObj["identity.idBackKey"] = "";
+        } catch (s3Err: any) {
+          hasFileErrors = true;
+          const msg = `Échec suppression idBackKey (${data.identity.idBackKey}): ${s3Err?.message || s3Err}`;
+          console.warn(`[Verification Purge]`, msg);
+          allPurgeErrors.push(msg);
+        }
+      }
+
+      if (data.identity?.selfieKey) {
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: data.identity.selfieKey }));
+          deletedFilesCount++;
+          updateObj["identity.selfieKey"] = "";
+        } catch (s3Err: any) {
+          hasFileErrors = true;
+          const msg = `Échec suppression selfieKey (${data.identity.selfieKey}): ${s3Err?.message || s3Err}`;
+          console.warn(`[Verification Purge]`, msg);
+          allPurgeErrors.push(msg);
+        }
+      }
+
+      if (data.payment?.proofKey) {
+        try {
+          await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: data.payment.proofKey }));
+          deletedFilesCount++;
+          updateObj["payment.proofKey"] = "";
+        } catch (s3Err: any) {
+          hasFileErrors = true;
+          const msg = `Échec suppression proofKey (${data.payment.proofKey}): ${s3Err?.message || s3Err}`;
+          console.warn(`[Verification Purge]`, msg);
+          allPurgeErrors.push(msg);
+        }
+      }
+
+      if (data.company) {
+        updateObj["company.nif"] = "";
+        updateObj["company.rccmNumber"] = ""; // Vide aussi company.rccmNumber (garde rccmHash)
+
+        if (data.company.rccmDocKey) {
+          try {
+            await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: data.company.rccmDocKey }));
+            deletedFilesCount++;
+            updateObj["company.rccmDocKey"] = "";
+          } catch (s3Err: any) {
+            hasFileErrors = true;
+            const msg = `Échec suppression rccmDocKey (${data.company.rccmDocKey}): ${s3Err?.message || s3Err}`;
+            console.warn(`[Verification Purge]`, msg);
+            allPurgeErrors.push(msg);
+          }
+        }
+
+        if (Array.isArray(data.company.vehicleDocKeys)) {
+          const remainingKeys: string[] = [];
+          for (const k of data.company.vehicleDocKeys) {
+            if (k && typeof k === "string") {
+              try {
+                await s3.send(new DeleteObjectCommand({ Bucket: privateBucket, Key: k }));
+                deletedFilesCount++;
+              } catch (s3Err: any) {
+                hasFileErrors = true;
+                remainingKeys.push(k);
+                const msg = `Échec suppression vehicleDocKey (${k}): ${s3Err?.message || s3Err}`;
+                console.warn(`[Verification Purge]`, msg);
+                allPurgeErrors.push(msg);
+              }
+            }
+          }
+          updateObj["company.vehicleDocKeys"] = remainingKeys;
+        }
+      }
+
+      // Si aucune erreur de fichier, purgeAt est supprimé et purgedAt enregistré
+      if (!hasFileErrors) {
+        updateObj.purgeAt = FieldValue.delete();
+        updateObj.purgedAt = nowIso;
+        purgedRequestsCount++;
+      } else {
+        // En cas d'erreur de suppression, on conserve purgeAt pour réessayer plus tard
+        console.warn(`[Verification Purge] purgeAt conservé pour ${docSnap.id} en raison d'erreurs de suppression R2.`);
+      }
+
+      await docRef.update(updateObj);
+    }
+
+    try {
+      await adminDb.collection("adminAuditLogs").add({
+        action: "VERIFICATION_PURGE_RUN",
+        actorUid: "SYSTEM_CRON",
+        purgedRequestsCount,
+        deletedFilesCount,
+        purgeErrors: allPurgeErrors,
+        timestamp: nowIso
+      });
+    } catch (auditErr) {
+      console.warn("[Verification Purge] Audit log error:", auditErr);
+    }
+
+    console.log(`[Verification Purge Cron] Purge terminée : ${purgedRequestsCount} demande(s) purgée(s), ${deletedFilesCount} fichier(s) supprimé(s), ${allPurgeErrors.length} erreur(s).`);
+    return { purgedRequestsCount, deletedFilesCount, purgeErrors: allPurgeErrors };
+  } catch (err: any) {
+    console.error("[Verification Purge Cron] Erreur :", err?.message || err);
+    return { purgedRequestsCount: 0, deletedFilesCount: 0, purgeErrors: [err?.message || String(err)] };
+  } finally {
+    isVerificationPurgeCronRunning = false;
+  }
+}
+
+// Planification automatique de la purge tous les jours à 03h00 du matin
+cron.schedule("0 3 * * *", () => {
+  purgeExpiredVerificationFiles();
+});
+
+
 // Déclenchement initial du worker d'alertes proactives après 15 secondes
 setTimeout(() => {
   evaluateProactiveAlerts(adminDb, vapidKeys).catch(() => {});
@@ -5517,7 +5724,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       });
     }
 
-    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs";
+    const isPrivateFolder = folder === "identity/sentinel-applications" || folder === "wallet/proofs" || folder === "subscriptions/proofs" || (typeof folder === "string" && folder.startsWith("verifications"));
 
     // Validation stricte de la taille maximale et du type MIME
     if (folder === "wallet/proofs" || folder === "subscriptions/proofs") {
@@ -5553,10 +5760,31 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
       }
     }
 
-    if (!folder || typeof folder !== "string" || !ALLOWED_R2_FOLDERS.has(folder)) {
+    const isFolderValid = ALLOWED_R2_FOLDERS.has(folder) || (typeof folder === "string" && folder.startsWith("verifications"));
+    if (!folder || typeof folder !== "string" || !isFolderValid) {
       return res.status(400).json({ 
         error: `Dossier cible '${folder}' invalide.` 
       });
+    }
+
+    // Contrôle d'accès propriétaire pour verifications/<businessId>
+    if (typeof folder === "string" && folder.startsWith("verifications")) {
+      const parts = folder.split("/");
+      const targetBizId = parts[1];
+      if (!targetBizId) {
+        return res.status(400).json({ error: "Format de dossier de vérification invalide (attendu: verifications/<businessId>)." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ error: "Base de données non disponible." });
+      }
+      const bizSnap = await adminDb.collection("businesses").doc(targetBizId).get();
+      if (!bizSnap.exists) {
+        return res.status(404).json({ error: "Équipe introuvable." });
+      }
+      const bizData = bizSnap.data();
+      if (bizData?.ownerUserId !== uid) {
+        return res.status(403).json({ error: "Accès refusé : seul le propriétaire de l'équipe peut téléverser des documents de vérification." });
+      }
     }
 
     const s3 = getR2Client();
@@ -5574,9 +5802,16 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
     console.log(`[DEBUG] R2 PATH GENERATED: ${objectKey}`);
     console.log(`[DEBUG] AUTH UID USED: ${uid}`);
 
-    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
+    const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
+    if (isPrivateFolder && (!privateBucket || !privateBucket.trim())) {
+      console.error("[DEBUG] Private R2 bucket not configured for private folder upload");
+      return res.status(503).json({
+        error: "Stockage privé non configuré"
+      });
+    }
+
     const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
-    const targetBucket = isPrivateFolder ? privateBucket : publicBucket;
+    const targetBucket = isPrivateFolder ? privateBucket! : publicBucket;
     const publicDomain = "pub-42f45a0e807a400c9509f46580d492f1.r2.dev";
     
     console.log(`[DEBUG] Generating presigned URL for key: ${objectKey} in bucket: ${targetBucket}`);
@@ -9610,11 +9845,15 @@ async function startServer() {
           throw new Error("ALREADY_HAS_BUSINESS");
         }
 
-        // Unique nameKey check in transaction
+        // Unique nameKey & nameReserved check in transaction
         const existingNameSnap = await transaction.get(
           adminDb!.collection("businesses").where("nameKey", "==", nameKey).limit(1)
         );
         if (!existingNameSnap.empty) {
+          const matchedBiz = existingNameSnap.docs[0].data() || {};
+          if (matchedBiz.nameReserved === true) {
+            throw new Error("NAME_RESERVED");
+          }
           throw new Error("NAME_TAKEN");
         }
 
@@ -9664,6 +9903,9 @@ async function startServer() {
     } catch (err: any) {
       if (err.message === "ALREADY_HAS_BUSINESS") {
         return res.status(409).json({ error: "Vous avez déjà une équipe." });
+      }
+      if (err.message === "NAME_RESERVED") {
+        return res.status(409).json({ error: "Ce nom d'équipe est réservé par une entreprise certifiée." });
       }
       if (err.message === "NAME_TAKEN") {
         return res.status(409).json({ error: "Ce nom est déjà pris." });
@@ -9935,6 +10177,1106 @@ async function startServer() {
       }
       console.error("[Pro API] Error adding vehicle:", err);
       res.status(500).json({ error: "Erreur lors de l'ajout du véhicule." });
+    }
+  });
+
+  // =========================================================================
+  // VÉRIFICATION D'IDENTITÉ & D'ENTREPRISE PRO (verificationRequests)
+  // =========================================================================
+
+  // 1. Soumission / Création d'une demande de vérification
+  app.post("/api/verification/request", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      // 1. Vérification de l'interrupteur systemModules 'pro_verification' (503 si non ACTIVE, sauf si Fondateur)
+      try {
+        const modSnap = await adminDb.collection("systemModules").doc("pro_verification").get();
+        let isModuleActive = false;
+        if (modSnap.exists) {
+          const modData = modSnap.data();
+          if (modData && modData.status === "ACTIVE") {
+            isModuleActive = true;
+          }
+        }
+        if (!isModuleActive) {
+          const founderCheck = await verifyFounderAuth(req);
+          if (!founderCheck.authorized) {
+            return res.status(503).json({
+              success: false,
+              error: "Vérification bientôt disponible"
+            });
+          }
+        }
+      } catch (modErr) {
+        console.error("[Verification API] Error checking systemModules/pro_verification:", modErr);
+        return res.status(503).json({
+          success: false,
+          error: "Vérification bientôt disponible"
+        });
+      }
+
+      const { businessId, level, payment, identity, company } = req.body || {};
+
+      if (!businessId || !level || !payment || !identity) {
+        return res.status(400).json({ success: false, error: "Paramètres obligatoires manquants (businessId, level, payment, identity)." });
+      }
+
+      if (level !== 'IDENTITY' && level !== 'COMPANY') {
+        return res.status(400).json({ success: false, error: "Niveau de vérification invalide ('IDENTITY' ou 'COMPANY')." });
+      }
+
+      // (e) method dans wave, orange_money, mtn_momo, moov_money
+      const ALLOWED_METHODS = new Set(['wave', 'orange_money', 'mtn_momo', 'moov_money']);
+      const cleanMethod = String(payment.method || '').trim().toLowerCase();
+      if (!ALLOWED_METHODS.has(cleanMethod)) {
+        return res.status(400).json({ success: false, error: "Mode de règlement invalide ('wave', 'orange_money', 'mtn_momo', 'moov_money')." });
+      }
+
+      // (c) transactionRef normalisé via fonction unique
+      const cleanRef = normalizeTransactionReference(payment.transactionRef);
+      if (!cleanRef || !payment.proofKey || !payment.payerPhone) {
+        return res.status(400).json({ success: false, error: "Détails du paiement incomplets." });
+      }
+
+      // (d) transferTimestamp obligatoire, non futur (5 minutes de tolérance) et < 72 h
+      if (!payment.transferTimestamp) {
+        return res.status(400).json({ success: false, error: "Horodatage du transfert (transferTimestamp) requis." });
+      }
+      const transferTime = new Date(payment.transferTimestamp).getTime();
+      if (isNaN(transferTime)) {
+        return res.status(400).json({ success: false, error: "Horodatage du transfert invalide." });
+      }
+      const nowMs = Date.now();
+      const fiveMinMs = 5 * 60 * 1000;
+      const seventyTwoHoursMs = 72 * 60 * 60 * 1000;
+
+      if (transferTime > nowMs + fiveMinMs) {
+        return res.status(400).json({ success: false, error: "La date du transfert ne peut pas être dans le futur." });
+      }
+      if (nowMs - transferTime > seventyTwoHoursMs) {
+        return res.status(400).json({ success: false, error: "Le reçu de transfert date de plus de 72 heures." });
+      }
+
+      // (f) payerPhone, payerName et legalName limités en longueur (120 caractères)
+      const cleanPayerPhone = String(payment.payerPhone || '').trim();
+      const cleanPayerName = String(payment.payerName || authUser.email || '').trim();
+      const cleanLegalName = String(identity.legalName || '').trim();
+
+      if (cleanPayerPhone.length > 120) {
+        return res.status(400).json({ success: false, error: "Numéro de téléphone de l'émetteur trop long (max 120 caractères)." });
+      }
+      if (cleanPayerName.length > 120) {
+        return res.status(400).json({ success: false, error: "Nom de l'émetteur trop long (max 120 caractères)." });
+      }
+      if (!cleanLegalName || !identity.idFrontKey || !identity.idBackKey || !identity.selfieKey) {
+        return res.status(400).json({ success: false, error: "Informations d'identité incomplètes (Nom légal, Recto, Verso, Selfie requis)." });
+      }
+      if (cleanLegalName.length > 120) {
+        return res.status(400).json({ success: false, error: "Nom légal du responsable trop long (max 120 caractères)." });
+      }
+
+      // (g) rccmNumber 40 caractères maximum
+      if (level === 'COMPANY') {
+        if (!company || !company.rccmNumber || !company.rccmDocKey) {
+          return res.status(400).json({ success: false, error: "Pour la vérification entreprise, le numéro et le document RCCM sont requis." });
+        }
+        if (String(company.rccmNumber).trim().length > 40) {
+          return res.status(400).json({ success: false, error: "Le numéro RCCM ne doit pas dépasser 40 caractères." });
+        }
+      }
+
+      // Clés de fichiers obligatoire préfixe
+      const expectedPrefix = `verifications/${businessId}/${authUser.uid}/`;
+      if (
+        !String(payment.proofKey).startsWith(expectedPrefix) ||
+        !String(identity.idFrontKey).startsWith(expectedPrefix) ||
+        !String(identity.idBackKey).startsWith(expectedPrefix) ||
+        !String(identity.selfieKey).startsWith(expectedPrefix) ||
+        (level === 'COMPANY' && !String(company.rccmDocKey).startsWith(expectedPrefix))
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: `Clés de fichiers invalides. Tous les fichiers de vérification doivent commencer par '${expectedPrefix}'.`
+        });
+      }
+
+      // (a) Accès par getBusinessAccess, rôle OWNER seulement
+      const access = await getBusinessAccess(businessId, authUser.uid);
+      if (!access || access.role !== "OWNER") {
+        return res.status(403).json({ success: false, error: "Accès refusé : réservé uniquement au propriétaire (OWNER) de l'équipe." });
+      }
+
+      // Calcul rccmHash si COMPANY
+      let rccmHash: string | null = null;
+      if (level === 'COMPANY' && company?.rccmNumber) {
+        const cleanRccm = String(company.rccmNumber).trim().toUpperCase();
+        rccmHash = crypto.createHash('sha256').update(cleanRccm).digest('hex');
+      }
+
+      // Règle isRenewal
+      const bizData = access.biz || {};
+      const currentStatus = bizData.verification?.status || (bizData.verificationStatus === 'verified' ? 'APPROVED' : bizData.verificationStatus);
+      const untilDateStr = bizData.verification?.until || bizData.verificationExpiresAt;
+
+      let isRenewal = false;
+      const now = new Date();
+
+      if (currentStatus === 'APPROVED' && untilDateStr) {
+        const untilTime = new Date(untilDateStr).getTime();
+        const diffMs = untilTime - now.getTime();
+        const sixtyDaysMs = 60 * 24 * 60 * 60 * 1000;
+        const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+
+        if (diffMs > sixtyDaysMs) {
+          return res.status(409).json({
+            success: false,
+            error: "Votre vérification est encore valable."
+          });
+        }
+
+        if (diffMs <= sixtyDaysMs && diffMs >= -ninetyDaysMs) {
+          isRenewal = true;
+        }
+      }
+
+      const feeXof = isRenewal ? VERIFICATION_RENEWAL_XOF : VERIFICATION_FEE_XOF;
+
+      // Identifiant Firestore généré pour la nouvelle demande
+      const newReqRef = adminDb.collection("verificationRequests").doc();
+      const requestId = newReqRef.id;
+      const nowIso = now.toISOString();
+
+      const verificationDoc = {
+        id: requestId,
+        businessId,
+        ownerUid: authUser.uid,
+        level,
+        status: 'SUBMITTED',
+        isRenewal,
+        feeXof,
+        payment: {
+          method: cleanMethod,
+          payerPhone: cleanPayerPhone,
+          payerName: cleanPayerName,
+          transactionRef: cleanRef,
+          transferTimestamp: new Date(payment.transferTimestamp).toISOString(),
+          proofKey: String(payment.proofKey).trim()
+        },
+        identity: {
+          legalName: cleanLegalName,
+          idFrontKey: String(identity.idFrontKey).trim(),
+          idBackKey: String(identity.idBackKey).trim(),
+          selfieKey: String(identity.selfieKey).trim()
+        },
+        company: level === 'COMPANY' ? {
+          rccmNumber: String(company.rccmNumber).trim().toUpperCase(),
+          rccmDocKey: String(company.rccmDocKey).trim(),
+          nif: company.nif ? String(company.nif).trim() : '',
+          vehicleDocKeys: Array.isArray(company.vehicleDocKeys) ? company.vehicleDocKeys : []
+        } : null,
+        rccmHash,
+        checklist: {
+          legalNameMatches: false,
+          idDocumentValid: false,
+          selfieMatchesId: false,
+          rccmValidIfCompany: false,
+          paymentVerified: false,
+          businessInfoConsistent: false,
+          noDuplicateRccm: false,
+          termsAccepted: false
+        },
+        review: null,
+        timestamps: {
+          submittedAt: nowIso,
+          updatedAt: nowIso,
+          expiresAt: null
+        }
+      };
+
+      // Transaction Firestore ATOMIQUE : vérifications et enregistrement
+      const bizRef = adminDb.collection("businesses").doc(businessId);
+      await adminDb.runTransaction(async (transaction) => {
+        // 1. Contrôle business existant
+        const txBizSnap = await transaction.get(bizRef);
+        if (!txBizSnap.exists) {
+          throw new Error("BUSINESS_NOT_FOUND");
+        }
+
+        // 2. Refuse (409) si une demande SUBMITTED ou NEEDS_INFO existe déjà pour cette équipe
+        const pendingQuery = adminDb.collection("verificationRequests")
+          .where("businessId", "==", businessId)
+          .where("status", "in", ["SUBMITTED", "NEEDS_INFO"]);
+        const pendingSnap = await transaction.get(pendingQuery);
+        if (!pendingSnap.empty) {
+          throw new Error("ALREADY_PENDING");
+        }
+
+        // 3. Unicité référence de paiement dans verificationRequests, subscriptionRequests ET creditTopups pour le même opérateur
+        const verifRefQuery = adminDb.collection("verificationRequests")
+          .where("payment.transactionRef", "==", cleanRef)
+          .where("payment.method", "==", cleanMethod);
+        const subRefQuery = adminDb.collection("subscriptionRequests")
+          .where("transactionRef", "==", cleanRef)
+          .where("paymentMethod", "==", cleanMethod);
+        const creditRefQuery = adminDb.collection("creditTopups")
+          .where("operatorReference", "==", cleanRef)
+          .where("method", "in", [cleanMethod, cleanMethod.toUpperCase()]);
+
+        const [verifRefSnap, subRefSnap, creditRefSnap] = await Promise.all([
+          transaction.get(verifRefQuery),
+          transaction.get(subRefQuery),
+          transaction.get(creditRefQuery)
+        ]);
+
+        if (!verifRefSnap.empty || !subRefSnap.empty || !creditRefSnap.empty) {
+          throw new Error("REFERENCE_ALREADY_USED");
+        }
+
+        // 4. Refuse (409) si rccmHash existe déjà sur une autre équipe vérifiée ou en cours
+        if (level === 'COMPANY' && rccmHash) {
+          const existingRccmQuery = adminDb.collection("verificationRequests")
+            .where("rccmHash", "==", rccmHash)
+            .where("status", "in", ["SUBMITTED", "NEEDS_INFO", "APPROVED"]);
+          const existingRccmSnap = await transaction.get(existingRccmQuery);
+
+          for (const docSnap of existingRccmSnap.docs) {
+            const docData = docSnap.data();
+            if (docData.businessId !== businessId) {
+              throw new Error("RCCM_ALREADY_USED");
+            }
+          }
+        }
+
+        // 5. Création de la demande et mise à jour du statut de l'équipe
+        transaction.set(newReqRef, verificationDoc);
+        transaction.update(bizRef, {
+          verificationStatus: 'pending',
+          updatedAt: nowIso
+        });
+      });
+
+      return res.json({
+        success: true,
+        requestId,
+        feeXof,
+        message: "Demande de vérification soumise avec succès."
+      });
+    } catch (err: any) {
+      if (err.message === "BUSINESS_NOT_FOUND") {
+        return res.status(404).json({ success: false, error: "Équipe introuvable." });
+      }
+      if (err.message === "ALREADY_PENDING") {
+        return res.status(409).json({ success: false, error: "Une demande de vérification est déjà en cours de traitement pour cette équipe." });
+      }
+      if (err.message === "REFERENCE_ALREADY_USED") {
+        return res.status(409).json({ success: false, error: "Cette référence de transaction a déjà été utilisée." });
+      }
+      if (err.message === "RCCM_ALREADY_USED") {
+        return res.status(409).json({
+          success: false,
+          error: "Ce numéro RCCM est déjà enregistré ou en cours de validation pour une autre entreprise."
+        });
+      }
+      console.error("[Verification API Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+    }
+  });
+
+  // 2. Consultation de la demande active de l'utilisateur
+  app.get("/api/verification/my-request", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      const businessId = String(req.query.businessId || "").trim();
+      if (!businessId) {
+        return res.status(400).json({ success: false, error: "businessId requis." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const snap = await adminDb.collection("verificationRequests")
+        .where("businessId", "==", businessId)
+        .get();
+
+      if (snap.empty) {
+        return res.json({ success: true, request: null });
+      }
+
+      const requests = snap.docs.map(doc => doc.data() as any);
+      requests.sort((a, b) => new Date(b.timestamps.submittedAt).getTime() - new Date(a.timestamps.submittedAt).getTime());
+
+      return res.json({ success: true, request: requests[0] });
+    } catch (err: any) {
+      console.error("[Verification My Request Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+    }
+  });
+
+  // 2b. Compléter une demande en attente d'informations (NEEDS_INFO)
+  app.post("/api/verification/supplement", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const { requestId, message, files, identity, company } = req.body || {};
+
+      if (!requestId || typeof requestId !== "string") {
+        return res.status(400).json({ success: false, error: "Identifiant de la demande (requestId) requis." });
+      }
+
+      const reqRef = adminDb.collection("verificationRequests").doc(requestId);
+      const reqSnap = await reqRef.get();
+
+      if (!reqSnap.exists) {
+        return res.status(404).json({ success: false, error: "Demande de vérification introuvable." });
+      }
+
+      const reqData = reqSnap.data() as any;
+      const businessId = reqData.businessId;
+
+      // Contrôle d'accès : OWNER seulement
+      const access = await getBusinessAccess(businessId, authUser.uid);
+      if (!access || access.role !== "OWNER") {
+        return res.status(403).json({ success: false, error: "Accès refusé : réservé uniquement au propriétaire (OWNER) de l'équipe." });
+      }
+
+      // La demande doit être impérativement en statut NEEDS_INFO
+      if (reqData.status !== "NEEDS_INFO") {
+        return res.status(409).json({
+          success: false,
+          error: "Cette demande n'est pas en attente de complément d'informations (statut actuel non NEEDS_INFO)."
+        });
+      }
+
+      // Message (500 caractères maximum)
+      const cleanMessage = String(message || "").trim();
+      if (cleanMessage.length > 500) {
+        return res.status(400).json({
+          success: false,
+          error: "Le message d'explication ne doit pas dépasser 500 caractères."
+        });
+      }
+
+      const expectedPrefix = `verifications/${businessId}/${authUser.uid}/`;
+
+      // Nouvelles clés de fichiers (même préfixe verifications/<businessId>/<uid>/ exigé)
+      const fileUpdates: Record<string, string> = {};
+
+      const checkAndAddKey = (fieldPath: string, keyVal: any) => {
+        if (keyVal && typeof keyVal === "string") {
+          const cleanKey = keyVal.trim();
+          if (!cleanKey.startsWith(expectedPrefix)) {
+            throw new Error(`Clé de fichier invalide pour ${fieldPath}. Doit commencer par '${expectedPrefix}'.`);
+          }
+          fileUpdates[fieldPath] = cleanKey;
+        }
+      };
+
+      try {
+        if (identity) {
+          if (identity.idFrontKey) checkAndAddKey("identity.idFrontKey", identity.idFrontKey);
+          if (identity.idBackKey) checkAndAddKey("identity.idBackKey", identity.idBackKey);
+          if (identity.selfieKey) checkAndAddKey("identity.selfieKey", identity.selfieKey);
+        }
+        if (company) {
+          if (company.rccmDocKey) checkAndAddKey("company.rccmDocKey", company.rccmDocKey);
+        }
+        if (files) {
+          if (files.idFrontKey) checkAndAddKey("identity.idFrontKey", files.idFrontKey);
+          if (files.idBackKey) checkAndAddKey("identity.idBackKey", files.idBackKey);
+          if (files.selfieKey) checkAndAddKey("identity.selfieKey", files.selfieKey);
+          if (files.rccmDocKey) checkAndAddKey("company.rccmDocKey", files.rccmDocKey);
+        }
+      } catch (prefixErr: any) {
+        return res.status(400).json({ success: false, error: prefixErr.message });
+      }
+
+      const nowIso = new Date().toISOString();
+      const updatePayload: Record<string, any> = {
+        status: "SUBMITTED",
+        "review.userReply": cleanMessage,
+        "review.userRepliedAt": nowIso,
+        "timestamps.updatedAt": nowIso,
+        ...fileUpdates
+      };
+
+      await reqRef.update(updatePayload);
+
+      // Audit log
+      try {
+        await adminDb.collection("adminAuditLogs").add({
+          action: "VERIFICATION_SUPPLEMENT_SUBMITTED",
+          actorUid: authUser.uid,
+          actorEmail: authUser.email || "unknown",
+          requestId,
+          businessId,
+          message: cleanMessage,
+          updatedFiles: Object.keys(fileUpdates),
+          timestamp: nowIso
+        });
+      } catch (auditErr) {
+        console.warn("[Verification Supplement] Audit log error:", auditErr);
+      }
+
+      return res.json({
+        success: true,
+        message: "Complément de dossier enregistré avec succès. Votre demande est de nouveau en cours d'examen."
+      });
+    } catch (err: any) {
+      console.error("[Verification Supplement Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+    }
+  });
+
+  // 3. Admin / Founder: Liste de toutes les demandes de vérification
+  app.get("/api/admin/verification/requests", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const statusFilter = req.query.status ? String(req.query.status).trim() : null;
+      let queryRef: any = adminDb.collection("verificationRequests");
+
+      if (statusFilter) {
+        queryRef = queryRef.where("status", "==", statusFilter);
+      }
+
+      const snap = await queryRef.get();
+      const requests: any[] = [];
+      snap.forEach((docSnap: any) => {
+        requests.push(docSnap.data());
+      });
+
+      requests.sort((a, b) => new Date(b.timestamps.submittedAt).getTime() - new Date(a.timestamps.submittedAt).getTime());
+
+      return res.json({ success: true, requests });
+    } catch (err: any) {
+      console.error("[Admin Verification List Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+    }
+  });
+
+  // 4. Admin / Founder: Traitement (Review) d'une demande de vérification
+  app.post("/api/admin/verification/review", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+
+      const { requestId, status, decisionReason, noteToUser, checklist } = req.body || {};
+
+      if (!requestId || !status) {
+        return res.status(400).json({ success: false, error: "requestId et status requis." });
+      }
+
+      if (status !== 'APPROVED' && status !== 'REJECTED' && status !== 'NEEDS_INFO') {
+        return res.status(400).json({ success: false, error: "Statut invalide (APPROVED, REJECTED, NEEDS_INFO)." });
+      }
+
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      }
+
+      const reqRef = adminDb.collection("verificationRequests").doc(requestId);
+      const reqSnap = await reqRef.get();
+      if (!reqSnap.exists) {
+        return res.status(404).json({ success: false, error: "Demande introuvable." });
+      }
+
+      const reqData = reqSnap.data() as any;
+
+      // 1. Refuse (409) si la demande n'est pas en SUBMITTED ou NEEDS_INFO
+      if (reqData.status !== 'SUBMITTED' && reqData.status !== 'NEEDS_INFO') {
+        return res.status(409).json({
+          success: false,
+          error: `La demande est déjà traitée avec le statut '${reqData.status}'. Seules les demandes 'SUBMITTED' ou 'NEEDS_INFO' peuvent être traitées.`
+        });
+      }
+
+      const now = new Date();
+      const nowIso = now.toISOString();
+
+      // Récupération de l'équipe associée
+      const bizRef = adminDb.collection("businesses").doc(reqData.businessId);
+      const bizSnap = await bizRef.get();
+      const bizData = bizSnap.exists ? (bizSnap.data() || {}) : {};
+
+      // 2. Contrôles stricts selon la décision
+      const mergedChecklist = {
+        legalNameMatches: false,
+        idDocumentValid: false,
+        selfieMatchesId: false,
+        rccmValidIfCompany: false,
+        paymentVerified: false,
+        businessInfoConsistent: false,
+        noDuplicateRccm: false,
+        termsAccepted: false,
+        ...(reqData.checklist || {}),
+        ...(checklist || {})
+      };
+
+      if (status === 'APPROVED') {
+        const all8True = 
+          Boolean(mergedChecklist.legalNameMatches) &&
+          Boolean(mergedChecklist.idDocumentValid) &&
+          Boolean(mergedChecklist.selfieMatchesId) &&
+          Boolean(mergedChecklist.rccmValidIfCompany) &&
+          Boolean(mergedChecklist.paymentVerified) &&
+          Boolean(mergedChecklist.businessInfoConsistent) &&
+          Boolean(mergedChecklist.noDuplicateRccm) &&
+          Boolean(mergedChecklist.termsAccepted);
+
+        if (!all8True) {
+          return res.status(400).json({
+            success: false,
+            error: "Toutes les 8 cases de la checklist doivent être validées à true pour approuver la demande."
+          });
+        }
+      }
+
+      if (status === 'REJECTED') {
+        if (!decisionReason || String(decisionReason).trim().length < 3) {
+          return res.status(400).json({
+            success: false,
+            error: "Un motif de décision (decisionReason) de 3 caractères minimum est obligatoire pour rejeter la demande."
+          });
+        }
+      }
+
+      if (status === 'NEEDS_INFO') {
+        if (!noteToUser || String(noteToUser).trim().length < 3) {
+          return res.status(400).json({
+            success: false,
+            error: "Une note à l'attention de l'utilisateur (noteToUser) de 3 caractères minimum est obligatoire pour ce statut."
+          });
+        }
+      }
+
+      // Calcul date d'expiration pour APPROVED : until = max(maintenant, until actuel) + 365 jours
+      let expiresAtIso: string | null = null;
+      if (status === 'APPROVED') {
+        let baseMs = now.getTime();
+        const currentUntil = bizData.verification?.until || bizData.verificationExpiresAt;
+        if (currentUntil) {
+          const currentUntilMs = new Date(currentUntil).getTime();
+          if (!isNaN(currentUntilMs) && currentUntilMs > baseMs) {
+            baseMs = currentUntilMs;
+          }
+        }
+        const expDate = new Date(baseMs + 365 * 24 * 60 * 60 * 1000);
+        expiresAtIso = expDate.toISOString();
+      }
+
+      // purgeAt : seulement pour APPROVED et REJECTED (décision + 30 jours). Pour NEEDS_INFO, supprime-le s'il existe.
+      let purgeAtUpdate: string | FieldValue = FieldValue.delete();
+      let purgeAtIsoForResp: string | null = null;
+      if (status === 'APPROVED' || status === 'REJECTED') {
+        const purgeDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        purgeAtIsoForResp = purgeDate.toISOString();
+        purgeAtUpdate = purgeAtIsoForResp;
+      }
+
+      await reqRef.update({
+        status,
+        checklist: mergedChecklist,
+        review: {
+          reviewedBy: auth.email || "Fondateur",
+          reviewedAt: nowIso,
+          decisionReason: decisionReason ? String(decisionReason).trim() : "",
+          noteToUser: noteToUser ? String(noteToUser).trim() : ""
+        },
+        purgeAt: purgeAtUpdate,
+        "timestamps.updatedAt": nowIso,
+        "timestamps.expiresAt": expiresAtIso
+      });
+
+      // Écriture dans adminAuditLogs (qui, demande, décision)
+      try {
+        await adminDb.collection("adminAuditLogs").add({
+          action: "VERIFICATION_REVIEW",
+          actorUid: auth.uid || "unknown",
+          actorEmail: auth.email || "unknown",
+          requestId,
+          businessId: reqData.businessId,
+          decision: status,
+          decisionReason: decisionReason || "",
+          noteToUser: noteToUser || "",
+          timestamp: nowIso
+        });
+      } catch (auditErr) {
+        console.warn("[Admin Verification Review] Audit log warning:", auditErr);
+      }
+
+      // Vérification si l'équipe possède actuellement une vérification approuvée encore valable
+      let hasActiveApprovedVerification = false;
+      const activeUntil = bizData.verificationExpiresAt || bizData.verification?.until;
+      if (bizData.verification?.status === 'APPROVED' && activeUntil) {
+        if (new Date(activeUntil).getTime() > now.getTime()) {
+          hasActiveApprovedVerification = true;
+        }
+      }
+
+      let newBizStatus = bizData.verificationStatus || 'none';
+      let newVerifiedLevel = bizData.verifiedLevel || null;
+      let newVerificationExpiresAt = bizData.verificationExpiresAt || null;
+      let newVerificationObj = bizData.verification || null;
+      let newNameReserved = bizData.nameReserved ?? false;
+
+      if (status === 'APPROVED') {
+        newBizStatus = 'verified';
+        newVerifiedLevel = reqData.level;
+        newVerificationExpiresAt = expiresAtIso;
+        newVerificationObj = {
+          status: 'APPROVED',
+          level: reqData.level,
+          until: expiresAtIso
+        };
+        newNameReserved = true;
+      } else if (status === 'REJECTED') {
+        if (!hasActiveApprovedVerification) {
+          newBizStatus = 'rejected';
+          newVerifiedLevel = null;
+          newVerificationExpiresAt = null;
+          newVerificationObj = null;
+        }
+      } else if (status === 'NEEDS_INFO') {
+        newBizStatus = 'pending';
+      }
+
+      await bizRef.update({
+        verificationStatus: newBizStatus,
+        verifiedLevel: newVerifiedLevel,
+        verificationExpiresAt: newVerificationExpiresAt,
+        verification: newVerificationObj,
+        nameReserved: newNameReserved,
+        updatedAt: nowIso
+      });
+
+      return res.json({
+        success: true,
+        requestId,
+        status,
+        expiresAt: expiresAtIso,
+        purgeAt: purgeAtIsoForResp,
+        message: `Demande de vérification mise à jour en statut : ${status}`
+      });
+    } catch (err: any) {
+      console.error("[Admin Verification Review Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur interne." });
+    }
+  });
+
+  // 5. Admin / Founder: Purge manuelle des fichiers de vérification expirés
+  const handlePurgeRequest = async (req: any, res: any) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+      const result = await purgeExpiredVerificationFiles();
+      return res.json({
+        success: true,
+        message: `Purge effectuée avec succès. Demandes purgées : ${result.purgedRequestsCount}, Fichiers supprimés : ${result.deletedFilesCount}`,
+        ...result
+      });
+    } catch (err: any) {
+      console.error("[Admin Verification Purge Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur de purge." });
+    }
+  };
+  app.post("/api/admin/verification/purge", handlePurgeRequest);
+  app.post("/api/admin/verification/purge-now", handlePurgeRequest);
+
+  // 6. Admin / Founder: Lien signé pour visualiser les pièces d'identité / RCCM dans le bucket privé
+  app.get("/api/admin/verification/signed-url", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+
+      const key = String(req.query.key || "").trim();
+      if (!key) {
+        return res.status(400).json({ success: false, error: "Clé 'key' requise." });
+      }
+
+      const s3 = getR2Client();
+      if (!s3) {
+        return res.status(503).json({ success: false, error: "Client R2 non disponible." });
+      }
+
+      const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME;
+      if (!privateBucket || !privateBucket.trim()) {
+        return res.status(503).json({ success: false, error: "Stockage privé non configuré" });
+      }
+
+      const command = new GetObjectCommand({ Bucket: privateBucket, Key: key });
+      const expiresIn = 300; // 300 secondes exactement
+      const signedUrl = await getSignedUrl(s3, command, { expiresIn });
+
+      // Journalisation dans adminAuditLogs (qui, quel document/dossier)
+      if (adminDb) {
+        try {
+          await adminDb.collection("adminAuditLogs").add({
+            action: "VERIFICATION_DOC_VIEWED",
+            actorUid: auth.uid || "unknown",
+            actorEmail: auth.email || "unknown",
+            objectKey: key,
+            folder: "verifications",
+            timestamp: new Date().toISOString()
+          });
+        } catch (auditErr) {
+          console.warn("[Admin Verification Signed URL] Audit log error:", auditErr);
+        }
+      }
+
+      return res.json({ success: true, signedUrl, expiresIn });
+    } catch (err: any) {
+      console.error("[Admin Verification Signed URL Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur de génération d'URL signée." });
+    }
+  });
+
+  // =========================================================================
+  // BOUTIQUE D'AVATARS & JETONS (TOKEN WALLET / CATALOG / PURCHASE)
+  // =========================================================================
+
+  // 1. Admin / Founder: Seed du catalogue d'avatars dans avatarCatalog
+  app.post("/api/admin/avatars/seed", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+      }
+
+      const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES } = await import("./src/config/avatarShop");
+      const nowIso = new Date().toISOString();
+      let avatarsCount = 0;
+      let catsCount = 0;
+
+      // 1. Seed Categories
+      const catBatch = adminDb.batch();
+      for (const cat of INITIAL_AVATAR_CATEGORIES) {
+        const docRef = adminDb.collection("avatarCategories").doc(cat.id);
+        catBatch.set(docRef, cat, { merge: true });
+        catsCount++;
+      }
+      await catBatch.commit();
+
+      // 2. Seed Avatars with selective update (avoid overwriting price/status if modified)
+      // Since we can't read in a batch easily without high latency, we'll do individual checks
+      // for the seed to be truly idempotent and respectful of founder changes.
+      for (const item of INITIAL_AVATAR_CATALOG) {
+        const docRef = adminDb.collection("avatarCatalog").doc(item.id);
+        const snapshot = await docRef.get();
+        
+        if (!snapshot.exists) {
+          await docRef.set({
+            ...item,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+        } else {
+          // Update only non-founder-editable fields or new schema fields
+          // Actually, we update everything EXCEPT priceTokens and status
+          const existingData = snapshot.data();
+          const { priceTokens, status, ...rest } = item;
+          await docRef.update({
+            ...rest,
+            updatedAt: nowIso
+          });
+        }
+        avatarsCount++;
+      }
+
+      return res.json({
+        success: true,
+        avatarsCount,
+        categoriesCount: catsCount,
+        message: `${avatarsCount} avatars et ${catsCount} catégories traités avec succès.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Avatars Seed Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur de création de la graine du catalogue." });
+    }
+  });
+
+  // 1b. Admin / Founder: Mettre à jour un avatar dans avatarCatalog
+  app.post("/api/admin/avatars/update", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+      }
+
+      const { id, priceTokens, status, badge, name, category } = req.body || {};
+      if (!id || typeof id !== "string") {
+        return res.status(400).json({ success: false, error: "id d'avatar requis." });
+      }
+
+      const avatarRef = adminDb.collection("avatarCatalog").doc(id.trim());
+      const updateData: any = { updatedAt: new Date().toISOString() };
+      if (typeof priceTokens === "number" && !isNaN(priceTokens)) updateData.priceTokens = Math.max(0, priceTokens);
+      if (status && ['ACTIVE', 'FROZEN', 'HIDDEN', 'DRAFT'].includes(status)) updateData.status = status;
+      if (badge !== undefined) updateData.badge = badge;
+      if (name && typeof name === 'string') updateData.name = name.trim();
+      if (category && typeof category === 'string') updateData.category = category.trim();
+
+      await avatarRef.set(updateData, { merge: true });
+
+      return res.json({ success: true, message: `Avatar '${id}' mis à jour avec succès.` });
+    } catch (err: any) {
+      console.error("[Admin Avatar Update Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur de mise à jour de l'avatar." });
+    }
+  });
+
+  // 2. Admin / Founder: Créditer des jetons à un utilisateur (uid)
+  app.post("/api/admin/tokens/credit", async (req, res) => {
+    try {
+      const auth = await verifyFounderAuth(req);
+      if (!auth.authorized) {
+        return res.status(403).json({ success: false, error: auth.error || "Accès non autorisé" });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+      }
+
+      const { uid, targetUid, amount, amountTokens, reason } = req.body || {};
+      const rawUid = (uid || targetUid || "").toString().trim();
+      const rawAmount = Number(amount ?? amountTokens ?? 0);
+
+      if (!rawUid || isNaN(rawAmount) || rawAmount <= 0) {
+        return res.status(400).json({ success: false, error: "uid (string) et amount (nombre > 0) requis." });
+      }
+
+      const targetUidClean = rawUid;
+      const creditAmount = Math.floor(rawAmount);
+      const nowIso = new Date().toISOString();
+
+      const walletRef = adminDb.collection("users").doc(targetUidClean).collection("tokenWallet").doc("current");
+      const ledgerRef = adminDb.collection("tokenLedger").doc();
+
+      let newBalance = creditAmount;
+
+      await adminDb.runTransaction(async (transaction) => {
+        const walletSnap = await transaction.get(walletRef);
+        const currentBalance = walletSnap.exists ? Number(walletSnap.data()?.balance || 0) : 0;
+        newBalance = currentBalance + creditAmount;
+
+        transaction.set(walletRef, {
+          balance: newBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid: targetUidClean,
+          type: 'admin_credit',
+          amount: creditAmount,
+          reason: reason ? String(reason).trim() : 'Crédit Admin Fondateur',
+          balanceAfter: newBalance,
+          createdAt: nowIso
+        });
+      });
+
+      return res.json({
+        success: true,
+        uid: targetUidClean,
+        amount: creditAmount,
+        newBalance,
+        message: `${creditAmount} jetons crédités avec succès à l'utilisateur ${targetUidClean}. Nouveau solde : ${newBalance}.`
+      });
+    } catch (err: any) {
+      console.error("[Admin Tokens Credit Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors du crédit de jetons." });
+    }
+  });
+
+  // 3. User: Achat d'un avatar premium dans la boutique
+  app.post("/api/avatars/purchase", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+      }
+
+      const { avatarId, requestId } = req.body || {};
+      if (!avatarId || typeof avatarId !== "string") {
+        return res.status(400).json({ success: false, error: "avatarId requis." });
+      }
+
+      const cleanAvatarId = avatarId.trim();
+      const uid = authUser.uid;
+      const nowIso = new Date().toISOString();
+
+      // Idempotence par requestId
+      if (requestId && typeof requestId === "string" && requestId.trim()) {
+        const existingKeySnap = await adminDb.collection("idempotencyKeys").doc(requestId.trim()).get();
+        if (existingKeySnap.exists) {
+          const prevData = existingKeySnap.data();
+          return res.json(prevData?.response || { success: true, message: "Achat déjà traité." });
+        }
+      }
+
+      const catalogRef = adminDb.collection("avatarCatalog").doc(cleanAvatarId);
+      const inventoryRef = adminDb.collection("users").doc(uid).collection("avatarInventory").doc(cleanAvatarId);
+      const walletRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const ledgerRef = adminDb.collection("tokenLedger").doc();
+
+      let finalNewBalance = 0;
+      let avatarName = cleanAvatarId;
+
+      await adminDb.runTransaction(async (transaction) => {
+        // 1. Lire avatarCatalog dans la transaction
+        const catalogSnap = await transaction.get(catalogRef);
+        if (!catalogSnap.exists) {
+          throw new Error("AVATAR_NOT_FOUND");
+        }
+        const catalogData = catalogSnap.data() || {};
+        if (catalogData.status !== 'ACTIVE') {
+          throw new Error("AVATAR_NOT_ACTIVE");
+        }
+
+        // 1.5 Limited Edition check
+        if (catalogData.edition) {
+          const { maxQuantity, soldCount, endsAt } = catalogData.edition;
+          if (maxQuantity && (soldCount || 0) >= maxQuantity) {
+            throw new Error("SOLD_OUT");
+          }
+          if (endsAt && new Date(endsAt) < new Date()) {
+            throw new Error("EXPIRED_EDITION");
+          }
+          // Increment soldCount
+          transaction.update(catalogRef, {
+            "edition.soldCount": (soldCount || 0) + 1,
+            updatedAt: nowIso
+          });
+        }
+
+        const priceTokens = Number(catalogData.priceTokens || 0);
+        avatarName = String(catalogData.name || cleanAvatarId);
+
+        // 2. Vérifier si l'item est déjà dans l'inventaire
+        const inventorySnap = await transaction.get(inventoryRef);
+        if (inventorySnap.exists) {
+          throw new Error("ALREADY_OWNED");
+        }
+
+        // 3. Vérifier le solde du portefeuille de jetons
+        const walletSnap = await transaction.get(walletRef);
+        const currentBalance = walletSnap.exists ? Number(walletSnap.data()?.balance || 0) : 0;
+
+        if (currentBalance < priceTokens) {
+          throw new Error("INSUFFICIENT_BALANCE");
+        }
+
+        // 4. Débit et mise à jour
+        finalNewBalance = currentBalance - priceTokens;
+
+        transaction.set(walletRef, {
+          balance: finalNewBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(inventoryRef, {
+          avatarId: cleanAvatarId,
+          pricePaid: priceTokens,
+          purchasedAt: nowIso,
+          name: avatarName,
+          previewUrl: catalogData.previewUrl || ''
+        });
+
+        transaction.set(ledgerRef, {
+          id: ledgerRef.id,
+          uid,
+          type: 'purchase',
+          amount: -priceTokens,
+          avatarId: cleanAvatarId,
+          balanceAfter: finalNewBalance,
+          createdAt: nowIso
+        });
+
+        if (requestId && typeof requestId === "string" && requestId.trim()) {
+          const idempotencyRef = adminDb.collection("idempotencyKeys").doc(requestId.trim());
+          transaction.set(idempotencyRef, {
+            uid,
+            avatarId: cleanAvatarId,
+            createdAt: nowIso,
+            response: {
+              success: true,
+              avatarId: cleanAvatarId,
+              avatarName,
+              newBalance: finalNewBalance,
+              message: `Achat réussi ! Vous avez débloqué l'avatar '${avatarName}'.`
+            }
+          });
+        }
+      });
+
+      return res.json({
+        success: true,
+        avatarId: cleanAvatarId,
+        avatarName,
+        newBalance: finalNewBalance,
+        message: `Achat réussi ! Vous avez débloqué l'avatar '${avatarName}'.`
+      });
+    } catch (err: any) {
+      if (err.message === "AVATAR_NOT_FOUND") {
+        return res.status(404).json({ success: false, error: "Avatar introuvable dans le catalogue." });
+      }
+      if (err.message === "AVATAR_NOT_ACTIVE") {
+        return res.status(400).json({ success: false, error: "Cet avatar n'est pas disponible à l'achat actuellement." });
+      }
+      if (err.message === "ALREADY_OWNED") {
+        return res.status(409).json({ success: false, error: "Vous possédez déjà cet avatar." });
+      }
+      if (err.message === "INSUFFICIENT_BALANCE") {
+        return res.status(400).json({
+          success: false,
+          error: "Solde de jetons insuffisant.",
+          missingTokens: err.missingTokens || 0,
+          priceTokens: err.priceTokens || 0,
+          currentBalance: err.currentBalance || 0
+        });
+      }
+      console.error("[Avatar Purchase Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de l'avatar." });
     }
   });
 

@@ -6,7 +6,7 @@ import { ProButton } from './ProButton';
 
 interface ProHeaderProps {
   business: BusinessAccount;
-  onRequestVerification: () => void;
+  onRequestVerification?: () => void;
   onEditBusiness: () => void;
   isSubmitting?: boolean;
 }

@@ -12,6 +12,7 @@ import { ProButton } from '../pro/ProButton';
 import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
 
 import { 
@@ -28,6 +29,7 @@ import { ProStats } from '../pro/ProStats';
 import { ProFleet } from '../pro/ProFleet';
 import { ProTeam } from '../pro/ProTeam';
 import { ProSettings } from '../pro/ProSettings';
+import { ProVerificationModal } from '../pro/ProVerificationModal';
 import { 
   CreateBusinessModal, 
   RequestVerificationModal, 
@@ -68,6 +70,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 }) => {
   const { firebaseUser } = useAuth();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
+  const { isModuleActive, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
+
+  const isFounderUser = Boolean(isFounder || isRegistrySuperFounder);
+  const isVerificationActive = isModuleActive('pro_verification') || isFounderUser;
 
   const [founderTestModeEnabled, setFounderTestModeEnabled] = useState(() => getFounderTestModeForPage('pro'));
 
@@ -391,7 +397,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           onBack={() => setActiveView('dashboard')}
           onRefresh={loadProData}
           onOpenPlans={onOpenPlans}
-          onRequestVerification={() => setShowVerificationModal(true)}
+          onRequestVerification={isVerificationActive ? () => setShowVerificationModal(true) : undefined}
           onExportCSV={() => exportProDataToCSV(businessAccount.companyName, members, vehicles, fleets)}
           isSimulated={Boolean(simData)}
           isGuestView={simData?.isInvitedMemberView}
@@ -478,7 +484,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {/* (c) carte équipe : logo, nom, secteur, badge */}
           <ProHeader
             business={businessAccount}
-            onRequestVerification={() => setShowVerificationModal(true)}
+            onRequestVerification={isVerificationActive ? () => setShowVerificationModal(true) : undefined}
             onEditBusiness={() => setShowCreateModal(true)}
           />
 
@@ -749,12 +755,18 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         } : undefined}
       />
 
-      <RequestVerificationModal
-        isOpen={showVerificationModal}
-        onClose={() => setShowVerificationModal(false)}
-        currentRccm={businessAccount?.rccm}
-        onSubmit={handleRequestVerification}
-      />
+      {isVerificationActive && (
+        <ProVerificationModal
+          isOpen={showVerificationModal}
+          onClose={() => setShowVerificationModal(false)}
+          businessId={businessAccount?.id || ''}
+          businessName={businessAccount?.companyName || 'Mon Établissement Pro'}
+          onSuccess={() => {
+            setShowVerificationModal(false);
+            loadProData();
+          }}
+        />
+      )}
 
       <AddVehicleModal
         isOpen={showAddVehicleModal}

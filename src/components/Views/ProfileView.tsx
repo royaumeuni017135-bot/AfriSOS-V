@@ -5,7 +5,6 @@ import {
   Trophy, 
   Star, 
   CheckCircle2, 
-  Clock, 
   MapPin, 
   Users, 
   ChevronRight, 
@@ -21,9 +20,9 @@ import {
   LogOut,
   LogIn,
   Crown,
+  Clock,
   Building2,
   Wallet as WalletIcon,
-  ChevronLeft,
   Camera,
   Check,
   Bell,
@@ -56,6 +55,10 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { CITY_PRESETS } from '../../data/locations';
 import { useSentinelPass } from '../../hooks/useSentinelPass';
 import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
+import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
+import { AvatarShopModal } from '../profile/AvatarShopModal';
+import { AvatarShopItem, INITIAL_AVATAR_CATALOG } from '../../config/avatarShop';
+import { UserAvatar } from '../shared/UserAvatar';
 
 const ABIDJAN_COMMUNES = CITY_PRESETS[0]?.districts || [
   'Cocody', 'Yopougon', 'Abobo', 'Marcory', 'Plateau', 'Treichville', 
@@ -272,6 +275,35 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [editCity, setEditCity] = useState(user.city || 'Abidjan');
   const [editAvatar, setEditAvatar] = useState(user.avatar || PRESET_AVATARS[0]);
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
+  const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
+  
+  // Real-time Firestore catalog for FREE avatars
+  const [firestoreFreeAvatars, setFirestoreFreeAvatars] = useState<PresetAvatarItem[]>([]);
+  const [firestoreRealAvatars, setFirestoreRealAvatars] = useState<PresetAvatarItem[]>([]);
+
+  useEffect(() => {
+    const db = getFirestore();
+    const q = collection(db, 'avatarCatalog');
+    const unsub = onSnapshot(q, (snap) => {
+      if (!snap.empty) {
+        const items = snap.docs.map(d => d.data() as AvatarShopItem)
+          .filter(it => it.tier === 'FREE' && it.status === 'ACTIVE');
+        
+        const free3d = items.filter(it => it.category === '3d' || it.style === '3D')
+          .map(it => ({ id: it.id, name: it.name, url: it.previewUrl, category: '3d' as const }));
+        
+        const real = items.filter(it => it.category === 'real')
+          .map(it => ({ id: it.id, name: it.name, url: it.previewUrl, category: 'real' as const }));
+
+        if (free3d.length > 0) setFirestoreFreeAvatars(free3d);
+        if (real.length > 0) setFirestoreRealAvatars(real);
+      }
+    }, (err) => console.warn('ProfileView: Failed to fetch firestore avatars', err));
+    return () => unsub();
+  }, []);
+
+  const display3dAvatars = firestoreFreeAvatars.length > 0 ? firestoreFreeAvatars : AVATARS_3D;
+  const displayRealAvatars = firestoreRealAvatars.length > 0 ? firestoreRealAvatars : AVATARS_REAL;
   const [editLanguage, setEditLanguage] = useState('Français');
   const [editPushNotif, setEditPushNotif] = useState(true);
   const [editSmsNotif, setEditSmsNotif] = useState(true);
@@ -457,13 +489,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     reader.readAsDataURL(file);
   };
 
-  // Sentinel Application States
-  const [candidatureStep, setCandidatureStep] = useState<'none' | 'pitch' | 'form'>('none');
-  const [candMotivation, setCandMotivation] = useState('');
-  const [candExperience, setCandExperience] = useState('');
-  const [candZone, setCandZone] = useState(user.district);
-  const [candLanguage, setCandLanguage] = useState('Français');
-  const [successSubmit, setSuccessSubmit] = useState(false);
 
   const [currentPlan, setCurrentPlan] = useState(getStoredUserPlan());
   const currentUid = firebaseUser?.uid || user.id;
@@ -618,59 +643,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  // Submit Sentinel application
-  const handleApplySentinel = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isGuest) {
-      triggerAuthRequiredModal('Connectez-vous pour postuler.');
-      return;
-    }
-
-    await SentinelService.submitApplication({
-      userId: user.id,
-      userName: user.name,
-      userEmail: user.email || `${user.name.toLowerCase().replace(/\s+/g, '')}@afrisos.org`,
-      userAvatar: user.avatar,
-      motivation: candMotivation,
-      zone: `${editCity} - ${candZone}`,
-      language: candLanguage,
-      experience: candExperience
-    });
-
-    await updateUserProfile({
-      sentinelStatus: 'PENDING'
-    });
-
-    setSuccessSubmit(true);
-    setTimeout(() => {
-      setSuccessSubmit(false);
-      setCandidatureStep('none');
-    }, 2000);
-
-    if (onUserDataChanged) onUserDataChanged();
-  };
-
-  // Simulate Founder approving candidacy
-  const handleSimulateFounderApproval = async () => {
-    // Promote profile in local/Firestore storage via SentinelService
-    await SentinelService.createOrPromoteSentinelProfile(
-      user.id,
-      user.name,
-      user.email || `${user.name.toLowerCase().replace(/\s+/g, '')}@afrisos.org`,
-      user.avatar,
-      `${user.city} - ${user.district}`
-    );
-
-    // Sync AuthContext profile state
-    await updateUserProfile({
-      role: 'SENTINEL',
-      sentinelStatus: 'ACTIVE',
-      isOfficialNeighborhoodSentinelle: true,
-      badgeTitle: 'Sentinelle Officielle'
-    });
-
-    if (onUserDataChanged) onUserDataChanged();
-  };
 
   // Is current user a sentinel?
   const isSentinelActive = user.role === 'SENTINEL' || user.role === 'SENIOR_SENTINEL' || user.role === 'LEAD_SENTINEL' || user.role === 'FOUNDER';
@@ -714,15 +686,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
             
             <div className="flex flex-col items-center gap-3">
-              <div className="relative">
-                <img 
+              <div className="relative group">
+                <UserAvatar 
                   src={editAvatar} 
-                  alt="Avatar sélectionné" 
-                  className="w-20 h-20 rounded-full object-cover border-2 border-[#D4AF37] shadow-md bg-gray-200 dark:bg-gray-800"
-                  referrerPolicy="no-referrer"
+                  frameId={user.avatarFrameId} 
+                  auraId={user.avatarAuraId}
+                  accessoryId={user.avatarAccessoryId}
+                  size={96}
                 />
                 {editAvatar?.includes('dicebear') && (
-                  <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black text-[8px] font-black tracking-wider shadow">
+                  <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black text-[8px] font-black tracking-wider shadow z-30">
                     3D
                   </span>
                 )}
@@ -745,7 +718,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onChange={handleImageFileSelected}
               />
 
-              {/* Mobile Phone Upload Button */}
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -755,12 +727,69 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span>Choisir une photo depuis le téléphone</span>
               </button>
 
+              {/* Equipped Cosmetics Section */}
+              {(user.avatarFrameId || user.avatarAuraId) && (
+                <div className="w-full grid grid-cols-2 gap-2 pt-1">
+                  {user.avatarFrameId && (
+                    <div className="flex flex-col gap-1.5 p-2 rounded-xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-black text-blue-600 uppercase tracking-widest">Cadre</span>
+                        <button 
+                          type="button"
+                          onClick={async () => {
+                            const db = getFirestore();
+                            await updateDoc(doc(db, 'users', user.id), { avatarFrameId: null });
+                          }}
+                          className="p-1 rounded-lg hover:bg-rose-100 text-rose-500 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <span className="text-[10px] font-bold truncate text-gray-700 dark:text-gray-300">
+                        {INITIAL_AVATAR_CATALOG.find(it => it.id === user.avatarFrameId)?.name || 'Équipé'}
+                      </span>
+                    </div>
+                  )}
+                  {user.avatarAuraId && (
+                    <div className="flex flex-col gap-1.5 p-2 rounded-xl bg-purple-50/50 dark:bg-purple-900/10 border border-purple-100 dark:border-purple-900/30">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] font-black text-purple-600 uppercase tracking-widest">Aura</span>
+                        <button 
+                          type="button"
+                          onClick={async () => {
+                            const db = getFirestore();
+                            await updateDoc(doc(db, 'users', user.id), { avatarAuraId: null });
+                          }}
+                          className="p-1 rounded-lg hover:bg-rose-100 text-rose-500 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <span className="text-[10px] font-bold truncate text-gray-700 dark:text-gray-300">
+                        {INITIAL_AVATAR_CATALOG.find(it => it.id === user.avatarAuraId)?.name || 'Équipée'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="w-full pt-1 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Avatars Officiels</span>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Avatars Officiels</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAvatarShopModal(true)}
+                      aria-label="Plus d'avatars"
+                      className="w-8 h-8 rounded-full bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-all cursor-pointer border border-amber-300/50 min-h-[32px] min-w-[32px]"
+                      title="Plus d'avatars (Boutique)"
+                    >
+                      <Plus className="w-4 h-4 stroke-[3]" />
+                    </button>
+                  </div>
 
                   {/* Switcher 3D vs Photos */}
                   <div className="flex items-center p-0.5 rounded-xl bg-gray-200/80 dark:bg-black/60 border border-gray-300 dark:border-gray-800 text-[10px] font-bold">
@@ -793,7 +822,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {avatarTab === '3d' ? (
                   <div className="space-y-1.5">
                     <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 max-h-52 overflow-y-auto no-scrollbar p-1">
-                      {AVATARS_3D.map((item) => {
+                      {display3dAvatars.map((item) => {
                         const isSelected = editAvatar === item.url;
                         return (
                           <button
@@ -833,7 +862,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-1">
-                    {AVATARS_REAL.map((item) => {
+                    {displayRealAvatars.map((item) => {
                       const isSelected = editAvatar === item.url;
                       return (
                         <button
@@ -1120,6 +1149,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
         </form>
+
+        {/* Boutique d'avatars Modal */}
+        <AvatarShopModal
+          isOpen={showAvatarShopModal}
+          onClose={() => setShowAvatarShopModal(false)}
+          currentUserId={user.id}
+          isFounder={isFounder}
+          userAvatarUrl={user.avatar}
+          currentFrameId={user.avatarFrameId}
+          currentAuraId={user.avatarAuraId}
+          currentAccessoryId={user.avatarAccessoryId}
+          onSelectAvatar={(previewUrl) => {
+            setEditAvatar(previewUrl);
+          }}
+        />
       </div>
     );
   }
@@ -1171,12 +1215,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {/* Identity Row */}
         <div className="flex items-start gap-4">
           <div className="relative shrink-0">
-            <img 
+            <UserAvatar 
               src={user.avatar || PRESET_AVATARS[0]} 
-              alt={user.name} 
-              className="w-16 h-16 rounded-full object-cover border-2 border-[#D4AF37] shadow-lg"
+              frameId={user.avatarFrameId} 
+              auraId={user.avatarAuraId}
+              accessoryId={user.avatarAccessoryId}
+              size={72}
             />
-            <span className="absolute bottom-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow">
+            <span className="absolute bottom-0 right-0 bg-[#D4AF37] text-black text-[9px] font-black px-1.5 py-0.5 rounded-full border border-black shadow z-30">
               {user.level}
             </span>
           </div>
@@ -1865,204 +1911,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 En tant que gardien officiel, vous disposez d'un canal de transmission prioritaire vers le Founder Center et les services d'urgence locaux.
               </p>
             </div>
-          ) : user.sentinelStatus === 'PENDING' ? (
+          ) : isGuest ? null : (
             
-            // PENDING STATUS & FOUNDER SIMULATION
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-5 text-xs">
-              
+            // NON-SENTINEL / PENDING USER CARD
+            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-xl space-y-4 text-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#D4AF37]">
-                  <Clock className="w-5 h-5" />
-                  <h3 className="text-xs font-black uppercase tracking-wider font-serif text-gray-900 dark:text-white">
-                    Candidature Sentinelle
+                  <ShieldAlert className="w-5 h-5" />
+                  <h3 className="text-xs font-black uppercase tracking-wider font-serif text-gray-950 dark:text-white">
+                    {user.sentinelStatus === 'PENDING' ? "Candidature en cours d'examen" : "Devenir Sentinelle"}
                   </h3>
                 </div>
-                <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-500 border border-amber-500/30 animate-pulse">
-                  En cours de revue
-                </span>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-3 text-center">
-                <span className="text-3xl">⏳</span>
-                <p className="font-bold text-gray-900 dark:text-white text-xs">Dossier en cours d'analyse</p>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-normal">
-                  Votre demande pour le quartier <strong className="text-[#D4AF37]">{user.district}</strong> est actuellement en revue par le Conseil de Sécurité AfriSOS.
-                </p>
-              </div>
-
-              {/* Progress Stepper */}
-              <div className="space-y-3 pt-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-500 border border-emerald-500 flex items-center justify-center text-xs font-bold shrink-0">✓</div>
-                  <div>
-                    <span className="font-bold text-gray-900 dark:text-white">Formulaire soumis</span>
-                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Motivation et expérience enregistrées</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="w-6 h-6 rounded-full bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37] flex items-center justify-center text-xs font-bold shrink-0">⏳</div>
-                  <div>
-                    <span className="font-bold text-gray-900 dark:text-white">Validation du Fondateur</span>
-                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Contrôle d'honorabilité territoriale</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 opacity-40">
-                  <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 flex items-center justify-center text-xs font-bold shrink-0">3</div>
-                  <div>
-                    <span className="font-bold text-gray-900 dark:text-white">Intronisation & Accréditation</span>
-                    <span className="block text-[10px] text-gray-500 dark:text-gray-400">Attribution de l'ID officiel et du badge d'or</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Founder Simulation Admin Button */}
-              <div className="p-4 rounded-2xl bg-[#D4AF37]/5 border border-[#D4AF37]/30 space-y-3">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#D4AF37] block text-center">🛡️ Simulateur Administrateur Founder</span>
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 text-center leading-normal">
-                  Pour tester l'interface Sentinelle approuvée, vous pouvez valider la candidature.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleSimulateFounderApproval}
-                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow transition-all min-h-[44px]"
-                >
-                  ✓ Valider & Approuver la Candidature
-                </button>
-              </div>
-
-            </div>
-          ) : candidatureStep === 'form' ? (
-            
-            // CANDIDACY APPLICATION FORM
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/20 shadow-xl space-y-4 text-xs animate-in slide-in-from-bottom duration-200">
-              <div className="flex items-center gap-2 pb-2 border-b border-gray-100 dark:border-gray-850">
-                <button 
-                  onClick={() => setCandidatureStep('pitch')}
-                  className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 mr-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                >
-                  <ChevronLeft className="w-4 h-4 text-[#D4AF37]" />
-                </button>
-                <h3 className="text-xs font-black uppercase text-gray-900 dark:text-white tracking-wider font-serif">
-                  Formulaire d'Accréditation
-                </h3>
-              </div>
-
-              {successSubmit && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-center text-emerald-600 dark:text-emerald-500 font-bold animate-bounce">
-                  ✓ Candidature transmise au Founder Center !
-                </div>
-              )}
-
-              <form onSubmit={handleApplySentinel} className="space-y-4">
-                <div>
-                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Zone de Veille Principale</label>
-                  <input
-                    type="text"
-                    required
-                    value={candZone}
-                    onChange={(e) => setCandZone(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Quelles sont vos motivations pour sécuriser votre quartier ?</label>
-                  <textarea
-                    required
-                    rows={3}
-                    placeholder="Expliquez brièvement pourquoi vous souhaitez vous engager..."
-                    value={candMotivation}
-                    onChange={(e) => setCandMotivation(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Avez-vous une expérience dans la sécurité civile ou secourisme ?</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Ex: Secouriste Croix-Rouge, pompier volontaire, syndic de quartier..."
-                    value={candExperience}
-                    onChange={(e) => setCandExperience(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white placeholder-gray-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] text-gray-500 dark:text-gray-400 block mb-1">Langues de coordination</label>
-                  <select
-                    value={candLanguage}
-                    onChange={(e) => setCandLanguage(e.target.value)}
-                    className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
-                  >
-                    <option value="Français">Français</option>
-                    <option value="Français / Dioula">Français & Dioula</option>
-                    <option value="Français / Baoulé">Français & Baoulé</option>
-                    <option value="Anglais">English</option>
-                  </select>
-                </div>
-
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCandidatureStep('pitch')}
-                    className="flex-1 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold min-h-[44px]"
-                  >
-                    Retour
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black shadow min-h-[44px]"
-                  >
-                    Soumettre
-                  </button>
-                </div>
-              </form>
-            </div>
-          ) : (
-            
-            // GENERAL PITCH / DEVENIR SENTINELLE
-            <div className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/25 shadow-xl space-y-4 text-xs">
-              
-              <div className="flex items-center gap-2.5 text-[#D4AF37]">
-                <ShieldAlert className="w-5 h-5" />
-                <h3 className="text-xs font-black uppercase tracking-wider font-serif text-gray-950 dark:text-white">
-                  Devenez Sentinelle Officielle
-                </h3>
+                {user.sentinelStatus === 'PENDING' && (
+                  <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-500 border border-amber-500/30 animate-pulse">
+                    En cours
+                  </span>
+                )}
               </div>
 
               <p className="text-gray-600 dark:text-gray-300 leading-relaxed text-[11px]">
-                Rejoignez le réseau d'élite d'AfriSOS. En tant que Sentinelle accréditée, vous devenez le garant de la vigilance et de la coordination de crise au sein de votre quartier (<span className="text-[#D4AF37] font-bold">{user.district}</span>).
+                {user.sentinelStatus === 'PENDING'
+                  ? "Votre candidature pour le statut de Sentinelle Officielle a été transmise. Suivez son avancement sur la page dédiée."
+                  : "Devenez le garant de la vigilance et de la coordination de crise dans votre quartier. Consultez les détails et formulez votre demande d'accréditation sur la page Sentinelles."}
               </p>
 
-              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-2 text-[11px]">
-                <span className="font-black text-[#D4AF37] uppercase tracking-wider block text-[10px]">Privilèges exclusifs :</span>
-                <ul className="space-y-1.5 text-gray-600 dark:text-gray-300 list-disc list-inside">
-                  <li>Signalements prioritaires certifiés au Founder Center</li>
-                  <li>Insigne officiel sur la carte territoriale</li>
-                  <li>Accès complet au Hub de crise et décrets</li>
-                  <li>Priorité pour les formations de protection civile</li>
-                </ul>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-850 space-y-1 text-[11px]">
-                <span className="font-black text-[#D4AF37] uppercase tracking-wider block text-[10px]">Critères d'admissibilité :</span>
-                <ul className="space-y-1 text-gray-500 dark:text-gray-400 list-disc list-inside">
-                  <li>Score de confiance &gt; 80% (Actuel : {user.trustScore || 50}%)</li>
-                  <li>Être localisable dans la zone d'intervention</li>
-                  <li>Une contribution utile enregistrée</li>
-                </ul>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setCandidatureStep('form')}
-                className="w-full py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-lg active:scale-98 transition-all min-h-[44px]"
-              >
-                Postuler & Commencer ma Candidature
-              </button>
+              {onOpenSentinelHub && (
+                <button
+                  type="button"
+                  onClick={onOpenSentinelHub}
+                  className="w-full py-3.5 rounded-2xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs shadow-lg active:scale-98 transition-all flex items-center justify-center gap-2 min-h-[44px]"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Voir la page Sentinelles</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -2203,6 +2085,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         isOpen={showSubModal} 
         onClose={() => setShowSubModal(false)} 
         onPlanChanged={() => setCurrentPlan(getStoredUserPlan())}
+      />
+
+      {/* Boutique d'avatars Modal */}
+      <AvatarShopModal
+        isOpen={showAvatarShopModal}
+        onClose={() => setShowAvatarShopModal(false)}
+        currentUserId={user.id}
+        isFounder={isFounder}
+        userAvatarUrl={user.avatar}
+        currentFrameId={user.avatarFrameId}
+        currentAuraId={user.avatarAuraId}
+        currentAccessoryId={user.avatarAccessoryId}
+        onSelectAvatar={(previewUrl) => {
+          setEditAvatar(previewUrl);
+        }}
       />
 
     </div>
