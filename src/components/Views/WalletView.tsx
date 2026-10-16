@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useId } from 'react';
 import { auth } from '../../config/firebase';
+import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { 
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, 
   ShieldCheck, AlertCircle, Plus, Send, CheckCircle2, X, Clock,
   ShoppingCart, RefreshCw, FileText, Lock, Upload, Image as ImageIcon,
-  CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info
+  CheckCircle, AlertTriangle, HelpCircle, Smartphone, Info, Coins, ShoppingBag
 } from 'lucide-react';
 import { PublicationService } from '../../services/PublicationService';
+import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 
 const UserProofImage: React.FC<{ topupId: string; proofMediaUrl?: string }> = ({ topupId, proofMediaUrl }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -212,7 +214,22 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [paymentConfigs, setPaymentConfigs] = useState<Record<PaymentMethodId, PaymentMethodConfig>>(getPaymentMethodsConfig());
   const [isBetaInfoOpen, setIsBetaInfoOpen] = useState(false);
   const [isDepositNumbersOpen, setIsDepositNumbersOpen] = useState(false);
+  const [isSatchelOpen, setIsSatchelOpen] = useState(false);
+  const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Firestore live sync for avatar token balance
+  useEffect(() => {
+    if (!userId || userId === 'guest_user_id') return;
+    const db = getFirestore();
+    const walletRef = doc(db, 'users', userId, 'tokenWallet', 'main');
+    const unsub = onSnapshot(walletRef, (snap) => {
+      if (snap.exists()) {
+        setTokenBalance(snap.data()?.balance ?? 0);
+      }
+    });
+    return () => unsub();
+  }, [userId]);
 
   // Check if any payment method is active
   const activePaymentMethods = Object.values(paymentConfigs).filter(m => m.status === 'ACTIVE');
@@ -746,6 +763,56 @@ export const WalletView: React.FC<WalletViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* CARD 2 : SACOCHE À JETONS COSMÉTIQUES & AVATARS */}
+      <div className="p-4 rounded-3xl bg-gradient-to-r from-[#171513] via-[#1C180E] to-[#12110D] border border-[#D4AF37]/40 shadow-lg space-y-3 mt-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/35 flex items-center justify-center text-[#D4AF37] shrink-0">
+              <ShoppingBag className="w-5 h-5 text-[#D4AF37]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-xs font-black text-white font-serif">Sacoche de Jetons Cosmétiques</h3>
+                <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30">
+                  Avatars
+                </span>
+              </div>
+              <p className="text-[10px] text-gray-400">Achetez des jetons pour débloquer avatars, cadres et auras 3D</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-black/60 border border-gray-800/80">
+          <div className="flex items-center gap-2">
+            <Coins className="w-5 h-5 text-[#D4AF37]" />
+            <div>
+              <span className="text-[9px] uppercase font-mono font-bold text-gray-400 block">Solde Sacoche</span>
+              <span className="text-base font-serif font-black text-[#D4AF37]">
+                {tokenBalance.toLocaleString('fr-FR')} <span className="text-[10px] font-mono text-gray-300">Jetons</span>
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsSatchelOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-extrabold text-xs flex items-center gap-1.5 active:scale-95 transition-all shadow-md cursor-pointer shrink-0"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Ouvrir la Sacoche</span>
+          </button>
+        </div>
+      </div>
+
+      {/* POP-UP SACOCHE À JETONS COSMÉTIQUES */}
+      <CosmeticTokenSatchelModal
+        isOpen={isSatchelOpen}
+        onClose={() => setIsSatchelOpen(false)}
+        currentUserId={userId}
+        availableXofBalance={creditAccount.availableCredits}
+        onOpenRecharge={() => setActiveTab('recharge')}
+      />
  
       {/* TABS */}
       <div className="flex p-1 rounded-2xl bg-black border border-gray-800 text-xs gap-1 mt-4">

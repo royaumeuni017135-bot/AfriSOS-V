@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { 
   ShieldCheck, 
   Award, 
@@ -33,6 +33,8 @@ import {
   UserCheck,
   Edit3,
   Lock,
+  Coins,
+  ShoppingBag,
   Eye,
   AlertCircle,
   Upload,
@@ -492,6 +494,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const [currentPlan, setCurrentPlan] = useState(getStoredUserPlan());
   const currentUid = firebaseUser?.uid || user.id;
+  const [userTokenBalance, setUserTokenBalance] = useState<number>(0);
+
+  // Firestore live sync for Profile Token Balance
+  useEffect(() => {
+    if (!currentUid || currentUid === 'guest_user_id') return;
+    const db = getFirestore();
+    const walletRef = doc(db, 'users', currentUid, 'tokenWallet', 'main');
+    const unsub = onSnapshot(walletRef, (snap) => {
+      if (snap.exists()) {
+        setUserTokenBalance(snap.data()?.balance ?? 0);
+      }
+    });
+    return () => unsub();
+  }, [currentUid]);
+
   const myIncidents = getStoredIncidents().filter(i => 
     (i.authorId && (i.authorId === currentUid || i.authorId === user.id)) ||
     (!i.authorId && i.authorName === user.name)
@@ -1268,6 +1285,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <MapPin className="w-3.5 h-3.5 text-gray-400 dark:text-[#8C867E] shrink-0" />
               <span className="truncate">{user.district}, {user.city}</span>
             </p>
+
+            {/* Live Synced Avatar Tokens Badge */}
+            {!isGuest && (
+              <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
+                <button
+                  type="button"
+                  onClick={onOpenWallet}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px] transition-all cursor-pointer shadow-2xs active:scale-95"
+                  title="Voir le solde de la sacoche dans le Wallet"
+                >
+                  <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} Jetons Avatars</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

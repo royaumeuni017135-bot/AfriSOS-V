@@ -11687,6 +11687,104 @@ async function startServer() {
     }
   });
 
+  // 4. User: Conversion / Achat de jetons cosmétiques avec le solde du Wallet (XOF)
+  app.post("/api/wallet/tokens/buy", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser || !authUser.uid) {
+        return res.status(401).json({ success: false, error: "Authentification requise." });
+      }
+      if (!adminDb) {
+        return res.status(503).json({ success: false, error: "Base de données non disponible" });
+      }
+
+      const { tokenAmount, priceXof } = req.body || {};
+      const numTokens = Number(tokenAmount);
+      const numPrice = Number(priceXof);
+
+      if (isNaN(numTokens) || numTokens <= 0 || isNaN(numPrice) || numPrice <= 0) {
+        return res.status(400).json({ success: false, error: "tokenAmount (>0) et priceXof (>0) requis." });
+      }
+
+      const uid = authUser.uid;
+      const nowIso = new Date().toISOString();
+
+      const creditRef = adminDb.collection("users").doc(uid).collection("creditAccount").doc("main");
+      const tokenWalletRefMain = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const tokenWalletRefCurrent = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const creditLedgerRef = adminDb.collection("creditLedger").doc();
+      const tokenLedgerRef = adminDb.collection("tokenLedger").doc();
+
+      let finalNewTokenBalance = numTokens;
+      let finalNewXofBalance = 0;
+
+      await adminDb.runTransaction(async (transaction) => {
+        const creditSnap = await transaction.get(creditRef);
+        const currentXof = creditSnap.exists ? Number(creditSnap.data()?.availableCredits || 0) : 0;
+
+        if (currentXof < numPrice) {
+          throw new Error("INSUFFICIENT_XOF_BALANCE");
+        }
+
+        const tokenSnap = await transaction.get(tokenWalletRefMain);
+        const currentTokens = tokenSnap.exists ? Number(tokenSnap.data()?.balance || 0) : 0;
+
+        finalNewXofBalance = currentXof - numPrice;
+        finalNewTokenBalance = currentTokens + numTokens;
+
+        transaction.set(creditRef, {
+          availableCredits: finalNewXofBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(tokenWalletRefMain, {
+          balance: finalNewTokenBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(tokenWalletRefCurrent, {
+          balance: finalNewTokenBalance,
+          updatedAt: nowIso
+        }, { merge: true });
+
+        transaction.set(creditLedgerRef, {
+          id: creditLedgerRef.id,
+          userId: uid,
+          type: 'SERVICE_PURCHASE',
+          amount: -numPrice,
+          description: `Achat de ${numTokens} Jetons Cosmétiques`,
+          balanceAfter: finalNewXofBalance,
+          createdAt: nowIso
+        });
+
+        transaction.set(tokenLedgerRef, {
+          id: tokenLedgerRef.id,
+          uid,
+          type: 'wallet_buy',
+          amount: numTokens,
+          priceXofPaid: numPrice,
+          balanceAfter: finalNewTokenBalance,
+          createdAt: nowIso
+        });
+      });
+
+      return res.json({
+        success: true,
+        tokenAmount: numTokens,
+        priceXofPaid: numPrice,
+        newTokenBalance: finalNewTokenBalance,
+        newXofBalance: finalNewXofBalance,
+        message: `Félicitations ! ${numTokens} jetons ajoutés à votre sacoche (Nouveau solde : ${finalNewTokenBalance} jetons).`
+      });
+    } catch (err: any) {
+      if (err.message === "INSUFFICIENT_XOF_BALANCE") {
+        return res.status(400).json({ success: false, error: "Solde de crédit AfriSOS insuffisant pour cet achat." });
+      }
+      console.error("[Token Buy Error]:", err);
+      return res.status(500).json({ success: false, error: err.message || "Erreur lors de l'achat de jetons." });
+    }
+  });
+
   app.get("/manifest.json", (_req, res, next) => {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "public, max-age=3600");
