@@ -543,6 +543,26 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'avatar_shop',
+    name: 'Boutique d\'Avatars & Cosmétiques',
+    shortDescription: 'Boutique de cosmétiques, avatars 3D, cadres et auras.',
+    description: 'Module souverain de cosmétiques et d\'avatars déblocables par jetons.',
+    category: 'community',
+    status: 'ACTIVE',
+    route: 'avatar_shop',
+    componentName: 'AvatarShopModal',
+    allowGuest: true,
+    allowUser: true,
+    allowedRoles: ['GUEST', 'USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
+    showInNav: false,
+    showInDrawer: true,
+    showInExplore: true,
+    showInProfile: true,
+    showInHome: false,
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'shared_position',
     name: 'Partage Sécurisé de Position',
     shortDescription: 'Lien web autonome de suivi de position en direct pour proches et secours.',

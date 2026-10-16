@@ -498,6 +498,8 @@ button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
 /* Official Apple Sign-In Button Explicit Styling */
 .btn-apple,
 .light .btn-apple,
+html.light .btn-apple,
+body.light .btn-apple,
 [data-theme="light"] .btn-apple {
   background-color: #000000 !important;
   color: #FFFFFF !important;
@@ -505,12 +507,16 @@ button[class*="bg-gradient-to-r from-\[\#D4AF37\]"] *,
 }
 .btn-apple svg,
 .light .btn-apple svg,
+html.light .btn-apple svg,
+body.light .btn-apple svg,
 [data-theme="light"] .btn-apple svg {
   fill: #FFFFFF !important;
   color: #FFFFFF !important;
 }
 .btn-apple span,
 .light .btn-apple span,
+html.light .btn-apple span,
+body.light .btn-apple span,
 [data-theme="light"] .btn-apple span {
   color: #FFFFFF !important;
 }
@@ -538,6 +544,13 @@ html.dark .btn-apple span,
 body.dark .btn-apple span,
 [data-theme="dark"] .btn-apple span {
   color: #000000 !important;
+}
+
+.btn-apple:disabled,
+.light .btn-apple:disabled,
+.dark .btn-apple:disabled {
+  opacity: 0.55 !important;
+  cursor: not-allowed !important;
 }
 
 body {

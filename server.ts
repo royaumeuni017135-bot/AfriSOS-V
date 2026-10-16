@@ -5893,7 +5893,7 @@ app.post("/api/storage/presigned-url", uploadRateLimiter, async (req, res) => {
 
     const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
     const targetBucket = isPrivateFolder ? privateBucket! : publicBucket;
-    const publicDomain = "pub-42f45a0e807a400c9509f46580d492f1.r2.dev";
+    const publicDomain = process.env.VITE_CLOUDFLARE_R2_PUBLIC_DOMAIN || process.env.CLOUDFLARE_R2_PUBLIC_DOMAIN;
     
     console.log(`[DEBUG] Generating presigned URL for key: ${objectKey} in bucket: ${targetBucket}`);
 

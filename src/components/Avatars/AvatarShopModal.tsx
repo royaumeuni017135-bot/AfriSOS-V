@@ -8,6 +8,7 @@ import { getAuth } from 'firebase/auth';
 import { doc, getFirestore, onSnapshot, collection, query, orderBy, updateDoc } from 'firebase/firestore';
 import { AvatarShopItem, DEFAULT_AVATAR_CATALOG, AvatarCategory, AvatarType, AvatarRarity } from '../../config/avatarShop';
 import { UserAvatar } from '../shared/UserAvatar';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 
 interface AvatarShopModalProps {
   isOpen: boolean;
@@ -212,6 +213,9 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
   if (!isOpen) return null;
 
+  const { getModuleStatus } = useModuleRegistry();
+  const avatarModuleStatus = getModuleStatus('avatar_shop');
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm transition-opacity duration-200" role="dialog">
       <div className="w-full max-w-md sm:max-w-xl bg-[#FDFBF7] text-gray-800 rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border border-[#E8DFD1]">
@@ -235,6 +239,26 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
             <button onClick={onClose} className="p-2 rounded-full text-gray-400 hover:bg-black/5 active:scale-90 transition-all"><X className="w-6 h-6" /></button>
           </div>
         </div>
+
+        {/* Bannières de Statut de Gouvernance */}
+        {avatarModuleStatus === 'MAINTENANCE' && (
+          <div className="p-3 bg-amber-500/15 border-b border-amber-500/30 text-amber-900 text-xs font-bold flex items-center gap-2 shrink-0">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>🔧 Boutique en Maintenance : L'accès et les achats d'avatars sont temporairement suspendus.</span>
+          </div>
+        )}
+        {avatarModuleStatus === 'COMING_SOON' && (
+          <div className="p-3 bg-sky-500/15 border-b border-sky-500/30 text-sky-900 text-xs font-bold flex items-center gap-2 shrink-0">
+            <Sparkles className="w-4 h-4 shrink-0 text-sky-600" />
+            <span>🚀 Bientôt disponible : Le catalogue d'avatars sera ouvert prochainement à l'ensemble des citoyens.</span>
+          </div>
+        )}
+        {avatarModuleStatus === 'HIDDEN' && !isFounder && (
+          <div className="p-3 bg-rose-500/15 border-b border-rose-500/30 text-rose-900 text-xs font-bold flex items-center gap-2 shrink-0">
+            <Lock className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>👁️ Module masqué : La boutique d'avatars n'est actuellement pas disponible.</span>
+          </div>
+        )}
 
         {/* Navigation & Search */}
         <div className="px-4 pt-4 pb-2 space-y-4 bg-white border-b border-[#E8DFD1]">

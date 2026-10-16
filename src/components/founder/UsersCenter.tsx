@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2 } from 'lucide-react';
+import { Users, Search, ShieldCheck, AlertTriangle, UserX, UserCheck, Award, X, RefreshCw, Database, Clock, Crown, Trash2, Coins, Sparkles, Wrench } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, doc, updateDoc, query, orderBy, limit } from 'firebase/firestore';
 import { AdminManagementService } from '../../services/founder/adminManagementService';
 import { FOUNDER_EMAIL, isSupremeFounder } from '../../config/founder';
+import { GrantAvatarTokensModal } from './GrantAvatarTokensModal';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { ModuleStatus } from '../../types/moduleRegistry';
 
 export interface PlatformUser {
   id: string;
@@ -34,6 +37,9 @@ const FALLBACK_MOCK_USERS: PlatformUser[] = [
 ];
 
 export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) => {
+  const { getModuleStatus, setModuleStatus } = useModuleRegistry();
+  const avatarModuleStatus = getModuleStatus('avatar_shop');
+
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -41,6 +47,7 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
   const [loading, setLoading] = useState(true);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [selectedUser, setSelectedUser] = useState<PlatformUser | null>(null);
+  const [showGrantTokensModal, setShowGrantTokensModal] = useState<boolean>(false);
 
   // Synchronisation temps réel Firestore avec la collection /users
   useEffect(() => {
@@ -250,6 +257,76 @@ export const UsersCenter: React.FC<UsersCenterProps> = ({ triggerQuickAction }) 
 
         {/* Ligne de séparation dorée fine */}
         <div className="w-full h-[1.5px] bg-gradient-to-r from-[#D4AF37] via-[#D4AF37]/60 to-transparent mt-2" />
+      </div>
+
+      {/* BANNIÈRE GOUVERNANCE AVATARS & OCTROI DE JETONS */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-[#1A160B] via-[#0A0D14] to-[#1A160B] border border-[#D4AF37]/40 shadow-lg space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] shrink-0">
+              <Coins className="w-5 h-5 animate-bounce" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black text-[#D4AF37] font-mono uppercase tracking-wider">
+                  Module Avatars & Jetons Cosmétiques
+                </span>
+                <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-black ${
+                  avatarModuleStatus === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
+                  avatarModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
+                  avatarModuleStatus === 'COMING_SOON' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' :
+                  'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                }`}>
+                  STATUT : {avatarModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : avatarModuleStatus === 'MAINTENANCE' ? '🔧 EN MAINTENANCE' : avatarModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
+                </span>
+              </div>
+              <p className="text-[11px] text-gray-300 mt-0.5">
+                Octroyez des jetons aux citoyens via la recherche par Nom ou adresse Gmail, et gérez le statut de la boutique d'avatars.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowGrantTokensModal(true)}
+            className="px-4 py-2.5 rounded-2xl bg-[#D4AF37] text-black font-extrabold text-xs hover:bg-[#F3C649] transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2 shrink-0"
+          >
+            <Coins className="w-4 h-4" />
+            <span>Octroyer des Jetons</span>
+          </button>
+        </div>
+
+        {/* Contrôle Souverain de statut du Module d'Avatars */}
+        <div className="pt-2 border-t border-gray-800 flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
+          <span className="text-gray-400 font-bold text-[11px] flex items-center gap-1">
+            <Wrench className="w-3.5 h-3.5 text-[#D4AF37]" />
+            Gouvernance du module :
+          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { status: 'ACTIVE' as ModuleStatus, label: '🟢 Disponible' },
+              { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maintenance' },
+              { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
+              { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
+            ].map((st) => (
+              <button
+                key={st.status}
+                type="button"
+                onClick={async () => {
+                  await setModuleStatus('avatar_shop', st.status);
+                  triggerQuickAction(`Statut du module d'Avatars mis à jour : ${st.label}`);
+                }}
+                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold transition-all cursor-pointer ${
+                  avatarModuleStatus === st.status
+                    ? 'bg-[#D4AF37] text-black shadow-xs font-black'
+                    : 'bg-black/50 text-gray-400 hover:text-white border border-gray-800'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* 2. FILTRES */}

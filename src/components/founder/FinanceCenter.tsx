@@ -4,12 +4,14 @@ import {
   Wallet as WalletIcon, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle, 
   Clock, AlertTriangle, ShieldCheck, DollarSign, X, Eye, PlusCircle, 
   UserCheck, ShieldAlert, Sparkles, RefreshCw, FileText, Smartphone, Settings,
-  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check
+  Save, CheckCircle, Archive, ArchiveRestore, Palette, Coins, Sliders, Lock, Check, Search, User, Wrench
 } from 'lucide-react';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { db } from '../../config/firebase';
 import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { AvatarShopItem, DEFAULT_AVATAR_CATALOG } from '../../config/avatarShop';
+import { GrantAvatarTokensModal, UserForTokenGrant } from './GrantAvatarTokensModal';
+import { useModuleRegistry, ModuleStatus } from '../../context/ModuleRegistryContext';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
@@ -94,6 +96,10 @@ interface FinanceCenterProps {
 
 export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) => {
   const { user } = useAuth();
+  const { getModuleStatus, setModuleStatus } = useModuleRegistry();
+  const avatarModuleStatus = getModuleStatus('avatar_shop');
+  const [showGrantModal, setShowGrantModal] = useState(false);
+
   const [deposits, setDeposits] = useState<CreditTopupRequest[]>([]);
   const [ledger, setLedger] = useState<CreditLedgerEntry[]>([]);
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
@@ -115,6 +121,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
   // Token direct credit form
   const [avatarCreditUid, setAvatarCreditUid] = useState('');
+  const [selectedUserForCredit, setSelectedUserForCredit] = useState<UserForTokenGrant | null>(null);
   const [avatarCreditAmount, setAvatarCreditAmount] = useState<number | ''>(10);
   const [avatarCreditReason, setAvatarCreditReason] = useState("Offre d'accueil / Gratification Fondateur");
   const [isCreditingAvatarTokens, setIsCreditingAvatarTokens] = useState(false);
@@ -1244,74 +1251,86 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             </div>
           </div>
 
-          {/* Form: Distribution de Jetons */}
-          <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">
-            <div className="flex items-center gap-2 border-b border-gray-800 pb-3">
-              <Coins className="w-5 h-5 text-[var(--afrisos-gold)]" />
-              <div>
-                <h4 className="text-xs font-serif font-black uppercase text-[var(--afrisos-text)]">
-                  🪙 Crédit Direct de Jetons à un Citoyen
-                </h4>
-                <p className="text-[10px] text-gray-400">
-                  Attribuer des jetons pour tester la boutique ou récompenser la communauté.
-                </p>
+          {/* GOUVERNANCE DU MODULE AVATARS & BOUTIQUE */}
+          <div className="p-4 rounded-3xl bg-gradient-to-r from-[#1A160B] via-[#0A0D14] to-[#1A160B] border border-[var(--afrisos-gold)]/50 shadow-md space-y-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-[var(--afrisos-gold)]/20 border border-[var(--afrisos-gold)]/40 text-[var(--afrisos-gold)] shrink-0">
+                  <Coins className="w-5 h-5 animate-bounce" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-serif font-black uppercase text-[var(--afrisos-gold)]">
+                      Module Avatars & Jetons Cosmétiques
+                    </span>
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-black ${
+                      avatarModuleStatus === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
+                      avatarModuleStatus === 'MAINTENANCE' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
+                      avatarModuleStatus === 'COMING_SOON' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40' :
+                      'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                    }`}>
+                      {avatarModuleStatus === 'ACTIVE' ? '🟢 DISPONIBLE' : avatarModuleStatus === 'MAINTENANCE' ? '🔧 MAINTENANCE' : avatarModuleStatus === 'COMING_SOON' ? '🚀 BIENTÔT' : '👁️ MASQUÉ'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-gray-300 mt-0.5">
+                    Gérez la visibilité de la boutique d'avatars et octroyez des jetons aux citoyens via recherche instantanée par Nom ou Gmail.
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowGrantModal(true)}
+                className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] text-black font-extrabold text-xs hover:bg-[var(--afrisos-gold-dark)] transition-all shadow-md active:scale-95 cursor-pointer flex items-center justify-center gap-2 shrink-0"
+              >
+                <Search className="w-4 h-4" />
+                <span>Recherche Citoyen (Nom / Gmail)</span>
+              </button>
             </div>
 
-            <form onSubmit={handleCreditAvatarTokensSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div>
-                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
-                  UID Citoyen (auth.uid) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: u_abc123 ou UID Firebase"
-                  value={avatarCreditUid}
-                  onChange={(e) => setAvatarCreditUid(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-[var(--afrisos-text)] font-mono focus:border-[var(--afrisos-gold)] outline-none"
-                />
+            {/* Contrôles de statut Souverain */}
+            <div className="pt-2 border-t border-gray-800 flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
+              <span className="text-gray-400 font-bold text-[11px] flex items-center gap-1">
+                <Wrench className="w-3.5 h-3.5 text-[var(--afrisos-gold)]" />
+                Statut du Module Boutique :
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { status: 'ACTIVE' as ModuleStatus, label: '🟢 Disponible' },
+                  { status: 'MAINTENANCE' as ModuleStatus, label: '🔧 Maintenance' },
+                  { status: 'COMING_SOON' as ModuleStatus, label: '🚀 Bientôt' },
+                  { status: 'HIDDEN' as ModuleStatus, label: '👁️ Masqué' }
+                ].map((st) => (
+                  <button
+                    key={st.status}
+                    type="button"
+                    onClick={async () => {
+                      await setModuleStatus('avatar_shop', st.status);
+                      setAvatarFeedback({ type: 'success', message: `Statut de la boutique d'avatars mis à jour : ${st.label}` });
+                    }}
+                    className={`px-2.5 py-1 rounded-xl text-[10.5px] font-extrabold transition-all cursor-pointer ${
+                      avatarModuleStatus === st.status
+                        ? 'bg-[var(--afrisos-gold)] text-black font-black shadow-xs'
+                        : 'bg-black/50 text-gray-400 hover:text-white border border-gray-800'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
               </div>
-
-              <div>
-                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
-                  Nombre de Jetons *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={avatarCreditAmount}
-                  onChange={(e) => setAvatarCreditAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs font-bold text-[var(--afrisos-text)] focus:border-[var(--afrisos-gold)] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-mono font-bold uppercase text-gray-400 mb-1">
-                  Motif du Crédit *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={avatarCreditReason}
-                  onChange={(e) => setAvatarCreditReason(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-black/5 dark:bg-black/40 border border-gray-300 dark:border-gray-800 text-xs text-[var(--afrisos-text)] focus:border-[var(--afrisos-gold)] outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-3 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={isCreditingAvatarTokens}
-                  className="px-5 py-2.5 rounded-xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-black text-xs flex items-center gap-2 shadow cursor-pointer active:scale-95 transition-all disabled:opacity-50"
-                >
-                  <Coins className="w-4 h-4" />
-                  <span>{isCreditingAvatarTokens ? 'Attribution...' : 'Attribuer les Jetons'}</span>
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
+
+          {/* Modal Sélection & Octroi de Jetons */}
+          <GrantAvatarTokensModal
+            isOpen={showGrantModal}
+            onClose={() => setShowGrantModal(false)}
+            founderEmail={user?.email || 'jhs.kmj7@gmail.com'}
+            onSuccess={(msg) => {
+              setAvatarFeedback({ type: 'success', message: msg });
+              setShowGrantModal(false);
+            }}
+          />
 
           {/* Catalog Section */}
           <div className="p-5 rounded-3xl bg-white dark:bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/40 space-y-4 shadow-sm">

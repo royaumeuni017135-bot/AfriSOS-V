@@ -162,91 +162,88 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
 
       {/* DÉTAILS EXPANDED / GLASS CARD MODAL */}
       {isExpanded && (
-        <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[310px] xs:w-[350px] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 backdrop-blur-xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl z-[450] animate-in fade-in zoom-in-95 duration-200 text-[#171513] dark:text-white space-y-3">
+        <div className="absolute top-9 left-0 w-[240px] xs:w-[260px] max-w-[calc(100vw-32px)] p-2.5 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 backdrop-blur-xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl z-[450] animate-in fade-in zoom-in-95 duration-200 text-[#171513] dark:text-white space-y-1.5 font-sans">
           
           {/* Header Popover */}
-          <div className="flex items-start justify-between border-b border-gray-800 light:border-gray-200 pb-2.5">
-            <div className="flex items-center gap-2">
-              <div className={`p-2 rounded-2xl ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} border`}>
-                <Radio className={`w-4 h-4 ${vibeConfig.textColor} animate-pulse`} />
+          <div className="flex items-center justify-between border-b border-gray-800 light:border-gray-200 pb-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className={`p-1 rounded-lg ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} border shrink-0`}>
+                <Radio className={`w-3 h-3 ${vibeConfig.textColor} animate-pulse`} />
               </div>
-              <div>
-                <h4 className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono flex items-center gap-1">
+              <div className="min-w-0">
+                <h4 className="text-[9.5px] font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] font-mono flex items-center gap-1 leading-tight">
                   Baromètre Hyperlocal
                 </h4>
-                <p className="text-[11px] font-bold text-gray-300 light:text-gray-700 flex items-center gap-1">
-                  <MapPin className="w-3 h-3 text-[#D4AF37] shrink-0" />
-                  <span className="truncate max-w-[200px]">{cityName}</span>
+                <p className="text-[9px] font-bold text-gray-300 light:text-gray-700 flex items-center gap-1 truncate">
+                  <MapPin className="w-2.5 h-2.5 text-[#D4AF37] shrink-0" />
+                  <span className="truncate">{cityName}</span>
                 </p>
               </div>
             </div>
 
             <button
               onClick={() => setIsExpanded(false)}
-              className="p-1.5 rounded-full hover:bg-white/10 light:hover:bg-black/5 text-gray-400 cursor-pointer transition-colors"
+              className="p-1 rounded-full hover:bg-white/10 light:hover:bg-black/5 text-gray-400 cursor-pointer transition-colors shrink-0 ml-1"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3 h-3" />
             </button>
           </div>
 
           {/* Score & Gauge */}
-          <div className={`p-3 rounded-2xl border ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} space-y-2`}>
+          <div className={`p-2 rounded-lg border ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} space-y-1`}>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <IconComponent className={`w-5 h-5 ${vibeConfig.textColor}`} />
-                <span className={`text-sm font-extrabold ${vibeConfig.textColor}`}>
+              <div className="flex items-center gap-1">
+                <IconComponent className={`w-3.5 h-3.5 ${vibeConfig.textColor}`} />
+                <span className={`text-[11px] font-extrabold ${vibeConfig.textColor}`}>
                   {vibeConfig.title}
                 </span>
               </div>
 
               <div className="text-right">
-                <span className="text-xs font-mono font-black text-[#D4AF37]">
+                <span className="text-[10px] font-mono font-black text-[#D4AF37]">
                   {vibeConfig.score}/100
-                </span>
-                <span className="block text-[9px] font-mono text-gray-400 light:text-gray-600 uppercase">
-                  Sérénité
                 </span>
               </div>
             </div>
 
             {/* Barre de progression */}
-            <div className="w-full h-1.5 rounded-full bg-black/40 light:bg-black/10 overflow-hidden">
+            <div className="w-full h-1 rounded-full bg-black/40 light:bg-black/10 overflow-hidden">
               <div 
                 className={`h-full rounded-full transition-all duration-500 ${vibeConfig.dotColor}`}
                 style={{ width: `${vibeConfig.score}%` }}
               />
             </div>
 
-            <p className="text-[11px] text-gray-300 light:text-gray-700 font-medium leading-tight">
+            <p className="text-[9.5px] text-gray-300 light:text-gray-700 font-medium leading-tight">
               {vibeConfig.subtitle}
             </p>
           </div>
 
           {/* Conseils citoyens */}
-          <div className="p-2.5 rounded-2xl bg-gray-900/60 light:bg-gray-100/80 border border-gray-800 light:border-gray-200 text-[11px] space-y-1">
-            <div className="flex items-center gap-1.5 font-bold text-gray-200 light:text-gray-800">
-              <Info className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+          <div className="p-1.5 rounded-lg bg-gray-900/60 light:bg-gray-100/80 border border-gray-800 light:border-gray-200 text-[9px] space-y-0.5">
+            <div className="flex items-center gap-1 font-bold text-gray-200 light:text-gray-800">
+              <Info className="w-2.5 h-2.5 text-[#D4AF37] shrink-0" />
               <span>Conseil Sentinelle :</span>
             </div>
-            <p className="text-gray-400 light:text-gray-600 leading-snug">
+            <p className="text-gray-400 light:text-gray-600 leading-snug text-[9px]">
               {vibeConfig.advice}
             </p>
           </div>
 
           {/* Liste condensée des incidents actifs s'il y en a */}
           {activeIncidents.length > 0 && (
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-mono uppercase text-gray-400 light:text-gray-600 tracking-wider">
+            <div className="space-y-0.5">
+              <span className="text-[8.5px] font-mono uppercase text-gray-400 light:text-gray-600 tracking-wider">
                 Signalements actifs ({activeIncidents.length})
               </span>
-              <div className="max-h-28 overflow-y-auto space-y-1 pr-1 font-sans">
+              <div className="max-h-16 overflow-y-auto space-y-1 pr-0.5 font-sans">
                 {activeIncidents.slice(0, 3).map((inc) => (
                   <div 
                     key={inc.id} 
-                    className="p-1.5 rounded-xl bg-black/40 light:bg-white border border-gray-800 light:border-gray-200 text-[11px] flex items-center justify-between"
+                    className="p-1 rounded-md bg-black/40 light:bg-white border border-gray-800 light:border-gray-200 text-[9px] flex items-center justify-between"
                   >
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span className="text-xs">
+                    <div className="flex items-center gap-1 truncate">
+                      <span className="text-[9px]">
                         {inc.type === 'accident' ? '🚗' :
                          inc.type === 'incendie' ? '🔥' :
                          inc.type === 'inondation' ? '🌧️' :
@@ -257,7 +254,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
                         {inc.title || inc.type}
                       </span>
                     </div>
-                    <span className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded-md ${
+                    <span className={`text-[8px] font-mono px-1 py-0.2 rounded ${
                       inc.severity === 'critique' || inc.severity === 'eleve'
                         ? 'bg-rose-500/20 text-rose-400'
                         : 'bg-amber-500/20 text-amber-400'
@@ -271,12 +268,12 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
           )}
 
           {/* Footer temps réel */}
-          <div className="pt-1 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[9.5px] font-mono text-gray-400 light:text-gray-500">
+          <div className="pt-0.5 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[8px] font-mono text-gray-400 light:text-gray-500">
             <span className="flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-              Réseau Citoyen Sentinelle
+              <Sparkles className="w-2.5 h-2.5 text-[#D4AF37]" />
+              Réseau Sentinelle
             </span>
-            <span>Mise à jour en direct</span>
+            <span>En direct</span>
           </div>
 
         </div>
