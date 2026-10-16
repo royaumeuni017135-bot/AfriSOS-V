@@ -1053,8 +1053,8 @@ export class CopilotService {
       actions = [];
     }
 
-    // Add offline disclaimer if offline
-    if (isOffline) {
+    // Add offline disclaimer ONLY if strictly offline (navigator.onLine === false)
+    if (isOffline && typeof navigator !== 'undefined' && !navigator.onLine) {
       text = `⚠️ *Mode Hors-Ligne : Les données en direct ne peuvent pas être synchronisées. L'analyse ci-dessous est basée sur le cache local.* \n\n` + text;
     }
 

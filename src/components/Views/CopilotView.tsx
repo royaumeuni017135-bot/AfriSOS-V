@@ -1849,23 +1849,23 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
               )}
               
               {/* SLIM COGNITIVE PROGRESSION BAND (GRADER MINCE D'ÉVOLUTION RAPHAËL) */}
-              <div className="shrink-0 bg-[#0A0A0A] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-3 py-2 space-y-1.5 shadow-xs select-text">
-                <div className="flex items-center justify-between gap-2">
+              <div className="shrink-0 bg-[#0A0A0A] light:bg-[#FFFFFF] border-b border-[#2A2A2A] light:border-[#E5DFD5] px-2.5 py-1 space-y-0.5 shadow-2xs select-text">
+                <div className="flex items-center justify-between gap-1.5">
                   
                   {/* Gauche : Rang Raphaël + Badge Niveau */}
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                      <h2 className="text-xs sm:text-sm font-black tracking-tight text-[#171513] dark:text-white truncate">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1 flex-wrap min-w-0">
+                      <h2 className="text-[11px] sm:text-xs font-black tracking-tight text-[#171513] dark:text-white truncate">
                         {getEvolutionStageLabel(progress.evolution)}
                       </h2>
-                      <span className="px-2 py-0.5 rounded-lg bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 text-[10px] font-mono font-black shrink-0">
+                      <span className="px-1.5 py-0.2 rounded-md bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C7322] border border-[#D4AF37]/30 text-[9px] font-mono font-black shrink-0">
                         Niveau {progress.level}
                       </span>
                     </div>
                   </div>
 
                   {/* Droite : Boutons Actions (Débloquer tout pour Fondateur + Boutique) */}
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     {/* BOUTON FONDATEUR : DÉBLOQUER TOUT IMMÉDIATEMENT */}
                     {isFounderUser && (
                       <button
@@ -1874,10 +1874,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                           await RaphaelProgressService.unlockAllSkillsForFounder();
                           await fetchProgress();
                         }}
-                        className="min-h-[36px] px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:from-amber-400 hover:to-[#E5BF47] text-black font-extrabold text-[10.5px] shadow-sm active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className="min-h-[26px] py-0.5 px-2 rounded-lg bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:from-amber-400 hover:to-[#E5BF47] text-black font-extrabold text-[9.5px] shadow-2xs active:scale-95 transition-all cursor-pointer flex items-center gap-1 shrink-0"
                         title="Débloquer immédiatement toutes les compétences de Raphaël (Privilège Fondateur)"
                       >
-                        <Zap className="w-3.5 h-3.5 fill-current text-black" />
+                        <Zap className="w-3 h-3 fill-current text-black" />
                         <span className="font-black">⚡ Débloquer tout</span>
                       </button>
                     )}
@@ -1886,10 +1886,10 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsShopModalOpen(true)}
-                      className="min-h-[36px] px-2.5 sm:px-3 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1.5 font-mono font-bold text-[10.5px] transition-all active:scale-95 cursor-pointer shrink-0"
+                      className="min-h-[26px] py-0.5 px-2 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#8A6A12] dark:text-[#D4AF37] flex items-center gap-1 font-mono font-bold text-[9.5px] transition-all active:scale-95 cursor-pointer shrink-0"
                       title="Ouvrir la Boutique de Compétences"
                     >
-                      <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                      <ShoppingBag className="w-3 h-3 shrink-0" />
                       <span className="hidden xs:inline">Boutique</span>
                     </button>
                   </div>
@@ -1897,16 +1897,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                 </div>
 
                 {/* Progress Bar Mince */}
-                <div className="flex items-center gap-2 pt-0.5">
-                  <div className="flex-1 h-1.5 rounded-full bg-gray-950 light:bg-[#E5DFD5] overflow-hidden border border-white/5 light:border-[#D5CFC5] relative">
+                <div className="flex items-center gap-1.5 pt-0">
+                  <div className="flex-1 h-1 rounded-full bg-gray-950 light:bg-[#E5DFD5] overflow-hidden border border-white/5 light:border-[#D5CFC5] relative">
                     <div 
-                      className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-xs transition-all duration-500"
+                      className="h-full bg-gradient-to-r from-[#D4AF37] to-[#F3C649] rounded-full shadow-2xs transition-all duration-500"
                       style={{
                         width: `${Math.min(100, Math.max(0, ((progress.xp - RaphaelProgressService.getXpRequiredForLevel(progress.level)) / (Math.max(1, RaphaelProgressService.getXpRequiredForLevel(progress.level + 1) - RaphaelProgressService.getXpRequiredForLevel(progress.level)))) * 100))}%`
                       }}
                     />
                   </div>
-                  <span className="text-[9px] font-mono font-bold text-[#D4AF37] light:text-[#8C7322] shrink-0">
+                  <span className="text-[8.5px] font-mono font-bold text-[#D4AF37] light:text-[#8C7322] shrink-0">
                     {progress.xp} / {RaphaelProgressService.getXpRequiredForLevel(progress.level + 1)} XP
                   </span>
                 </div>

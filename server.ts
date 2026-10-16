@@ -8591,6 +8591,12 @@ MESSAGE ACTUEL :
   }
 });
 
+// Alias POST /api/copilot/chat -> /api/copilot/query pour assurer la comptabilité ascendante du client Raphaël
+app.post("/api/copilot/chat", copilotRateLimiter, async (req, res) => {
+  req.url = "/api/copilot/query";
+  return (app as any)._router.handle(req, res);
+});
+
 // DELETE /api/copilot/history : Effacement de la conversation synchronisée Raphaël pour l'utilisateur authentifié
 app.delete("/api/copilot/history", async (req, res) => {
   try {

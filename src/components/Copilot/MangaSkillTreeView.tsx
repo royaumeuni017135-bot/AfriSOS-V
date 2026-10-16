@@ -24,6 +24,9 @@ import {
 } from 'lucide-react';
 import { RaphaelProgress, RaphaelSkillNode } from '../../types/raphaelProgress';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
+import { useAuth } from '../../context/AuthContext';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { PublicationService } from '../../services/PublicationService';
 
 interface MangaSkillTreeViewProps {
   progress: RaphaelProgress;
@@ -116,6 +119,11 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
   skillNodes,
   onProgressUpdated
 }) => {
+  const { user, firebaseUser } = useAuth();
+  const { isSuperFounder } = useModuleRegistry();
+  const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const isFounderUser = isSuperFounder || PublicationService.isFounder(userEmail, user) || user?.role === 'FOUNDER' || (user as any)?.isFounder === true;
+
   const [selectedNode, setSelectedNode] = useState<RaphaelSkillNode | null>(null);
   const [bubbleNode, setBubbleNode] = useState<RaphaelSkillNode | null>(null);
   const [isUnlocking, setIsUnlocking] = useState<string | null>(null);
@@ -533,6 +541,22 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
               </button>
             );
           })}
+
+          {/* BOUTON DÉBLOCAGE IMMÉDIAT FONDATEUR SUR LA CONSTELLATION */}
+          {isFounderUser && (
+            <button
+              type="button"
+              onClick={async () => {
+                await RaphaelProgressService.unlockAllSkillsForFounder();
+                onProgressUpdated();
+              }}
+              className="min-h-[36px] sm:min-h-[40px] px-2.5 sm:px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:from-amber-400 hover:to-[#E5BF47] text-black font-mono font-extrabold text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              title="Débloquer immédiatement toutes les compétences de Raphaël (Option Fondateur)"
+            >
+              <Zap className="w-3.5 h-3.5 fill-current text-black" />
+              <span>Débloquer tout</span>
+            </button>
+          )}
         </div>
       </div>
 
